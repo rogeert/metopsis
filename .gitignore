@@ -24,7 +24,8 @@ hs_err_pid*
 replay_pid*
 
 # Maven build directory
-/target/
+target/
+**/target/
 
 # IntelliJ IDEA project files
 *.iml
