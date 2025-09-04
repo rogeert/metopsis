@@ -1,10 +1,7 @@
 package com.metopsis.api.job.executor;
 
-import com.metopsis.api.command.Command;
 import com.metopsis.api.job.Job;
 import lombok.NonNull;
-
-import java.util.concurrent.CompletableFuture;
 
 
 /**

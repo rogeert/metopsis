@@ -1,7 +1,9 @@
 package com.metopsis.impl.command.ffmpeg.hls.video;
 
 import com.github.kokorin.jaffree.LogLevel;
-import com.github.kokorin.jaffree.ffmpeg.*;
+import com.github.kokorin.jaffree.ffmpeg.FFmpeg;
+import com.github.kokorin.jaffree.ffmpeg.UrlInput;
+import com.github.kokorin.jaffree.ffmpeg.UrlOutput;
 import com.metopsis.api.exceptions.MetopsisIOException;
 import com.metopsis.api.io.info.MediaInfo;
 import com.metopsis.impl.command.argument.*;

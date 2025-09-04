@@ -1,6 +1,5 @@
 package com.metopsis.impl.job.progress;
 
-import com.github.kokorin.jaffree.ffmpeg.FFmpegProgress;
 import com.metopsis.api.job.DefaultJobEvent;
 import com.metopsis.api.job.progress.JobProgress;
 import com.metopsis.api.job.progress.ProgressListener;

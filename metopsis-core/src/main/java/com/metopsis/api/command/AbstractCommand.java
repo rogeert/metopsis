@@ -1,13 +1,13 @@
 package com.metopsis.api.command;
 
 import com.metopsis.api.job.progress.ProgressListener;
-import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-
 import lombok.Builder;
 import lombok.NonNull;
 import lombok.Singular;
 import lombok.experimental.SuperBuilder;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Base abstract implementation of the Command contract providing common behaviors

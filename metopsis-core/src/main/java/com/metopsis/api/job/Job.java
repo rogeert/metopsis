@@ -4,7 +4,6 @@ import com.metopsis.api.job.progress.JobProgress;
 import com.metopsis.api.job.queue.JobQueue;
 import lombok.NonNull;
 
-
 import java.util.Optional;
 import java.util.Set;
 

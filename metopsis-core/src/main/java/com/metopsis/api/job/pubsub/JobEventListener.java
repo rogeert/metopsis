@@ -1,7 +1,6 @@
 package com.metopsis.api.job.pubsub;
 
 
-import com.metopsis.api.command.Command;
 import com.metopsis.api.job.Job;
 import com.metopsis.api.job.JobEvent;
 

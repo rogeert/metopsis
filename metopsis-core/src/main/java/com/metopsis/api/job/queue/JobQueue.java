@@ -1,6 +1,5 @@
 package com.metopsis.api.job.queue;
 
-import com.metopsis.api.command.Command;
 import com.metopsis.api.job.Job;
 import lombok.NonNull;
 
