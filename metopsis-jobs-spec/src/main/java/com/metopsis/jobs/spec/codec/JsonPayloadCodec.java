@@ -102,6 +102,7 @@ public final class JsonPayloadCodec implements PayloadCodec {
     m.put("arguments", t.arguments());
     m.put("directories", t.directories().stream().map(Path::toString).toList());
     m.put("mediaDurationMillis", t.mediaDuration().map(Duration::toMillis).orElse(null));
+    m.put("workingDirectory", t.workingDirectory().map(Path::toString).orElse(null));
     return m;
   }
 
@@ -109,7 +110,9 @@ public final class JsonPayloadCodec implements PayloadCodec {
     return new FFmpegTask(
         strings(m, "arguments"),
         strings(m, "directories").stream().map(Path::of).toList(),
-        Optional.ofNullable(m.get("mediaDurationMillis")).map(v -> Duration.ofMillis(((Number) v).longValue())));
+        Optional.ofNullable(m.get("mediaDurationMillis")).map(v -> Duration.ofMillis(((Number) v).longValue())),
+        // absent in payloads stored before the field existed
+        Optional.ofNullable((String) m.get("workingDirectory")).map(Path::of));
   }
 
   private static Map<String, Object> ordered(Object... keyValues) {

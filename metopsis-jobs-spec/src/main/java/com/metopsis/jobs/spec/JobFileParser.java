@@ -244,7 +244,7 @@ public final class JobFileParser {
       t.problems().add(Paths.index(t.path("args"), 0), "leave out the ffmpeg executable; it is located by Metopsis");
     }
     List<Path> dirs = t.stringList("createDirectories").stream().map(this::path).toList();
-    return Optional.of(new TaskDefinition.Ffmpeg(args, dirs, t.duration("mediaDuration")));
+    return Optional.of(new TaskDefinition.Ffmpeg(args, dirs, t.duration("mediaDuration"), baseDirectory));
   }
 
   private Optional<TaskDefinition> hls(Obj t) {

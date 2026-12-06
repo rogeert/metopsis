@@ -107,6 +107,7 @@ class JobFileParserTest {
     TaskDefinition.Ffmpeg raw = assertInstanceOf(TaskDefinition.Ffmpeg.class, file.jobs().get(2).task());
     assertEquals(List.of("-i", "/srv/media/in/x.mov", "-c", "copy", "out/x.mp4"), raw.arguments());
     assertEquals(Optional.of(Duration.ofSeconds(90)), raw.mediaDuration());
+    assertEquals(BASE.toAbsolutePath(), raw.workingDirectory()); // "out/x.mp4" in args is relative to the file
   }
 
   @Test

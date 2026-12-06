@@ -1,0 +1,51 @@
+# Metopsis server. Override per environment with application-<profile>.yaml, environment
+# variables (METOPSIS_ENGINE_POOLS_NVENC=3) or --metopsis.engine.pools.nvenc=3.
+spring:
+  application:
+    name: metopsis
+  threads:
+    virtual:
+      enabled: true            # request handling and SSE streams on virtual threads
+  mvc:
+    problemdetails:
+      enabled: true            # RFC 9457 error bodies
+  lifecycle:
+    timeout-per-shutdown-phase: 45s
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics
+  endpoint:
+    health:
+      show-details: always     # the oidc profile restricts this to operators
+
+metopsis:
+  # ffmpeg:
+  #   home: /opt/ffmpeg        # unset: -Dmetopsis.ffmpeg.home, METOPSIS_FFMPEG_HOME, then PATH
+  engine:
+    pools:                     # merged over the defaults (default: half the cores, cpu: 1)
+      cpu: 1
+    shutdown-grace: 30s
+  store:
+    type: in-memory
+  server:
+    jobs-directory: .          # base for relative paths in submitted job files
+    events:
+      buffer-size: 1000
+      heartbeat: 15s
+      max-connection: 30m
+
+springdoc:
+  api-docs:
+    enabled: true              # the UI generates its types from it; the oidc profile protects it
+    path: /v3/api-docs
+
+logging:
+  level:
+    com.metopsis.ffmpeg: warn  # FFmpeg's own stderr; job logs keep the full tail

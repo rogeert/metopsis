@@ -1,0 +1,20 @@
+# Profile "oidc": bearer-token authentication against an OpenID Connect provider (e.g. Keycloak).
+# Activate with SPRING_PROFILES_ACTIVE=oidc and set METOPSIS_OIDC_ISSUER, e.g.
+# https://keycloak.example.com/realms/media
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${METOPSIS_OIDC_ISSUER}
+
+management:
+  endpoint:
+    health:
+      show-details: when-authorized
+      roles: operator
+
+metopsis:
+  server:
+    security:
+      roles-claim: realm_access.roles   # where the viewer/operator roles are in the token

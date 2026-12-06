@@ -33,19 +33,25 @@ class JsonPayloadCodecTest {
     JsonPayloadCodec codec = JsonPayloadCodec.withBuiltIns();
     FFmpegTask ffmpeg =
         new FFmpegTask(List.of("-i", "/in/a b.mkv", "-metadata", "title=\"Quote\" \\ tab\t", "/out/x.mp4"),
-            List.of(Path.of("/out")), Optional.of(Duration.ofMillis(5250)));
+            List.of(Path.of("/out")), Optional.of(Duration.ofMillis(5250)), Optional.of(Path.of("/batches")));
     EncodedPayload encoded = codec.encode(ffmpeg);
     assertEquals("ffmpeg", encoded.type());
     // Paths are stored in their native form ("\out" on Windows), JSON-escaped.
     String out = Path.of("/out").toString().replace("\\", "\\\\");
+    String batches = Path.of("/batches").toString().replace("\\", "\\\\");
     assertEquals(
         "{\"arguments\":[\"-i\",\"/in/a b.mkv\",\"-metadata\",\"title=\\\"Quote\\\" \\\\ tab\\t\",\"/out/x.mp4\"],"
-            + "\"directories\":[\"" + out + "\"],\"mediaDurationMillis\":5250}",
+            + "\"directories\":[\"" + out + "\"],\"mediaDurationMillis\":5250,\"workingDirectory\":\"" + batches + "\"}",
         encoded.json());
     assertEquals(ffmpeg, codec.decode(encoded));
 
     WriteFileTask write = new WriteFileTask(Path.of("/out/master.m3u8"), "#EXTM3U\n#EXT-X-VERSION:7\nè ");
     assertEquals(write, codec.decode(codec.encode(write)));
+
+    // payloads stored before workingDirectory existed still decode
+    assertEquals(
+        new FFmpegTask(List.of("-version"), List.of(), Optional.empty()),
+        codec.decode(new EncodedPayload("ffmpeg", "{\"arguments\":[\"-version\"],\"directories\":[]}")));
 
     FFmpegTask noDuration = new FFmpegTask(List.of("-version"), List.of(), Optional.empty());
     assertEquals(noDuration, codec.decode(codec.encode(noDuration)));

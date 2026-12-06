@@ -1,0 +1,202 @@
+package com.metopsis.server.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.metopsis.api.CancellationView;
+import com.metopsis.api.JobState;
+import com.metopsis.api.JobView;
+import com.metopsis.api.LogLineView;
+import com.metopsis.api.PoolView;
+import com.metopsis.api.SubmissionView;
+import com.metopsis.api.ValidationView;
+import com.metopsis.jobs.Job;
+import com.metopsis.jobs.JobEngine;
+import com.metopsis.jobs.JobId;
+import com.metopsis.jobs.JobQuery;
+import com.metopsis.jobs.JobStatus;
+import com.metopsis.server.TestSupport;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
+
+@SpringBootTest(properties = {"metopsis.engine.poll-interval=50ms", "metopsis.engine.shutdown-grace=200ms"})
+@AutoConfigureMockMvc
+@EnabledIf("com.metopsis.server.TestSupport#ffmpegAvailable")
+class JobsApiTest {
+
+  private static final Path DIR = TestSupport.tempDirectory();
+  private static final MediaType YAML = MediaType.parseMediaType("application/yaml");
+
+  @DynamicPropertySource
+  static void properties(DynamicPropertyRegistry registry) {
+    registry.add("metopsis.server.jobs-directory", DIR::toString);
+  }
+
+  @Autowired MockMvc mvc;
+  @Autowired JsonMapper json;
+  @Autowired JobEngine engine;
+
+  private MockHttpServletResponse call(RequestBuilder request) throws Exception {
+    return mvc.perform(request).andReturn().getResponse();
+  }
+
+  private <T> T read(MockHttpServletResponse response, Class<T> type) throws Exception {
+    return json.readValue(response.getContentAsString(), type);
+  }
+
+  private <T> T read(MockHttpServletResponse response, TypeReference<T> type) throws Exception {
+    return json.readValue(response.getContentAsString(), type);
+  }
+
+  private Job awaitTerminal(String id) throws Exception {
+    return engine.whenTerminal(JobId.parse(id)).get(30, TimeUnit.SECONDS);
+  }
+
+  private void awaitRunning(String id) throws InterruptedException {
+    long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+    while (engine.find(JobId.parse(id)).orElseThrow().status() != JobStatus.RUNNING) {
+      assertTrue(System.nanoTime() < deadline, "job did not start");
+      Thread.sleep(20);
+    }
+  }
+
+  @Test
+  void submittedYamlRunsAndExposesStateTaskAndLog() throws Exception {
+    MockHttpServletResponse created = call(post("/api/jobs").contentType(YAML).content(TestSupport.encodeJob("api", "gen")));
+    assertEquals(201, created.getStatus(), created.getContentAsString());
+    SubmissionView submission = read(created, SubmissionView.class);
+    assertEquals("api", submission.group());
+    String id = submission.jobs().getFirst().id();
+
+    assertEquals(JobStatus.SUCCEEDED, awaitTerminal(id).status(), () -> engine.find(JobId.parse(id)).toString());
+    assertTrue(Files.size(DIR.resolve("out/gen.mp4")) > 0);
+
+    JobView job = read(call(get("/api/jobs/{id}", id)), JobView.class);
+    assertEquals(JobState.SUCCEEDED, job.status());
+    assertEquals("ffmpeg", job.task().type());
+    assertTrue(((List<?>) job.task().payload().get("arguments")).contains("testsrc2=size=320x240:rate=25:duration=1"));
+    assertEquals(Map.of("job", "gen"), job.labels());
+    assertTrue(job.finishedAt() != null && job.startedAt() != null);
+
+    List<JobView> listed =
+        read(call(get("/api/jobs").param("status", "SUCCEEDED").param("group", "api").param("label", "job=gen")), new TypeReference<>() {});
+    assertTrue(listed.stream().anyMatch(j -> j.id().equals(id)), listed.toString());
+
+    List<LogLineView> log = read(call(get("/api/jobs/{id}/log", id)), new TypeReference<>() {});
+    assertTrue(log.getFirst().message().startsWith("ffmpeg -f lavfi -i testsrc2"), log.getFirst().message());
+    assertEquals(List.of(), read(call(get("/api/jobs/{id}/log", id).param("after", Long.toString(log.getLast().sequence()))),
+        new TypeReference<List<LogLineView>>() {}));
+  }
+
+  @Test
+  void validateAcceptsJsonAndSubmitsNothing() throws Exception {
+    String jsonFile = """
+        {"apiVersion": "metopsis/v1", "kind": "JobBatch", "group": "dry",
+         "jobs": [{"id": "x", "task": {"type": "ffmpeg", "args": ["-f", "lavfi", "-i", "testsrc2=duration=1", "-f", "null", "-"]}}]}
+        """;
+    int before = engine.query(JobQuery.all()).size();
+    MockHttpServletResponse response = call(post("/api/jobs:validate").contentType(MediaType.APPLICATION_JSON).content(jsonFile));
+    assertEquals(200, response.getStatus(), response.getContentAsString());
+    ValidationView validation = read(response, ValidationView.class);
+    assertEquals("dry", validation.group());
+    assertEquals("x", validation.jobs().getFirst().key());
+    assertEquals(before, engine.query(JobQuery.all()).size());
+  }
+
+  @Test
+  void invalidJobFilesListEveryProblemWithItsPath() throws Exception {
+    String bad = """
+        apiVersion: metopsis/v2
+        kind: JobBatch
+        jobs:
+          - id: a
+            task: { type: ffmpeg }
+        """;
+    MockHttpServletResponse response = call(post("/api/jobs").contentType(YAML).content(bad));
+    assertEquals(400, response.getStatus());
+    assertEquals("application/problem+json", response.getContentType());
+    Map<String, Object> problem = read(response, new TypeReference<>() {});
+    List<Map<String, String>> problems = json.convertValue(problem.get("problems"), new TypeReference<>() {});
+    assertTrue(problems.size() >= 2, problems.toString());
+    assertTrue(problems.stream().allMatch(p -> p.get("path") != null && p.get("message") != null), problems.toString());
+    assertTrue(problems.stream().anyMatch(p -> p.get("path").equals("apiVersion")), problems.toString());
+    assertTrue(problems.stream().anyMatch(p -> p.get("path").equals("jobs[0].task.args")), problems.toString());
+  }
+
+  @Test
+  void theServerEnvironmentIsNotReadableButRequestVariablesAre() throws Exception {
+    // values with ${...} inside flow lists must be quoted (TestSupport quotes the output)
+    String file = TestSupport.encodeJob("vars", "clip").replace("\"out/clip.mp4\"", "\"out/${name}.mp4\"");
+    MockHttpServletResponse withEnv = call(post("/api/jobs:validate").contentType(YAML).content(file.replace("${name}", "${env:PATH}")));
+    assertEquals(400, withEnv.getStatus());
+    assertTrue(withEnv.getContentAsString().contains("environment variable 'PATH' is not defined"), withEnv.getContentAsString());
+
+    MockHttpServletResponse withVar = call(post("/api/jobs:validate").contentType(YAML).content(file).param("var", "name=clip"));
+    assertEquals(200, withVar.getStatus(), withVar.getContentAsString());
+    assertEquals(400, call(post("/api/jobs:validate").contentType(YAML).content(file).param("var", "oops")).getStatus());
+  }
+
+  @Test
+  void cancelRetryAndGroupCancel() throws Exception {
+    SubmissionView submission = read(call(post("/api/jobs").contentType(YAML).content(TestSupport.endlessJob("live"))), SubmissionView.class);
+    String id = submission.jobs().getFirst().id();
+    awaitRunning(id);
+
+    MockHttpServletResponse running = call(post("/api/jobs/{id}/retry", id));
+    assertEquals(409, running.getStatus(), "a running job cannot be retried");
+
+    assertEquals(200, call(post("/api/jobs/{id}/cancel", id)).getStatus());
+    assertEquals(JobStatus.CANCELLED, awaitTerminal(id).status());
+    assertEquals(409, call(post("/api/jobs/{id}/cancel", id)).getStatus(), "already finished");
+
+    MockHttpServletResponse retried = call(post("/api/jobs/{id}/retry", id));
+    assertEquals(201, retried.getStatus());
+    JobView copy = read(retried, JobView.class);
+    assertNotEquals(id, copy.id());
+    assertEquals("live", copy.group());
+    awaitRunning(copy.id());
+
+    assertEquals(new CancellationView(1), read(call(post("/api/groups/{group}/cancel", "live")), CancellationView.class));
+    assertEquals(JobStatus.CANCELLED, awaitTerminal(copy.id()).status());
+  }
+
+  @Test
+  void badIdsAndParameters() throws Exception {
+    assertEquals(404, call(get("/api/jobs/{id}", JobId.random().toString())).getStatus());
+    assertEquals(400, call(get("/api/jobs/{id}", "not-a-uuid")).getStatus());
+    assertEquals(400, call(get("/api/jobs").param("limit", "0")).getStatus());
+    assertEquals(400, call(get("/api/jobs").param("status", "DANCING")).getStatus());
+    assertEquals(400, call(get("/api/jobs").param("label", "novalue")).getStatus());
+  }
+
+  @Test
+  void poolsAndHealth() throws Exception {
+    List<PoolView> pools = read(call(get("/api/pools")), new TypeReference<>() {});
+    assertTrue(pools.stream().anyMatch(p -> p.name().equals("default") && p.capacity() > 0), pools.toString());
+
+    MockHttpServletResponse health = call(get("/actuator/health"));
+    assertEquals(200, health.getStatus());
+    Map<String, Object> body = read(health, new TypeReference<>() {});
+    assertEquals("UP", ((Map<?, ?>) ((Map<?, ?>) body.get("components")).get("metopsis")).get("status"), body.toString());
+  }
+}

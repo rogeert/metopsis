@@ -87,13 +87,20 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
 
     String type();
 
-    /** A raw FFmpeg invocation. */
-    record Ffmpeg(List<String> arguments, List<Path> createDirectories, Optional<Duration> mediaDuration)
+    /**
+     * A raw FFmpeg invocation.
+     *
+     * @param workingDirectory the job file's directory: relative paths in {@code args} resolve
+     *     against it, like those in {@code createDirectories}
+     */
+    record Ffmpeg(
+        List<String> arguments, List<Path> createDirectories, Optional<Duration> mediaDuration, Path workingDirectory)
         implements TaskDefinition {
       public Ffmpeg {
         arguments = List.copyOf(arguments);
         createDirectories = List.copyOf(createDirectories);
         Objects.requireNonNull(mediaDuration);
+        Objects.requireNonNull(workingDirectory);
       }
 
       @Override

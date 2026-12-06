@@ -36,13 +36,14 @@ public final class FFmpegTaskHandler implements TaskHandler<FFmpegTask> {
     }
     Duration total = task.mediaDuration().orElse(null);
     context.log(LogLevel.INFO, "ffmpeg " + String.join(" ", task.arguments()));
-    ffmpeg
-        .runArguments(
-            task.arguments(),
-            ExecutionOptions.defaults()
-                .onProgress(p -> context.reportProgress(toJobProgress(p, total)))
-                .onLog(line -> context.log(line.level(), line.message())))
-        .orThrow();
+    ExecutionOptions options =
+        ExecutionOptions.defaults()
+            .onProgress(p -> context.reportProgress(toJobProgress(p, total)))
+            .onLog(line -> context.log(line.level(), line.message()));
+    if (task.workingDirectory().isPresent()) {
+      options = options.withWorkingDirectory(task.workingDirectory().get());
+    }
+    ffmpeg.runArguments(task.arguments(), options).orThrow();
   }
 
   static JobProgress toJobProgress(Progress p, Duration total) {

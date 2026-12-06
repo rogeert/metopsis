@@ -95,7 +95,8 @@ public final class JobFileCompiler {
             expandHls(job, plan, pending, exits);
           }
           case TaskDefinition.Ffmpeg ff -> {
-            FFmpegTask task = new FFmpegTask(ff.arguments(), ff.createDirectories(), ff.mediaDuration());
+            FFmpegTask task =
+                new FFmpegTask(ff.arguments(), ff.createDirectories(), ff.mediaDuration(), Optional.of(ff.workingDirectory()));
             single(job, job.pool().orElse(JobSpec.DEFAULT_POOL), task, pending, exits);
           }
           case TaskDefinition.Thumbnails th -> {
