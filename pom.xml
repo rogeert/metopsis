@@ -34,7 +34,7 @@
     <properties>
         <!-- Target platform. Override locally with -Djava.release=NN only for experiments;
              the published artifacts are built for this release. -->
-        <java.release>28</java.release>
+        <java.release>25</java.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 

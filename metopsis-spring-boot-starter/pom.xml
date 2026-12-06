@@ -38,6 +38,14 @@
             <artifactId>spring-boot-health</artifactId>
             <optional>true</optional>
         </dependency>
+        <!-- Compile-time only: Health is annotated with @JsonInclude; without the annotation
+             classes javac (25) warns under lint "classfile", which -Werror makes fatal.
+             Applications get them at runtime through their JSON stack. -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-annotations</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-core</artifactId>

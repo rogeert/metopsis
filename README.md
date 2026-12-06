@@ -1,6 +1,6 @@
 # Metopsis
 
-**Transform your view.** A modern Java toolkit for FFmpeg-based media processing, built for Java 28
+**Transform your view.** A modern Java toolkit for FFmpeg-based media processing, built for Java 25 (LTS)
 and FFmpeg 8.
 
 > Status, decisions and roadmap: [`HANDOFF.md`](HANDOFF.md). Working rules for Claude Code:
@@ -182,7 +182,7 @@ examples, Spring Boot's default in the server). Loggers:
 
 ## Building
 
-Requires JDK 28 (early access until GA, March 2027) and Maven 3.9+.
+Requires JDK 25+ and Maven 3.9+.
 
 ```bash
 mvn verify                                       # unit + integration tests (needs ffmpeg)

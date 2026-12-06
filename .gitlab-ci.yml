@@ -1,11 +1,10 @@
 # Metopsis CI
 #
-# JAVA_IMAGE must provide JDK 28 (early-access until GA in March 2027) and Maven 3.9+.
-# Set it as a CI/CD variable, e.g. to an internal image built from a JDK 28 EA tarball.
+# JAVA_IMAGE must provide JDK 25+ and Maven 3.9+ (override it as a CI/CD variable).
 # FFMPEG_HOME points to a directory holding ffmpeg 8.x and ffprobe binaries (static build).
 
 variables:
-  JAVA_IMAGE: "registry.example.com/build/maven-jdk28-ea:latest"
+  JAVA_IMAGE: "maven:3.9-eclipse-temurin-25"
   MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
   MAVEN_CLI_OPTS: "--batch-mode --errors --show-version"
 

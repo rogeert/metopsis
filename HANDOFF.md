@@ -58,6 +58,10 @@ Phases 0–5 were written in browser sessions (JDK 21, FFmpeg 6.1, no Maven Cent
 - All parent-POM plugin/dependency versions resolve from Maven Central as written.
 - JDK 28 EA: compiles with `-Xlint:all -Werror`; JPMS + Surefire patching works (no
   `useModulePath` change needed).
+- **JDK 25 (Corretto 25.0.1), after the switch to release 25:** full `mvn verify` green, 149 tests.
+  javac 25 reported a `classfile` lint warning that javac 28 EA did not (Boot's `Health` carries
+  `@JsonInclude`; the starter now has `jackson-annotations` as `provided`). This was also the
+  IntelliJ "warnings found and -Werror specified" failure.
 - FFmpeg 8: progress keys, `[level]` log prefixes, fatal-line detection, probing, HLS muxer
   options, single-pass and per-rendition packaging (all 15 integration tests).
 - Group cancel kills the whole FFmpeg process tree on Windows, including through the Chocolatey
@@ -103,7 +107,7 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 
 | Topic | Decision |
 |---|---|
-| Java | **JDK 28** target (`StructuredTaskScope` final there, JEP 543). JDK 27 only has it as 7th preview. No `--enable-preview` |
+| Java | **JDK 25 (LTS)** target, changed from JDK 28 EA on 2026-12-06: GA builds, IDE/formatter/CI support. The code used nothing newer than 25. `StructuredTaskScope` (final in 28) stays a later option. No `--enable-preview` |
 | FFmpeg integration | **CLI process wrapper** (`ProcessBuilder`), not FFM/JavaCPP bindings |
 | Jaffree scope | Replicate what it does but with a better design: file/URL I/O, filtergraphs, progress, ffprobe, capabilities. **Still todo**: stdin/stdout pipe adapters and frame-level (NUT) I/O; see §7 |
 | Job topology | **Abstract**: one engine works in-memory, persistent, or distributed via the `JobStore` SPI |
@@ -256,14 +260,14 @@ one `EventSource` hook that patches the query cache.
 - HDR on GPU profiles (libplacebo/`tonemap_opencl`), HDR10 passthrough for HEVC/AV1, DASH manifests,
   a `transcode` task type, runtime (not compile-time) HLS planning for inputs produced by earlier
   jobs.
-- When JDK 28 is GA: optional `StructuredTaskScope` inside the engine (no API change).
+- When JDK 28 is GA (March 2027) and we move to it: optional `StructuredTaskScope` inside the engine (no API change).
 
 ---
 
 ## 8. Where things are
 
 ```
-pom.xml                                  parent: java.release=28, versions, enforcer, -Pformat, -Prelease
+pom.xml                                  parent: java.release=25, versions, enforcer, -Pformat, -Prelease
 metopsis-core/…/core/                    FFmpeg, FFprobe, FFmpegBinary, Version, Capabilities
               …/core/command/            FFmpegCommand, Input, Output, Option, StreamSpecifier, GlobalOptions
               …/core/filter/             Filter, FilterChain, FilterGraph, Filters, FilterEscaping
@@ -289,17 +293,17 @@ metopsis-server/…/server/api/            JobsController, JobViews, ApiExceptio
                 …/server/security/       SecurityConfiguration (oidc profile), JwtRolesConverter
                 resources/               application.yaml, application-oidc.yaml
 examples/jobs/movie.yaml                 annotated job file
-.gitlab-ci.yml                           needs a JDK 28 EA image (JAVA_IMAGE variable) and FFmpeg 8
+.gitlab-ci.yml                           `maven:3.9-eclipse-temurin-25` (JAVA_IMAGE variable) and FFmpeg 8
 ```
 
 ---
 
 ## 9. Environment for local work
-- JDK 28 EA, Maven 3.9+, FFmpeg 8.x with `ffmpeg` and `ffprobe` in the same directory
+- JDK 25+, Maven 3.9+, FFmpeg 8.x with `ffmpeg` and `ffprobe` in the same directory
   (`METOPSIS_FFMPEG_HOME`, `-Dmetopsis.ffmpeg.home`, or `PATH`).
 - `mvn verify -pl '!metopsis-it'` runs without FFmpeg; tests needing FFmpeg skip themselves.
 - Node 22+ for the UI phase.
-- **This Windows machine**: `java` on PATH is JDK 25; JDK 28 EA lives in
-  `C:\Users\roger\.jdks\openjdk-ea-28-ea+27-2330`. Build with
-  `JAVA_HOME` pointing there (the enforcer rejects < 28). FFmpeg 8.0 comes from Chocolatey
+- **This Windows machine**: `java` on PATH is Corretto 25.0.1
+  (`C:\Program Files\Amazon Corretto\jdk25.0.1_8`), which is what builds now; IntelliJ's project
+  SDK must be a JDK 25. FFmpeg 8.0 comes from Chocolatey
   (`C:\ProgramData\chocolatey\bin`, shims). git: LF line endings pinned by `.gitattributes`.

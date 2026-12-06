@@ -17,7 +17,7 @@ If an argument is given, verify only that module: `mvn -q -pl <module> -am verif
    - *Resolution errors* (plugin/dependency not found): check the real latest version
      (`mvn versions:display-plugin-updates versions:display-dependency-updates`) and fix the
      property in the parent `pom.xml`.
-   - *Compiler errors on JDK 28*: fix the code; don't lower `java.release` or drop `-Werror`.
+   - *Compiler errors on a new JDK*: fix the code; don't lower `java.release` or drop `-Werror`.
    - *JPMS/Surefire test errors*: try `<useModulePath>false</useModulePath>` for that plugin before
      restructuring.
    - *FFmpeg behaviour differences* (8.x vs the 6.1 the code was verified with): reproduce with the

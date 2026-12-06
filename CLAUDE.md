@@ -1,6 +1,6 @@
 # Metopsis
 
-Java 28 multi-module Maven project: an FFmpeg CLI wrapper replacing Jaffree (`metopsis-core`), media
+Java 25 (LTS) multi-module Maven project: an FFmpeg CLI wrapper replacing Jaffree (`metopsis-core`), media
 recipes (`metopsis-media`), a job engine (`metopsis-jobs`), YAML job files (`metopsis-jobs-spec`), a
 CLI (`metopsis-cli`), a Spring Boot server (`metopsis-api`, `-spring-boot-starter`,
 `-server`), with a React/shadcn UI to come.
