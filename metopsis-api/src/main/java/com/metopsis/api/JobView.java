@@ -1,0 +1,59 @@
+package com.metopsis.api;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * A job snapshot.
+ *
+ * @param group null for jobs submitted outside a group
+ * @param attempt the current or last attempt; 0 before the first start
+ * @param dependsOn ids of the jobs this one waits for
+ * @param cancelRequested a cancel was requested while running; the job stops shortly
+ * @param queuedAt null while waiting for dependencies
+ * @param startedAt null until the first attempt starts
+ * @param finishedAt null until the job is terminal
+ * @param notBefore null unless a retry is backing off
+ * @param worker the worker running (or that last ran) the job; null before the first start
+ * @param error the last failure reason; null if none
+ * @param progress null until the running task reports progress
+ * @param version increases with every change; a newer snapshot always has a higher version
+ */
+public record JobView(
+    String id,
+    String group,
+    String name,
+    JobState status,
+    int priority,
+    String pool,
+    Map<String, String> labels,
+    int attempt,
+    int maxAttempts,
+    List<String> dependsOn,
+    boolean cancelRequested,
+    Instant createdAt,
+    Instant updatedAt,
+    Instant queuedAt,
+    Instant startedAt,
+    Instant finishedAt,
+    Instant notBefore,
+    String worker,
+    String error,
+    ProgressView progress,
+    TaskView task,
+    long version) {
+
+  public JobView {
+    Objects.requireNonNull(id, "id");
+    Objects.requireNonNull(name, "name");
+    Objects.requireNonNull(status, "status");
+    Objects.requireNonNull(pool, "pool");
+    labels = Map.copyOf(labels);
+    dependsOn = List.copyOf(dependsOn);
+    Objects.requireNonNull(createdAt, "createdAt");
+    Objects.requireNonNull(updatedAt, "updatedAt");
+    Objects.requireNonNull(task, "task");
+  }
+}

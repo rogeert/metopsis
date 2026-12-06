@@ -19,12 +19,12 @@
         <module>metopsis-media</module>
         <module>metopsis-jobs</module>
         <module>metopsis-jobs-spec</module>
+        <module>metopsis-api</module>
         <module>metopsis-cli</module>
         <module>metopsis-examples</module>
         <module>metopsis-it</module>
         <!-- Next phases:
         <module>metopsis-library</module>
-        <module>metopsis-api</module>
         <module>metopsis-spring-boot-starter</module>
         <module>metopsis-server</module>
         <module>metopsis-ui</module>
@@ -97,6 +97,11 @@
             <dependency>
                 <groupId>com.metopsis</groupId>
                 <artifactId>metopsis-jobs-spec</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.metopsis</groupId>
+                <artifactId>metopsis-api</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
