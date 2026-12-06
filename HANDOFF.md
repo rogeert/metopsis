@@ -120,6 +120,7 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 | UI | React + shadcn/ui (shadcn components first, custom only where shadcn has none), **bundled in the Spring Boot jar** |
 | Live updates | **SSE** (server→browser), commands via REST |
 | Auth | **Pluggable, off by default**; optional OIDC resource-server profile (Keycloak works), roles `viewer` / `operator` |
+| Network binding | The server listens on **all interfaces** by default, with or without `oidc` (decided 2026-12-06, localhost-only rejected). Without `oidc` it is meant for a trusted network: anyone who reaches it can run arbitrary FFmpeg jobs as the server user |
 | JPMS + Spring | Libraries (incl. `metopsis-api`) are JPMS modules; **the starter and server run on the classpath** without `module-info` (Spring's reflection and Boot's fat jar fight JPMS for no gain) |
 | Config files | Spring config is **YAML only** (`application.yaml`, `application-<profile>.yaml`); no `.properties` |
 | Version info | The CLI reads its version from the jar manifest (`Implementation-Version`), no filtered resource |
@@ -224,11 +225,9 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
 - Retry endpoint: a new `JobEngine.resubmit(JobId)` (copy spec, new id, same group).
 
 ### 7.1a Open questions for the user (from the Phase 6 review)
-1. **Open mode is network-wide.** Without `oidc`, anyone who reaches port 8080 can submit raw
-   `ffmpeg` args: write any file the server user can, read local files (lavfi `movie=`), fetch
-   URLs (probing at validate time = SSRF). `jobs-directory` is a base, not a jail. Proposed:
-   bind `127.0.0.1` unless `oidc` is on (explicit opt-in otherwise), and optionally a path
-   allow-list under `jobs-directory` plus `-protocol_whitelist file,pipe` for API job files.
+1. ~~Bind to localhost in open mode~~: rejected, see §4 "Network binding". Still open, optional:
+   a path allow-list under `jobs-directory` plus `-protocol_whitelist file,pipe` for job files
+   submitted over the API (limits what an open server can be made to read, write or fetch).
 2. **SSE auth for the UI.** Under `oidc`, a browser `EventSource` cannot send a bearer token, so
    `/api/events` would be 401 for the UI. Choose: fetch-based SSE client in the UI
    (`@microsoft/fetch-event-source`, sends `Last-Event-ID` too), or a short-lived ticket query
