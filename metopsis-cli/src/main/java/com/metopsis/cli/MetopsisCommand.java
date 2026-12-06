@@ -1,8 +1,6 @@
 package com.metopsis.cli;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.util.Properties;
+import java.util.Objects;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -26,17 +24,13 @@ final class MetopsisCommand implements Callable<Integer> {
     return ExitCodes.INVALID;
   }
 
+  /** The version comes from the jar manifest; "dev" when running from classes (IDE, tests). */
   static final class Version implements CommandLine.IVersionProvider {
     @Override
-    public String[] getVersion() throws IOException {
-      Properties p = new Properties();
-      try (InputStream in = Version.class.getResourceAsStream("/com/metopsis/cli/version.properties")) {
-        if (in != null) {
-          p.load(in);
-        }
-      }
+    public String[] getVersion() {
+      String version = Objects.requireNonNullElse(MetopsisCommand.class.getPackage().getImplementationVersion(), "dev");
       return new String[] {
-        "metopsis " + p.getProperty("version", "dev"),
+        "metopsis " + version,
         "Java " + Runtime.version() + " (" + System.getProperty("java.vendor") + ")"
       };
     }
