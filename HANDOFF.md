@@ -101,8 +101,13 @@ login (PKCE, refresh, logout) never ran against a real Keycloak.**
    tree-kill escalation with a process that ignores `q` has therefore only run on Linux (in the
    sandbox). On Windows there is no SIGTERM (`destroy()` = `TerminateProcess`). The cancel path is
    covered by `JobsIT`, but not the escalation stages one by one. Run on Linux CI or port the test.
-2. **Hardware profiles** (NVENC, VAAPI, QSV, VideoToolbox) and **libsvtav1**: option names come from
-   FFmpeg documentation as remembered. Only CPU + H.264 ran end to end.
+2. **Hardware profiles** (VAAPI, QSV, VideoToolbox, NVENC HEVC/AV1) and **libsvtav1**: option names
+   come from FFmpeg documentation as remembered. Verified: CPU + H.264, and **NVENC + H.264**
+   (2026-12-06, RTX 4070 Ti, driver 621.40, Windows, FFmpeg 8): the zero-copy path (`-hwaccel cuda
+   -hwaccel_output_format cuda`, HEVC 1080p source, `scale_cuda`, `h264_nvenc` p5/hq/vbr) ran
+   single-pass HLS with two audio tracks at ~25x real time; segments probe as H.264 High 1280x690.
+   Seen there: when a job is stopped (timeout), the CLI progress line jumps to 100% before the
+   failure; cosmetic, not fixed.
 3. **HDR tone mapping** (zscale/tonemap) was never executed.
 4. **Linux/macOS with FFmpeg 8**: the local machine is Windows; the GitLab CI (Linux) has not run.
 5. Plugin/dependency versions resolve, but nobody checked for newer ones
