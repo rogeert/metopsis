@@ -86,8 +86,9 @@ class JobFileParserTest {
     assertEquals(Map.of("owner", "rogeert"), movie.labels());
 
     TaskDefinition.Hls hls = assertInstanceOf(TaskDefinition.Hls.class, movie.task());
-    assertEquals(Path.of("/srv/media/in/movie.mkv"), hls.input());
-    assertEquals(Path.of("/batches/out/movie"), hls.output()); // relative to the file
+    // Absolute on the running OS: "/srv/..." is drive-relative on Windows and resolves to "C:\srv\...".
+    assertEquals(Path.of("/srv/media/in/movie.mkv").toAbsolutePath(), hls.input());
+    assertEquals(BASE.toAbsolutePath().resolve("out/movie"), hls.output()); // relative to the file
     assertEquals(List.of("1080p", "720p", "tiny"), hls.ladder().rungs().stream().map(r -> r.name()).toList());
     assertEquals(VideoCodec.HEVC, hls.codec());
     assertEquals(new Nvenc(1, EncoderSpeed.QUALITY, true), hls.hardware());

@@ -58,6 +58,20 @@ class VersionAndCapabilitiesTest {
         """;
     assertEquals(Set.of("abench", "scale", "testsrc2"), Capabilities.parseFilters(filters));
 
+    // FFmpeg 8 has two flag columns (no "C" command-support column).
+    String filtersV8 =
+        """
+        Filters:
+          T.. = Timeline support
+          .S. = Slice threading
+          | = Source or sink filter
+         TS aap               AA->A      Apply Affine Projection algorithm to first audio stream.
+         .. scale             V->V       Scale the input video size and/or convert the image format.
+         .. split             V->N       Pass on the input to N video outputs.
+         .. testsrc2          |->V       Generate another test pattern.
+        """;
+    assertEquals(Set.of("aap", "scale", "split", "testsrc2"), Capabilities.parseFilters(filtersV8));
+
     assertEquals(
         Set.of("cuda", "vaapi"),
         Capabilities.parseHardwareAccelerations("Hardware acceleration methods:\ncuda\nvaapi\n\n"));

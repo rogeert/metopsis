@@ -28,6 +28,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -117,10 +118,16 @@ class JobsIT {
     }
   }
 
+  /** Counts {@code ffmpeg} / {@code ffmpeg.exe} descendants, shims (e.g. Chocolatey's) included. */
   private static long ffmpegChildren() {
     return ProcessHandle.current().descendants()
         .filter(ProcessHandle::isAlive)
-        .filter(p -> p.info().command().map(c -> c.endsWith("ffmpeg")).orElse(false))
+        .filter(p -> p.info().command().map(JobsIT::isFfmpeg).orElse(false))
         .count();
+  }
+
+  private static boolean isFfmpeg(String command) {
+    Path name = Path.of(command).getFileName();
+    return name != null && name.toString().toLowerCase(Locale.ROOT).matches("ffmpeg(\\.exe)?");
   }
 }

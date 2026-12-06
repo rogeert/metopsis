@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.metopsis.core.command.FFmpegCommand;
+import com.metopsis.core.command.FilePaths;
 import com.metopsis.core.command.Input;
 import com.metopsis.core.command.Output;
 import com.metopsis.core.command.StreamSpecifier;
@@ -107,7 +108,7 @@ class ExecutionIT {
                         .option("-hls_time", "2")
                         .option("-hls_playlist_type", "vod")
                         .option("-hls_segment_type", "fmp4")
-                        .option("-hls_segment_filename", out.resolve("v%v/seg_%05d.m4s").toString())
+                        .option("-hls_segment_filename", FilePaths.argument(out.resolve("v%v/seg_%05d.m4s")))
                         .option("-master_pl_name", "master.m3u8")
                         .option("-var_stream_map", "v:0,a:0 v:1,a:1")))
         .orThrow();

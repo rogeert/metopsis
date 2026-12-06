@@ -17,6 +17,11 @@ import java.util.Objects;
  *     .withAudio(AudioSettings.defaults().withLanguages("ita", "eng"));
  * }</pre>
  *
+ * <p>{@code source} and {@code outputDirectory} are made absolute and normalized here, so every
+ * path derived from them (playlists, segment patterns, subtitle files) is consistent no matter how
+ * the caller spelled them. This reads only the working directory, never the file system, so
+ * planning stays pure.
+ *
  * @param subtitles whether text subtitle tracks are exported as WebVTT renditions
  * @param segmentDuration target segment length; key frames are forced on these boundaries
  */
@@ -42,6 +47,8 @@ public record HlsRequest(
     Objects.requireNonNull(segmentDuration, "segmentDuration");
     Objects.requireNonNull(segmentFormat, "segmentFormat");
     Objects.requireNonNull(strategy, "strategy");
+    source = source.toAbsolutePath().normalize();
+    outputDirectory = outputDirectory.toAbsolutePath().normalize();
     if (segmentDuration.compareTo(Duration.ofSeconds(1)) < 0) {
       throw new IllegalArgumentException("segmentDuration must be at least 1 s");
     }

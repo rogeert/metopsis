@@ -36,9 +36,11 @@ class JsonPayloadCodecTest {
             List.of(Path.of("/out")), Optional.of(Duration.ofMillis(5250)));
     EncodedPayload encoded = codec.encode(ffmpeg);
     assertEquals("ffmpeg", encoded.type());
+    // Paths are stored in their native form ("\out" on Windows), JSON-escaped.
+    String out = Path.of("/out").toString().replace("\\", "\\\\");
     assertEquals(
         "{\"arguments\":[\"-i\",\"/in/a b.mkv\",\"-metadata\",\"title=\\\"Quote\\\" \\\\ tab\\t\",\"/out/x.mp4\"],"
-            + "\"directories\":[\"/out\"],\"mediaDurationMillis\":5250}",
+            + "\"directories\":[\"" + out + "\"],\"mediaDurationMillis\":5250}",
         encoded.json());
     assertEquals(ffmpeg, codec.decode(encoded));
 

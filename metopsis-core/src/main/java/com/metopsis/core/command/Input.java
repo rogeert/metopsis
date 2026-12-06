@@ -23,7 +23,7 @@ public record Input(String url, List<Option> options) {
   }
 
   public static Input of(Path path) {
-    return new Input(path.toAbsolutePath().toString(), List.of());
+    return new Input(FilePaths.argument(path), List.of());
   }
 
   public static Input of(String url) {

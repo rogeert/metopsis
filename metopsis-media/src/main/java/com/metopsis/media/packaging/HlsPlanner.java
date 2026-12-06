@@ -1,5 +1,6 @@
 package com.metopsis.media.packaging;
 
+import com.metopsis.core.command.FilePaths;
 import com.metopsis.core.command.FFmpegCommand;
 import com.metopsis.core.command.GlobalOptions;
 import com.metopsis.core.command.Input;
@@ -315,7 +316,7 @@ public final class HlsPlanner {
         .option("-hls_playlist_type", "vod")
         .option("-hls_flags", "independent_segments")
         .option("-hls_segment_type", format.ffmpegName())
-        .option("-hls_segment_filename", segmentDirectory.resolve("seg_%05d." + format.extension()).toString());
+        .option("-hls_segment_filename", FilePaths.argument(segmentDirectory.resolve("seg_%05d." + format.extension())));
   }
 
   private static String seconds(Duration duration) {

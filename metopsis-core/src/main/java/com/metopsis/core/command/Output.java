@@ -26,7 +26,7 @@ public record Output(String url, List<MapTarget> maps, List<Option> options) {
   }
 
   public static Output to(Path path) {
-    return new Output(path.toAbsolutePath().toString(), List.of(), List.of());
+    return new Output(FilePaths.argument(path), List.of(), List.of());
   }
 
   public static Output to(String url) {

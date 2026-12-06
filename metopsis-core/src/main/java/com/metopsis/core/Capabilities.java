@@ -15,8 +15,11 @@ public record Capabilities(
   /** {@code " V....D libx264   description"} in {@code -encoders}/{@code -decoders}. */
   private static final Pattern CODEC_LINE = Pattern.compile("^ [VASD][A-Z.]{5} (\\S+)");
 
-  /** {@code " T.C scale   V->V   description"} in {@code -filters}. */
-  private static final Pattern FILTER_LINE = Pattern.compile("^ [T.][S.][C.] (\\S+)\\s+\\S+->\\S+");
+  /**
+   * {@code " T.C scale   V->V   description"} in {@code -filters} up to FFmpeg 7; FFmpeg 8 dropped
+   * the command-support column ({@code " TS scale   V->V"}), so the third flag is optional.
+   */
+  private static final Pattern FILTER_LINE = Pattern.compile("^ [T.][S.][C.]? (\\S+)\\s+\\S+->\\S+");
 
   public Capabilities {
     hardwareAccelerations = Set.copyOf(hardwareAccelerations);

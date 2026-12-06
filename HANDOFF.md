@@ -42,44 +42,55 @@ deliberately **not** ported; see §5 for why.
 | `metopsis-ui` | **todo** | React + Vite + TS + shadcn/ui, built into the server's static resources |
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
-Size: ~13k lines of Java. Test counts at handoff: core 34, hls 3, media 22, jobs 15, jobs-spec 10,
-cli 5 (real FFmpeg), integration 15.
+Size: ~13k lines of Java. Test counts (2026-12-06, `mvn verify` green): core 36 (4 skipped on
+Windows, see §3), hls 3, media 23, jobs 15, jobs-spec 10, cli 5 (real FFmpeg), integration 15.
 
 ---
 
 ## 3. Verification status — READ THIS FIRST
 
-The previous sessions ran in a sandbox **without Maven Central access, with JDK 21 and FFmpeg 6.1**
-(not JDK 28 / FFmpeg 8). Everything was verified by:
+Phases 0–5 were written in browser sessions (JDK 21, FFmpeg 6.1, no Maven Central). On
+**2026-12-06** the project moved to a local Windows 11 machine and **`mvn verify` ran green** with
+**JDK 28-ea+27**, Maven 3.9.11 and **FFmpeg 8.0** (gyan.dev essentials build via Chocolatey).
 
-- compiling every module with `javac --release 21 -Xlint:all -Werror`, JPMS modules included;
-- running all unit and integration tests through a minimal JUnit stand-in, against the real
-  FFmpeg 6.1;
-- SnakeYAML Engine **2.6** (from a PyPI-bundled jar) for jobs-spec; picocli only as a
-  **signature stub**.
+**Verified locally (2026-12-06):**
+- All parent-POM plugin/dependency versions resolve from Maven Central as written.
+- JDK 28 EA: compiles with `-Xlint:all -Werror`; JPMS + Surefire patching works (no
+  `useModulePath` change needed).
+- FFmpeg 8: progress keys, `[level]` log prefixes, fatal-line detection, probing, HLS muxer
+  options, single-pass and per-rendition packaging (all 15 integration tests).
+- Group cancel kills the whole FFmpeg process tree on Windows, including through the Chocolatey
+  shim (`ffmpeg.exe` shim → real `ffmpeg.exe` child).
+- Shaded `metopsis.jar`: picocli parses `--help`, `--version`, `--set`, `--pool` (malformed value →
+  exit 2), `--dry-run`, `--plain`; a real `run` of `examples/jobs/movie.yaml` produced a ladder that
+  ffprobe reads back from `master.m3u8`.
 
-**Never verified:**
+**Fixed during that verification** (each with a test):
+- FFmpeg 8 dropped the "C" column from `ffmpeg -filters`, so `Capabilities` saw no filters at all
+  and the job-file compiler rejected every HLS job. The parser now accepts 2 or 3 flag columns.
+- On Windows the HLS muxer locates the playlist directory with `strrchr('/')`, so backslash paths
+  sent fMP4 `init*.mp4` into the process working directory. `FilePaths.argument(Path)` (core) now
+  renders every path given to FFmpeg as absolute with `/`; `Input.of(Path)`, `Output.to(Path)` and
+  `-hls_segment_filename` use it.
+- `HlsRequest` normalizes `source`/`outputDirectory` to absolute paths so every derived path agrees.
+- The CLI's `logback.xml` had `--` inside an XML comment: Logback failed to configure and dumped
+  its status on **stdout** on every run.
+- Tests that hard-coded Unix path strings now build their expectations per OS.
 
-1. **`mvn verify` has never run.** Plugin/dependency versions in the parent POM come from memory
-   (surefire/failsafe 3.5.3, compiler 3.14.0, enforcer 3.6.1, shade 3.6.0, JUnit 5.13.4,
-   SLF4J 2.0.17, Logback 1.5.18, picocli 4.7.7, SnakeYAML Engine 2.9). Check with
-   `mvn versions:display-dependency-updates versions:display-plugin-updates`.
-2. **JDK 28** (`java.release=28`; early access until GA in March 2027). Maven plugins, Spotless and
-   google-java-format may misbehave on an EA JDK. Spotless is opt-in (`-Pformat`) for that reason.
-3. **JPMS + Surefire**: tests live in the same packages as the modules; Surefire should patch them
-   in. If module-path test runs fail, try `<useModulePath>false</useModulePath>` before
-   restructuring anything.
-4. **picocli parsing** of `run/validate/probe` (`--set k=v`, `--pool cpu=2`, `--help`). The tests
-   call the commands directly.
-5. **FFmpeg 8 specifics**: progress keys, `[level]` log prefixes and HLS muxer options are assumed
-   unchanged from 6.1 (very likely but unverified).
-6. **Hardware profiles** (NVENC, VAAPI, QSV, VideoToolbox) and **libsvtav1**: no such hardware or
-   encoder was available. Option names come from FFmpeg documentation as remembered. Only
-   CPU + H.264 ran end to end.
-7. **HDR tone mapping** (zscale/tonemap) was never executed (no zimg in the sandbox FFmpeg).
+**Still unverified:**
+1. **`ProcessExecutionTest` (4 tests) is skipped on Windows**: it needs `/bin/sh`. The `q` → SIGTERM →
+   tree-kill escalation with a process that ignores `q` has therefore only run on Linux (in the
+   sandbox). On Windows there is no SIGTERM (`destroy()` = `TerminateProcess`). The cancel path is
+   covered by `JobsIT`, but not the escalation stages one by one. Run on Linux CI or port the test.
+2. **Hardware profiles** (NVENC, VAAPI, QSV, VideoToolbox) and **libsvtav1**: option names come from
+   FFmpeg documentation as remembered. Only CPU + H.264 ran end to end.
+3. **HDR tone mapping** (zscale/tonemap) was never executed.
+4. **Linux/macOS with FFmpeg 8**: the local machine is Windows; the GitLab CI (Linux) has not run.
+5. Plugin/dependency versions resolve, but nobody checked for newer ones
+   (`mvn versions:display-dependency-updates versions:display-plugin-updates`).
 
-**First thing to do in a new session:** run `/verify` (skill in `.claude/skills/verify`). Fix what
-fails, then update this section.
+**Known rough edges (not fixed yet):** the CLI prints `✓ ✗ → …`; on a Windows console whose code
+page is not UTF-8 (and when piped) they come out as `?`.
 
 ---
 
@@ -158,12 +169,13 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
 
 ## 7. Next steps (prioritized)
 
-### 7.0 Shake-down (do first)
-1. `/verify`: get `mvn verify` green on JDK 28 EA + FFmpeg 8 (see §3).
-2. Run `metopsis run -f examples/jobs/movie.yaml --dry-run` with the shaded jar; confirm picocli
-   parsing (`--set`, `--pool`, `--help`, `--version`).
+### 7.0 Shake-down
+1. ~~`/verify` green on JDK 28 EA + FFmpeg 8~~ — done 2026-12-06 (Windows), see §3.
+2. ~~CLI dry run + picocli parsing with the shaded jar~~ — done 2026-12-06.
 3. If you have an NVIDIA/Intel GPU: `HlsLadderExample <in> <out> nvenc` (and `hevc`) to validate
    the hardware option names. Fix in `metopsis-media/.../hardware/*`.
+4. CLI glyph fallback for non-UTF-8 consoles (§3 "rough edges"); make `ProcessExecutionTest`
+   runnable on Windows or get the Linux CI running.
 
 ### 7.1 Phase 6: server (`metopsis-api`, `-spring-boot-starter`, `-server`)
 - Spring Boot 4.x, Jackson 3 (`tools.jackson`), jakarta.validation on DTOs/config properties.
@@ -245,3 +257,7 @@ examples/jobs/movie.yaml                 annotated job file
   (`METOPSIS_FFMPEG_HOME`, `-Dmetopsis.ffmpeg.home`, or `PATH`).
 - `mvn verify -pl '!metopsis-it'` runs without FFmpeg; tests needing FFmpeg skip themselves.
 - Node 22+ for the UI phase.
+- **This Windows machine**: `java` on PATH is JDK 25; JDK 28 EA lives in
+  `C:\Users\roger\.jdks\openjdk-ea-28-ea+27-2330`. Build with
+  `JAVA_HOME` pointing there (the enforcer rejects < 28). FFmpeg 8.0 comes from Chocolatey
+  (`C:\ProgramData\chocolatey\bin`, shims). git: LF line endings pinned by `.gitattributes`.

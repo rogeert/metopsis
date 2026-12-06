@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.metopsis.core.command.FilePaths;
 import com.metopsis.core.probe.ProbeResult;
 import com.metopsis.hls.PlaylistWriter;
 import com.metopsis.media.MediaPlanningException;
@@ -23,8 +24,9 @@ import org.junit.jupiter.api.Test;
 
 class HlsPlannerTest {
 
-  private static final Path SRC = Path.of("/media/in/movie.mkv");
-  private static final Path OUT = Path.of("/media/out/movie");
+  // Absolute on the running OS ("C:\media\..." on Windows), as HlsRequest normalizes them.
+  private static final Path SRC = Path.of("/media/in/movie.mkv").toAbsolutePath();
+  private static final Path OUT = Path.of("/media/out/movie").toAbsolutePath();
 
   private static ProbeResult movie() {
     return probe(
@@ -62,7 +64,20 @@ class HlsPlannerTest {
     assertTrue(String.join(" ", args).contains("-c:v libx264 -preset medium -profile:v high -forced-idr 1"));
     assertTrue(String.join(" ", args).contains("-b:v:0 5000k -maxrate:v:0 5500k -bufsize:v:0 8250k -level:v:0 4.0"));
     assertTrue(String.join(" ", args).contains("-g:v 144 -force_key_frames:v expr:gte(t,n_forced*6)"));
-    assertEquals(OUT.resolve("%v/index.m3u8").toString(), args.getLast());
+    assertEquals(FilePaths.argument(OUT.resolve("%v/index.m3u8")), args.getLast());
+  }
+
+  @Test
+  void relativePathsBecomeAbsoluteSoSegmentsAndPlaylistsAgree() {
+    HlsRequest request = HlsRequest.of(Path.of("in/../in/movie.mkv"), Path.of("out/movie"));
+    assertEquals(Path.of("in/movie.mkv").toAbsolutePath(), request.source());
+    assertEquals(Path.of("out/movie").toAbsolutePath(), request.outputDirectory());
+
+    List<String> args =
+        ((PackagingStep.Encode) HlsPlanner.plan(movie(), request).steps().getFirst()).command().toArguments();
+    Path dir = request.outputDirectory().resolve("%v");
+    assertEquals(FilePaths.argument(dir.resolve("seg_%05d.m4s")), args.get(args.indexOf("-hls_segment_filename") + 1));
+    assertEquals(FilePaths.argument(dir.resolve("index.m3u8")), args.getLast());
   }
 
   @Test
@@ -104,7 +119,7 @@ class HlsPlannerTest {
     assertEquals("[0:0]scale=w=1280:h=720,format=yuv420p,setsar=1[v]", args.get(args.indexOf("-filter_complex") + 1));
     assertTrue(args.contains("-an"));
     assertFalse(args.contains("-var_stream_map"));
-    assertEquals(OUT.resolve("v_720p/index.m3u8").toString(), args.getLast());
+    assertEquals(FilePaths.argument(OUT.resolve("v_720p/index.m3u8")), args.getLast());
   }
 
   @Test
@@ -121,7 +136,7 @@ class HlsPlannerTest {
         HlsPlanner.plan(movie(), HlsRequest.of(SRC, OUT).withHardware(HardwareProfile.nvenc()).withCodec(VideoCodec.HEVC));
     List<String> args = ((PackagingStep.Encode) plan.steps().getFirst()).command().toArguments();
     String line = String.join(" ", args);
-    assertTrue(line.contains("-hwaccel cuda -hwaccel_device 0 -hwaccel_output_format cuda -i /media/in/movie.mkv"), line);
+    assertTrue(line.contains("-hwaccel cuda -hwaccel_device 0 -hwaccel_output_format cuda -i " + FilePaths.argument(SRC)), line);
     assertTrue(line.contains("[s0]scale_cuda=w=1920:h=1080:format=nv12,setsar=1[v0]"), line);
     assertTrue(line.contains("-c:v hevc_nvenc"), line);
     assertTrue(line.contains("-tag:v hvc1"), line);
