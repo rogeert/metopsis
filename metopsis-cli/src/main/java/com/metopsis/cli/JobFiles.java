@@ -1,0 +1,73 @@
+package com.metopsis.cli;
+
+import com.metopsis.core.MetopsisException;
+import com.metopsis.jobs.JobGraph;
+import com.metopsis.jobs.spec.JobFile;
+import com.metopsis.jobs.spec.JobFileCompiler;
+import com.metopsis.jobs.spec.JobFileException;
+import com.metopsis.jobs.spec.JobFileParser;
+import com.metopsis.jobs.spec.Problem;
+import com.metopsis.media.ladder.VideoRendition;
+import com.metopsis.media.packaging.HlsPlan;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.Optional;
+
+/** Loading, compiling and describing job files, shared by {@code run} and {@code validate}. */
+final class JobFiles {
+
+  /** Either a compilation or the exit code to return. */
+  record Loaded(Optional<JobFileCompiler.Compilation> compilation, int exitCode) {}
+
+  private JobFiles() {}
+
+  static Loaded load(Path file, Map<String, String> variables, Environment env, PrintStream err)
+      throws InterruptedException {
+    try {
+      JobFile parsed = JobFileParser.parseFile(file, variables);
+      JobFileCompiler.Compilation compiled =
+          JobFileCompiler.using(env.ffprobe()).checking(env.binary().capabilities()).compile(parsed);
+      return new Loaded(Optional.of(compiled), ExitCodes.OK);
+    } catch (NoSuchFileException e) {
+      err.println("metopsis: no such file: " + file);
+      return new Loaded(Optional.empty(), ExitCodes.INVALID);
+    } catch (IOException e) {
+      err.println("metopsis: cannot read " + file + ": " + e.getMessage());
+      return new Loaded(Optional.empty(), ExitCodes.ENVIRONMENT);
+    } catch (JobFileException e) {
+      err.println(file.getFileName() + ": " + (e.problems().size() == 1 ? "1 problem" : e.problems().size() + " problems"));
+      for (Problem p : e.problems()) {
+        err.println("  " + p);
+      }
+      return new Loaded(Optional.empty(), ExitCodes.INVALID);
+    } catch (MetopsisException e) {
+      err.println("metopsis: " + e.getMessage());
+      return new Loaded(Optional.empty(), ExitCodes.ENVIRONMENT);
+    }
+  }
+
+  /** What would run: plans, then the job graph in execution order. */
+  static void describe(JobFileCompiler.Compilation compilation, PrintStream out) {
+    for (Map.Entry<String, HlsPlan> entry : compilation.plans().entrySet()) {
+      HlsPlan plan = entry.getValue();
+      out.println("hls " + entry.getKey() + ": " + plan.request().source().getFileName() + " → " + plan.request().outputDirectory()
+          + "  (" + plan.request().hardware().name() + ", " + plan.request().codec() + ", "
+          + plan.request().strategy().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-') + ")");
+      for (VideoRendition v : plan.video()) {
+        out.printf("    %-9s %5dx%-5d %6d kbps  peak %6d  %s%n", v.name(), v.width(), v.height(), v.bitrateKbps(), v.maxRateKbps(), v.level().codecs());
+      }
+      plan.audio().forEach(a -> out.println("    " + a.name() + "     " + a.displayName() + (a.isDefault() ? " (default)" : "")));
+      plan.subtitles().forEach(s -> out.println("    " + s.name() + "     " + s.displayName()));
+      plan.warnings().forEach(w -> out.println("    ! " + w));
+    }
+    JobGraph graph = compilation.graph();
+    out.println(graph.nodes().size() + " job(s)" + graph.group().map(g -> " in group " + g).orElse("") + ", pools " + compilation.pools() + ":");
+    for (JobGraph.Node node : graph.nodes()) {
+      out.println("  " + node.key() + "  [" + node.spec().pool() + "]"
+          + (node.dependsOn().isEmpty() ? "" : "  after " + String.join(", ", node.dependsOn())));
+    }
+  }
+}

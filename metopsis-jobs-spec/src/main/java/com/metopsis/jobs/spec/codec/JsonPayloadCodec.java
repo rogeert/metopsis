@@ -1,0 +1,141 @@
+package com.metopsis.jobs.spec.codec;
+
+import com.metopsis.jobs.task.FFmpegTask;
+import com.metopsis.jobs.task.TaskPayload;
+import com.metopsis.jobs.task.WriteFileTask;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import org.snakeyaml.engine.v2.api.Load;
+import org.snakeyaml.engine.v2.api.LoadSettings;
+import org.snakeyaml.engine.v2.exceptions.YamlEngineException;
+import org.snakeyaml.engine.v2.schema.JsonSchema;
+
+/**
+ * JSON payload codec. Built-in payloads ({@link FFmpegTask}, {@link WriteFileTask}) are registered;
+ * applications add theirs with {@link #register}:
+ *
+ * <pre>{@code
+ * codec.register("transcribe", Transcribe.class,
+ *     t -> Map.of("input", t.input().toString(), "language", t.language()),
+ *     m -> new Transcribe(Path.of((String) m.get("input")), (String) m.get("language")));
+ * }</pre>
+ *
+ * Documents are read with SnakeYAML Engine's JSON schema (JSON is a subset of YAML 1.2) and written
+ * by {@link JsonWriter}.
+ */
+public final class JsonPayloadCodec implements PayloadCodec {
+
+  private record Binding<P extends TaskPayload>(
+      String type, Class<P> payloadClass, Function<P, Map<String, Object>> encoder, Function<Map<String, Object>, P> decoder) {
+
+    Map<String, Object> encode(TaskPayload payload) {
+      return encoder.apply(payloadClass.cast(payload));
+    }
+  }
+
+  private final Map<String, Binding<?>> byType = new ConcurrentHashMap<>();
+  private final Map<Class<?>, Binding<?>> byClass = new ConcurrentHashMap<>();
+
+  private JsonPayloadCodec() {}
+
+  public static JsonPayloadCodec withBuiltIns() {
+    return new JsonPayloadCodec()
+        .register(FFmpegTask.TYPE, FFmpegTask.class, JsonPayloadCodec::encodeFfmpeg, JsonPayloadCodec::decodeFfmpeg)
+        .register(WriteFileTask.TYPE, WriteFileTask.class,
+            w -> ordered("path", w.path().toString(), "content", w.content()),
+            m -> new WriteFileTask(Path.of(string(m, "path")), string(m, "content")));
+  }
+
+  public <P extends TaskPayload> JsonPayloadCodec register(
+      String type, Class<P> payloadClass, Function<P, Map<String, Object>> encoder, Function<Map<String, Object>, P> decoder) {
+    Binding<P> binding = new Binding<>(type, payloadClass, encoder, decoder);
+    if (byType.putIfAbsent(type, binding) != null) {
+      throw new IllegalArgumentException("Payload type '" + type + "' is already registered");
+    }
+    byClass.put(payloadClass, binding);
+    return this;
+  }
+
+  @Override
+  public EncodedPayload encode(TaskPayload payload) {
+    Binding<?> binding = byClass.get(payload.getClass());
+    if (binding == null) {
+      throw new IllegalArgumentException("No codec for payload " + payload.getClass().getName());
+    }
+    return new EncodedPayload(binding.type(), JsonWriter.write(binding.encode(payload)));
+  }
+
+  @Override
+  public TaskPayload decode(EncodedPayload encoded) {
+    Binding<?> binding = byType.get(encoded.type());
+    if (binding == null) {
+      throw new IllegalArgumentException("Unknown payload type '" + encoded.type() + "'");
+    }
+    Object tree;
+    try {
+      tree = new Load(LoadSettings.builder().setSchema(new JsonSchema()).build()).loadFromString(encoded.json());
+    } catch (YamlEngineException e) {
+      throw new IllegalArgumentException("Malformed payload JSON: " + e.getMessage(), e);
+    }
+    if (!(tree instanceof Map<?, ?> raw)) {
+      throw new IllegalArgumentException("Payload JSON must be an object");
+    }
+    Map<String, Object> map = new LinkedHashMap<>();
+    raw.forEach((k, v) -> map.put(String.valueOf(k), v));
+    try {
+      return binding.decoder().apply(map);
+    } catch (ClassCastException | NullPointerException e) {
+      throw new IllegalArgumentException("Payload '" + encoded.type() + "' has unexpected fields: " + e.getMessage(), e);
+    }
+  }
+
+  // ---- built-ins -------------------------------------------------------------------------------
+
+  private static Map<String, Object> encodeFfmpeg(FFmpegTask t) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    m.put("arguments", t.arguments());
+    m.put("directories", t.directories().stream().map(Path::toString).toList());
+    m.put("mediaDurationMillis", t.mediaDuration().map(Duration::toMillis).orElse(null));
+    return m;
+  }
+
+  private static FFmpegTask decodeFfmpeg(Map<String, Object> m) {
+    return new FFmpegTask(
+        strings(m, "arguments"),
+        strings(m, "directories").stream().map(Path::of).toList(),
+        Optional.ofNullable(m.get("mediaDurationMillis")).map(v -> Duration.ofMillis(((Number) v).longValue())));
+  }
+
+  private static Map<String, Object> ordered(Object... keyValues) {
+    Map<String, Object> m = new LinkedHashMap<>();
+    for (int i = 0; i < keyValues.length; i += 2) {
+      m.put((String) keyValues[i], keyValues[i + 1]);
+    }
+    return m;
+  }
+
+  private static String string(Map<String, Object> m, String key) {
+    Object v = m.get(key);
+    if (!(v instanceof String s)) {
+      throw new IllegalArgumentException("'" + key + "' must be a string");
+    }
+    return s;
+  }
+
+  private static List<String> strings(Map<String, Object> m, String key) {
+    Object v = m.get(key);
+    if (v == null) {
+      return List.of();
+    }
+    if (!(v instanceof List<?> list)) {
+      throw new IllegalArgumentException("'" + key + "' must be an array");
+    }
+    return list.stream().map(String::valueOf).toList();
+  }
+}

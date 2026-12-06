@@ -1,0 +1,150 @@
+package com.metopsis.jobs.spec;
+
+import com.metopsis.jobs.RetryPolicy;
+import com.metopsis.media.VideoCodec;
+import com.metopsis.media.hardware.HardwareProfile;
+import com.metopsis.media.ladder.Ladder;
+import com.metopsis.media.packaging.AudioSettings;
+import com.metopsis.media.packaging.PackagingStrategy;
+import com.metopsis.media.packaging.SegmentFormat;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * A parsed {@code metopsis/v1} job file: validated and with variables resolved, but not yet
+ * compiled into jobs (that needs FFprobe; see {@link JobFileCompiler}).
+ *
+ * <pre>{@code
+ * apiVersion: metopsis/v1
+ * kind: JobBatch
+ * group: movie-4335
+ * vars: { in: /media/in, out: /media/out }
+ * defaults: { priority: 50, retry: { attempts: 2, backoff: 30s } }
+ * jobs:
+ *   - id: movie
+ *     task:
+ *       type: hls
+ *       input: ${in}/movie.mkv
+ *       output: ${out}/movie
+ *       hardware: nvenc
+ *       codec: hevc
+ *   - id: thumbs
+ *     dependsOn: [movie]
+ *     task: { type: thumbnails, input: ${in}/movie.mkv, output: ${out}/movie/thumbs, every: 10s }
+ * }</pre>
+ */
+public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinition> jobs) {
+
+  public static final String API_VERSION = "metopsis/v1";
+  public static final String KIND = "JobBatch";
+
+  public JobFile {
+    Objects.requireNonNull(group);
+    Objects.requireNonNull(defaults);
+    jobs = List.copyOf(jobs);
+  }
+
+  /** Settings every job inherits unless it overrides them. */
+  public record Defaults(
+      int priority, Optional<String> pool, RetryPolicy retry, Optional<Duration> timeout, Map<String, String> labels) {
+    public Defaults {
+      Objects.requireNonNull(pool);
+      Objects.requireNonNull(retry);
+      Objects.requireNonNull(timeout);
+      labels = Map.copyOf(labels);
+    }
+  }
+
+  /** One entry of {@code jobs:}; per-job settings are already merged with the defaults. */
+  public record JobDefinition(
+      String id,
+      String name,
+      List<String> dependsOn,
+      int priority,
+      Optional<String> pool,
+      RetryPolicy retry,
+      Optional<Duration> timeout,
+      Map<String, String> labels,
+      TaskDefinition task) {
+    public JobDefinition {
+      Objects.requireNonNull(id);
+      Objects.requireNonNull(name);
+      dependsOn = List.copyOf(dependsOn);
+      Objects.requireNonNull(pool);
+      Objects.requireNonNull(retry);
+      Objects.requireNonNull(timeout);
+      labels = Map.copyOf(labels);
+      Objects.requireNonNull(task);
+    }
+  }
+
+  /** The {@code task:} of a job. */
+  public sealed interface TaskDefinition {
+
+    String type();
+
+    /** A raw FFmpeg invocation. */
+    record Ffmpeg(List<String> arguments, List<Path> createDirectories, Optional<Duration> mediaDuration)
+        implements TaskDefinition {
+      public Ffmpeg {
+        arguments = List.copyOf(arguments);
+        createDirectories = List.copyOf(createDirectories);
+        Objects.requireNonNull(mediaDuration);
+      }
+
+      @Override
+      public String type() {
+        return "ffmpeg";
+      }
+    }
+
+    /** HLS/CMAF packaging; compiled into one job per plan step. */
+    record Hls(
+        Path input,
+        Path output,
+        Ladder ladder,
+        VideoCodec codec,
+        HardwareProfile hardware,
+        PackagingStrategy strategy,
+        Duration segmentDuration,
+        SegmentFormat segmentFormat,
+        AudioSettings audio,
+        boolean subtitles)
+        implements TaskDefinition {
+      public Hls {
+        Objects.requireNonNull(input);
+        Objects.requireNonNull(output);
+        Objects.requireNonNull(ladder);
+        Objects.requireNonNull(codec);
+        Objects.requireNonNull(hardware);
+        Objects.requireNonNull(strategy);
+        Objects.requireNonNull(segmentDuration);
+        Objects.requireNonNull(segmentFormat);
+        Objects.requireNonNull(audio);
+      }
+
+      @Override
+      public String type() {
+        return "hls";
+      }
+    }
+
+    /** One JPEG every {@code every}, scaled to {@code width}. */
+    record Thumbnails(Path input, Path output, Duration every, int width) implements TaskDefinition {
+      public Thumbnails {
+        Objects.requireNonNull(input);
+        Objects.requireNonNull(output);
+        Objects.requireNonNull(every);
+      }
+
+      @Override
+      public String type() {
+        return "thumbnails";
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+target/
+*.class
+.idea/
+*.iml
+.vscode/
+.DS_Store
+__MACOSX/
+node_modules/
+*.log
+
+# Claude Code personal overrides
+.claude/settings.local.json
+CLAUDE.local.md

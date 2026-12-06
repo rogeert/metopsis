@@ -1,0 +1,204 @@
+# Metopsis
+
+**Transform your view.** A modern Java toolkit for FFmpeg-based media processing, built for Java 28
+and FFmpeg 8.
+
+> Status, decisions and roadmap: [`HANDOFF.md`](HANDOFF.md). Working rules for Claude Code:
+> [`CLAUDE.md`](CLAUDE.md) and [`.claude/`](.claude).
+
+## Modules
+
+| Module | Status | What it is |
+|---|---|---|
+| `metopsis-bom` | ✅ | Version alignment for consumers (parentless on purpose) |
+| `metopsis-core` | ✅ | Typed FFmpeg command model, filtergraphs, process supervision, progress, FFprobe. Zero dependencies besides the SLF4J API |
+| `metopsis-hls` | ✅ (writer) | HLS playlist model and RFC 8216 writer; the parser port follows |
+| `metopsis-media` | ✅ | Ladders, codec levels, hardware profiles (CPU/NVENC/VAAPI/QSV/VideoToolbox), HLS/CMAF packaging plans |
+| `metopsis-examples` | ✅ | Runnable probe / transcode / HLS packaging examples |
+| `metopsis-it` | ✅ | Integration tests against a real FFmpeg; media generated with lavfi |
+| `metopsis-jobs` | ✅ | Job engine: DAGs, resource pools, priority aging, retries, timeouts, cancel, events; store SPI with lease-based claiming (in-memory store included) |
+| `metopsis-jobs-spec` | ✅ | YAML job files (`metopsis/v1`): strict parsing with path-precise errors, variables, compilation to job graphs, JSON Schema, JSON payload codec |
+| `metopsis-cli` | ✅ (local) | `metopsis run / validate / probe`; one runnable jar. Client mode for the server follows |
+| `metopsis-library` | planned | Library scanning, signed URLs |
+| `metopsis-api`, `-spring-boot-starter`, `-server`, `-ui` | next | REST+SSE server, React/shadcn dashboard |
+
+## Quick look
+
+```java
+FFmpegBinary binary = FFmpegBinary.locate().requireVersion(FFmpegBinary.MINIMUM_SUPPORTED);
+ProbeResult probe = FFprobe.of(binary).probe(source);
+
+FFmpegCommand command = FFmpegCommand.create()
+    .global(g -> g.withOverwrite(true))
+    .input(Input.of(source))
+    .output(Output.to(target)
+        .map(StreamSpecifier.video(0).fromInput(0))
+        .map(StreamSpecifier.audio().fromInput(0).asOptional())
+        .videoFilter(FilterChain.of(Filters.scale("min(1280,iw)", "-2")))
+        .videoCodec("libx264").option("-crf", "21").pixelFormat("yuv420p")
+        .audioCodec("aac").audioBitrate("160k"));
+
+try (Execution execution = FFmpeg.of(binary).start(command, ExecutionOptions.defaults()
+        .withTimeout(Duration.ofHours(2))
+        .onProgress(p -> log.info("{}%", p.percentOf(probe.duration().orElseThrow()))))) {
+  switch (execution.await()) {
+    case ExecutionResult.Succeeded s -> publish(target);
+    case ExecutionResult.Failed f -> log.error("exit {}: {}", f.exitCode(), f.errorSummary());
+    case ExecutionResult.Cancelled c -> cleanup(target);
+    case ExecutionResult.TimedOut t -> retryLater();
+  }
+}
+```
+
+## Packaging HLS (media)
+
+```java
+HlsPlan plan = HlsPlanner.plan(ffprobe.probe(source),
+    HlsRequest.of(source, outputDir)
+        .withHardware(HardwareProfile.nvenc())           // cpu | nvenc | vaapi | qsv | videoToolbox
+        .withCodec(VideoCodec.HEVC)                      // H264 | HEVC | AV1
+        .withAudio(AudioSettings.defaults().withLanguages("ita", "eng"))
+        .withStrategy(PackagingStrategy.SINGLE_PASS));   // or PER_RENDITION
+
+plan.video();     // renditions actually produced, with bitrates, VBV and codec levels
+plan.warnings();  // e.g. bitmap subtitles skipped
+plan.steps();     // DAG of FFmpeg commands and playlist writes: run here or in metopsis-jobs
+HlsPackager.of(ffmpeg).run(plan);
+```
+
+- **Planning is pure** (no I/O): plans can be shown as a dry run, persisted with a job, or tested
+  without FFmpeg.
+- **Ladder fitting never upscales**, preserves display aspect (anamorphic sources included), and
+  scales bitrate with the area actually used and with the codec (HEVC ×0.6, AV1 ×0.5).
+- **Codec levels** come from the H.264/HEVC/AV1 level tables, so `CODECS` in the master playlist is
+  exact; H.264 levels are also pinned on the encoder.
+- **Hardware profiles** own decode flags, frame memory, scaler, deinterlacer and encoder together,
+  so zero-copy GPU pipelines cannot be broken by a stray `-pix_fmt` or CPU filter.
+- **Both strategies produce identical output** (`master.m3u8` byte-for-byte, same layout), with key
+  frames forced on segment boundaries so renditions stay aligned.
+- **The master playlist is written from the plan**, not by FFmpeg: language tags, display names,
+  default/forced flags, audio and subtitle groups are consistent and include WebVTT subtitles.
+
+Not yet: HDR on GPU profiles (planning fails with a clear message; CPU tone-maps via zimg), HDR10
+passthrough, DASH manifests, measured (rather than VBV-derived) `BANDWIDTH`.
+
+## Running jobs (jobs)
+
+```java
+EngineConfig config = EngineConfig.defaults().withPool("cpu", 1).withPool("nvenc", 3);
+try (JobEngine engine = JobEngine.start(config, new InMemoryJobStore(), TaskRegistry.withBuiltIns(ffmpeg))) {
+  engine.addListener(event -> log.info("{} {}", event.type(), event.job().spec().name()));
+  List<Job> jobs = engine.submit(HlsJobs.graph(plan, "title-4335"));   // or any JobGraph you build
+  engine.whenTerminal(jobs.getLast().id()).join();
+}
+```
+
+- **Jobs are data.** A job carries a `TaskPayload` record (e.g. `FFmpegTask` with the rendered
+  arguments); each worker resolves a `TaskHandler` for it. That is what lets jobs be persisted and
+  picked up by another machine.
+- **One owner for state.** `Job` is an immutable snapshot whose transition methods validate the
+  current status and bump `version`; the store only accepts compare-and-set writes. Two workers can
+  never both move a job forward.
+- **Topology-agnostic.** The engine talks only to `JobStore`: atomic `claim` with a lease, CAS
+  updates, a dependents index, expired leases, and a change feed. The in-memory store implements
+  exactly that contract; a JDBC store (`SKIP LOCKED` claim, `version` CAS, LISTEN/NOTIFY feed) plugs
+  in unchanged, and any number of engines can share it. Tests run two engines on one store.
+- **Resource pools** are per worker (semaphores): `cpu=1` because one x264 ladder already uses
+  every core, `nvenc=3` for the card's session limit. Video steps go to the pool named after the
+  hardware profile.
+- **Scheduling:** dependencies (failed/cancelled ⇒ dependents skipped), priority with aging (no
+  starvation), exponential-backoff retries, per-attempt timeouts.
+- **Stopping:** cancel interrupts the job thread, which stops FFmpeg gracefully (`q` → SIGTERM →
+  kill). Cancels requested on another node reach the owner at its next heartbeat. `close()` lets
+  running jobs finish within the grace period, then hands them back to the queue without consuming
+  an attempt. Crashed workers' jobs are recovered when their lease expires (at-least-once: handlers
+  must be idempotent; ours overwrite their outputs).
+- **Events are a projection of the store's change feed**, so a node sees jobs move on every worker
+  (the UI server will stream these over SSE). `whenTerminal` works the same way.
+
+## Job files and the CLI (jobs-spec, cli)
+
+```bash
+mvn -q -pl metopsis-cli -am package -DskipTests
+alias metopsis='java -jar metopsis-cli/target/metopsis.jar'
+
+metopsis probe movie.mkv
+metopsis validate -f examples/jobs/movie.yaml --set in=/media/in --set out=/media/out
+metopsis run -f examples/jobs/movie.yaml --set in=/media/in --set out=/media/out --pool cpu=2
+metopsis run -f examples/jobs/movie.yaml --dry-run
+```
+
+See [`examples/jobs/movie.yaml`](examples/jobs/movie.yaml). Task types: `hls` (expanded into one
+job per plan step), `thumbnails`, and `ffmpeg` (raw arguments). Highlights:
+
+- **YAML 1.2** via SnakeYAML Engine's safe loader (no `no` → `false`, no object instantiation).
+- **Strict and complete errors**: unknown keys with "did you mean", every problem at once with its
+  path (`jobs[0].task.codec: unknown value 'h266'; expected one of [av1, avc, h264, h265, hevc]`).
+- **Variables**: `vars:`, `${env:NAME}`, `--set name=value`; relative paths resolve against the
+  file. In flow style (`{ ... }`, `[ ... ]`) quote values containing `${...}`.
+- **Validation before work**: inputs are probed and every HLS plan is checked against the FFmpeg
+  build at `validate`/compile time.
+- **Editor support**: `metopsis-v1.schema.json` (in `metopsis-jobs-spec` resources), referenced from
+  the example via `yaml-language-server`.
+- **Exit codes**: 0 ok, 1 jobs failed, 2 invalid file/arguments, 3 environment, 130 interrupted
+  (Ctrl+C cancels running jobs; FFmpeg finalizes outputs).
+- **Persistent stores** will serialize payloads with `JsonPayloadCodec` (built-ins registered,
+  applications register theirs).
+
+Raw `ffmpeg` arguments get the same safety net as the command model: `-hide_banner`, a parseable
+log level, and `-n` unless `-y`/`-n` is given. And because FFmpeg ends some refusals with exit
+status 0 after logging at `fatal` (e.g. `-n` with an existing output), any fatal log line makes
+the result `Failed` regardless of the exit code.
+
+## Design notes (core)
+
+- **Immutable command model.** `Input`/`Output` own their options because FFmpeg options apply to
+  the *next* file. Commands render to an argument vector; nothing passes through a shell.
+- **Overwrite is explicit** (`-y`/`-n`): without it FFmpeg prompts on stdin and hangs.
+- **Filtergraph escaping** applies FFmpeg's two in-process levels automatically; expressions like
+  `min(1280,iw)` need no manual quoting.
+- **Progress** comes from `-progress pipe:1` (key/value blocks), not from scraping stderr.
+- **Stopping** escalates `q` on stdin (FFmpeg finalizes the file) → SIGTERM → kill of the process
+  tree, each after the grace period. `close()` on an `Execution` guarantees no orphaned FFmpeg; a
+  lazily installed shutdown hook covers JVM exit.
+- **Interrupts propagate**: interrupting a thread blocked in `await()`/`run()` stops FFmpeg first.
+- **Listeners can't stall FFmpeg**: streams are drained on virtual threads and listener exceptions
+  are contained.
+- **Sealed results** (`Succeeded | Failed | Cancelled | TimedOut`) and sealed probe streams
+  (`VideoStream | AudioStream | SubtitleStream | OtherStream`) make handling exhaustive.
+
+## Logging
+
+Library modules use the **SLF4J 2 API** only; applications choose the backend (Logback in the
+examples, Spring Boot's default in the server). Loggers:
+
+- `com.metopsis.*`: lifecycle (start, stop escalation, exit) at DEBUG/INFO/WARN.
+- `com.metopsis.ffmpeg`: FFmpeg's own stderr, one level below FFmpeg's severity (error → WARN,
+  warning → INFO, info → DEBUG). Failures are reported through `ExecutionResult`; FFmpeg logs
+  recoverable decode glitches at error level.
+
+## Building
+
+Requires JDK 28 (early access until GA, March 2027) and Maven 3.9+.
+
+```bash
+mvn verify                                       # unit + integration tests (needs ffmpeg)
+mvn verify -pl '!metopsis-it'                    # without FFmpeg
+mvn verify -Dmetopsis.ffmpeg.home=/opt/ffmpeg-8  # test a specific FFmpeg build
+mvn -Pformat spotless:apply                      # formatting is opt-in, see pom.xml
+```
+
+FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PATH`; `ffmpeg` and
+`ffprobe` must sit in the same directory so both come from one installation.
+
+## Dependency policy
+
+| Library | Where | Why |
+|---|---|---|
+| SLF4J API | all library modules | logging facade |
+| Logback | examples, server, CLI (runtime) | logging backend |
+| commons-io | `metopsis-library` | polling folder monitor (works on NFS/SMB where `WatchService` misses events) |
+| SnakeYAML Engine | `metopsis-jobs-spec` | YAML 1.2 safe loading; also reads JSON (payload codec). Keeps the module free of any Jackson major version |
+| picocli | `metopsis-cli` | command-line parsing, help, completion |
+| jakarta.validation | server | REST DTOs and Spring config properties. Job files use path-precise structural validation instead, which reports better errors than bean validation for nested YAML |
+| Lombok | — | not used: records cover it, and it tracks javac internals, which is fragile on an early-access JDK |

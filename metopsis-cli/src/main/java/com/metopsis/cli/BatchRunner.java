@@ -1,0 +1,99 @@
+package com.metopsis.cli;
+
+import com.metopsis.jobs.EngineConfig;
+import com.metopsis.jobs.Job;
+import com.metopsis.jobs.JobEngine;
+import com.metopsis.jobs.JobStatus;
+import com.metopsis.jobs.spec.JobFileCompiler;
+import com.metopsis.jobs.store.InMemoryJobStore;
+import com.metopsis.jobs.task.TaskRegistry;
+import java.io.PrintStream;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Runs a compiled job file on an in-process engine and reports. */
+final class BatchRunner {
+
+  private static final Duration CANCEL_WAIT = Duration.ofSeconds(30);
+
+  private final Environment env;
+  private final EngineConfig baseConfig;
+  private final ProgressView view;
+  private final PrintStream err;
+
+  BatchRunner(Environment env, EngineConfig baseConfig, ProgressView view, PrintStream err) {
+    this.env = env;
+    this.baseConfig = baseConfig;
+    this.view = view;
+    this.err = err;
+  }
+
+  int run(JobFileCompiler.Compilation compilation) throws InterruptedException {
+    EngineConfig config = baseConfig;
+    for (String pool : compilation.pools()) {
+      if (!config.pools().containsKey(pool)) {
+        err.println("note: pool '" + pool + "' is not configured; using 1 permit (size it with --pool " + pool + "=N)");
+        config = config.withPool(pool, 1);
+      }
+    }
+    AtomicBoolean interrupted = new AtomicBoolean();
+    try (JobEngine engine = JobEngine.start(config, new InMemoryJobStore(), TaskRegistry.withBuiltIns(env.ffmpeg()))) {
+      engine.addListener(view::onEvent);
+      List<Job> jobs = engine.submit(compilation.graph());
+      view.start(jobs);
+      Thread hook = Thread.ofPlatform().name("metopsis-cli-interrupt").unstarted(() -> {
+        interrupted.set(true);
+        view.note("interrupted: cancelling running jobs…");
+        jobs.forEach(j -> engine.cancel(j.id()));
+        awaitAll(engine, jobs, CANCEL_WAIT);
+        view.stop();
+        view.summary(current(engine, jobs));
+        Runtime.getRuntime().halt(ExitCodes.INTERRUPTED);
+      });
+      Runtime.getRuntime().addShutdownHook(hook);
+      try {
+        awaitAll(engine, jobs, null);
+      } finally {
+        try {
+          Runtime.getRuntime().removeShutdownHook(hook);
+        } catch (IllegalStateException alreadyShuttingDown) {
+          // the hook owns the exit now
+          Thread.currentThread().join();
+        }
+      }
+      view.stop();
+      List<Job> done = current(engine, jobs);
+      view.summary(done);
+      boolean allSucceeded = done.stream().allMatch(j -> j.status() == JobStatus.SUCCEEDED);
+      return interrupted.get() ? ExitCodes.INTERRUPTED : allSucceeded ? ExitCodes.OK : ExitCodes.JOBS_FAILED;
+    }
+  }
+
+  private static List<Job> current(JobEngine engine, List<Job> jobs) {
+    List<Job> out = new ArrayList<>();
+    jobs.forEach(j -> out.add(engine.find(j.id()).orElse(j)));
+    return out;
+  }
+
+  /** Waits for every job to finish; {@code limit} null waits forever. */
+  private static void awaitAll(JobEngine engine, List<Job> jobs, Duration limit) {
+    CompletableFuture<?>[] futures = jobs.stream().map(j -> engine.whenTerminal(j.id())).toArray(CompletableFuture[]::new);
+    CompletableFuture<Void> all = CompletableFuture.allOf(futures);
+    try {
+      if (limit == null) {
+        all.join();
+      } else {
+        all.get(limit.toMillis(), TimeUnit.MILLISECONDS);
+      }
+    } catch (TimeoutException | java.util.concurrent.ExecutionException e) {
+      // report what we have
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+}

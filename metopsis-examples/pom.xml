@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.metopsis</groupId>
+        <artifactId>metopsis-parent</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>metopsis-examples</artifactId>
+    <name>Metopsis :: Examples</name>
+    <description>
+        Runnable examples. mvn -pl metopsis-examples -am install -DskipTests, then e.g.
+        mvn -pl metopsis-examples exec:java -Dexec.mainClass=com.metopsis.examples.ProbeExample -Dexec.args=/path/to/movie.mkv
+    </description>
+
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <maven.install.skip>true</maven.install.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.metopsis</groupId>
+            <artifactId>metopsis-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.metopsis</groupId>
+            <artifactId>metopsis-media</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.metopsis</groupId>
+            <artifactId>metopsis-jobs</artifactId>
+        </dependency>
+        <!-- Applications pick the SLF4J backend; libraries never do. -->
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <scope>runtime</scope>
+        </dependency>
+    </dependencies>
+</project>

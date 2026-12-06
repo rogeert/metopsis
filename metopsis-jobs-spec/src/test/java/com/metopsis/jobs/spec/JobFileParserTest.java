@@ -1,0 +1,186 @@
+package com.metopsis.jobs.spec;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.metopsis.jobs.RetryPolicy;
+import com.metopsis.jobs.spec.JobFile.TaskDefinition;
+import com.metopsis.jobs.spec.internal.Durations;
+import com.metopsis.media.EncoderSpeed;
+import com.metopsis.media.VideoCodec;
+import com.metopsis.media.hardware.Nvenc;
+import com.metopsis.media.packaging.PackagingStrategy;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class JobFileParserTest {
+
+  private static final Path BASE = Path.of("/batches");
+
+  private static JobFileParser parser() {
+    return JobFileParser.relativeTo(BASE).withEnvironment(Map.of("MEDIA", "/srv/media")::get);
+  }
+
+  private static final String FULL =
+      """
+      apiVersion: metopsis/v1
+      kind: JobBatch
+      group: movie-4335
+      vars:
+        in: ${env:MEDIA}/in
+        out: out
+      defaults:
+        priority: 60
+        retry: { attempts: 3, backoff: 10s, maxBackoff: 2m }
+        labels: { owner: rogeert }
+      jobs:
+        - id: movie
+          name: The Movie
+          pool: nvenc
+          timeout: 2h
+          task:
+            type: hls
+            input: ${in}/movie.mkv
+            output: ${out}/movie
+            ladder: [1080p, 720p, { name: tiny, width: 426, height: 240, bitrate: 300 }]
+            codec: hevc
+            hardware: { type: nvenc, device: 1, speed: quality }
+            strategy: per-rendition
+            segmentDuration: 4s
+            audio: { languages: [ita, eng], bitrate: 160 }
+            subtitles: no-such-thing-is-a-string-not-false
+        - id: thumbs
+          dependsOn: [movie]
+          retry: 1
+          task: { type: thumbnails, input: "${in}/movie.mkv", output: "${out}/thumbs", every: 30s, width: 480 }
+        - id: raw
+          task:
+            type: ffmpeg
+            args: [-i, "${in}/x.mov", -c, copy, "${out}/x.mp4"]
+            mediaDuration: 90
+      """;
+
+  @Test
+  void parsesAFullFile() {
+    JobFileException e = assertThrows(JobFileException.class, () -> parser().parse(FULL, "batch.yaml"));
+    // YAML 1.2 core schema: the value is a string, so the boolean field rejects it with a path
+    assertEquals(List.of(new Problem("jobs[0].task.subtitles", "expected true or false, found 'no-such-thing-is-a-string-not-false'")), e.problems());
+
+    JobFile file = parser().parse(FULL.replace("no-such-thing-is-a-string-not-false", "false"), "batch.yaml");
+    assertEquals(Optional.of("movie-4335"), file.group());
+    assertEquals(3, file.jobs().size());
+
+    JobFile.JobDefinition movie = file.jobs().getFirst();
+    assertEquals("The Movie", movie.name());
+    assertEquals(60, movie.priority());
+    assertEquals(Optional.of("nvenc"), movie.pool());
+    assertEquals(Optional.of(Duration.ofHours(2)), movie.timeout());
+    assertEquals(new RetryPolicy(3, Duration.ofSeconds(10), 2.0, Duration.ofMinutes(2)), movie.retry());
+    assertEquals(Map.of("owner", "rogeert"), movie.labels());
+
+    TaskDefinition.Hls hls = assertInstanceOf(TaskDefinition.Hls.class, movie.task());
+    assertEquals(Path.of("/srv/media/in/movie.mkv"), hls.input());
+    assertEquals(Path.of("/batches/out/movie"), hls.output()); // relative to the file
+    assertEquals(List.of("1080p", "720p", "tiny"), hls.ladder().rungs().stream().map(r -> r.name()).toList());
+    assertEquals(VideoCodec.HEVC, hls.codec());
+    assertEquals(new Nvenc(1, EncoderSpeed.QUALITY, true), hls.hardware());
+    assertEquals(PackagingStrategy.PER_RENDITION, hls.strategy());
+    assertEquals(Duration.ofSeconds(4), hls.segmentDuration());
+    assertEquals(Set.of("ita", "eng"), hls.audio().languages());
+    assertEquals(160, hls.audio().bitrateKbps());
+
+    JobFile.JobDefinition thumbs = file.jobs().get(1);
+    assertEquals(List.of("movie"), thumbs.dependsOn());
+    assertEquals(1, thumbs.retry().maxAttempts());
+    TaskDefinition.Thumbnails t = assertInstanceOf(TaskDefinition.Thumbnails.class, thumbs.task());
+    assertEquals(Duration.ofSeconds(30), t.every());
+    assertEquals(480, t.width());
+
+    TaskDefinition.Ffmpeg raw = assertInstanceOf(TaskDefinition.Ffmpeg.class, file.jobs().get(2).task());
+    assertEquals(List.of("-i", "/srv/media/in/x.mov", "-c", "copy", "out/x.mp4"), raw.arguments());
+    assertEquals(Optional.of(Duration.ofSeconds(90)), raw.mediaDuration());
+  }
+
+  @Test
+  void reportsEveryProblemWithItsPathAndAHint() {
+    String yaml =
+        """
+        apiVersion: metopsis/v2
+        kind: JobBatch
+        jobs:
+          - id: a
+            prority: 5
+            task: { type: hls, input: in.mkv, codec: vp9, hardware: gpu }
+          - id: a
+            dependsOn: [b, aa]
+            task: { type: transcode }
+          - id: c
+            dependsOn: [c]
+            task: { type: ffmpeg, args: [ffmpeg, -i, x] }
+        """;
+    JobFileException e = assertThrows(JobFileException.class, () -> parser().parse(yaml, "bad.yaml"));
+    List<String> messages = e.problems().stream().map(Problem::toString).toList();
+    assertTrue(messages.contains("apiVersion: unsupported 'metopsis/v2'; expected metopsis/v1"), messages.toString());
+    assertTrue(messages.contains("jobs[0].prority: unknown key; did you mean 'priority'?"), messages.toString());
+    assertTrue(messages.contains("jobs[0].task.output: is required"), messages.toString());
+    assertTrue(messages.stream().anyMatch(m -> m.startsWith("jobs[0].task.codec: unknown value 'vp9'")), messages.toString());
+    assertTrue(messages.stream().anyMatch(m -> m.startsWith("jobs[0].task.hardware.type: unknown hardware 'gpu'")), messages.toString());
+    assertTrue(messages.contains("jobs[1].id: duplicate id 'a'"), messages.toString());
+    assertTrue(messages.stream().anyMatch(m -> m.startsWith("jobs[1].task.type: unknown task type 'transcode'")), messages.toString());
+    assertTrue(messages.contains("jobs[c].dependsOn: a job cannot depend on itself"), messages.toString());
+    assertTrue(messages.contains("jobs[2].task.args[0]: leave out the ffmpeg executable; it is located by Metopsis"), messages.toString());
+  }
+
+  @Test
+  void undefinedVariablesAreReportedAndOverridesWin() {
+    String yaml =
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        vars: { name: movie }
+        jobs:
+          - id: x
+            task: { type: ffmpeg, args: ["${name}", "${missing}", "$${literal}"] }
+        """;
+    JobFileException e = assertThrows(JobFileException.class, () -> parser().parse(yaml, "v.yaml"));
+    assertTrue(e.getMessage().contains("variable 'missing' is not defined; define it under vars: or pass --set missing=..."), e.getMessage());
+
+    JobFile file = parser().withVariable("missing", "found").withVariable("name", "override").parse(yaml, "v.yaml");
+    assertEquals(List.of("override", "found", "${literal}"),
+        ((TaskDefinition.Ffmpeg) file.jobs().getFirst().task()).arguments());
+  }
+
+  @Test
+  void unquotedVariablesInFlowStyleGetAHint() {
+    String yaml = "apiVersion: metopsis/v1\nkind: JobBatch\njobs:\n  - { id: x, task: { type: ffmpeg, args: [${a}] } }\n";
+    JobFileException e = assertThrows(JobFileException.class, () -> parser().parse(yaml, "flow.yaml"));
+    assertTrue(e.getMessage().contains("quote values that contain ${...}"), e.getMessage());
+  }
+
+  @Test
+  void yamlSyntaxErrorsAreReported() {
+    JobFileException e = assertThrows(JobFileException.class, () -> parser().parse("jobs: [a, b\n", "broken.yaml"));
+    assertTrue(e.getMessage().startsWith("invalid YAML:"), e.getMessage());
+    assertThrows(JobFileException.class, () -> parser().parse("a: 1\na: 2\n", "dup.yaml"));
+  }
+
+  @Test
+  void parsesDurations() {
+    assertEquals(Optional.of(Duration.ofMillis(500)), Durations.parse("500ms"));
+    assertEquals(Optional.of(Duration.ofMillis(1500)), Durations.parse("1.5s"));
+    assertEquals(Optional.of(Duration.ofMinutes(90)), Durations.parse("1h30m"));
+    assertEquals(Optional.of(Duration.ofDays(1)), Durations.parse("1d"));
+    assertEquals(Optional.of(Duration.ofSeconds(6)), Durations.parse("PT6S"));
+    assertEquals(Optional.of(Duration.ofSeconds(6)), Durations.parse(6));
+    assertEquals(Optional.of(Duration.ofMillis(2500)), Durations.parse(2.5));
+    assertEquals(Optional.empty(), Durations.parse("6 seconds"));
+    assertEquals(Optional.empty(), Durations.parse("10m5"));
+  }
+}

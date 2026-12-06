@@ -1,0 +1,303 @@
+package com.metopsis.jobs;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.metopsis.jobs.TestTasks.Flaky;
+import com.metopsis.jobs.TestTasks.Gate;
+import com.metopsis.jobs.TestTasks.Sleep;
+import com.metopsis.jobs.store.InMemoryJobStore;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+
+class JobEngineTest {
+
+  private static EngineConfig config(String worker) {
+    return EngineConfig.defaults()
+        .withWorkerId(worker)
+        .withPool("default", 4)
+        .withPool("small", 1)
+        .withPool("pair", 2)
+        .withPollInterval(Duration.ofMillis(50))
+        .withLeaseDuration(Duration.ofMillis(600))
+        .withProgressInterval(Duration.ZERO)
+        .withShutdownGrace(Duration.ofMillis(200));
+  }
+
+  private static Job await(JobEngine engine, Job job) throws Exception {
+    return engine.whenTerminal(job.id()).get(15, TimeUnit.SECONDS);
+  }
+
+  private static JobSpec sleep(String name, long millis) {
+    return JobSpec.of(name, new Sleep(name, Duration.ofMillis(millis)));
+  }
+
+  @Test
+  void dependenciesRunInOrder() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      List<Job> jobs =
+          engine.submit(
+              JobGraph.builder("g")
+                  .add("c", sleep("c", 30), "b")
+                  .add("b", sleep("b", 30), "a")
+                  .add("a", sleep("a", 30))
+                  .build());
+      // the root may already have been claimed: snapshots are taken right after submission
+      assertTrue(Set.of(JobStatus.QUEUED, JobStatus.RUNNING, JobStatus.SUCCEEDED).contains(jobs.get(0).status()));
+      assertEquals(List.of(JobStatus.WAITING, JobStatus.WAITING), jobs.subList(1, 3).stream().map(Job::status).toList());
+      assertEquals(JobStatus.SUCCEEDED, await(engine, jobs.getLast()).status());
+      assertEquals(List.of("a", "b", "c"), t.finished);
+    }
+  }
+
+  @Test
+  void poolBoundsConcurrencyWhileOtherPoolsRunInParallel() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      JobGraph.Builder b = JobGraph.builder();
+      for (int i = 0; i < 6; i++) {
+        b.add("p" + i, sleep("p" + i, 120).withPool("pair"));
+      }
+      List<Job> jobs = engine.submit(b.build());
+      for (Job j : jobs) {
+        assertEquals(JobStatus.SUCCEEDED, await(engine, j).status());
+      }
+      assertEquals(2, t.maxConcurrent.get());
+      assertTrue(engine.pools().stream().allMatch(p -> p.inUse() == 0));
+    }
+  }
+
+  @Test
+  void higherPriorityRunsFirst() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      Job blocker = engine.submit(JobSpec.of("blocker", new Gate("blocker")).withPool("small"));
+      waitFor(() -> t.started.contains("blocker"));
+      Job low = engine.submit(sleep("low", 10).withPool("small").withPriority(10));
+      Job high = engine.submit(sleep("high", 10).withPool("small").withPriority(90));
+      t.release("blocker");
+      await(engine, blocker);
+      await(engine, low);
+      await(engine, high);
+      assertEquals(List.of("blocker", "high", "low"), t.started);
+    }
+  }
+
+  @Test
+  void agingLetsOldLowPriorityJobsOvertake() {
+    Instant t0 = Instant.parse("2026-12-06T10:00:00Z");
+    Job old = Job.create(JobId.random(), Optional.empty(), sleep("old", 1).withPriority(10), Set.of(), t0);
+    Job fresh = Job.create(JobId.random(), Optional.empty(), sleep("new", 1).withPriority(50), Set.of(), t0.plusSeconds(3600));
+    Instant now = t0.plusSeconds(3600);
+    assertTrue(old.effectivePriority(now, Duration.ofMinutes(1)) > fresh.effectivePriority(now, Duration.ofMinutes(1)));
+  }
+
+  @Test
+  void retriesWithBackoffUntilSuccess() throws Exception {
+    TestTasks t = new TestTasks();
+    List<String> events = new CopyOnWriteArrayList<>();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      engine.addListener(e -> events.add(e.type()));
+      Job job =
+          engine.submit(
+              JobSpec.of("flaky", new Flaky("f", 2))
+                  .withRetry(RetryPolicy.attempts(3).withBackoff(Duration.ofMillis(20), Duration.ofMillis(100))));
+      Job done = await(engine, job);
+      assertEquals(JobStatus.SUCCEEDED, done.status());
+      assertEquals(3, done.attempt());
+      waitFor(() -> events.contains("job-succeeded"));
+      assertEquals(2, events.stream().filter("job-retrying"::equals).count());
+    }
+  }
+
+  @Test
+  void failureSkipsTheWholeDownstreamGraph() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      List<Job> jobs =
+          engine.submit(
+              JobGraph.builder()
+                  .add("a", JobSpec.of("a", new Flaky("a", 9)))
+                  .add("b", sleep("b", 10), "a")
+                  .add("c", sleep("c", 10), "b")
+                  .add("independent", sleep("independent", 10))
+                  .build());
+      Job a = await(engine, jobs.get(0));
+      assertEquals(JobStatus.FAILED, a.status());
+      assertEquals(Optional.of("IllegalStateException: boom #1"), a.error());
+      Job c = await(engine, jobs.stream().filter(j -> j.spec().name().equals("c")).findFirst().orElseThrow());
+      assertEquals(JobStatus.SKIPPED, c.status());
+      assertEquals(Optional.of("dependency 'b' skipped"), c.error());
+      Job independent = await(engine, jobs.stream().filter(j -> j.spec().name().equals("independent")).findFirst().orElseThrow());
+      assertEquals(JobStatus.SUCCEEDED, independent.status());
+    }
+  }
+
+  @Test
+  void cancelInterruptsRunningJobsAndSkipsDependents() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      List<Job> jobs = engine.submit(JobGraph.builder("movie").add("long", sleep("long", 20_000)).add("after", sleep("after", 10), "long").build());
+      waitFor(() -> t.started.contains("long"));
+      long t0 = System.nanoTime();
+      assertTrue(engine.cancel(jobs.get(0).id()));
+      Job cancelled = await(engine, jobs.get(0));
+      assertEquals(JobStatus.CANCELLED, cancelled.status());
+      assertTrue(System.nanoTime() - t0 < TimeUnit.SECONDS.toNanos(2));
+      assertEquals(JobStatus.SKIPPED, await(engine, jobs.get(1)).status());
+      assertFalse(engine.cancel(jobs.get(0).id()), "already finished");
+    }
+  }
+
+  @Test
+  void timeoutFailsTheAttempt() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      Job job = engine.submit(sleep("slow", 20_000).withTimeout(Duration.ofMillis(200)));
+      Job done = await(engine, job);
+      assertEquals(JobStatus.FAILED, done.status());
+      assertEquals(Optional.of("timed out after PT0.2S"), done.error());
+    }
+  }
+
+  @Test
+  void shutdownHandsRunningJobsBackWithoutConsumingAnAttempt() throws Exception {
+    TestTasks t = new TestTasks();
+    InMemoryJobStore store = new InMemoryJobStore();
+    Job job;
+    try (JobEngine engine = JobEngine.start(config("w1"), store, t.registry())) {
+      job = engine.submit(sleep("long", 20_000));
+      waitFor(() -> t.started.contains("long"));
+    }
+    Job after = store.find(job.id()).orElseThrow();
+    assertEquals(JobStatus.QUEUED, after.status());
+    assertEquals(0, after.attempt());
+    assertTrue(after.worker().isEmpty());
+  }
+
+  @Test
+  void jobsOfACrashedWorkerAreRecoveredWhenTheLeaseExpires() throws Exception {
+    TestTasks t = new TestTasks();
+    InMemoryJobStore store = new InMemoryJobStore();
+    Instant longAgo = Instant.now().minusSeconds(60);
+    Job orphan =
+        Job.create(JobId.random(), Optional.empty(), sleep("orphan", 10).withRetry(RetryPolicy.attempts(2).withBackoff(Duration.ZERO, Duration.ZERO)), Set.of(), longAgo)
+            .start("crashed-worker", longAgo, longAgo.plusSeconds(30));
+    store.insertAll(List.of(orphan));
+    try (JobEngine engine = JobEngine.start(config("w1"), store, t.registry())) {
+      Job done = await(engine, orphan);
+      assertEquals(JobStatus.SUCCEEDED, done.status());
+      assertEquals(2, done.attempt());
+    }
+  }
+
+  @Test
+  void twoWorkersShareOneStoreAndRunEachJobExactlyOnce() throws Exception {
+    TestTasks t = new TestTasks();
+    InMemoryJobStore store = new InMemoryJobStore();
+    try (JobEngine a = JobEngine.start(config("worker-a"), store, t.registry());
+        JobEngine b = JobEngine.start(config("worker-b"), store, t.registry())) {
+      JobGraph.Builder graph = JobGraph.builder();
+      for (int i = 0; i < 12; i++) {
+        graph.add("j" + i, sleep("j" + i, 60).withPool("small"));
+      }
+      List<String> startedBy = new CopyOnWriteArrayList<>();
+      b.addListener(e -> {
+        if (e instanceof JobEvent.Started started) {
+          startedBy.add(started.job().worker().orElseThrow());
+        }
+      });
+      List<Job> jobs = a.submit(graph.build());
+      for (Job j : jobs) {
+        Job done = a.whenTerminal(j.id()).get(15, TimeUnit.SECONDS);
+        assertEquals(JobStatus.SUCCEEDED, done.status());
+      }
+      // whichever engine ran it, every job ran exactly once
+      t.executions.values().forEach(n -> assertEquals(1, n.get()));
+      assertEquals(12, t.executions.size());
+      // both "small" pools (one per worker) were used: never more than 2 at once overall
+      assertTrue(t.maxConcurrent.get() <= 2);
+      // engine b saw every start through the store's change feed, including a's
+      waitFor(() -> startedBy.size() == 12);
+      assertEquals(Set.of("worker-a", "worker-b"), Set.copyOf(startedBy));
+    }
+  }
+
+  @Test
+  void cancelRequestedOnAnotherWorkerReachesTheOwner() throws Exception {
+    TestTasks t = new TestTasks();
+    InMemoryJobStore store = new InMemoryJobStore();
+    EngineConfig idle = config("ui-node").withPool("small", 1);
+    try (JobEngine owner = JobEngine.start(config("encoder"), store, t.registry())) {
+      Job job = owner.submit(sleep("long", 20_000));
+      waitFor(() -> t.started.contains("long"));
+      try (JobEngine other = JobEngine.start(idle, store, t.registry())) {
+        assertTrue(other.cancel(job.id()));
+        assertTrue(store.find(job.id()).orElseThrow().cancelRequested());
+        Job done = owner.whenTerminal(job.id()).get(10, TimeUnit.SECONDS);
+        assertEquals(JobStatus.CANCELLED, done.status());
+      }
+    }
+  }
+
+  @Test
+  void eventsDescribeTheLifecycleInOrder() throws Exception {
+    TestTasks t = new TestTasks();
+    List<String> types = new CopyOnWriteArrayList<>();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      engine.addListener(e -> types.add(e.type()));
+      Job job = engine.submit(sleep("s", 50));
+      await(engine, job);
+      waitFor(() -> types.contains("job-succeeded"));
+      assertEquals("job-submitted", types.getFirst());
+      assertEquals("job-started", types.get(1));
+      assertTrue(types.contains("job-progress"));
+      assertEquals("job-succeeded", types.getLast());
+      Job done = engine.find(job.id()).orElseThrow();
+      assertEquals(100.0, done.progress().orElseThrow().percent().getAsDouble(), 1e-9);
+    }
+  }
+
+  @Test
+  void rejectsInvalidSubmissions() {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      assertThrows(IllegalArgumentException.class, () -> engine.submit(sleep("x", 1).withPool("gpu")));
+      assertThrows(IllegalArgumentException.class, () -> engine.submit(JobSpec.of("x", new com.metopsis.jobs.task.WriteFileTask(java.nio.file.Path.of("/tmp/x"), ""))));
+      assertThrows(IllegalArgumentException.class,
+          () -> JobGraph.builder().add("a", sleep("a", 1), "b").add("b", sleep("b", 1), "a").build());
+      assertThrows(IllegalArgumentException.class, () -> JobGraph.builder().add("a", sleep("a", 1), "missing").build());
+    }
+  }
+
+  @Test
+  void transitionsAreValidated() {
+    Job queued = Job.create(JobId.random(), Optional.empty(), sleep("x", 1), Set.of(), Instant.now());
+    assertThrows(IllegalJobTransitionException.class, () -> queued.succeed(Instant.now()));
+    Job running = queued.start("w", Instant.now(), Instant.now().plusSeconds(1));
+    assertEquals(1, running.attempt());
+    assertEquals(queued.version() + 1, running.version());
+    assertThrows(IllegalJobTransitionException.class, () -> running.queue(Instant.now()));
+    assertEquals(Map.of(), running.spec().labels());
+  }
+
+  private static void waitFor(java.util.function.BooleanSupplier condition) throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (!condition.getAsBoolean()) {
+      if (System.nanoTime() > deadline) {
+        throw new AssertionError("condition not met");
+      }
+      Thread.sleep(10);
+    }
+  }
+}

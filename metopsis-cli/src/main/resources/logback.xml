@@ -1,0 +1,17 @@
+<configuration>
+    <!-- Diagnostics go to stderr so stdout stays clean for output and pipes.
+         -v / --verbose sets metopsis.log=DEBUG. -->
+    <appender name="STDERR" class="ch.qos.logback.core.ConsoleAppender">
+        <target>System.err</target>
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} %-5level %logger{20} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <logger name="com.metopsis" level="${metopsis.log:-WARN}"/>
+    <logger name="com.metopsis.ffmpeg" level="${metopsis.log:-ERROR}"/>
+
+    <root level="WARN">
+        <appender-ref ref="STDERR"/>
+    </root>
+</configuration>

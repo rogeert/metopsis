@@ -1,0 +1,85 @@
+package com.metopsis.media.ladder;
+
+import static com.metopsis.media.TestStreams.video;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import com.metopsis.media.MediaPlanningException;
+import com.metopsis.media.VideoCodec;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class LadderPlannerTest {
+
+  private static List<String> sizes(List<VideoRendition> renditions) {
+    return renditions.stream().map(r -> r.width() + "x" + r.height()).toList();
+  }
+
+  @Test
+  void fullHdSourceUsesTheWholeStandardLadder() {
+    List<VideoRendition> r = LadderPlanner.plan(Ladder.standard(), video(1920, 1080, "25/1"), VideoCodec.H264);
+    assertEquals(List.of("1920x1080", "1280x720", "852x480", "640x360"), sizes(r));
+    VideoRendition top = r.getFirst();
+    assertEquals("v_1080p", top.name());
+    assertEquals(5000, top.bitrateKbps());
+    assertEquals(5500, top.maxRateKbps());
+    assertEquals(8250, top.bufferSizeKbps());
+    assertEquals("avc1.640028", top.level().codecs());
+  }
+
+  @Test
+  void neverUpscalesAndKeepsTheSmallerBoxBudgetForTheNativeSize() {
+    List<VideoRendition> r = LadderPlanner.plan(Ladder.standard(), video(1280, 720, "30/1"), VideoCodec.H264);
+    assertEquals(List.of("1280x720", "852x480", "640x360"), sizes(r));
+    assertEquals(2800, r.getFirst().bitrateKbps());
+  }
+
+  @Test
+  void inBetweenSourceGetsANativeTopRung() {
+    List<VideoRendition> r = LadderPlanner.plan(Ladder.standard(), video(1600, 900, "24/1"), VideoCodec.H264);
+    assertEquals(List.of("1600x900", "1280x720", "852x480", "640x360"), sizes(r));
+    assertEquals("v_900p", r.getFirst().name());
+    // 1080p budget scaled to the area actually used: 5000 * 1.44M / 2.07M
+    assertEquals(3472, r.getFirst().bitrateKbps());
+  }
+
+  @Test
+  void scopeFilmKeepsItsAspectRatioAndSpendsLessBitrate() {
+    List<VideoRendition> r = LadderPlanner.plan(Ladder.standard(), video(1920, 804, "24000/1001"), VideoCodec.H264);
+    assertEquals(List.of("1920x804", "1280x536", "854x356", "640x268"), sizes(r));
+    assertEquals(3722, r.getFirst().bitrateKbps());
+  }
+
+  @Test
+  void anamorphicSourceIsScaledToSquarePixels() {
+    // PAL DVD 16:9: 720x576 with SAR 64:45 displays as 1024x576
+    List<VideoRendition> r =
+        LadderPlanner.plan(Ladder.standard(), video(720, 576, "25/1", "64:45", null, "progressive"), VideoCodec.H264);
+    assertEquals(List.of("1024x576", "852x480", "640x360"), sizes(r));
+  }
+
+  @Test
+  void tinySourceProducesOneNativeRendition() {
+    List<VideoRendition> r = LadderPlanner.plan(Ladder.standard(), video(320, 240, "15/1"), VideoCodec.H264);
+    assertEquals(List.of("320x240"), sizes(r));
+    assertEquals(400, r.getFirst().bitrateKbps()); // half the 360p budget: the area floor
+  }
+
+  @Test
+  void codecFactorAndLevelsFollowTheCodec() {
+    VideoRendition hevc =
+        LadderPlanner.plan(Ladder.uhd(), video(3840, 2160, "60/1"), VideoCodec.HEVC).getFirst();
+    assertEquals(9600, hevc.bitrateKbps());
+    assertEquals("hvc1.1.6.L153.B0", hevc.level().codecs()); // 2160p60 needs level 5.1
+
+    VideoRendition av1 = LadderPlanner.plan(Ladder.standard(), video(1920, 1080, "30/1"), VideoCodec.AV1).getFirst();
+    assertEquals(2500, av1.bitrateKbps());
+    assertEquals("av01.0.08M.08", av1.level().codecs());
+  }
+
+  @Test
+  void rejectsSourcesWithoutFrameRate() {
+    assertThrows(MediaPlanningException.class,
+        () -> LadderPlanner.plan(Ladder.standard(), video(1920, 1080, "0/0"), VideoCodec.H264));
+  }
+}
