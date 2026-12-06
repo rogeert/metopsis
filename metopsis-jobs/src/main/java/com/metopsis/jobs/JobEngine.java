@@ -1,5 +1,6 @@
 package com.metopsis.jobs;
 
+import com.metopsis.core.command.LogLevel;
 import com.metopsis.core.execution.FFmpegExecutionException;
 import com.metopsis.jobs.store.ClaimRequest;
 import com.metopsis.jobs.store.JobStore;
@@ -63,6 +64,7 @@ public final class JobEngine implements AutoCloseable {
   private final JobStore store;
   private final TaskRegistry tasks;
   private final EventBus events = new EventBus(this::completeWaiters);
+  private final JobLogs logs = new JobLogs(JobLogs.DEFAULT_LINES_PER_JOB, JobLogs.DEFAULT_JOBS);
   private AutoCloseable storeSubscription;
   private final Map<String, Pool> pools = new HashMap<>();
   private final Map<JobId, RunningJob> running = new ConcurrentHashMap<>();
@@ -122,6 +124,26 @@ public final class JobEngine implements AutoCloseable {
     return submit(JobGraph.single(spec)).getFirst();
   }
 
+  /**
+   * Submits a copy of a finished job's spec as a new job in the same group (a manual retry, with
+   * a fresh attempt budget). The copy has no dependencies: they were satisfied when the original
+   * ran, or, for a skipped job, the failed dependency should be resubmitted first.
+   *
+   * @throws IllegalArgumentException if the job does not exist
+   * @throws IllegalStateException if the job has not finished yet
+   */
+  public Job resubmit(JobId id) {
+    Job original = store.find(id).orElseThrow(() -> new IllegalArgumentException("Unknown job " + id));
+    if (!original.status().isTerminal()) {
+      throw new IllegalStateException("Job " + id + " is " + original.status() + "; only finished jobs can be resubmitted");
+    }
+    JobGraph graph =
+        original.group()
+            .map(g -> JobGraph.builder(g).add(original.spec().name(), original.spec()).build())
+            .orElseGet(() -> JobGraph.single(original.spec()));
+    return submit(graph).getFirst();
+  }
+
   public Optional<Job> find(JobId id) {
     return store.find(id);
   }
@@ -166,6 +188,14 @@ public final class JobEngine implements AutoCloseable {
     return (int) store.query(JobQuery.active().withGroup(group).withLimit(Integer.MAX_VALUE)).stream()
         .filter(j -> cancel(j.id()))
         .count();
+  }
+
+  /**
+   * The job's log tail on this worker, lines with a sequence greater than {@code after} (0 for
+   * all). Bounded: old lines and old jobs are dropped.
+   */
+  public List<JobLogLine> log(JobId id, long after) {
+    return logs.after(id, after);
   }
 
   public void addListener(JobEventListener listener) {
@@ -577,6 +607,11 @@ public final class JobEngine implements AutoCloseable {
       }
       Instant now = now();
       updateOwned(job.id(), j -> j.withProgress(now, progress));
+    }
+
+    @Override
+    public void log(LogLevel level, String message) {
+      logs.append(job.id(), job.attempt(), now(), level, message);
     }
   }
 }

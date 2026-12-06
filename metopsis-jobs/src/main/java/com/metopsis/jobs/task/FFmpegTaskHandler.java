@@ -1,6 +1,7 @@
 package com.metopsis.jobs.task;
 
 import com.metopsis.core.FFmpeg;
+import com.metopsis.core.command.LogLevel;
 import com.metopsis.core.execution.ExecutionOptions;
 import com.metopsis.core.execution.Progress;
 import com.metopsis.jobs.JobProgress;
@@ -34,10 +35,13 @@ public final class FFmpegTaskHandler implements TaskHandler<FFmpegTask> {
       Files.createDirectories(dir);
     }
     Duration total = task.mediaDuration().orElse(null);
+    context.log(LogLevel.INFO, "ffmpeg " + String.join(" ", task.arguments()));
     ffmpeg
         .runArguments(
             task.arguments(),
-            ExecutionOptions.defaults().onProgress(p -> context.reportProgress(toJobProgress(p, total))))
+            ExecutionOptions.defaults()
+                .onProgress(p -> context.reportProgress(toJobProgress(p, total)))
+                .onLog(line -> context.log(line.level(), line.message())))
         .orThrow();
   }
 

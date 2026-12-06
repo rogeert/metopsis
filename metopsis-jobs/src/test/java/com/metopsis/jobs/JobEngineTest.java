@@ -300,4 +300,45 @@ class JobEngineTest {
       Thread.sleep(10);
     }
   }
+
+  @Test
+  void resubmitCopiesAFinishedJobIntoTheSameGroup() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      Job failed = await(engine,
+          engine.submit(JobGraph.builder("g").add("f", JobSpec.of("f", new Flaky("f", 1)).withRetry(RetryPolicy.none())).build()).getFirst());
+      assertEquals(JobStatus.FAILED, failed.status());
+
+      Job copy = engine.resubmit(failed.id());
+      assertFalse(copy.id().equals(failed.id()));
+      assertEquals(Optional.of("g"), copy.group());
+      assertEquals(failed.spec(), copy.spec());
+      assertEquals(Set.of(), copy.dependsOn());
+      assertEquals(JobStatus.SUCCEEDED, await(engine, copy).status());
+      assertEquals(JobStatus.FAILED, engine.find(failed.id()).orElseThrow().status()); // original untouched
+
+      Job gate = engine.submit(JobSpec.of("gate", new Gate("gate")));
+      assertThrows(IllegalStateException.class, () -> engine.resubmit(gate.id()));
+      assertThrows(IllegalArgumentException.class, () -> engine.resubmit(JobId.random()));
+      t.release("gate");
+      await(engine, gate);
+    }
+  }
+
+  @Test
+  void logTailKeepsLinesOfEveryAttemptInOrder() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      Job job = engine.submit(
+          JobSpec.of("x", new Flaky("x", 1)).withRetry(RetryPolicy.attempts(2).withBackoff(Duration.ofMillis(10), Duration.ofMillis(10))));
+      assertEquals(JobStatus.SUCCEEDED, await(engine, job).status());
+
+      List<JobLogLine> log = engine.log(job.id(), 0);
+      assertEquals(List.of("x execution 1", "boom #1", "x execution 2"), log.stream().map(JobLogLine::message).toList());
+      assertEquals(List.of(1, 1, 2), log.stream().map(JobLogLine::attempt).toList());
+      assertEquals(List.of(1L, 2L, 3L), log.stream().map(JobLogLine::sequence).toList());
+      assertEquals(List.of("x execution 2"), engine.log(job.id(), 2).stream().map(JobLogLine::message).toList());
+      assertEquals(List.of(), engine.log(JobId.random(), 0));
+    }
+  }
 }

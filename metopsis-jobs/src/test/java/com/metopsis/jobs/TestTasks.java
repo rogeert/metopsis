@@ -1,5 +1,6 @@
 package com.metopsis.jobs;
 
+import com.metopsis.core.command.LogLevel;
 import com.metopsis.jobs.task.TaskContext;
 import com.metopsis.jobs.task.TaskHandler;
 import com.metopsis.jobs.task.TaskPayload;
@@ -60,7 +61,9 @@ final class TestTasks {
         }))
         .register(handler(Flaky.class, (p, ctx) -> {
           int n = executions.computeIfAbsent(p.key(), k -> new AtomicInteger()).incrementAndGet();
+          ctx.log(LogLevel.INFO, p.key() + " execution " + n);
           if (n <= p.failures()) {
+            ctx.log(LogLevel.ERROR, "boom #" + n);
             throw new IllegalStateException("boom #" + n);
           }
           finished.add(p.key());

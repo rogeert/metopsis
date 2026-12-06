@@ -1,5 +1,6 @@
 package com.metopsis.jobs.task;
 
+import com.metopsis.core.command.LogLevel;
 import com.metopsis.jobs.JobId;
 import com.metopsis.jobs.JobProgress;
 import java.util.Map;
@@ -25,4 +26,10 @@ public interface TaskContext {
 
   /** Report progress; cheap to call often, the engine throttles what it publishes. */
   void reportProgress(JobProgress progress);
+
+  /**
+   * Adds a line to the job's log tail ({@code JobEngine.log}). Cheap and non-blocking: safe to call
+   * from stream-draining threads.
+   */
+  void log(LogLevel level, String message);
 }
