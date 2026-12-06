@@ -44,9 +44,10 @@ deliberately **not** ported; see §5 for why.
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
 Test counts (2026-12-06, `mvn clean verify` green on JDK 25): core 36 (4 skipped on Windows, see
-§3), hls 3, media 23, jobs 21, jobs-spec 10, api 3, client 16, starter 6, server 25 (real FFmpeg),
-cli 23 (real FFmpeg), integration 22 (incl. `ServerIT`, `ClientIT`: the shaded jar as a process
-against the real server, and `OidcUiIT`), ui 18 (Vitest, run by `mvn verify`).
+§3), hls 3, media 29, jobs 21, jobs-spec 10, api 3, client 16, starter 6, server 26 (real FFmpeg),
+cli 23 (real FFmpeg), integration 23 (incl. `ServerIT`, `ClientIT`: the shaded jar as a process
+against the real server, `OidcUiIT`, and `PackagingIT` for fMP4 and MPEG-TS), ui 50 (Vitest, run
+by `mvn verify`).
 
 ---
 
@@ -290,6 +291,20 @@ separate ETA/fps/speed fields; the submit page sends variables as `?var=` and sh
 plan. TanStack Table v9 and react-router v8 are new majors: watch their changelogs.
 Open: a real-browser pass (§3), OIDC against Keycloak, and the login choices in §5 to confirm.
 
+**UI rebuild (2026-12-06, asked by the user: "the UI is not professional", modelled on their
+Config Studio, `csv-diff/tools/config-editor`):** the whole app now sits in a shadcn sidebar
+shell (`src/app/`: AppShell, AppSidebar, CommandPalette with a command registry pages add to),
+every page in the `Page` compound component (header with breadcrumb and actions, body). The
+submit page became the **job builder** (`src/features/builder/`): the YAML text is the single
+source of truth (`model/yamlDoc.ts` edits the `yaml` Document in place, comments kept); forms are
+`Bound.*` compound fields under a `Bound.Scope` path; problems (`model/problems.ts`) are checked in
+the browser and point at section, job, field and text range; undo/redo with zundo (one step per
+burst of 600 ms); dry run and submit go through `submission.ts` (a reply older than the text is dropped). The
+browser checks read values as the server parser does (durations, enum case and aliases); where
+they still disagree, a passed dry run of the same text and variables allows the submit. Checked in headless Chrome
+against a real server (screenshots of every page, the HLS form, a dry run, light/dark, the
+palette; no console errors). Not checked: phone widths, keyboard-only use, OIDC.
+
 React + Vite + TS + **shadcn/ui** (custom components only where shadcn has none), **Zustand** for
 state: one jobs store, filled from `GET /api/jobs` and patched by the single event-stream hook
 (keep the snapshot with the higher `version`; on `reset`, refetch). Requests go through a small
@@ -344,7 +359,9 @@ metopsis-server/…/server/api/            JobsController, JobViews, ApiExceptio
 metopsis-ui/src/api/                     openapi.json (committed contract), client.ts (openapi-fetch + token), types.ts
             src/store/, src/live/        jobs store; event stream loop + snapshot glue
             src/auth/                    oidc-client-ts login (oidc profile only)
-            src/pages/, src/components/  Jobs, JobDetail, Submit, Pools; DependencyGraph (xyflow), YamlEditor (CodeMirror)
+            src/app/                     shell: AppShell, AppSidebar, CommandPalette + command registry
+            src/features/builder/        job builder: model/ (yamlDoc, problems, templates, jobFile), store, bound fields, panels/
+            src/pages/, src/components/  Jobs, JobDetail, Pools; Page (compound frame), form primitives, DependencyGraph, YamlEditor
             src/components/ui/           shadcn components (generated; `npx shadcn add …`)
                 …/server/events/         JobEventHub (ring buffer, resume), EventsController (SSE)
                 …/server/security/       SecurityConfiguration (oidc profile), JwtRolesConverter

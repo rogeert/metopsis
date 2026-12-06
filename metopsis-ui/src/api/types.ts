@@ -9,6 +9,7 @@ export type JobState = JobView["status"];
 export type JobEventView = Schemas["JobEventView"];
 export type SubmissionView = Schemas["SubmissionView"];
 export type ValidationView = Schemas["ValidationView"];
+export type PlanView = Schemas["PlanView"];
 export type LogLineView = Schemas["LogLineView"];
 export type PoolView = Schemas["PoolView"];
 export type UiConfigView = Schemas["UiConfigView"];

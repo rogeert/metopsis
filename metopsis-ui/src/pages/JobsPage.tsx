@@ -8,7 +8,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, Search, XCircle } from "lucide-react";
+import { ChevronDown, FilePlus2, Search, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import {
   AlertDialog,
@@ -35,6 +35,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Page } from "@/components/page";
 import { JobStatusBadge } from "@/components/JobStatusBadge";
 import { api, unwrap } from "@/api/client";
 import { isTerminal, JOB_STATES, type JobState, type JobView } from "@/api/types";
@@ -217,7 +218,18 @@ export function JobsPage() {
   );
 
   return (
-    <div className="flex h-full flex-col gap-3 p-4">
+    <Page>
+      <Page.Header crumbs={[{ label: "Jobs" }, ...(filters.group ? [{ label: filters.group }] : [])]}>
+        <Page.Actions>
+          <Button size="sm" asChild>
+            <Link to="/submit">
+              <FilePlus2 />
+              New job file
+            </Link>
+          </Button>
+        </Page.Actions>
+      </Page.Header>
+      <Page.Body scroll={false} className="flex flex-col gap-3 p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative">
           <Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" />
@@ -334,7 +346,7 @@ export function JobsPage() {
                 <TableCell colSpan={columns.length} className="h-24 text-center text-muted-foreground">
                   {all.length === 0 ? (
                     <>
-                      No jobs yet. <Link to="/submit" className="underline">Submit a job file</Link>.
+                      No jobs yet. <Link to="/submit" className="underline">Build a job file</Link>.
                     </>
                   ) : (
                     "No job matches the filters."
@@ -359,6 +371,7 @@ export function JobsPage() {
           </TableBody>
         </Table>
       </div>
-    </div>
+      </Page.Body>
+    </Page>
   );
 }

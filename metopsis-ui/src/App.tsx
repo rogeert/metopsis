@@ -3,7 +3,7 @@ import { createBrowserRouter, Link, Navigate, RouterProvider } from "react-route
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { Layout } from "@/components/Layout";
+import { AppShell } from "@/app/AppShell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { JobsPage } from "@/pages/JobsPage";
 import { completeLogin } from "@/auth/auth";
@@ -11,7 +11,7 @@ import { completeLogin } from "@/auth/auth";
 // Loaded on first visit: the graph (xyflow), the editor (CodeMirror) and the charts are most of
 // the bundle, and the jobs list needs none of them
 const JobDetailPage = lazy(() => import("@/pages/JobDetailPage").then((m) => ({ default: m.JobDetailPage })));
-const SubmitPage = lazy(() => import("@/pages/SubmitPage").then((m) => ({ default: m.SubmitPage })));
+const BuilderPage = lazy(() => import("@/features/builder/BuilderPage").then((m) => ({ default: m.BuilderPage })));
 const PoolsPage = lazy(() => import("@/pages/PoolsPage").then((m) => ({ default: m.PoolsPage })));
 
 function Loading() {
@@ -60,12 +60,12 @@ function NotFound() {
 const router = createBrowserRouter([
   { path: "/callback", element: <CallbackPage /> },
   {
-    element: <Layout />,
+    element: <AppShell />,
     children: [
       { index: true, element: <Navigate to="/jobs" replace /> },
       { path: "jobs", element: <JobsPage /> },
       { path: "jobs/:id", element: <Suspense fallback={<Loading />}><JobDetailPage /></Suspense> },
-      { path: "submit", element: <Suspense fallback={<Loading />}><SubmitPage /></Suspense> },
+      { path: "submit", element: <Suspense fallback={<Loading />}><BuilderPage /></Suspense> },
       { path: "pools", element: <Suspense fallback={<Loading />}><PoolsPage /></Suspense> },
       { path: "*", element: <NotFound /> },
     ],
@@ -74,9 +74,9 @@ const router = createBrowserRouter([
 
 export function App() {
   return (
-    <TooltipProvider>
+    <TooltipProvider delayDuration={350}>
       <RouterProvider router={router} />
-      <Toaster richColors />
+      <Toaster richColors position="bottom-right" closeButton />
     </TooltipProvider>
   );
 }

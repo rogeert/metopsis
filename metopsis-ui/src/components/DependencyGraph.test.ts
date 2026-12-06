@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { job } from "@/test/jobs";
-import { parseVariables } from "@/lib/variables";
 import { layers } from "./DependencyGraph";
 
 describe("dependency layout", () => {
@@ -22,8 +21,3 @@ describe("dependency layout", () => {
   });
 });
 
-describe("submit variables", () => {
-  it("one name=value per line, without blanks and comments", () => {
-    expect(parseVariables("out=/media/out\n\n  # note\n in=/media/in  \n")).toEqual(["out=/media/out", "in=/media/in"]);
-  });
-});

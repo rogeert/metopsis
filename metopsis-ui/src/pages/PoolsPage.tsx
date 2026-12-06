@@ -6,6 +6,7 @@ import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } f
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap } from "@/api/client";
 import type { PoolView } from "@/api/types";
+import { Page } from "@/components/page";
 import { usePolling } from "@/lib/usePolling";
 import { useJobs } from "@/store/jobs";
 
@@ -38,8 +39,10 @@ export function PoolsPage() {
   const data = (pools ?? []).map((p) => ({ name: p.name, inUse: p.inUse, free: Math.max(0, p.capacity - p.inUse) }));
 
   return (
-    <div className="h-full overflow-auto">
-      <div className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
+    <Page>
+      <Page.Header crumbs={[{ label: "Pools" }]} />
+      <Page.Body width="max-w-5xl">
+        <Page.Intro title="Pools" description="Permits in use out of each pool's capacity on this server, and the jobs waiting for one." />
         {error && (
           <Alert variant="destructive">
             <AlertTitle>Could not read the pools</AlertTitle>
@@ -48,8 +51,8 @@ export function PoolsPage() {
         )}
         <Card>
           <CardHeader>
-            <CardTitle>Pools</CardTitle>
-            <CardDescription>Permits in use out of each pool's capacity on this server.</CardDescription>
+            <CardTitle>In use</CardTitle>
+            <CardDescription>Refreshed every few seconds while this page is open.</CardDescription>
           </CardHeader>
           <CardContent>
             {pools === null ? (
@@ -82,7 +85,7 @@ export function PoolsPage() {
             </Card>
           ))}
         </div>
-      </div>
-    </div>
+      </Page.Body>
+    </Page>
   );
 }

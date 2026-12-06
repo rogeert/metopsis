@@ -1,0 +1,173 @@
+import { ArrowDown, ArrowUp, Copy, Film, Images, Plus, Terminal, Trash2 } from "lucide-react";
+import { FormSection, IconButton, OptionCards } from "@/components/form";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { addJob, duplicateJob, moveJob, removeJob, setTaskType } from "../actions";
+import { Bound } from "../bound";
+import { jobsOf, TASK_TYPES, type TaskType, taskTypeOf } from "../model/jobFile";
+import { useBuilder } from "../store";
+import { useErrorCounts, useValue } from "../useJobFile";
+import { HlsTaskForm } from "./HlsTaskForm";
+import { FfmpegTaskForm, ThumbnailsTaskForm } from "./OtherTaskForms";
+import { RunSettings } from "./RunSettings";
+
+const TASK_ICONS: Record<TaskType, typeof Film> = { hls: Film, thumbnails: Images, ffmpeg: Terminal };
+
+export function AddJobMenu({ variant = "outline" }: { variant?: "outline" | "default" }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant={variant} size="sm">
+          <Plus />
+          Add job
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80">
+        {TASK_TYPES.map((t) => {
+          const Icon = TASK_ICONS[t.value];
+          return (
+            <DropdownMenuItem key={t.value} onSelect={() => addJob(t.value)} className="items-start gap-3 py-2">
+              <Icon className="mt-0.5" />
+              <span className="grid gap-0.5">
+                <span className="font-medium">{t.label}</span>
+                <span className="text-xs text-muted-foreground">{t.description}</span>
+              </span>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The jobs of the file, one at a time: what it runs, when, and how. */
+export function JobsPanel() {
+  const jobs = jobsOf(useValue());
+  const selected = useBuilder((s) => s.job);
+  if (jobs.length === 0) {
+    return (
+      <Empty className="border border-dashed">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Film />
+          </EmptyMedia>
+          <EmptyTitle>No jobs yet</EmptyTitle>
+          <EmptyDescription>A job streams a video as HLS, makes thumbnails, or runs an FFmpeg command.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <AddJobMenu variant="default" />
+        </EmptyContent>
+      </Empty>
+    );
+  }
+  const index = Math.min(selected, jobs.length - 1);
+  return <JobEditor key={index} index={index} />;
+}
+
+function JobSwitcher({ index }: { index: number }) {
+  const jobs = jobsOf(useValue());
+  const errors = useErrorCounts();
+  const openJob = useBuilder((s) => s.openJob);
+  return (
+    <Select value={String(index)} onValueChange={(v) => openJob(Number(v))}>
+      <SelectTrigger size="sm" className="min-w-40 font-mono text-xs" aria-label="Job">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {jobs.map((j, i) => (
+          <SelectItem key={i} value={String(i)} className="font-mono text-xs">
+            {typeof j.id === "string" && j.id ? j.id : `job ${i + 1}`}
+            {(errors.jobs.get(i) ?? 0) > 0 && (
+              <span className="text-destructive">
+                <span aria-hidden>●</span>
+                <span className="sr-only">has errors</span>
+              </span>
+            )}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function JobEditor({ index }: { index: number }) {
+  const jobs = jobsOf(useValue());
+  const job = jobs[index];
+  const type = taskTypeOf(job);
+  const ids = jobs.map((j) => (typeof j.id === "string" ? j.id : "")).filter((id, i) => id && i !== index);
+  return (
+    <Bound.Scope path={["jobs", index]}>
+      <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2">
+        <JobSwitcher index={index} />
+        {type && <Badge variant="secondary">{TASK_TYPES.find((t) => t.value === type)?.label}</Badge>}
+        <span className="text-xs text-muted-foreground">
+          {index + 1} of {jobs.length}
+        </span>
+        <div className="ml-auto flex items-center gap-1">
+          <ButtonGroup>
+            <IconButton label="Move up" variant="outline" disabled={index === 0} onClick={() => moveJob(index, -1)}>
+              <ArrowUp />
+            </IconButton>
+            <IconButton label="Move down" variant="outline" disabled={index === jobs.length - 1} onClick={() => moveJob(index, 1)}>
+              <ArrowDown />
+            </IconButton>
+          </ButtonGroup>
+          <IconButton label="Duplicate" onClick={() => duplicateJob(index)}>
+            <Copy />
+          </IconButton>
+          <IconButton label="Remove" onClick={() => removeJob(index)} className="hover:text-destructive">
+            <Trash2 />
+          </IconButton>
+          <AddJobMenu />
+        </div>
+      </div>
+
+      <FormSection>
+        <FormSection.Header title="Job" description="Its id names it in the batch (and in dependsOn); the name is what people read." />
+        <FormSection.Content>
+          <Bound.Text name="id" label="Id" mono placeholder="movie" doc="Letters, digits, - _ . ; unique in the file." />
+          <Bound.Text name="name" label="Name" placeholder="Manchester by the Sea (HLS)" />
+          <Bound.Tags
+            name="dependsOn"
+            label="Runs after"
+            placeholder="No dependency: starts at once"
+            suggestions={ids}
+            className="col-span-full"
+            doc="Jobs that must succeed first. If one fails, this one is cancelled."
+          />
+        </FormSection.Content>
+      </FormSection>
+
+      <FormSection>
+        <FormSection.Header title="Running" description="Unset fields take the file's defaults." />
+        <FormSection.Content>
+          <RunSettings inherited />
+        </FormSection.Content>
+      </FormSection>
+
+      <Bound.Scope path={["task"]}>
+        <FormSection>
+          <FormSection.Header title="Task" description="What the job does." />
+          <FormSection.Content>
+            <div className="col-span-full">
+              <OptionCards
+                label="Task type"
+                columns={3}
+                value={type ?? null}
+                options={TASK_TYPES}
+                onChange={(v) => v !== type && setTaskType(index, v as TaskType)}
+              />
+            </div>
+          </FormSection.Content>
+        </FormSection>
+        {type === "hls" && <HlsTaskForm pool={job.pool} />}
+        {type === "thumbnails" && <ThumbnailsTaskForm />}
+        {type === "ffmpeg" && <FfmpegTaskForm />}
+      </Bound.Scope>
+    </Bound.Scope>
+  );
+}

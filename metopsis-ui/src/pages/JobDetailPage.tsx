@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, RotateCcw, XCircle } from "lucide-react";
+import { RotateCcw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +11,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DependencyGraph } from "@/components/DependencyGraph";
+import { Page } from "@/components/page";
 import { JobStatusBadge } from "@/components/JobStatusBadge";
 import { api, unwrap } from "@/api/client";
 import { isTerminal, type JobView, type LogLineView } from "@/api/types";
@@ -119,22 +120,28 @@ export function JobDetailPage() {
 
   if (missing) {
     return (
-      <div className="p-4">
-        <Alert>
-          <AlertTitle>No such job</AlertTitle>
-          <AlertDescription>
-            The server does not know job {id}. <Link to="/jobs" className="underline">Back to the jobs</Link>
-          </AlertDescription>
-        </Alert>
-      </div>
+      <Page>
+        <Page.Header crumbs={[{ label: "Jobs", to: "/jobs" }, { label: "Not found" }]} />
+        <Page.Body>
+          <Alert>
+            <AlertTitle>No such job</AlertTitle>
+            <AlertDescription>
+              The server does not know job {id}. <Link to="/jobs" className="underline">Back to the jobs</Link>
+            </AlertDescription>
+          </Alert>
+        </Page.Body>
+      </Page>
     );
   }
   if (!job) {
     return (
-      <div className="flex flex-col gap-3 p-4">
-        <Skeleton className="h-8 w-80" />
-        <Skeleton className="h-40 w-full" />
-      </div>
+      <Page>
+        <Page.Header crumbs={[{ label: "Jobs", to: "/jobs" }, { label: "…" }]} />
+        <Page.Body>
+          <Skeleton className="h-8 w-80" />
+          <Skeleton className="h-40 w-full" />
+        </Page.Body>
+      </Page>
     );
   }
 
@@ -163,33 +170,40 @@ export function JobDetailPage() {
   const percent = job.progress?.percent;
   const args = job.task.payload["arguments"] as unknown;
 
+  const crumbs = [
+    { label: "Jobs", to: "/jobs" },
+    ...(job.group ? [{ label: job.group, to: `/jobs?group=${encodeURIComponent(job.group)}` }] : []),
+    { label: job.name },
+  ];
   return (
-    <div className="h-full overflow-auto">
-      <div className="mx-auto flex max-w-6xl flex-col gap-4 p-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="ghost" size="icon-sm" asChild>
-            <Link to="/jobs" aria-label="Back to the jobs">
-              <ArrowLeft />
-            </Link>
-          </Button>
-          <h1 className="text-lg font-semibold">{job.name}</h1>
-          <JobStatusBadge status={job.status} />
-          {job.cancelRequested && !terminal && <Badge variant="outline">cancelling</Badge>}
-          <div className="ml-auto flex gap-2">
-            {!terminal && (
-              <Button variant="outline" disabled={busy || job.cancelRequested} onClick={() => void act("cancel")}>
-                <XCircle />
-                Cancel
-              </Button>
-            )}
-            {terminal && (
-              <Button variant="outline" disabled={busy} onClick={() => void act("retry")}>
-                <RotateCcw />
-                Retry
-              </Button>
-            )}
-          </div>
-        </div>
+    <Page>
+      <Page.Header crumbs={crumbs}>
+        <Page.Actions>
+          {!terminal && (
+            <Button variant="outline" size="sm" disabled={busy || job.cancelRequested} onClick={() => void act("cancel")}>
+              <XCircle />
+              Cancel
+            </Button>
+          )}
+          {terminal && (
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void act("retry")}>
+              <RotateCcw />
+              Retry
+            </Button>
+          )}
+        </Page.Actions>
+      </Page.Header>
+      <Page.Body>
+        <Page.Intro
+          title={
+            <span className="flex flex-wrap items-center gap-3">
+              {job.name}
+              <JobStatusBadge status={job.status} />
+              {job.cancelRequested && !terminal && <Badge variant="outline">cancelling</Badge>}
+            </span>
+          }
+          description={<span className="font-mono text-xs">{job.id}</span>}
+        />
 
         {job.status === "RUNNING" && (
           <div className="flex items-center gap-3">
@@ -275,7 +289,7 @@ export function JobDetailPage() {
             </Card>
           </TabsContent>
         </Tabs>
-      </div>
-    </div>
+      </Page.Body>
+    </Page>
   );
 }

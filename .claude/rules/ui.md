@@ -20,3 +20,14 @@ paths:
   drifts from what the server generates.
 - The UI is built into the server's static resources by Maven; no separate deployable.
 - Long lists (jobs) must stay smooth with thousands of rows: virtualize the table body.
+- Layout: every page renders inside the app shell as `<Page>` (`Page.Header` with breadcrumb and
+  `Page.Actions`, `Page.Body`). Page commands go in the palette with `useRegisterCommands`; a
+  command's `run()` reads store state when it runs (`getState()`), never a store value captured at render (stable functions such as `navigate` are fine).
+- Job builder: the YAML text is the only source of truth. Forms write through
+  `useBuilder.getState().edit(doc => …)` (comment-preserving `model/yamlDoc.ts`), never by
+  re-serializing an object; a cleared field removes its key so the server's defaults apply.
+  New fields are `Bound.*` components under a `Bound.Scope`; new checks go in `model/problems.ts`
+  with a path, so they show at the field, in the sidebar counts and in the YAML.
+- Builder checks read values the way the server parser does (`Durations.parse`, `Obj.enumValue`
+  aliases, rung names in any case): a browser check must never be stricter than the server. When
+  they disagree, a passed dry run of the same text and variables allows the submit.

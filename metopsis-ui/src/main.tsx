@@ -6,6 +6,8 @@ import { accessToken, authEnabled, CALLBACK_PATH, initAuth, login, signInAgain }
 import { startLiveJobs, SNAPSHOT_LIMIT } from "@/live/liveJobs";
 import "@/lib/theme";
 import { jobsStore } from "@/store/jobs";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "./index.css";
 
 const root = createRoot(document.getElementById("root")!);

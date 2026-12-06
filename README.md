@@ -200,8 +200,14 @@ while visible: they have no stream).
   a whole group. Filters live in the URL, so a view can be shared.
 - **Job**: state, progress, error, timings, the FFmpeg command, the log tail, and the batch's
   dependency graph.
-- **Submit**: a YAML editor with completion and lint from the job-file schema, variables, a dry
-  run that shows the plan (jobs, dependencies, HLS ladder) before anything runs.
+- **Job builder** (`/submit`): forms and YAML edit the same job file, side by side or alone.
+  The YAML text is the source of truth: a form edits one key in place, so comments, key order
+  and quoting survive. Sections (batch, defaults, jobs, review) with error counts in the sidebar,
+  templates, undo/redo, problems that jump to the field and the line, completion and lint from
+  the job-file schema, open/download, and a dry run that shows the server's plan (jobs,
+  dependencies, the HLS ladder and the output folders) before submitting. The draft stays in the
+  browser.
+- **Ctrl+K**: commands of the current page, navigation, and jobs by name.
 - **Pools**: permits in use per pool.
 
 Under the `oidc` profile the UI logs in by itself (authorization code + PKCE, a public client):
@@ -285,5 +291,9 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | @xyflow/react | `metopsis-ui` | the dependency graph; shadcn has none |
 | CodeMirror 6, codemirror-json-schema | `metopsis-ui` | the YAML editor with completion and lint from the job-file JSON Schema; shadcn has none |
 | Recharts | `metopsis-ui` | charts, through shadcn's chart component |
+| yaml (eemeli/yaml) | `metopsis-ui` | the job builder edits the YAML document in place, keeping comments, order and quoting: forms and text edit one source |
+| zundo | `metopsis-ui` | undo/redo for the builder's Zustand store (the text only) |
+| cmdk, react-resizable-panels | `metopsis-ui` | shadcn's command palette and resizable panes are built on them |
+| Geist, Geist Mono (@fontsource-variable) | `metopsis-ui` | the UI typeface, bundled: no font CDN |
 | Vite, TypeScript, Vitest (jsdom) | `metopsis-ui` build | bundling, type checking, tests |
 | Lombok | — | not used: records cover it, and it tracks javac internals, which is fragile on an early-access JDK |
