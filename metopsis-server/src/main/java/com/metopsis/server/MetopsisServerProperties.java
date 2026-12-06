@@ -13,15 +13,23 @@ import org.springframework.validation.annotation.Validated;
 /**
  * {@code metopsis.server.*} configuration.
  *
- * @param jobsDirectory relative paths in submitted job files resolve against it
+ * @param jobsDirectory relative paths in submitted job files resolve against it, itself relative
+ *     to the server's working directory. Text, not a {@code Path}: Spring binds {@code Path}
+ *     through a resource lookup, which in a web app turns {@code .} into the servlet container's
+ *     temporary docbase.
  */
 @ConfigurationProperties("metopsis.server")
 @Validated
 public record MetopsisServerProperties(
-    @DefaultValue(".") @NotNull Path jobsDirectory,
+    @DefaultValue(".") @NotBlank String jobsDirectory,
     @Valid @DefaultValue Events events,
     @Valid @DefaultValue Security security,
     @Valid @DefaultValue Ui ui) {
+
+  /** {@link #jobsDirectory()} as an absolute path, against the working directory. */
+  public Path jobsPath() {
+    return Path.of(jobsDirectory).toAbsolutePath().normalize();
+  }
 
   /**
    * The {@code /api/events} stream.

@@ -31,7 +31,7 @@ public final class JobFiles {
 
   /** Throws {@code JobFileException} listing every problem found. */
   public JobFileCompiler.Compilation compile(String text, Map<String, String> variables) throws InterruptedException {
-    JobFileParser parser = JobFileParser.relativeTo(properties.jobsDirectory()).withEnvironment(name -> null);
+    JobFileParser parser = JobFileParser.relativeTo(properties.jobsPath()).withEnvironment(name -> null);
     for (Map.Entry<String, String> variable : variables.entrySet()) {
       parser = parser.withVariable(variable.getKey(), variable.getValue());
     }

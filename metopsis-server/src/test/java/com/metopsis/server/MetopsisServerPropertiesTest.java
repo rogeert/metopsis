@@ -1,7 +1,9 @@
 package com.metopsis.server;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
@@ -12,5 +14,20 @@ class MetopsisServerPropertiesTest {
     assertThrows(IllegalArgumentException.class, () -> new MetopsisServerProperties.Events(10, 10, Duration.ZERO, Duration.ofMinutes(30)));
     assertThrows(IllegalArgumentException.class, () -> new MetopsisServerProperties.Events(10, 10, Duration.ofSeconds(15), Duration.ZERO));
     new MetopsisServerProperties.Events(10, 10, Duration.ofSeconds(15), Duration.ofMinutes(30));
+  }
+
+  @Test
+  void jobsDirectoryIsRelativeToTheWorkingDirectory() {
+    MetopsisServerProperties properties = properties(".");
+    assertEquals(Path.of("").toAbsolutePath(), properties.jobsPath());
+    assertEquals(Path.of("media/jobs").toAbsolutePath(), properties("media/../media/jobs").jobsPath());
+  }
+
+  private static MetopsisServerProperties properties(String jobsDirectory) {
+    return new MetopsisServerProperties(
+        jobsDirectory,
+        new MetopsisServerProperties.Events(10, 10, Duration.ofSeconds(15), Duration.ofMinutes(30)),
+        new MetopsisServerProperties.Security("realm_access.roles"),
+        new MetopsisServerProperties.Ui(null));
   }
 }
