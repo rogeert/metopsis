@@ -89,6 +89,9 @@ HlsPackager.of(ffmpeg).run(plan);
   out/sub/it/playlist.m3u8, it.vtt      (forced: sub/it-forced)
   ```
 
+  With MPEG-TS segments: `segment_00000.ts` and no `init.mp4`. A second track of one language is
+  `it-2`; a track without a language is numbered.
+
   Each rendition is its own HLS output, also in single pass (one decode, split, N outputs).
 - **The master playlist is written from the plan**, not by FFmpeg: language tags, display names,
   default/forced flags, audio and subtitle groups are consistent and include WebVTT subtitles.

@@ -191,6 +191,52 @@ class HlsPlannerTest {
   }
 
   @Test
+  void folderNamesAreUniqueAndTracksWithoutALanguageAreNumbered() {
+    ProbeResult p =
+        probe(
+            Duration.ofMinutes(10),
+            video(1280, 720, "25/1"),
+            audio(1, "ita", true),
+            audio(2, "ita", false),
+            audio(3, null, false),
+            audio(4, "zxx", false),
+            audio(5, "haw", false),
+            subtitle(6, "subrip", "ita", false),
+            subtitle(7, "subrip", "ita", true),
+            subtitle(8, "subrip", "ita", true));
+    HlsPlan plan = HlsPlanner.plan(p, HlsRequest.of(SRC, OUT));
+    assertEquals(List.of("it", "it-2", "3", "4", "haw"), plan.audio().stream().map(AudioRendition::name).toList());
+    assertEquals(List.of("it", "it-forced", "it-forced-2"), plan.subtitles().stream().map(SubtitleRendition::name).toList());
+    assertTrue(PlaylistWriter.write(plan.masterPlaylist()).contains("URI=\"sub/it-forced-2/playlist.m3u8\""));
+  }
+
+  @Test
+  void mpegTsHasNoInitSegment() {
+    HlsPlan plan = HlsPlanner.plan(movie(), HlsRequest.of(SRC, OUT).withSegmentFormat(SegmentFormat.MPEG_TS));
+    List<String> args = ((PackagingStep.Encode) plan.steps().getFirst()).command().toArguments();
+    assertFalse(args.contains("-hls_fmp4_init_filename"));
+    assertTrue(args.contains(FilePaths.argument(OUT.resolve("video/720p/segment_%05d.ts"))), String.join(" ", args));
+  }
+
+  @Test
+  void anAudioRenditionIsExactlyOneHlsOutput() {
+    HlsPlan plan =
+        HlsPlanner.plan(movie(), HlsRequest.of(SRC, OUT).withStrategy(PackagingStrategy.PER_RENDITION).withSubtitles(false));
+    PackagingStep.Encode italian =
+        (PackagingStep.Encode) plan.steps().stream().filter(s -> s.id().equals("audio-it")).findFirst().orElseThrow();
+    Path dir = OUT.resolve("audio/it");
+    List<String> args = italian.command().toArguments();
+    assertEquals(
+        List.of("-map", "0:2", "-c:a", "aac", "-b:a", "128k", "-ac", "2", "-ar", "48000",
+            "-f", "hls", "-hls_time", "6", "-hls_playlist_type", "vod", "-hls_flags", "independent_segments",
+            "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4",
+            "-hls_segment_filename", FilePaths.argument(dir.resolve("segment_%05d.m4s")),
+            FilePaths.argument(dir.resolve("playlist.m3u8"))),
+        args.subList(args.indexOf("-map"), args.size()));
+    assertEquals(List.of(dir), italian.directories());
+  }
+
+  @Test
   void mpegTsIsH264Only() {
     assertThrows(IllegalArgumentException.class,
         () -> HlsRequest.of(SRC, OUT).withCodec(VideoCodec.HEVC).withSegmentFormat(SegmentFormat.MPEG_TS));

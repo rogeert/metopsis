@@ -52,7 +52,9 @@ import java.util.stream.Collectors;
  * out/sub/it/playlist.m3u8, it.vtt                                 (forced tracks: sub/it-forced)
  * </pre>
  *
- * Every rendition is its own HLS output, also in single-pass, where one FFmpeg process decodes
+ * <p>With MPEG-TS segments there is no {@code init.mp4} and segments are {@code segment_00000.ts}.
+ *
+ * <p>Every rendition is its own HLS output, also in single-pass, where one FFmpeg process decodes
  * once and writes all of them. With one stream per output FFmpeg needs no {@code
  * -var_stream_map}, so the fMP4 init segment keeps its plain name ({@code init.mp4}); several
  * streams in one HLS output would get {@code init_0.mp4}, {@code init_1.mp4}, ...
@@ -417,10 +419,18 @@ public final class HlsPlanner {
     return renditions;
   }
 
-  /** The folder of a language: ISO 639-1 ({@code ita} → {@code it}), else the tag as found. */
+  /**
+   * The folder of a language: ISO 639-1 ({@code ita} → {@code it}), else the ISO 639-2 tag as
+   * found ({@code haw}). Tags that name no language ({@code und}, {@code zxx}, {@code mis},
+   * {@code mul}) give none: the track is numbered, like one without a tag.
+   */
   private static Optional<String> folderName(Optional<String> language) {
-    return language.map(l -> Languages.toRfc5646(l).orElse(l.toLowerCase(Locale.ROOT)));
+    return language
+        .filter(l -> !NO_LANGUAGE.contains(l.strip().toLowerCase(Locale.ROOT)))
+        .map(l -> Languages.toRfc5646(l).orElse(l.strip().toLowerCase(Locale.ROOT)));
   }
+
+  private static final Set<String> NO_LANGUAGE = Set.of("und", "zxx", "mis", "mul");
 
   /** A folder name: safe on every file system, and {@code it-2} for a second {@code it}. */
   private static String unique(String base, Set<String> taken) {

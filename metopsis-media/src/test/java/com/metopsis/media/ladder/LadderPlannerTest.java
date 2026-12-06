@@ -11,6 +11,10 @@ import org.junit.jupiter.api.Test;
 
 class LadderPlannerTest {
 
+  private static List<String> names(List<VideoRendition> renditions) {
+    return renditions.stream().map(VideoRendition::name).toList();
+  }
+
   private static List<String> sizes(List<VideoRendition> renditions) {
     return renditions.stream().map(r -> r.width() + "x" + r.height()).toList();
   }
@@ -64,6 +68,28 @@ class LadderPlannerTest {
     List<VideoRendition> r =
         LadderPlanner.plan(Ladder.standard(), video(720, 576, "25/1", "64:45", null, "progressive"), VideoCodec.H264);
     assertEquals(List.of("1024x576", "852x480", "640x360"), sizes(r));
+    assertEquals(List.of("576p", "480p", "360p"), names(r));
+  }
+
+  @Test
+  void aWideSourceBetweenRungsIsNamedInTheBoxShapeSoNamesFollowQuality() {
+    // 1152x480 (2.4:1) fits the 720p box natively: the 648p picture, cropped; not a second "480p"
+    List<VideoRendition> wide = LadderPlanner.plan(Ladder.standard(), video(1152, 480, "24/1"), VideoCodec.H264);
+    assertEquals("1152x480", sizes(wide).getFirst());
+    assertEquals(List.of("648p", "480p", "360p"), names(wide));
+    // 1600x668 scope: the 900p picture, above the 720p rendition it is better than
+    List<VideoRendition> scope = LadderPlanner.plan(Ladder.standard(), video(1600, 668, "24/1"), VideoCodec.H264);
+    assertEquals(List.of("900p", "720p", "480p", "360p"), names(scope));
+  }
+
+  @Test
+  void customRungNamesBecomeSafeFoldersUniqueIgnoringCase() {
+    Ladder ladder =
+        Ladder.of(new Rung("HD", 1280, 720, 2800), new Rung("hd", 960, 540, 2000), new Rung("con", 640, 360, 800), new Rung("4/3 SD", 480, 360, 600));
+    List<VideoRendition> r = LadderPlanner.plan(ladder, video(1920, 1080, "25/1"), VideoCodec.H264);
+    // Windows and macOS would merge HD and hd (named smallest box first); "con" is a Windows device
+    assertEquals(List.of("HD-2", "hd", "con_", "4_3_SD"), names(r));
+    assertThrows(IllegalArgumentException.class, () -> new Rung(" ", 640, 360, 800));
   }
 
   @Test

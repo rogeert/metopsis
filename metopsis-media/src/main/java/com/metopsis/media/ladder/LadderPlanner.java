@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Fits a source into a ladder.
@@ -85,19 +87,29 @@ public final class LadderPlanner {
         .orElse((double) source.width());
   }
 
+  /** Device names Windows refuses as file or folder names, whatever the case or extension. */
+  private static final Pattern WINDOWS_RESERVED = Pattern.compile("(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])");
+
   /**
    * The rendition's folder name ({@code video/720p}). A rendition that fills its rung's box in one
    * dimension takes the rung's name: a 2.39:1 film in the 720p rung is 1280x536 but still "720p",
-   * the quality a viewer picks. A smaller native top rung (a 1600x900 source in the 1080p box) is
-   * named by its height, "900p", not after a quality it does not have. Made safe for file
-   * systems and unique.
+   * the quality a viewer picks. A smaller native top rung is named by the height it would have in
+   * the box's shape: 1600x900 → "900p", a 1600x668 scope film → "900p" too (it is the 900p
+   * picture, cropped), so names keep the order of quality. Made safe for every file system and
+   * unique ignoring case (Windows and macOS would merge "HD" and "hd").
    */
   private static String rendition(Rung rung, int width, int height, Set<String> taken) {
     boolean fillsBox = width >= even(rung.maxWidth()) || height >= even(rung.maxHeight());
-    String base = fillsBox ? rung.name() : height + "p";
-    String safe = base.replaceAll("[^A-Za-z0-9_-]", "_");
+    String base =
+        fillsBox
+            ? rung.name()
+            : Math.max(height, even((double) width * rung.maxHeight() / rung.maxWidth())) + "p";
+    String safe = base.strip().replaceAll("[^A-Za-z0-9_-]", "_");
+    if (WINDOWS_RESERVED.matcher(safe).matches()) {
+      safe = safe + "_";
+    }
     String name = safe;
-    for (int n = 2; !taken.add(name); n++) {
+    for (int n = 2; !taken.add(name.toLowerCase(Locale.ROOT)); n++) {
       name = safe + "-" + n;
     }
     return name;

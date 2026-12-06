@@ -18,6 +18,7 @@ import com.metopsis.media.packaging.HlsRequest;
 import com.metopsis.media.packaging.PackagingListener;
 import com.metopsis.media.packaging.PackagingStep;
 import com.metopsis.media.packaging.PackagingStrategy;
+import com.metopsis.media.packaging.SegmentFormat;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -140,6 +141,29 @@ class PackagingIT {
         Files.readString(single.resolve("master.m3u8")),
         Files.readString(perRendition.resolve("master.m3u8")));
     assertSegmentsAligned(perRendition, List.of("video/720p", "video/480p", "video/360p"));
+  }
+
+  @Test
+  void mpegTsHasNoInitSegment() throws Exception {
+    Path out = TestMedia.workDir().resolve("hls-ts");
+    ProbeResult probe = TestMedia.ffprobe().probe(multiTrackSource());
+    HlsPlan plan =
+        HlsPlanner.plan(
+            probe,
+            HlsRequest.of(multiTrackSource(), out)
+                .withHardware(new Cpu(EncoderSpeed.FAST))
+                .withSegmentDuration(Duration.ofSeconds(4))
+                .withSegmentFormat(SegmentFormat.MPEG_TS)
+                .withSubtitles(false));
+    HlsPackager.of(TestMedia.ffmpeg()).run(plan);
+    for (String rendition : List.of("video/720p", "audio/it")) {
+      Path dir = out.resolve(rendition);
+      String playlist = Files.readString(dir.resolve("playlist.m3u8"));
+      assertFalse(playlist.contains("#EXT-X-MAP"), playlist);
+      assertTrue(playlist.contains("\nsegment_00000.ts\n"), playlist);
+      assertTrue(Files.exists(dir.resolve("segment_00000.ts")), rendition);
+      assertFalse(Files.exists(dir.resolve("init.mp4")), rendition);
+    }
   }
 
   /** Every rendition must cut segments at the same timestamps, or ABR switching glitches. */

@@ -127,7 +127,7 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 | Jaffree scope | Replicate what it does but with a better design: file/URL I/O, filtergraphs, progress, ffprobe, capabilities. **Still todo**: stdin/stdout pipe adapters and frame-level (NUT) I/O; see §7 |
 | Job topology | **Abstract**: one engine works in-memory, persistent, or distributed via the `JobStore` SPI |
 | HLS encoding | **Configurable**: `SINGLE_PASS` (default, decode once + split) or `PER_RENDITION` |
-| HLS output layout | **The original metopsis layout** (decided 2026-12-06): `master.m3u8`, `video/<rung>/` (`720p`), `audio/<ISO 639-1>/` (`it`; a second `it` → `it-2`), `sub/<ISO 639-1>[-forced]/`, each with `playlist.m3u8`, `init.mp4`, `segment_00000.m4s` (subtitles: `it.vtt`). Video folders take the ladder rung's name (a 1280x536 scope film is still `720p`; a smaller native top rung is named by its height, `900p`). The library tree (`movies/<Title (Year)>/`, `shows/<Show>/s01/e03/`) and `master_streaming.m3u8` (HMAC) belong to `metopsis-library`; the `hls` task writes into the output it is given |
+| HLS output layout | **The original metopsis layout** (decided 2026-12-06): `master.m3u8`, `video/<rung>/` (`720p`), `audio/<ISO 639-1>/` (`it`; a second `it` → `it-2`), `sub/<ISO 639-1>[-forced]/`, each with `playlist.m3u8`, `init.mp4`, `segment_00000.m4s` (subtitles: `it.vtt`; MPEG-TS: `segment_00000.ts`, no init). Video folders take the ladder rung's name (a 1280x536 scope film is still `720p`); a smaller native top rung is named by its height in the box's shape (1600x900 and 1600x668 → `900p`), so names follow quality. Folder names are unique ignoring case; tracks with no language (or `und`/`zxx`/`mis`/`mul`) are numbered. The library tree (`movies/<Title (Year)>/`, `shows/<Show>/s01/e03/`) and `master_streaming.m3u8` (HMAC) belong to `metopsis-library`; the `hls` task writes into the output it is given |
 | Library scanning / HMAC playlists | **Separate module** (`metopsis-library`) |
 | Dependencies allowed | commons-io (library module), Lombok *if it makes sense* (decided **no**: records cover it, and it breaks on EA JDKs), jakarta.validation *where it makes sense* (server REST/config only) |
 | Logging | **SLF4J 2 API** in libraries; Logback only in runnables (examples, CLI, server via Boot) |
@@ -171,7 +171,7 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
   playlist is written from the plan, not by FFmpeg. Key frames forced on segment boundaries.
 - Layout (§4): `master.m3u8`, `video/<rung>/` (`720p`), `audio/<ISO 639-1>/` (`it`; a second `it` → `it-2`),
   `sub/<ISO 639-1>[-forced]/`, each with `playlist.m3u8`, `init.mp4`, `segment_00000.m4s`
-  (subtitles: `it.vtt`).
+  (subtitles: `it.vtt`; MPEG-TS: `segment_00000.ts`, no init).
   Every rendition is **its own HLS output**, also in single pass (one process, one decode, a
   `split`, N outputs): no `-var_stream_map`, which would rename the init to `init_N.mp4` and fails
   with an absolute `%v` init path (FFmpeg 8).
