@@ -117,7 +117,7 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 | Logging | **SLF4J 2 API** in libraries; Logback only in runnables (examples, CLI, server via Boot) |
 | YAML | **SnakeYAML Engine** (YAML 1.2, safe loader), not Jackson. Keeps jobs-spec free of Jackson 2/3; the server will use Jackson 3 via Spring Boot 4 |
 | CLI | picocli; **both modes**: local runner (done) and client of the server (todo) |
-| UI | React + shadcn/ui (shadcn components first, custom only where shadcn has none), **bundled in the Spring Boot jar** |
+| UI | React + shadcn/ui (shadcn components first, custom only where shadcn has none), **bundled in the Spring Boot jar**. State management: **Zustand** (decided 2026-12-06) |
 | Live updates | **SSE** (server→browser), commands via REST |
 | Auth | **Pluggable, off by default**; optional OIDC resource-server profile (Keycloak works), roles `viewer` / `operator` |
 | Network binding | The server listens on **all interfaces** by default, with or without `oidc` (decided 2026-12-06, localhost-only rejected). Without `oidc` it is meant for a trusted network: anyone who reaches it can run arbitrary FFmpeg jobs as the server user |
@@ -240,8 +240,10 @@ codes. Uses the `metopsis-api` Java client, **to be written in this phase** (jav
 reader; `ServerIT` has a minimal SSE line parser to start from).
 
 ### 7.3 Phase 8: UI (`metopsis-ui`)
-React + Vite + TS + **shadcn/ui** (custom components only where shadcn has none), TanStack Query,
-one `EventSource` hook that patches the query cache.
+React + Vite + TS + **shadcn/ui** (custom components only where shadcn has none), **Zustand** for
+state: one jobs store, filled from `GET /api/jobs` and patched by the single event-stream hook
+(keep the snapshot with the higher `version`; on `reset`, refetch). Requests go through a small
+typed fetch client generated from `openapi.json`; no second cache library unless a real need shows.
 - Jobs page: shadcn data-table (filters: status, group, pool; bulk cancel; progress bars).
 - Job detail: progress/ETA/fps/speed, FFmpeg command, live log tail, retries, dependency graph
   (**custom**, `@xyflow/react` styled with shadcn tokens).
