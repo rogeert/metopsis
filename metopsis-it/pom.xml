@@ -72,6 +72,8 @@
                 <configuration>
                     <systemPropertyVariables>
                         <metopsis.ffmpeg.home>${metopsis.ffmpeg.home}</metopsis.ffmpeg.home>
+                        <!-- ClientIT runs the shaded CLI as a process (built earlier in the reactor) -->
+                        <metopsis.cli.jar>${project.basedir}/../metopsis-cli/target/metopsis.jar</metopsis.cli.jar>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

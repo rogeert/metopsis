@@ -15,7 +15,25 @@ public final class Main {
     if (list.contains("-v") || list.contains("--verbose")) {
       System.setProperty("metopsis.log", "DEBUG");
     }
-    int exit = new CommandLine(new MetopsisCommand()).setCaseInsensitiveEnumValuesAllowed(true).execute(args);
+    int exit = configure(new CommandLine(new MetopsisCommand())).execute(args);
     System.exit(exit);
+  }
+
+  /**
+   * Shared by tests. An exception no command handled is a bug, not a failed job: picocli would
+   * exit 1, which scripts read as "jobs failed", so it maps to 3 with one line (the stack trace
+   * with {@code -v}).
+   */
+  static CommandLine configure(CommandLine commandLine) {
+    return commandLine
+        .setCaseInsensitiveEnumValuesAllowed(true)
+        .setExecutionExceptionHandler((e, cmd, parsed) -> {
+          cmd.getErr().println("metopsis: unexpected error: " + e);
+          if (parsed.originalArgs().contains("-v") || parsed.originalArgs().contains("--verbose")) {
+            e.printStackTrace(cmd.getErr());
+          }
+          cmd.getErr().flush();
+          return ExitCodes.ENVIRONMENT;
+        });
   }
 }

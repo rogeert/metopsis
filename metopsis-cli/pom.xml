@@ -27,6 +27,11 @@
             <groupId>com.metopsis</groupId>
             <artifactId>metopsis-jobs-spec</artifactId>
         </dependency>
+        <!-- client mode: metopsis jobs / pools against a server -->
+        <dependency>
+            <groupId>com.metopsis</groupId>
+            <artifactId>metopsis-client</artifactId>
+        </dependency>
         <dependency>
             <groupId>info.picocli</groupId>
             <artifactId>picocli</artifactId>

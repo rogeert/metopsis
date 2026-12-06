@@ -30,8 +30,11 @@ import tools.jackson.core.JacksonException;
 public final class EventStream implements AutoCloseable {
 
   private static final AtomicLong STREAMS = new AtomicLong();
-  private static final int QUEUE = 10_000;
+  static final int QUEUE = 10_000;
+  private static final Duration FIRST_BACKOFF = Duration.ofMillis(250);
   private static final Duration MAX_BACKOFF = Duration.ofSeconds(5);
+  /** A connection counts as healthy after this long, or once it delivered more than {@code connected}. */
+  private static final Duration HEALTHY = Duration.ofSeconds(5);
 
   private sealed interface Item {}
 
@@ -41,16 +44,18 @@ public final class EventStream implements AutoCloseable {
 
   private final MetopsisClient client;
   private final Duration reconnectFor;
-  private final BlockingQueue<Item> queue = new LinkedBlockingQueue<>(QUEUE);
+  private final BlockingQueue<Item> queue;
   private final Thread reader;
+  private long eventsRead; // reader thread only: events other than connected
   private volatile String lastEventId;
   private volatile InputStream body;
   private volatile boolean closed;
   private volatile RuntimeException failure;
 
-  EventStream(MetopsisClient client, Optional<String> lastEventId, Duration reconnectFor) {
+  EventStream(MetopsisClient client, Optional<String> lastEventId, Duration reconnectFor, int queueSize) {
     this.client = client;
     this.reconnectFor = reconnectFor;
+    this.queue = new LinkedBlockingQueue<>(queueSize);
     this.lastEventId = lastEventId.filter(id -> !id.isBlank()).orElse(null);
     this.reader = Thread.ofVirtual().name("metopsis-events-" + STREAMS.incrementAndGet()).start(this::run);
   }
@@ -84,10 +89,20 @@ public final class EventStream implements AutoCloseable {
     return Optional.ofNullable(lastEventId);
   }
 
+  /**
+   * Connects and reads until closed. The give-up clock runs while disconnected: it starts when a
+   * healthy connection ends, so a stream that ran for hours still gets {@code reconnectFor} to
+   * come back. A connection that ends right after {@code connected} (a server shutting down) is
+   * not healthy: it neither resets the clock nor the backoff, so such a server is not hammered.
+   */
   private void run() {
-    long lastConnected = System.nanoTime();
-    Duration backoff = Duration.ofMillis(250);
+    long disconnectedSince = System.nanoTime();
+    Duration backoff = FIRST_BACKOFF;
     while (!closed) {
+      long connectedAt = 0;
+      long eventsAtConnect = 0;
+      String reason = "connection closed by the server";
+      Throwable cause = null;
       try {
         HttpResponse<InputStream> response = client.http().send(client.eventsRequest(Optional.ofNullable(lastEventId)), HttpResponse.BodyHandlers.ofInputStream());
         body = response.body();
@@ -98,27 +113,32 @@ public final class EventStream implements AutoCloseable {
           }
           ApiException error = client.problem(response.statusCode(), text);
           if (response.statusCode() < 500) {
-            fail(error); // authentication or a wrong URL: retrying will not help
+            fail(error); // authentication, a wrong URL, a redirect: retrying will not help
             return;
           }
           throw new IOException(error.getMessage());
         }
-        lastConnected = System.nanoTime();
-        backoff = Duration.ofMillis(250);
+        connectedAt = System.nanoTime();
+        eventsAtConnect = eventsRead;
         read(response.body());
-        // the server ended the stream (shutdown, max connection time): resume
       } catch (IOException e) {
         if (closed) {
           return;
         }
-        if (Duration.ofNanos(System.nanoTime() - lastConnected).compareTo(reconnectFor) > 0) {
-          fail(new ServerUnreachableException(client.server(), "event stream lost: " + Objects.requireNonNullElse(e.getMessage(), e.toString()), e));
-          return;
-        }
+        reason = Objects.requireNonNullElse(e.getMessage(), e.toString());
+        cause = e;
       } catch (InterruptedException e) {
         return; // close()
       } catch (RuntimeException e) {
         fail(e);
+        return;
+      }
+      if (connectedAt != 0 && (eventsRead > eventsAtConnect || Duration.ofNanos(System.nanoTime() - connectedAt).compareTo(HEALTHY) >= 0)) {
+        disconnectedSince = System.nanoTime();
+        backoff = FIRST_BACKOFF;
+      }
+      if (Duration.ofNanos(System.nanoTime() - disconnectedSince).compareTo(reconnectFor) > 0) {
+        fail(new ServerUnreachableException(client.server(), "event stream lost: " + reason, cause));
         return;
       }
       try {
@@ -182,6 +202,9 @@ public final class EventStream implements AutoCloseable {
       return; // a newer server's event type
     }
     lastEventId = id;
+    if (!(event instanceof ServerEvent.Connected)) {
+      eventsRead++;
+    }
     queue.put(new Delivered(event));
   }
 
@@ -194,7 +217,11 @@ public final class EventStream implements AutoCloseable {
   /** Ends the stream and its reader thread. */
   @Override
   public void close() {
+    if (closed) {
+      return;
+    }
     closed = true;
+    client.forget(this);
     InputStream in = body;
     if (in != null) {
       try {
@@ -204,5 +231,13 @@ public final class EventStream implements AutoCloseable {
       }
     }
     reader.interrupt();
+  }
+
+  Thread reader() {
+    return reader;
+  }
+
+  int queued() {
+    return queue.size();
   }
 }

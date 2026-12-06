@@ -32,19 +32,21 @@ deliberately **not** ported; see §5 for why.
 | `metopsis-media` | done | Ladders, codec levels, hardware profiles, HLS plans, `HlsPackager` |
 | `metopsis-jobs` | done | Engine, store SPI, in-memory store, FFmpeg/WriteFile tasks, `HlsJobs` bridge |
 | `metopsis-jobs-spec` | done | YAML job files, compiler, JSON Schema, `JsonPayloadCodec` |
-| `metopsis-cli` | local mode done | `run`, `validate`, `probe`; shaded `metopsis.jar`. No client mode yet |
+| `metopsis-cli` | done | Local: `run`, `validate`, `probe`. Client: `jobs list/get/submit/cancel/retry/logs`, `pools`, `config` contexts. Shaded `metopsis.jar` |
 | `metopsis-examples` | done | Probe, transcode, HLS ladder, jobs examples |
 | `metopsis-it` | done | Integration tests against a real FFmpeg (lavfi-generated media) |
 | `metopsis-library` | **todo** | Library scanning (commons-io monitor), HMAC-signed URLs, from old metopsis |
-| `metopsis-api` | DTOs done | REST/SSE view records (JPMS `com.metopsis.api`, no dependencies). **Java client todo** (Phase 7) |
+| `metopsis-api` | done | REST/SSE view records (JPMS `com.metopsis.api`, no dependencies) |
+| `metopsis-client` | done | Java client (JPMS `com.metopsis.client`): `java.net.http` + Jackson 3, resumable `EventStream` |
 | `metopsis-spring-boot-starter` | done | Auto-config: FFmpeg (fail-fast), engine, in-memory store, pools from `application.yaml`, health, Micrometer. Classpath only |
 | `metopsis-server` | done (no UI) | Spring Boot 4.2 app: REST + SSE + OpenAPI, optional `oidc` profile. Classpath only; `-exec` jar |
 | `metopsis-ui` | **todo** | React + Vite + TS + shadcn/ui, built into the server's static resources |
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
-Test counts (2026-12-06, `mvn verify` green): core 36 (4 skipped on Windows, see §3), hls 3,
-media 23, jobs 21, jobs-spec 10, api 3, starter 6, server 21 (real FFmpeg), cli 9 (real FFmpeg),
-integration 17 (incl. `ServerIT`: real HTTP, SSE follow/resume/reset, shutdown with open streams).
+Test counts (2026-12-06, `mvn verify` green on JDK 25): core 36 (4 skipped on Windows, see §3),
+hls 3, media 23, jobs 21, jobs-spec 10, api 3, client 16, starter 6, server 21 (real FFmpeg),
+cli 23 (real FFmpeg), integration 20 (incl. `ServerIT` and `ClientIT`: the shaded jar as a
+process against the real server).
 
 ---
 
@@ -233,11 +235,13 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
    (`@microsoft/fetch-event-source`, sends `Last-Event-ID` too), or a short-lived ticket query
    parameter for `/api/events` only. Must be settled before Phase 8.
 
-### 7.2 Phase 7: CLI client mode
+### 7.2 ~~Phase 7: CLI client mode~~ — done 2026-12-06
 `metopsis jobs list|get|cancel|retry|logs -f`, `metopsis jobs submit -f batch.yaml [--wait]`,
 kubectl-style contexts in `~/.config/metopsis/config.yaml`, output `-o table|json|yaml`, same exit
-codes. Uses the `metopsis-api` Java client, **to be written in this phase** (java.net.http, SSE
-reader; `ServerIT` has a minimal SSE line parser to start from).
+codes. Built as planned, with two changes: the Java client is its own module (`metopsis-client`),
+because `metopsis-api` is dependency-free and a client needs JSON; and tokens come only from
+environment variables named by the context (`token-env`), never stored or passed on the command
+line. Not done: shell completion scripts, `-o` for `logs -f` (text only).
 
 ### 7.3 Phase 8: UI (`metopsis-ui`)
 React + Vite + TS + **shadcn/ui** (custom components only where shadcn has none), **Zustand** for

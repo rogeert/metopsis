@@ -18,9 +18,10 @@ and FFmpeg 8.
 | `metopsis-it` | ✅ | Integration tests against a real FFmpeg; media generated with lavfi |
 | `metopsis-jobs` | ✅ | Job engine: DAGs, resource pools, priority aging, retries, timeouts, cancel, events; store SPI with lease-based claiming (in-memory store included) |
 | `metopsis-jobs-spec` | ✅ | YAML job files (`metopsis/v1`): strict parsing with path-precise errors, variables, compilation to job graphs, JSON Schema, JSON payload codec |
-| `metopsis-cli` | ✅ (local) | `metopsis run / validate / probe`; one runnable jar. Client mode for the server follows |
+| `metopsis-cli` | ✅ | `metopsis run / validate / probe` locally; `metopsis jobs / pools / config` against a server. One runnable jar |
 | `metopsis-library` | planned | Library scanning, signed URLs |
-| `metopsis-api` | ✅ (DTOs) | Wire records of the REST/SSE API; the Java client follows with CLI client mode |
+| `metopsis-api` | ✅ | Wire records of the REST/SSE API, no dependencies |
+| `metopsis-client` | ✅ | Java client: REST calls and the resumable event stream (`java.net.http` + Jackson 3) |
 | `metopsis-spring-boot-starter` | ✅ | Auto-configuration: FFmpeg, engine, store, pools from `application.yaml`, health, metrics |
 | `metopsis-server` | ✅ (no UI) | Spring Boot app: REST + SSE (`Last-Event-ID` resume), OpenAPI, optional OIDC (`viewer`/`operator`) |
 | `metopsis-ui` | next | React/shadcn dashboard bundled in the server |
@@ -148,6 +149,29 @@ job per plan step), `thumbnails`, and `ffmpeg` (raw arguments). Highlights:
 - **Persistent stores** will serialize payloads with `JsonPayloadCodec` (built-ins registered,
   applications register theirs).
 
+### Client mode
+
+The same jar drives a server. Contexts (kubectl style) live in `~/.config/metopsis/config.yaml`
+(`$METOPSIS_CONFIG`); tokens are never stored, a context names the environment variable holding one.
+
+```bash
+metopsis config set-context local --server http://localhost:8080 --use
+metopsis config set-context prod --server https://metopsis.example.com --token-env PROD_TOKEN
+
+metopsis jobs submit -f examples/jobs/movie.yaml --wait     # follows the jobs; exit 1 unless all succeed
+metopsis jobs submit -f movie.yaml --dry-run                # plans on the server, submits nothing
+metopsis jobs list --status running,failed --group movies
+metopsis jobs get <id>            metopsis jobs logs <id> -f
+metopsis jobs cancel <id>         metopsis jobs cancel --group movies
+metopsis jobs retry <id> --wait   metopsis pools
+metopsis jobs list -o json        # -o table|json|yaml; json/yaml are the API records unchanged
+```
+
+The server is `--server`, then `--context`, then `$METOPSIS_SERVER`, then the current context; the
+token `--token-env`, then the context's, then `$METOPSIS_TOKEN`. Paths in a submitted job file
+resolve on the server, in its jobs directory. Exit codes are the local ones; 3 also covers an
+unreachable server and rejected credentials.
+
 Raw `ffmpeg` arguments get the same safety net as the command model: `-hide_banner`, a parseable
 log level, and `-n` unless `-y`/`-n` is given. And because FFmpeg ends some refusals with exit
 status 0 after logging at `fatal` (e.g. `-n` with an existing output), any fatal log line makes
@@ -203,6 +227,7 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | commons-io | `metopsis-library` | polling folder monitor (works on NFS/SMB where `WatchService` misses events) |
 | SnakeYAML Engine | `metopsis-jobs-spec` | YAML 1.2 safe loading; also reads JSON (payload codec). Keeps the module free of any Jackson major version |
 | picocli | `metopsis-cli` | command-line parsing, help, completion |
+| Jackson 3 (databind) | `metopsis-client` | reads and writes the API records exactly as the server (Spring Boot 4, Jackson 3) does: records and `java.time` built in. Kept out of `metopsis-api`, which stays dependency-free |
 | Spring Boot 4 (web MVC, actuator, validation) | starter, server | the server runtime: virtual-thread MVC (SSE without a reactive stack), configuration binding, health, graceful shutdown |
 | Spring Security OAuth2 resource server | server | optional `oidc` profile: JWT validation against any OIDC issuer (Keycloak) |
 | springdoc-openapi (webmvc-api) | server | OpenAPI document generated from the controllers; source of the UI's TypeScript types. No Swagger UI bundled |

@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -46,13 +48,16 @@ public final class MetopsisClient implements AutoCloseable {
   private final Duration reconnectFor;
   private final HttpClient http;
   private final JsonMapper json = ApiJson.mapper();
+  private final Set<EventStream> streams = ConcurrentHashMap.newKeySet();
 
   private MetopsisClient(Builder b) {
     this.server = b.server;
     this.token = b.token;
     this.requestTimeout = b.requestTimeout;
     this.reconnectFor = b.reconnectFor;
-    this.http = HttpClient.newBuilder().connectTimeout(b.connectTimeout).followRedirects(HttpClient.Redirect.NORMAL).build();
+    // never follow redirects: the API does not use them, and following one could carry the
+    // bearer token to another host
+    this.http = HttpClient.newBuilder().connectTimeout(b.connectTimeout).followRedirects(HttpClient.Redirect.NEVER).build();
   }
 
   /**
@@ -135,7 +140,13 @@ public final class MetopsisClient implements AutoCloseable {
    * @param lastEventId resume after this event (from an earlier stream), or empty for live events
    */
   public EventStream events(Optional<String> lastEventId) {
-    return new EventStream(this, lastEventId, reconnectFor);
+    EventStream stream = new EventStream(this, lastEventId, reconnectFor, EventStream.QUEUE);
+    streams.add(stream);
+    return stream;
+  }
+
+  void forget(EventStream stream) {
+    streams.remove(stream);
   }
 
   // package-private: used by EventStream
@@ -210,6 +221,10 @@ public final class MetopsisClient implements AutoCloseable {
     } catch (IOException e) {
       throw new ServerUnreachableException(server, Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName()), e);
     }
+    if (response.statusCode() >= 300 && response.statusCode() < 400) {
+      throw new ServerUnreachableException(server, "redirected to " + response.headers().firstValue("Location").orElse("?")
+          + "; use that address as the server URL", null);
+    }
     if (response.statusCode() >= 400) {
       throw problem(response.statusCode(), response.body());
     }
@@ -241,8 +256,10 @@ public final class MetopsisClient implements AutoCloseable {
     return encode(value).replace("+", "%20");
   }
 
+  /** Closes the open event streams first: the HTTP client waits for open exchanges to end. */
   @Override
   public void close() {
+    List.copyOf(streams).forEach(EventStream::close);
     http.close();
   }
 

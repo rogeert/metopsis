@@ -25,6 +25,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -44,8 +46,13 @@ class MetopsisClientTest {
     }
   }
 
-  /** What the stub answers: status, content type, body (one per request, in order). */
-  record Answer(int status, String type, String body) {}
+  /**
+   * What the stub answers, one per request in order.
+   *
+   * @param holdOpen null to end the response after the body; otherwise the body is streamed and
+   *     the response stays open until the latch is released (a live event stream)
+   */
+  record Answer(int status, String type, String body, CountDownLatch holdOpen) {}
 
   private HttpServer server;
   private final BlockingQueue<Seen> seen = new LinkedBlockingQueue<>();
@@ -56,15 +63,19 @@ class MetopsisClientTest {
   void start() throws IOException {
     server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
     server.createContext("/", this::handle);
+    server.setExecutor(Executors.newVirtualThreadPerTaskExecutor()); // held-open streams must not block other requests
     server.start();
     client = MetopsisClient.builder(base()).bearerToken("t0k3n").reconnectFor(Duration.ofMillis(500)).build();
   }
 
   @AfterEach
   void stop() {
+    held.forEach(CountDownLatch::countDown);
     client.close();
     server.stop(0);
   }
+
+  private final List<CountDownLatch> held = new java.util.concurrent.CopyOnWriteArrayList<>();
 
   private URI base() {
     return URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/metopsis");
@@ -76,10 +87,23 @@ class MetopsisClientTest {
       seen.add(new Seen(exchange.getRequestMethod(), exchange.getRequestURI().toString(), Map.copyOf(exchange.getRequestHeaders()), body));
       Answer answer = answers.poll();
       if (answer == null) {
-        answer = new Answer(500, "text/plain", "no answer scripted");
+        answer = new Answer(500, "text/plain", "no answer scripted", null);
       }
       byte[] bytes = answer.body().getBytes(StandardCharsets.UTF_8);
       exchange.getResponseHeaders().add("Content-Type", answer.type());
+      if (answer.holdOpen() != null) {
+        exchange.sendResponseHeaders(answer.status(), 0); // chunked
+        OutputStream out = exchange.getResponseBody();
+        out.write(bytes);
+        out.flush();
+        try {
+          answer.holdOpen().await();
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+        }
+        out.close();
+        return;
+      }
       exchange.sendResponseHeaders(answer.status(), bytes.length == 0 ? -1 : bytes.length);
       if (bytes.length > 0) {
         try (OutputStream out = exchange.getResponseBody()) {
@@ -90,7 +114,19 @@ class MetopsisClientTest {
   }
 
   private void answer(int status, String type, String body) {
-    answers.add(new Answer(status, type, body));
+    answers.add(new Answer(status, type, body, null));
+  }
+
+  /** An event stream that stays open until the returned latch is released. */
+  private CountDownLatch openStream(String body) {
+    CountDownLatch latch = new CountDownLatch(1);
+    held.add(latch);
+    answers.add(new Answer(200, "text/event-stream", body, latch));
+    return latch;
+  }
+
+  private static void awaitEnd(Thread thread) throws InterruptedException {
+    assertTrue(thread.join(Duration.ofSeconds(5)), "reader thread still running: " + thread.getState());
   }
 
   private Seen request() throws InterruptedException {
@@ -250,5 +286,86 @@ class MetopsisClientTest {
     assertThrows(IllegalArgumentException.class, () -> JobFilter.all().withLimit(0));
     assertThrows(IllegalArgumentException.class, () -> JobFilter.all().withLimit(1001));
     assertInstanceOf(JobFilter.class, JobFilter.all().withLimit(1000));
+  }
+
+  @Test
+  void aLongHealthyStreamStillReconnectsWhenItDrops() throws Exception {
+    JobEventView started = new JobEventView(7, "job-started", T, job("1", JobState.RUNNING, 3));
+    CountDownLatch first = openStream("id:i-6\nevent:connected\ndata:{}\n\nid:i-7\nevent:job-started\ndata:" + json(started) + "\n\n");
+    // the first retry fails (the server is restarting): the old code gave up right there, because
+    // it measured the time since the connection was opened, 1.2 s > reconnectFor
+    answer(503, "application/problem+json", "{\"title\":\"Service Unavailable\",\"status\":503}");
+    openStream("id:i-7\nevent:connected\ndata:{}\n\n");
+    try (EventStream events = client.events(Optional.empty())) {
+      assertEquals(new ServerEvent.Connected("i-6"), events.next(WAIT));
+      assertEquals("i-7", events.next(WAIT).id());
+      // the connection outlives reconnectFor (500 ms)...
+      assertEquals(null, events.next(Duration.ofMillis(1200)));
+      first.countDown(); // ...then drops
+      assertEquals(new ServerEvent.Connected("i-7"), events.next(WAIT), "reconnected instead of giving up");
+    }
+    request();
+    assertEquals("i-7", request().header("Last-Event-ID"), "the failed retry");
+    assertEquals("i-7", request().header("Last-Event-ID"), "the successful one");
+  }
+
+  @Test
+  void aServerThatOnlySaysConnectedAndHangsUpIsGivenUpOn() throws Exception {
+    for (int i = 0; i < 100; i++) {
+      answer(200, "text/event-stream", "id:i-1\nevent:connected\ndata:{}\n\n");
+    }
+    try (EventStream events = client.events(Optional.empty())) {
+      ServerUnreachableException e = assertThrows(ServerUnreachableException.class, () -> {
+        while (true) {
+          events.next(WAIT);
+        }
+      });
+      assertTrue(e.getMessage().contains("event stream lost: connection closed by the server"), e.getMessage());
+    }
+    assertTrue(seen.size() < 10, "backed off instead of reconnecting in a tight loop: " + seen.size() + " connections");
+  }
+
+  @Test
+  void closeEndsAReaderWaitingOnASilentConnection() throws Exception {
+    openStream("id:i-1\nevent:connected\ndata:{}\n\n");
+    EventStream events = client.events(Optional.empty());
+    assertEquals(new ServerEvent.Connected("i-1"), events.next(WAIT));
+    events.close();
+    awaitEnd(events.reader());
+  }
+
+  @Test
+  void closeEndsAReaderBlockedOnAFullQueue() throws Exception {
+    StringBuilder many = new StringBuilder();
+    for (int i = 1; i <= 5; i++) {
+      many.append("id:i-").append(i).append("\nevent:connected\ndata:{}\n\n");
+    }
+    openStream(many.toString());
+    EventStream events = new EventStream(client, Optional.empty(), Duration.ofSeconds(5), 2);
+    long deadline = System.nanoTime() + WAIT.toNanos();
+    while (events.queued() < 2 && System.nanoTime() < deadline) {
+      Thread.onSpinWait();
+    }
+    assertEquals(2, events.queued());
+    events.close();
+    awaitEnd(events.reader());
+  }
+
+  @Test
+  void closingTheClientClosesItsStreams() throws Exception {
+    openStream("id:i-1\nevent:connected\ndata:{}\n\n");
+    EventStream events = client.events(Optional.empty());
+    assertEquals(new ServerEvent.Connected("i-1"), events.next(WAIT));
+    client.close(); // would wait for the open exchange forever if the stream stayed open
+    awaitEnd(events.reader());
+  }
+
+  @Test
+  void redirectsAreNotFollowed() throws Exception {
+    answers.add(new Answer(302, "text/plain", "", null));
+    ServerUnreachableException e = assertThrows(ServerUnreachableException.class, () -> client.pools());
+    assertTrue(e.getMessage().contains("redirected to "), e.getMessage());
+    request();
+    assertEquals(null, seen.poll(200, TimeUnit.MILLISECONDS), "the token went nowhere else");
   }
 }
