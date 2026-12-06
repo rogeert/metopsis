@@ -119,7 +119,7 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 | Logging | **SLF4J 2 API** in libraries; Logback only in runnables (examples, CLI, server via Boot) |
 | YAML | **SnakeYAML Engine** (YAML 1.2, safe loader), not Jackson. Keeps jobs-spec free of Jackson 2/3; the server will use Jackson 3 via Spring Boot 4 |
 | CLI | picocli; **both modes**: local runner (done) and client of the server (todo) |
-| UI | React + shadcn/ui (shadcn components first, custom only where shadcn has none), **bundled in the Spring Boot jar**. State management: **Zustand** (decided 2026-12-06) |
+| UI | React + shadcn/ui (shadcn components first, custom only where shadcn has none), **bundled in the Spring Boot jar**. State management: **Zustand**; live updates through a **fetch-based SSE client** (`@microsoft/fetch-event-source`), so the bearer token can be sent under `oidc` (both decided 2026-12-06) |
 | Live updates | **SSE** (server→browser), commands via REST |
 | Auth | **Pluggable, off by default**; optional OIDC resource-server profile (Keycloak works), roles `viewer` / `operator` |
 | Network binding | The server listens on **all interfaces** by default, with or without `oidc` (decided 2026-12-06, localhost-only rejected). Without `oidc` it is meant for a trusted network: anyone who reaches it can run arbitrary FFmpeg jobs as the server user |
@@ -230,10 +230,7 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
 1. ~~Bind to localhost in open mode~~: rejected, see §4 "Network binding". Still open, optional:
    a path allow-list under `jobs-directory` plus `-protocol_whitelist file,pipe` for job files
    submitted over the API (limits what an open server can be made to read, write or fetch).
-2. **SSE auth for the UI.** Under `oidc`, a browser `EventSource` cannot send a bearer token, so
-   `/api/events` would be 401 for the UI. Choose: fetch-based SSE client in the UI
-   (`@microsoft/fetch-event-source`, sends `Last-Event-ID` too), or a short-lived ticket query
-   parameter for `/api/events` only. Must be settled before Phase 8.
+2. ~~SSE auth for the UI~~: decided, fetch-based SSE client (§4).
 
 ### 7.2 ~~Phase 7: CLI client mode~~ — done 2026-12-06
 `metopsis jobs list|get|cancel|retry|logs -f`, `metopsis jobs submit -f batch.yaml [--wait]`,
