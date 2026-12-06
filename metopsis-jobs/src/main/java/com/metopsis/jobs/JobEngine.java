@@ -229,6 +229,11 @@ public final class JobEngine implements AutoCloseable {
     return config;
   }
 
+  /** True until {@link #close()} begins. */
+  public boolean isRunning() {
+    return !stopping.get();
+  }
+
   /**
    * Stops claiming, lets running jobs finish for up to {@link EngineConfig#shutdownGrace()}, then
    * interrupts the rest and hands them back to the queue (they do not lose an attempt).

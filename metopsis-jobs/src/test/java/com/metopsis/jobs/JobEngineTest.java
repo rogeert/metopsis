@@ -326,6 +326,17 @@ class JobEngineTest {
   }
 
   @Test
+  void isRunningUntilClosed() {
+    JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), new TestTasks().registry());
+    try {
+      assertTrue(engine.isRunning());
+    } finally {
+      engine.close();
+    }
+    assertFalse(engine.isRunning());
+  }
+
+  @Test
   void logTailKeepsLinesOfEveryAttemptInOrder() throws Exception {
     TestTasks t = new TestTasks();
     try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
