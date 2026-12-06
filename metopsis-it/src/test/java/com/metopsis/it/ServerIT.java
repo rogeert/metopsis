@@ -214,4 +214,30 @@ class ServerIT {
       own.close();
     }
   }
+
+  /** The UI bundled from metopsis-ui: page, hashed assets with long caching, SPA fallback. */
+  @Test
+  void servesTheUi() throws Exception {
+    HttpResponse<String> page = HTTP.send(HttpRequest.newBuilder(base.resolve("/")).build(), HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, page.statusCode());
+    assertTrue(page.body().contains("<div id=\"root\">"), page.body());
+    HttpResponse<String> deepLink =
+        HTTP.send(HttpRequest.newBuilder(base.resolve("/jobs/0b7e6c0e-6d8a-4c1e-9a31-2f5d0c1e9b11")).build(), HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, deepLink.statusCode());
+    assertEquals(page.body(), deepLink.body(), "a reload on a client route gets the page");
+    assertEquals("no-cache", deepLink.headers().firstValue("Cache-Control").orElse(""), "the URLs users load, not only /index.html");
+    assertEquals("no-cache", page.headers().firstValue("Cache-Control").orElse(""));
+    HttpResponse<String> index = HTTP.send(HttpRequest.newBuilder(base.resolve("/index.html")).build(), HttpResponse.BodyHandlers.ofString());
+    assertEquals("no-cache", index.headers().firstValue("Cache-Control").orElse(""), "a deploy is picked up at once");
+
+    java.util.regex.Matcher script = java.util.regex.Pattern.compile("src=\"(/assets/[^\"]+\\.js)\"").matcher(page.body());
+    assertTrue(script.find(), page.body());
+    HttpResponse<String> asset = HTTP.send(HttpRequest.newBuilder(base.resolve(script.group(1))).build(), HttpResponse.BodyHandlers.ofString());
+    assertEquals(200, asset.statusCode());
+    assertTrue(asset.headers().firstValue("Cache-Control").orElse("").contains("immutable"), asset.headers().toString());
+    assertTrue(asset.headers().firstValue("Content-Type").orElse("").contains("javascript"), asset.headers().toString());
+
+    HttpResponse<String> config = HTTP.send(HttpRequest.newBuilder(base.resolve("/api/ui-config")).build(), HttpResponse.BodyHandlers.ofString());
+    assertEquals("{\"oidc\":null}", config.body());
+  }
 }

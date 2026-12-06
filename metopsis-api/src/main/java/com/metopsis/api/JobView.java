@@ -23,7 +23,7 @@ import java.util.Objects;
  */
 public record JobView(
     String id,
-    String group,
+    @Nullable String group,
     String name,
     JobState status,
     int priority,
@@ -35,13 +35,13 @@ public record JobView(
     boolean cancelRequested,
     Instant createdAt,
     Instant updatedAt,
-    Instant queuedAt,
-    Instant startedAt,
-    Instant finishedAt,
-    Instant notBefore,
-    String worker,
-    String error,
-    ProgressView progress,
+    @Nullable Instant queuedAt,
+    @Nullable Instant startedAt,
+    @Nullable Instant finishedAt,
+    @Nullable Instant notBefore,
+    @Nullable String worker,
+    @Nullable String error,
+    @Nullable ProgressView progress,
     TaskView task,
     long version) {
 

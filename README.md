@@ -23,8 +23,8 @@ and FFmpeg 8.
 | `metopsis-api` | ✅ | Wire records of the REST/SSE API, no dependencies |
 | `metopsis-client` | ✅ | Java client: REST calls and the resumable event stream (`java.net.http` + Jackson 3) |
 | `metopsis-spring-boot-starter` | ✅ | Auto-configuration: FFmpeg, engine, store, pools from `application.yaml`, health, metrics |
-| `metopsis-server` | ✅ (no UI) | Spring Boot app: REST + SSE (`Last-Event-ID` resume), OpenAPI, optional OIDC (`viewer`/`operator`) |
-| `metopsis-ui` | next | React/shadcn dashboard bundled in the server |
+| `metopsis-server` | ✅ | Spring Boot app: REST + SSE (`Last-Event-ID` resume), OpenAPI, optional OIDC (`viewer`/`operator`), serves the UI |
+| `metopsis-ui` | ✅ | React/shadcn dashboard, built by Maven into the server jar: live jobs table, job detail with log and dependency graph, YAML submit with dry run, pools |
 
 ## Quick look
 
@@ -177,6 +177,31 @@ log level, and `-n` unless `-y`/`-n` is given. And because FFmpeg ends some refu
 status 0 after logging at `fatal` (e.g. `-n` with an existing output), any fatal log line makes
 the result `Failed` regardless of the exit code.
 
+## The UI (ui, server)
+
+The server serves the dashboard at `/`. It keeps one live connection (`/api/events`), so the jobs
+table updates as jobs change; nothing polls for job state (the log tail and the pools page poll
+while visible: they have no stream).
+
+- **Jobs**: thousands of rows, virtualized; filter by status, group and name; cancel a selection or
+  a whole group. Filters live in the URL, so a view can be shared.
+- **Job**: state, progress, error, timings, the FFmpeg command, the log tail, and the batch's
+  dependency graph.
+- **Submit**: a YAML editor with completion and lint from the job-file schema, variables, a dry
+  run that shows the plan (jobs, dependencies, HLS ladder) before anything runs.
+- **Pools**: permits in use per pool.
+
+Under the `oidc` profile the UI logs in by itself (authorization code + PKCE, a public client):
+register a client (default id `metopsis-ui`, `METOPSIS_OIDC_UI_CLIENT_ID`) with
+`<server>/callback` as redirect URI and `<server>/` as post-logout URI. Tokens stay in the tab's
+sessionStorage.
+
+UI development: start the server (`java -jar metopsis-server/target/metopsis-server-*-exec.jar`),
+then `cd metopsis-ui && npm ci && npm run dev` (Vite on :5173, `/api` proxied to :8080). The API
+types are generated from the committed `metopsis-ui/src/api/openapi.json`; after an API change,
+refresh it with `mvn -pl metopsis-server -am verify -Dmetopsis.openapi.update=true` (a server test
+fails until you do).
+
 ## Design notes (core)
 
 - **Immutable command model.** `Input`/`Output` own their options because FFmpeg options apply to
@@ -215,6 +240,9 @@ mvn verify -Dmetopsis.ffmpeg.home=/opt/ffmpeg-8  # test a specific FFmpeg build
 mvn -Pformat spotless:apply                      # formatting is opt-in, see pom.xml
 ```
 
+The build downloads its own Node and npm into `metopsis-ui/target` (versions pinned in the parent
+POM), so no global Node is needed.
+
 FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PATH`; `ffmpeg` and
 `ffprobe` must sit in the same directory so both come from one installation.
 
@@ -233,4 +261,16 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | springdoc-openapi (webmvc-api) | server | OpenAPI document generated from the controllers; source of the UI's TypeScript types. No Swagger UI bundled |
 | Micrometer | starter (optional) | pool and job-event metrics when Actuator is present |
 | jakarta.validation | server | REST DTOs and Spring config properties. Job files use path-precise structural validation instead, which reports better errors than bean validation for nested YAML |
+| frontend-maven-plugin (+ Node, npm) | `metopsis-ui` build | runs the UI build and tests inside `mvn verify` with a pinned, downloaded Node: one command builds everything, the same on every machine |
+| React, react-router | `metopsis-ui` | the UI framework and client-side routing |
+| shadcn/ui (Radix UI, Tailwind CSS, lucide icons, sonner) | `metopsis-ui` | the component kit: accessible primitives, copied into the source rather than a dependency on a component library's release cycle |
+| Zustand | `metopsis-ui` | the one jobs store patched by events (decided with the user); tiny, no providers |
+| @microsoft/fetch-event-source | `metopsis-ui` | SSE over `fetch`, so the bearer token can be sent (`EventSource` cannot set headers; decided with the user) |
+| openapi-typescript, openapi-fetch | `metopsis-ui` | API types generated from the server's OpenAPI document and a typed fetch client: no hand-written DTO types to drift |
+| oidc-client-ts | `metopsis-ui` | OIDC authorization code + PKCE with refresh, for the `oidc` profile |
+| TanStack Table, TanStack Virtual | `metopsis-ui` | the jobs table (selection) with a virtualized body for thousands of rows |
+| @xyflow/react | `metopsis-ui` | the dependency graph; shadcn has none |
+| CodeMirror 6, codemirror-json-schema | `metopsis-ui` | the YAML editor with completion and lint from the job-file JSON Schema; shadcn has none |
+| Recharts | `metopsis-ui` | charts, through shadcn's chart component |
+| Vite, TypeScript, Vitest (jsdom) | `metopsis-ui` build | bundling, type checking, tests |
 | Lombok | — | not used: records cover it, and it tracks javac internals, which is fragile on an early-access JDK |

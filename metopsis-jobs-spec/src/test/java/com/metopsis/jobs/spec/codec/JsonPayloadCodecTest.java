@@ -80,8 +80,8 @@ class JsonPayloadCodecTest {
 
   @Test
   void bundledJsonSchemaIsValidJsonAndCoversEveryTaskType() throws IOException {
-    try (InputStream in = getClass().getResourceAsStream("/com/metopsis/jobs/spec/metopsis-v1.schema.json")) {
-      String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    {
+      String text = com.metopsis.jobs.spec.JobFile.jsonSchema();
       Object schema = new Load(LoadSettings.builder().build()).loadFromString(text);
       assertTrue(schema instanceof Map<?, ?>);
       for (String type : List.of("\"const\": \"ffmpeg\"", "\"const\": \"hls\"", "\"const\": \"thumbnails\"")) {

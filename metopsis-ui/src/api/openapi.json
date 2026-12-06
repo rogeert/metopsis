@@ -1,0 +1,761 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Metopsis API",
+    "description" : "Submit and follow FFmpeg jobs. Live updates: GET /api/events (server-sent events whose data is a JobEventView).",
+    "version" : "dev"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "paths" : {
+    "/api/jobs" : {
+      "get" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "list",
+        "parameters" : [ {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "WAITING", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "SKIPPED" ]
+            }
+          }
+        }, {
+          "name" : "group",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "label",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100,
+            "maximum" : 1000,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/JobView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "submit",
+        "parameters" : [ {
+          "name" : "var",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/yaml" : {
+              "schema" : {
+                "type" : "string"
+              }
+            },
+            "application/json" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubmissionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs:validate" : {
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "validate",
+        "parameters" : [ {
+          "name" : "var",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/yaml" : {
+              "schema" : {
+                "type" : "string"
+              }
+            },
+            "application/json" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ValidationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}/retry" : {
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "retry",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}/cancel" : {
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/cancel" : {
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "cancelGroup",
+        "parameters" : [ {
+          "name" : "group",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CancellationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ui-config" : {
+      "get" : {
+        "tags" : [ "ui-controller" ],
+        "operationId" : "uiConfig",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UiConfigView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/schema/job-file" : {
+      "get" : {
+        "tags" : [ "ui-controller" ],
+        "operationId" : "jobFileSchema",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/schema+json" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pools" : {
+      "get" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "pools",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PoolView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}" : {
+      "get" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "get",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}/log" : {
+      "get" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "log",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "after",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "default" : 0,
+            "minimum" : 0
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/LogLineView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events" : {
+      "get" : {
+        "tags" : [ "events-controller" ],
+        "operationId" : "events",
+        "parameters" : [ {
+          "name" : "Last-Event-ID",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "JobView" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "group" : {
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "WAITING", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "SKIPPED" ]
+          },
+          "priority" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pool" : {
+            "type" : "string"
+          },
+          "labels" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "attempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "dependsOn" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "cancelRequested" : {
+            "type" : "boolean"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "queuedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "startedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "notBefore" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "worker" : {
+            "type" : [ "string", "null" ]
+          },
+          "error" : {
+            "type" : [ "string", "null" ]
+          },
+          "progress" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ProgressView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "task" : {
+            "$ref" : "#/components/schemas/TaskView"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "attempt", "cancelRequested", "createdAt", "dependsOn", "error", "finishedAt", "group", "id", "labels", "maxAttempts", "name", "notBefore", "pool", "priority", "progress", "queuedAt", "startedAt", "status", "task", "updatedAt", "version", "worker" ]
+      },
+      "ProgressView" : {
+        "properties" : {
+          "percent" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          },
+          "detail" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "detail", "percent" ]
+      },
+      "SubmissionView" : {
+        "type" : "object",
+        "properties" : {
+          "group" : {
+            "type" : [ "string", "null" ]
+          },
+          "jobs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/JobView"
+            }
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "group", "jobs", "warnings" ]
+      },
+      "TaskView" : {
+        "properties" : {
+          "type" : {
+            "type" : "string"
+          },
+          "payload" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object"
+            }
+          }
+        },
+        "required" : [ "payload", "type" ]
+      },
+      "JobNodeView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pool" : {
+            "type" : "string"
+          },
+          "dependsOn" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "dependsOn", "key", "name", "pool" ]
+      },
+      "PlanView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "output" : {
+            "type" : "string"
+          },
+          "hardware" : {
+            "type" : "string"
+          },
+          "codec" : {
+            "type" : "string"
+          },
+          "strategy" : {
+            "type" : "string"
+          },
+          "video" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VideoRenditionView"
+            }
+          },
+          "audio" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "subtitles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "audio", "codec", "hardware", "key", "output", "source", "strategy", "subtitles", "video", "warnings" ]
+      },
+      "ValidationView" : {
+        "type" : "object",
+        "properties" : {
+          "group" : {
+            "type" : [ "string", "null" ]
+          },
+          "plans" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlanView"
+            }
+          },
+          "jobs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/JobNodeView"
+            }
+          },
+          "pools" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "group", "jobs", "plans", "pools" ]
+      },
+      "VideoRenditionView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "bitrateKbps" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxRateKbps" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "codecs" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bitrateKbps", "codecs", "height", "maxRateKbps", "name", "width" ]
+      },
+      "CancellationView" : {
+        "type" : "object",
+        "properties" : {
+          "cancelled" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "cancelled" ]
+      },
+      "UiConfigView" : {
+        "type" : "object",
+        "properties" : {
+          "oidc" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/UiOidcView"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "oidc" ]
+      },
+      "UiOidcView" : {
+        "type" : "object",
+        "properties" : {
+          "authority" : {
+            "type" : "string"
+          },
+          "clientId" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "authority", "clientId", "scope" ]
+      },
+      "PoolView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "capacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "inUse" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "capacity", "inUse", "name" ]
+      },
+      "LogLineView" : {
+        "type" : "object",
+        "properties" : {
+          "sequence" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "attempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "level" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "at", "attempt", "level", "message", "sequence" ]
+      },
+      "SseEmitter" : {
+        "type" : "object",
+        "properties" : {
+          "timeout" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "JobEventView" : {
+        "properties" : {
+          "sequence" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "job" : {
+            "$ref" : "#/components/schemas/JobView"
+          }
+        },
+        "required" : [ "at", "job", "sequence", "type" ]
+      }
+    }
+  }
+}

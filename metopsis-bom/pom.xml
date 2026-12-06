@@ -53,6 +53,11 @@
             </dependency>
             <dependency>
                 <groupId>com.metopsis</groupId>
+                <artifactId>metopsis-ui</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.metopsis</groupId>
                 <artifactId>metopsis-spring-boot-starter</artifactId>
                 <version>${project.version}</version>
             </dependency>

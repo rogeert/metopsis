@@ -16,6 +16,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -31,7 +32,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
  */
 @SpringBootTest(properties = {
   "metopsis.engine.shutdown-grace=200ms",
-  "spring.security.oauth2.resourceserver.jwt.issuer-uri=https://issuer.invalid/realms/test"
+  "METOPSIS_OIDC_ISSUER=https://issuer.invalid/realms/test"
 })
 @AutoConfigureMockMvc
 @ActiveProfiles("oidc")
@@ -76,6 +77,18 @@ class OidcSecurityTest {
     assertEquals(401, status(validate()));
     assertEquals(401, status(as("forged", get("/api/pools"))));
     assertEquals(200, status(get("/actuator/health")));
+  }
+
+  @Test
+  void theUiPageAndItsConfigArePublicButNoData() throws Exception {
+    MockHttpServletResponse config = mvc.perform(get("/api/ui-config")).andReturn().getResponse();
+    assertEquals(200, config.getStatus());
+    assertEquals("{\"oidc\":{\"authority\":\"https://issuer.invalid/realms/test\",\"clientId\":\"metopsis-ui\",\"scope\":\"openid profile\"}}",
+        config.getContentAsString());
+    assertEquals(200, status(get("/jobs/0b7e6c0e-6d8a-4c1e-9a31-2f5d0c1e9b11")));
+    assertEquals(404, status(get("/assets/missing.js")), "public, so a missing asset is a 404, not a 401");
+    assertEquals(401, status(get("/api/schema/job-file")));
+    assertEquals(401, status(get("/api/jobs")));
   }
 
   @Test

@@ -7,6 +7,10 @@ import com.metopsis.media.ladder.Ladder;
 import com.metopsis.media.packaging.AudioSettings;
 import com.metopsis.media.packaging.PackagingStrategy;
 import com.metopsis.media.packaging.SegmentFormat;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -41,6 +45,22 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
 
   public static final String API_VERSION = "metopsis/v1";
   public static final String KIND = "JobBatch";
+
+  /**
+   * The JSON Schema (draft 2020-12) of {@code metopsis/v1} job files, for editors: the server
+   * serves it so the UI's YAML editor can complete and lint. Validation itself is {@link
+   * JobFileParser}'s; the schema is a guide and may be looser.
+   */
+  public static String jsonSchema() {
+    try (InputStream in = JobFile.class.getResourceAsStream("metopsis-v1.schema.json")) {
+      if (in == null) {
+        throw new IllegalStateException("metopsis-v1.schema.json missing from the jar");
+      }
+      return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+  }
 
   public JobFile {
     Objects.requireNonNull(group);

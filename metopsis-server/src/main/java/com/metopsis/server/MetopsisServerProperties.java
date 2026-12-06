@@ -20,7 +20,8 @@ import org.springframework.validation.annotation.Validated;
 public record MetopsisServerProperties(
     @DefaultValue(".") @NotNull Path jobsDirectory,
     @Valid @DefaultValue Events events,
-    @Valid @DefaultValue Security security) {
+    @Valid @DefaultValue Security security,
+    @Valid @DefaultValue Ui ui) {
 
   /**
    * The {@code /api/events} stream.
@@ -57,4 +58,23 @@ public record MetopsisServerProperties(
    *     operator}); Keycloak puts realm roles in {@code realm_access.roles}
    */
   public record Security(@DefaultValue("realm_access.roles") @NotBlank String rolesClaim) {}
+
+  /**
+   * The browser UI served from {@code /}.
+   *
+   * @param oidc the client the UI logs in with; unset, the UI calls the API without a token (right
+   *     for the default profile, which has no authentication)
+   */
+  public record Ui(@Valid Oidc oidc) {
+
+    /**
+     * A public OIDC client (authorization code + PKCE; no secret, a browser cannot keep one).
+     *
+     * @param authority the issuer, normally the resource server's issuer-uri
+     * @param clientId the client registered for the UI, with {@code <server>/callback} as a
+     *     redirect URI
+     * @param scope requested scopes
+     */
+    public record Oidc(@NotBlank String authority, @NotBlank String clientId, @DefaultValue("openid profile") @NotBlank String scope) {}
+  }
 }

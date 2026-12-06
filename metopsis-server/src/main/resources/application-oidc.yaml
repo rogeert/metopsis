@@ -18,3 +18,8 @@ metopsis:
   server:
     security:
       roles-claim: realm_access.roles   # where the viewer/operator roles are in the token
+    ui:
+      oidc:                    # the browser UI logs in here (public client, authorization code + PKCE)
+        authority: ${METOPSIS_OIDC_ISSUER}
+        client-id: ${METOPSIS_OIDC_UI_CLIENT_ID:metopsis-ui}
+        scope: openid profile

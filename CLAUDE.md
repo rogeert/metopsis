@@ -3,7 +3,7 @@
 Java 25 (LTS) multi-module Maven project: an FFmpeg CLI wrapper replacing Jaffree (`metopsis-core`), media
 recipes (`metopsis-media`), a job engine (`metopsis-jobs`), YAML job files (`metopsis-jobs-spec`), a
 CLI (`metopsis-cli`), a Spring Boot server (`metopsis-api`, `-spring-boot-starter`,
-`-server`), with a React/shadcn UI to come.
+`-server`), and a React/shadcn UI (`metopsis-ui`) bundled into the server.
 
 **Read `HANDOFF.md` at the start of a session**: module status, what has never been verified,
 decisions made with the user, design invariants, and the roadmap. Keep it current: update it when

@@ -34,6 +34,12 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- The browser UI: static/** on the classpath, served from / -->
+        <dependency>
+            <groupId>com.metopsis</groupId>
+            <artifactId>metopsis-ui</artifactId>
+            <scope>runtime</scope>
+        </dependency>
         <!-- Off by default; the "oidc" profile turns this node into an OAuth2 resource server -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

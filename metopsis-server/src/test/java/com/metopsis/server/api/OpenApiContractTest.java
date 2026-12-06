@@ -20,9 +20,12 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Produces {@code target/openapi/openapi.json}, the contract the UI generates its types from, and
- * checks the parts clients rely on. Done as a test (MockMvc, no port) so the build needs no running
- * server.
+ * Produces {@code target/openapi/openapi.json} and checks the parts clients rely on. Done as a test
+ * (MockMvc, no port) so the build needs no running server.
+ *
+ * <p>The UI generates its types from a committed copy, {@code metopsis-ui/src/api/openapi.json}
+ * (the UI is built before the server). This test fails when that copy is out of date; refresh it
+ * with {@code mvn -pl metopsis-server -am verify -Dmetopsis.openapi.update=true}, then rebuild.
  */
 @SpringBootTest(properties = "metopsis.engine.shutdown-grace=200ms")
 @AutoConfigureMockMvc
@@ -40,6 +43,14 @@ class OpenApiContractTest {
     Path out = Path.of("target", "openapi", "openapi.json");
     Files.createDirectories(out.getParent());
     Files.writeString(out, document);
+    Map<String, Object> generated = json.readValue(document, new TypeReference<>() {});
+    Path committed = Path.of("..", "metopsis-ui", "src", "api", "openapi.json");
+    if (Boolean.getBoolean("metopsis.openapi.update")) {
+      // pretty and LF-only, so the committed file diffs well on every OS
+      Files.writeString(committed, json.writer().withDefaultPrettyPrinter().writeValueAsString(generated).replace("\r\n", "\n") + "\n");
+    }
+    assertEquals(generated, json.readValue(Files.readString(committed), new TypeReference<Map<String, Object>>() {}),
+        "metopsis-ui/src/api/openapi.json is out of date: run mvn -pl metopsis-server -am verify -Dmetopsis.openapi.update=true");
 
     Map<String, Object> api = json.readValue(document, new TypeReference<>() {});
     Map<?, ?> paths = (Map<?, ?>) api.get("paths");
@@ -51,6 +62,12 @@ class OpenApiContractTest {
     for (String schema : List.of("JobView", "JobEventView", "SubmissionView", "ValidationView", "LogLineView", "PoolView")) {
       assertTrue(schemas.containsKey(schema), () -> "missing schema " + schema + " in " + schemas.keySet());
     }
+    Map<?, ?> job = (Map<?, ?>) schemas.get("JobView");
+    assertEquals(java.util.Arrays.stream(com.metopsis.api.JobView.class.getRecordComponents()).map(c -> c.getName()).sorted().toList(),
+        ((List<?>) job.get("required")).stream().sorted().toList(), "every component is required");
+    assertEquals(List.of(Map.of("$ref", "#/components/schemas/ProgressView"), Map.of("type", "null")),
+        ((Map<?, ?>) ((Map<?, ?>) job.get("properties")).get("progress")).get("oneOf"), "a nullable reference");
+    assertEquals(List.of("string", "null"), ((Map<?, ?>) ((Map<?, ?>) job.get("properties")).get("group")).get("type"), "nullable ones say so");
     Map<?, ?> submit = (Map<?, ?>) ((Map<?, ?>) paths.get("/api/jobs")).get("post");
     Map<?, ?> content = (Map<?, ?>) ((Map<?, ?>) submit.get("requestBody")).get("content");
     assertTrue(content.containsKey("application/yaml"), content.keySet().toString());

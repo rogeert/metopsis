@@ -1,7 +1,10 @@
 package com.metopsis.server.security;
 
 import com.metopsis.server.MetopsisServerProperties;
+import com.metopsis.server.ui.UiConfiguration;
 import jakarta.servlet.DispatcherType;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -19,7 +22,9 @@ import org.springframework.security.web.SecurityFilterChain;
  * <ul>
  *   <li>{@code viewer}: GET on the API, the event stream and the OpenAPI document;
  *   <li>{@code operator}: everything (submit, cancel, retry, actuator);
- *   <li>{@code /actuator/health} stays public (probes); details only for operators.
+ *   <li>{@code /actuator/health} stays public (probes); details only for operators;
+ *   <li>the UI's page, assets and {@code /api/ui-config} are public: they hold no data, and the
+ *       page needs them to log in.
  * </ul>
  *
  * CSRF protection is disabled in both modes: the API takes no cookies, so there is no ambient
@@ -49,11 +54,19 @@ public class SecurityConfiguration {
             // error dispatches render the original status; the original request was already authorized
             .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
+            // the UI's page and assets hold no data; the page logs in itself, using ui-config
+            .requestMatchers(HttpMethod.GET, uiPaths()).permitAll()
             .requestMatchers(HttpMethod.GET, "/api/**", "/v3/api-docs/**").hasAnyRole(VIEWER, OPERATOR)
             .anyRequest().hasRole(OPERATOR))
         .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(new JwtRolesConverter(properties.security().rolesClaim()))))
         .csrf(AbstractHttpConfigurer::disable)
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .build();
+  }
+
+  private static String[] uiPaths() {
+    List<String> paths = new ArrayList<>(UiConfiguration.ROUTES);
+    paths.addAll(List.of("/index.html", "/assets/**", "/favicon.svg", "/api/ui-config"));
+    return paths.toArray(String[]::new);
   }
 }

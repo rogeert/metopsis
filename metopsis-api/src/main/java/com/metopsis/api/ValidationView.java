@@ -10,7 +10,7 @@ import java.util.List;
  * @param jobs every job that would be created, in dependency order
  * @param pools pools the jobs use, sorted
  */
-public record ValidationView(String group, List<PlanView> plans, List<JobNodeView> jobs, List<String> pools) {
+public record ValidationView(@Nullable String group, List<PlanView> plans, List<JobNodeView> jobs, List<String> pools) {
 
   public ValidationView {
     plans = List.copyOf(plans);
