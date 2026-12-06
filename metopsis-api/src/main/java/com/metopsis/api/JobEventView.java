@@ -5,7 +5,8 @@ import java.util.Objects;
 
 /**
  * A job state change, as sent on the event stream. The SSE event name is {@code type}; the SSE id
- * is {@code sequence}, which clients send back as {@code Last-Event-ID} to resume.
+ * is {@code <server instance>-<sequence>}, which clients send back as {@code Last-Event-ID} to
+ * resume.
  *
  * @param type {@code job-submitted}, {@code job-queued}, {@code job-started}, {@code
  *     job-progress}, {@code job-retrying}, {@code job-succeeded}, {@code job-failed}, {@code
