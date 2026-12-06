@@ -31,6 +31,8 @@ metopsis:
   engine:
     pools:                     # merged over the defaults (default: half the cores, cpu: 1)
       cpu: 1
+      # nvenc: 2               # GPU jobs (hardware: nvenc) need this pool, or they are rejected at
+                               # submit; the number is how many encodes share the GPU at once
     shutdown-grace: 30s
   store:
     type: in-memory
