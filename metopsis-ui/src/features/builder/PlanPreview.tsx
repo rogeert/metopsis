@@ -1,8 +1,9 @@
-import { FileVideo, Folder, ListTree } from "lucide-react";
+import { AudioLines, Captions, FileVideo, Folder, ListTree } from "lucide-react";
 import type { PlanView, ValidationView } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { PlanGraph } from "./PlanGraph";
 
 /** The server's dry run: the jobs it would create and, for each HLS job, the probed plan. */
 export function PlanPreview({ plan }: { plan: ValidationView }) {
@@ -17,18 +18,7 @@ export function PlanPreview({ plan }: { plan: ValidationView }) {
           {plan.pools.length > 0 && <CardDescription>Pools: {plan.pools.join(", ")}</CardDescription>}
         </CardHeader>
         <CardContent>
-          <ul className="grid gap-1.5 text-sm">
-            {plan.jobs.map((j) => (
-              <li key={j.key} className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs">{j.key}</span>
-                <span className="truncate text-muted-foreground">{j.name}</span>
-                <Badge variant="outline" className="font-mono">
-                  {j.pool}
-                </Badge>
-                {j.dependsOn.length > 0 && <span className="text-xs text-muted-foreground">after {j.dependsOn.join(", ")}</span>}
-              </li>
-            ))}
-          </ul>
+          <PlanGraph plan={plan} />
         </CardContent>
       </Card>
       {plan.plans.map((p) => (
@@ -38,20 +28,27 @@ export function PlanPreview({ plan }: { plan: ValidationView }) {
   );
 }
 
+const PLAN_ICONS: Record<string, typeof FileVideo> = { hls: FileVideo, "hls-audio": AudioLines, "hls-subtitles": Captions };
+
 function HlsPlanCard({ plan }: { plan: PlanView }) {
+  const merge = plan.master === "merge";
+  const Icon = plan.video.length === 0 && plan.type === "hls" ? AudioLines : (PLAN_ICONS[plan.type] ?? FileVideo);
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex flex-wrap items-center gap-2 text-sm">
-          <FileVideo className="size-4" />
+          <Icon className="size-4" />
           {plan.key}
-          <Badge variant="secondary">{plan.codec}</Badge>
-          <Badge variant="secondary">{plan.hardware}</Badge>
-          <Badge variant="outline">{plan.strategy}</Badge>
+          {plan.codec && <Badge variant="secondary">{plan.codec}</Badge>}
+          {plan.hardware && <Badge variant="secondary">{plan.hardware}</Badge>}
+          {plan.video.length > 0 && <Badge variant="outline">{plan.strategy}</Badge>}
+          {plan.type === "hls" && plan.video.length === 0 && <Badge variant="outline">audio only</Badge>}
+          {merge && <Badge variant="outline">adds to the package</Badge>}
         </CardTitle>
         <CardDescription className="font-mono text-xs break-all">{plan.source}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
+        {plan.video.length > 0 && (
         <Table>
           <TableHeader>
             <TableRow>
@@ -76,6 +73,7 @@ function HlsPlanCard({ plan }: { plan: PlanView }) {
             ))}
           </TableBody>
         </Table>
+        )}
         <OutputTree plan={plan} />
         {plan.warnings.map((w) => (
           <p key={w} className="text-xs text-warning">
@@ -87,8 +85,9 @@ function HlsPlanCard({ plan }: { plan: PlanView }) {
   );
 }
 
-/** The folders the job will write: rendition names are folder names. */
+/** The folders the job will write: rendition names are folder names. A track job adds to a master it does not own. */
 function OutputTree({ plan }: { plan: PlanView }) {
+  const merge = plan.master === "merge";
   const groups: [string, string[]][] = [
     ["video", plan.video.map((v) => v.name)],
     ["audio", plan.audio],
@@ -101,7 +100,10 @@ function OutputTree({ plan }: { plan: PlanView }) {
         <span className="break-all">{plan.output}</span>
       </div>
       <ul className="grid gap-0.5 pl-5">
-        <li>master.m3u8</li>
+        <li>
+          master.m3u8
+          {merge && <span className="text-muted-foreground"> (updated: the new tracks are added to it)</span>}
+        </li>
         {groups
           .filter(([, names]) => names.length > 0)
           .map(([dir, names]) => (

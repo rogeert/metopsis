@@ -12,9 +12,11 @@ import com.metopsis.core.filter.FilterGraph;
 import com.metopsis.core.filter.Filters;
 import com.metopsis.core.probe.AudioStream;
 import com.metopsis.core.probe.ProbeResult;
+import com.metopsis.core.probe.StreamInfo;
 import com.metopsis.core.probe.SubtitleStream;
 import com.metopsis.core.probe.VideoStream;
 import com.metopsis.hls.MasterPlaylist;
+import com.metopsis.hls.MasterUpdate;
 import com.metopsis.hls.MediaPlaylist;
 import com.metopsis.hls.PlaylistWriter;
 import com.metopsis.hls.Rendition;
@@ -74,23 +76,40 @@ public final class HlsPlanner {
   static final String AUDIO_DIR = "audio";
   static final String SUBTITLE_DIR = "sub";
 
+  /** The WebVTT file of a subtitle rendition: {@code sub/it/it.vtt}, named after its folder. */
+  static String vttName(String renditionName) {
+    return renditionName + ".vtt";
+  }
+
   private HlsPlanner() {}
 
   public static HlsPlan plan(ProbeResult probe, HlsRequest request) {
-    VideoStream source =
-        probe.primaryVideo().orElseThrow(() -> new MediaPlanningException("Source has no video stream"));
-    SourceTraits traits = SourceTraits.of(source);
     HardwareProfile hardware = request.hardware();
     List<String> warnings = new ArrayList<>();
-
-    List<VideoRendition> video = LadderPlanner.plan(request.ladder(), source, request.codec());
-    List<Filter> preprocess = hardware.preprocess(traits);
-    List<AudioRendition> audio = selectAudio(probe, request.audio(), warnings);
     Optional<Duration> duration = probe.duration();
-    List<SubtitleRendition> subtitles =
-        request.subtitles() ? selectSubtitles(probe, duration, warnings) : List.of();
+    boolean merge = request.master() == MasterMode.MERGE;
 
-    Requirements requirements = hardware.requirements(request.codec(), traits);
+    Optional<VideoStream> source = Optional.empty();
+    List<VideoRendition> video = List.of();
+    List<Filter> preprocess = List.of();
+    Requirements requirements = Requirements.none();
+    if (request.includes(HlsContent.VIDEO)) {
+      VideoStream v = probe.primaryVideo().orElseThrow(() -> new MediaPlanningException("Source has no video stream"));
+      SourceTraits traits = SourceTraits.of(v);
+      source = Optional.of(v);
+      video = LadderPlanner.plan(request.ladder(), v, request.codec());
+      preprocess = hardware.preprocess(traits);
+      requirements = hardware.requirements(request.codec(), traits);
+    }
+    List<AudioRendition> audio = request.includes(HlsContent.AUDIO) ? selectAudio(probe, request, warnings) : List.of();
+    List<SubtitleRendition> subtitles =
+        request.includes(HlsContent.SUBTITLES) ? selectSubtitles(probe, request, duration, warnings) : List.of();
+    if (audio.isEmpty() && subtitles.isEmpty() && video.isEmpty()) {
+      throw new MediaPlanningException("Nothing to package: the source has no " + wanted(request));
+    }
+    if (!merge && video.isEmpty() && audio.isEmpty()) {
+      throw new MediaPlanningException("The source has no audio track: an audio-only package needs one");
+    }
     if (!audio.isEmpty()) {
       requirements = requirements.withEncoder("aac");
     }
@@ -99,27 +118,52 @@ public final class HlsPlanner {
     }
 
     Context ctx = new Context(request, source, preprocess, duration);
-    List<PackagingStep> steps = new ArrayList<>(
-        switch (request.strategy()) {
-          case SINGLE_PASS -> List.of(singlePass(ctx, video, audio));
-          case PER_RENDITION -> perRendition(ctx, video, audio);
-        });
+    List<PackagingStep> steps = new ArrayList<>();
+    if (!video.isEmpty() || !audio.isEmpty()) {
+      steps.addAll(
+          switch (request.strategy()) {
+            case SINGLE_PASS -> List.of(singlePass(ctx, video, audio));
+            case PER_RENDITION -> perRendition(ctx, video, audio);
+          });
+    }
     for (SubtitleRendition s : subtitles) {
       steps.addAll(subtitleSteps(ctx, s));
     }
-    MasterPlaylist master = masterPlaylist(request, video, audio, subtitles);
-    steps.add(
-        new PackagingStep.WriteFile(
-            "master",
-            "Write " + HlsPlan.MASTER_PLAYLIST,
-            request.outputDirectory().resolve(HlsPlan.MASTER_PLAYLIST),
-            PlaylistWriter.write(master),
-            steps.stream().map(PackagingStep::id).toList()));
-
+    List<String> before = steps.stream().map(PackagingStep::id).toList();
+    Path masterPath = request.outputDirectory().resolve(HlsPlan.MASTER_PLAYLIST);
+    Optional<MasterPlaylist> master = Optional.empty();
+    if (merge) {
+      steps.add(
+          new PackagingStep.UpdateMaster(
+              "master", "Add " + describe(audio, subtitles) + " to " + HlsPlan.MASTER_PLAYLIST, masterPath,
+              masterUpdates(request, audio, subtitles), before));
+    } else {
+      MasterPlaylist written = masterPlaylist(request, video, audio, subtitles);
+      master = Optional.of(written);
+      steps.add(new PackagingStep.WriteFile("master", "Write " + HlsPlan.MASTER_PLAYLIST, masterPath, PlaylistWriter.write(written), before));
+    }
     return new HlsPlan(request, source, duration, video, audio, subtitles, master, requirements, steps, warnings);
   }
 
-  private record Context(HlsRequest request, VideoStream source, List<Filter> preprocess, Optional<Duration> duration) {
+  private static String wanted(HlsRequest request) {
+    List<String> kinds = new ArrayList<>();
+    if (request.includes(HlsContent.AUDIO)) {
+      kinds.add("audio track");
+    }
+    if (request.includes(HlsContent.SUBTITLES)) {
+      kinds.add("text subtitle track");
+    }
+    return String.join(" or ", kinds);
+  }
+
+  private static String describe(List<AudioRendition> audio, List<SubtitleRendition> subtitles) {
+    List<String> parts = new ArrayList<>();
+    audio.forEach(a -> parts.add("audio/" + a.name()));
+    subtitles.forEach(s -> parts.add("sub/" + s.name()));
+    return String.join(", ", parts);
+  }
+
+  private record Context(HlsRequest request, Optional<VideoStream> source, List<Filter> preprocess, Optional<Duration> duration) {
 
     Path dir(VideoRendition v) {
       return request.outputDirectory().resolve(videoPath(v));
@@ -134,7 +178,7 @@ public final class HlsPlanner {
     }
 
     String sourceLabel() {
-      return "0:" + source.index();
+      return "0:" + source.orElseThrow().index();
     }
 
     GlobalOptions global() {
@@ -154,6 +198,17 @@ public final class HlsPlanner {
 
   /** One FFmpeg process: decode once, split, one HLS output per rendition. */
   private static PackagingStep singlePass(Context ctx, List<VideoRendition> video, List<AudioRendition> audio) {
+    if (video.isEmpty()) {
+      FFmpegCommand command = FFmpegCommand.create().global(g -> g.withOverwrite(true)).input(ctx.plainInput());
+      List<Path> dirs = new ArrayList<>();
+      for (AudioRendition a : audio) {
+        command = command.output(audioOutput(ctx, a));
+        dirs.add(ctx.dir(a));
+      }
+      return new PackagingStep.Encode(
+          "encode", "Encode " + audio.size() + " audio " + (audio.size() == 1 ? "rendition" : "renditions") + " in one pass",
+          PackagingStep.Kind.AUDIO, command, dirs, ctx.duration(), List.of());
+    }
     List<FilterChain> chains = new ArrayList<>();
     if (video.size() == 1) {
       chains.add(scaledChain(ctx, FilterChain.from(ctx.sourceLabel()), ctx.preprocess(), video.getFirst(), "v0"));
@@ -239,7 +294,7 @@ public final class HlsPlanner {
 
   private static List<PackagingStep> subtitleSteps(Context ctx, SubtitleRendition s) {
     Path dir = ctx.dir(s);
-    String vtt = s.name() + ".vtt";
+    String vtt = vttName(s.name());
     FFmpegCommand extract =
         FFmpegCommand.create()
             .global(g -> g.withOverwrite(true))
@@ -250,6 +305,13 @@ public final class HlsPlanner {
                     .subtitleCodec("webvtt")
                     .format("webvtt"));
     String encodeId = "subtitle-" + s.name();
+    if (ctx.request().master() == MasterMode.MERGE) {
+      // the playlist is written with the merge, timed to the package: see MasterPlaylistFiles
+      return List.of(
+          new PackagingStep.Encode(
+              encodeId, "Convert subtitles " + s.displayName() + " to WebVTT", PackagingStep.Kind.SUBTITLES, extract, List.of(dir),
+              ctx.duration(), List.of()));
+    }
     // duration is guaranteed by selectSubtitles
     Duration duration = ctx.duration().orElseThrow();
     return List.of(
@@ -339,84 +401,165 @@ public final class HlsPlanner {
 
   // ---- track selection --------------------------------------------------------------------------
 
-  private static List<AudioRendition> selectAudio(ProbeResult probe, AudioSettings settings, List<String> warnings) {
+  private static List<AudioRendition> selectAudio(ProbeResult probe, HlsRequest request, List<String> warnings) {
     List<AudioStream> all = probe.audioStreams();
-    Set<String> wanted =
-        settings.languages().stream()
-            .map(l -> Languages.toRfc5646(l).orElse(l.toLowerCase(Locale.ROOT)))
-            .collect(Collectors.toSet());
-    List<AudioStream> selected =
-        wanted.isEmpty()
-            ? all
-            : all.stream()
-                .filter(a -> a.header().language().flatMap(Languages::toRfc5646).map(wanted::contains).orElse(false))
-                .toList();
-    if (selected.isEmpty() && !all.isEmpty()) {
-      warnings.add("No audio track matches languages " + settings.languages() + "; keeping all " + all.size());
-      selected = all;
-    }
-    int defaultIndex = 0;
-    for (int i = 0; i < selected.size(); i++) {
-      if (selected.get(i).header().isDefault()) {
-        defaultIndex = i;
-        break;
+    TrackOptions options = request.tracks();
+    AudioSettings settings = request.audio();
+    boolean packagesVideo = request.includes(HlsContent.VIDEO);
+    List<AudioStream> selected;
+    if (options.track().isPresent()) {
+      selected = List.of(nth(all, options.track().getAsInt(), "audio"));
+    } else {
+      Set<String> wanted = rfc5646(settings.languages());
+      selected =
+          wanted.isEmpty()
+              ? all
+              : all.stream().filter(a -> a.header().language().flatMap(Languages::toRfc5646).map(wanted::contains).orElse(false)).toList();
+      if (selected.isEmpty() && !all.isEmpty()) {
+        if (!packagesVideo) {
+          // audio is all this request is for: keeping other languages would be a surprise
+          throw new MediaPlanningException("No audio track matches languages " + sorted(settings.languages()) + "; the source has " + languagesOf(all));
+        }
+        warnings.add("No audio track matches languages " + settings.languages() + "; keeping all " + all.size());
+        selected = all;
       }
     }
+    if (selected.isEmpty() && !packagesVideo) {
+      throw new MediaPlanningException("The source has no audio track");
+    }
+    requireOneIfDescribed(options, selected.size(), "audio");
+    boolean merge = request.master() == MasterMode.MERGE;
+    // merging: a track is the default only when asked (or when the group has none, see MasterUpdate)
+    int defaultIndex = options.makeDefault() ? 0 : merge ? -1 : sourceDefault(selected);
     Set<String> names = new HashSet<>();
     Set<String> displayNames = new HashSet<>();
     List<AudioRendition> renditions = new ArrayList<>();
     for (int i = 0; i < selected.size(); i++) {
       AudioStream a = selected.get(i);
-      Optional<String> iso3 = a.header().language();
+      Optional<String> iso = options.language().or(() -> a.header().language());
+      int ordinal = i + 1;
       String display =
-          a.header().title().or(() -> iso3.flatMap(Languages::displayName)).orElse("Audio " + (i + 1));
+          options.title()
+              // a language set here overrides the source's labels, its title included
+              .or(() -> options.language().isPresent() ? Optional.empty() : a.header().title())
+              .or(() -> iso.flatMap(Languages::displayName))
+              .orElse("Audio " + ordinal);
+      String folder = options.name().orElseGet(() -> folderName(iso).orElse(Integer.toString(ordinal)));
       renditions.add(
           new AudioRendition(
-              unique(folderName(iso3).orElse(Integer.toString(i + 1)), names),
-              a.index(),
-              iso3.flatMap(Languages::toRfc5646),
-              uniqueDisplay(display, displayNames),
-              i == defaultIndex));
+              unique(folder, names), a.index(), iso.flatMap(Languages::toRfc5646), uniqueDisplay(display, displayNames), i == defaultIndex));
     }
     return renditions;
   }
 
+  private static int sourceDefault(List<AudioStream> selected) {
+    for (int i = 0; i < selected.size(); i++) {
+      if (selected.get(i).header().isDefault()) {
+        return i;
+      }
+    }
+    return 0;
+  }
+
   private static List<SubtitleRendition> selectSubtitles(
-      ProbeResult probe, Optional<Duration> duration, List<String> warnings) {
+      ProbeResult probe, HlsRequest request, Optional<Duration> duration, List<String> warnings) {
     List<SubtitleStream> all = probe.subtitleStreams();
-    if (all.isEmpty()) {
+    TrackOptions options = request.tracks();
+    // subtitles only: a source without usable subtitles is a mistake, not something to skip
+    boolean only = request.contents().equals(Set.of(HlsContent.SUBTITLES));
+    List<SubtitleStream> candidates;
+    if (options.track().isPresent()) {
+      SubtitleStream chosen = nth(all, options.track().getAsInt(), "subtitle");
+      if (!chosen.isTextBased()) {
+        throw new MediaPlanningException(
+            "Subtitle track " + options.track().getAsInt() + " (" + chosen.header().codecName().orElse("?")
+                + ") is bitmap-based and cannot become WebVTT");
+      }
+      candidates = List.of(chosen);
+    } else {
+      Set<String> wanted = rfc5646(options.languages());
+      candidates =
+          wanted.isEmpty()
+              ? all
+              : all.stream().filter(s -> s.header().language().flatMap(Languages::toRfc5646).map(wanted::contains).orElse(false)).toList();
+      if (candidates.isEmpty() && only) {
+        throw new MediaPlanningException(
+            all.isEmpty()
+                ? "The source has no subtitle track"
+                : "No subtitle track matches languages " + sorted(options.languages()) + "; the source has " + languagesOf(all));
+      }
+    }
+    if (candidates.isEmpty()) {
       return List.of();
     }
-    if (duration.isEmpty()) {
+    // merging, the subtitle playlist takes the package's duration when it is written (an .srt has none)
+    if (duration.isEmpty() && request.master() == MasterMode.WRITE) {
       warnings.add("Source duration unknown; subtitles skipped");
       return List.of();
     }
-    Set<String> names = new HashSet<>();
-    Set<String> displayNames = new HashSet<>();
-    List<SubtitleRendition> renditions = new ArrayList<>();
-    int ordinal = 0;
-    for (SubtitleStream s : all) {
-      ordinal++;
-      if (!s.isTextBased()) {
+    List<SubtitleStream> text = new ArrayList<>();
+    for (SubtitleStream s : candidates) {
+      if (s.isTextBased()) {
+        text.add(s);
+      } else {
         warnings.add(
             "Subtitle stream #" + s.index() + " (" + s.header().codecName().orElse("?")
                 + ") is bitmap-based and cannot become WebVTT; skipped");
-        continue;
       }
-      Optional<String> iso3 = s.header().language();
-      boolean forced = s.header().isForced();
+    }
+    if (text.isEmpty() && only) {
+      throw new MediaPlanningException("No text subtitle track: bitmap subtitles (PGS, DVD) cannot become WebVTT");
+    }
+    requireOneIfDescribed(options, text.size(), "subtitle");
+    Set<String> names = new HashSet<>();
+    Set<String> displayNames = new HashSet<>();
+    List<SubtitleRendition> renditions = new ArrayList<>();
+    for (int i = 0; i < text.size(); i++) {
+      SubtitleStream s = text.get(i);
+      int ordinal = all.indexOf(s) + 1;
+      Optional<String> iso = options.language().or(() -> s.header().language());
+      boolean forced = options.forced() || s.header().isForced();
       String display =
-          s.header().title().or(() -> iso3.flatMap(Languages::displayName)).orElse("Subtitles " + ordinal)
-              + (forced ? " (forced)" : "");
+          options.title()
+              .or(() -> options.language().isPresent() ? Optional.empty() : s.header().title())
+              .or(() -> iso.flatMap(Languages::displayName))
+              .orElse("Subtitles " + ordinal)
+              + (forced && options.title().isEmpty() ? " (forced)" : "");
+      String folder = options.name().orElseGet(() -> folderName(iso).orElse(Integer.toString(ordinal)) + (forced ? "-forced" : ""));
       renditions.add(
           new SubtitleRendition(
-              unique(folderName(iso3).orElse(Integer.toString(ordinal)) + (forced ? "-forced" : ""), names),
-              s.index(),
-              iso3.flatMap(Languages::toRfc5646),
-              uniqueDisplay(display, displayNames),
-              forced));
+              unique(folder, names), s.index(), iso.flatMap(Languages::toRfc5646), uniqueDisplay(display, displayNames), forced,
+              options.makeDefault() && i == 0));
     }
     return renditions;
+  }
+
+  private static <T> T nth(List<T> streams, int position, String kind) {
+    if (position > streams.size()) {
+      throw new MediaPlanningException(
+          "The source has " + streams.size() + " " + kind + (streams.size() == 1 ? " track" : " tracks") + "; track " + position + " does not exist");
+    }
+    return streams.get(position - 1);
+  }
+
+  private static void requireOneIfDescribed(TrackOptions options, int selected, String kind) {
+    if (options.describesOneTrack() && selected != 1) {
+      throw new MediaPlanningException(
+          "language, name, title and forced describe one track, and " + selected + " " + kind
+              + " tracks are selected: choose one with 'track'");
+    }
+  }
+
+  private static Set<String> rfc5646(Set<String> languages) {
+    return languages.stream().map(l -> Languages.toRfc5646(l).orElse(l.toLowerCase(Locale.ROOT))).collect(Collectors.toSet());
+  }
+
+  private static List<String> sorted(Set<String> values) {
+    return values.stream().sorted().toList();
+  }
+
+  private static String languagesOf(List<? extends StreamInfo> streams) {
+    return streams.stream().map(s -> s.header().language().orElse("und")).toList().toString();
   }
 
   /**
@@ -462,7 +605,7 @@ public final class HlsPlanner {
     }
     for (SubtitleRendition s : subtitles) {
       renditions.add(
-          Rendition.subtitles(SUBTITLE_GROUP, s.displayName(), s.language(), false, s.forced(),
+          Rendition.subtitles(SUBTITLE_GROUP, s.displayName(), s.language(), s.isDefault(), s.forced(),
               subtitlePath(s) + "/" + MEDIA_PLAYLIST));
     }
     boolean vbv = request.hardware().supportsVbv(request.codec());
@@ -486,7 +629,50 @@ public final class HlsPlanner {
               audio.isEmpty() ? Optional.empty() : Optional.of(AUDIO_GROUP),
               subtitles.isEmpty() ? Optional.empty() : Optional.of(SUBTITLE_GROUP)));
     }
-    int version = request.segmentFormat() == SegmentFormat.FMP4 ? 7 : 6;
-    return new MasterPlaylist(version, true, renditions, variants);
+    if (video.isEmpty()) {
+      // an audio-only package: one variant, the default track, switching language through the group
+      AudioRendition main = audio.stream().filter(AudioRendition::isDefault).findFirst().orElse(audio.getFirst());
+      variants.add(
+          new VariantStream(
+              audioPath(main) + "/" + MEDIA_PLAYLIST,
+              audioBps,
+              OptionalLong.of(audioBps),
+              List.of(AAC_CODECS),
+              Optional.empty(),
+              OptionalDouble.empty(),
+              Optional.of(AUDIO_GROUP),
+              subtitles.isEmpty() ? Optional.empty() : Optional.of(SUBTITLE_GROUP)));
+    }
+    return new MasterPlaylist(version(request), true, renditions, variants);
+  }
+
+  private static int version(HlsRequest request) {
+    return request.segmentFormat() == SegmentFormat.FMP4 ? 7 : 6;
+  }
+
+  /** What a {@link MasterMode#MERGE} plan adds to the package's master. */
+  private static List<MasterUpdate> masterUpdates(
+      HlsRequest request, List<AudioRendition> audio, List<SubtitleRendition> subtitles) {
+    List<MasterUpdate> updates = new ArrayList<>();
+    long audioBps = request.audio().bitrateKbps() * 1000L;
+    for (AudioRendition a : audio) {
+      updates.add(
+          new MasterUpdate(
+              Rendition.audio(AUDIO_GROUP, a.displayName(), a.language(), a.isDefault(), request.audio().channels(),
+                  audioPath(a) + "/" + MEDIA_PLAYLIST),
+              List.of(AAC_CODECS),
+              audioBps,
+              version(request)));
+    }
+    for (SubtitleRendition s : subtitles) {
+      updates.add(
+          new MasterUpdate(
+              Rendition.subtitles(SUBTITLE_GROUP, s.displayName(), s.language(), s.isDefault(), s.forced(),
+                  subtitlePath(s) + "/" + MEDIA_PLAYLIST),
+              List.of(),
+              0,
+              3));
+    }
+    return updates;
   }
 }

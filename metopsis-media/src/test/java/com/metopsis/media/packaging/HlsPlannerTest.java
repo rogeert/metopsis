@@ -93,7 +93,7 @@ class HlsPlannerTest {
   @Test
   void masterPlaylistIsWrittenFromThePlan() {
     HlsPlan plan = HlsPlanner.plan(movie(), HlsRequest.of(SRC, OUT));
-    String master = PlaylistWriter.write(plan.masterPlaylist());
+    String master = PlaylistWriter.write(plan.masterPlaylist().orElseThrow());
 
     assertTrue(master.contains(
         "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Italian\",LANGUAGE=\"it\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"audio/it/playlist.m3u8\""),
@@ -103,7 +103,7 @@ class HlsPlannerTest {
     assertTrue(master.contains(
         "#EXT-X-STREAM-INF:BANDWIDTH=5628000,AVERAGE-BANDWIDTH=5128000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x1080,FRAME-RATE=23.976,AUDIO=\"audio\",SUBTITLES=\"subs\"\nvideo/1080p/playlist.m3u8"),
         master);
-    assertEquals(4, plan.masterPlaylist().variants().size());
+    assertEquals(4, plan.masterPlaylist().orElseThrow().variants().size());
     assertEquals(List.of("master"), plan.steps().stream().filter(s -> s.dependsOn().size() == 5).map(PackagingStep::id).toList());
   }
 
@@ -157,7 +157,7 @@ class HlsPlannerTest {
     assertFalse(line.contains("-level"), line); // nvenc HEVC level left to the encoder
     assertEquals(Set.of("hevc_nvenc", "aac", "webvtt"), plan.requirements().encoders());
     assertTrue(plan.requirements().filters().contains("scale_cuda"));
-    assertTrue(plan.masterPlaylist().variants().getFirst().codecs().contains("hvc1.1.6.L120.B0"));
+    assertTrue(plan.masterPlaylist().orElseThrow().variants().getFirst().codecs().contains("hvc1.1.6.L120.B0"));
   }
 
   @Test
@@ -185,8 +185,8 @@ class HlsPlannerTest {
   @Test
   void videoOnlySourceHasNoAudioGroup() {
     HlsPlan plan = HlsPlanner.plan(probe(Duration.ofSeconds(10), video(640, 360, "25/1")), HlsRequest.of(SRC, OUT));
-    assertTrue(plan.masterPlaylist().variants().getFirst().audioGroup().isEmpty());
-    assertEquals(List.of("avc1.64001E"), plan.masterPlaylist().variants().getFirst().codecs());
+    assertTrue(plan.masterPlaylist().orElseThrow().variants().getFirst().audioGroup().isEmpty());
+    assertEquals(List.of("avc1.64001E"), plan.masterPlaylist().orElseThrow().variants().getFirst().codecs());
     assertFalse(String.join(" ", ((PackagingStep.Encode) plan.steps().getFirst()).command().toArguments()).contains("-c:a"));
   }
 
@@ -207,7 +207,7 @@ class HlsPlannerTest {
     HlsPlan plan = HlsPlanner.plan(p, HlsRequest.of(SRC, OUT));
     assertEquals(List.of("it", "it-2", "3", "4", "haw"), plan.audio().stream().map(AudioRendition::name).toList());
     assertEquals(List.of("it", "it-forced", "it-forced-2"), plan.subtitles().stream().map(SubtitleRendition::name).toList());
-    assertTrue(PlaylistWriter.write(plan.masterPlaylist()).contains("URI=\"sub/it-forced-2/playlist.m3u8\""));
+    assertTrue(PlaylistWriter.write(plan.masterPlaylist().orElseThrow()).contains("URI=\"sub/it-forced-2/playlist.m3u8\""));
   }
 
   @Test

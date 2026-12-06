@@ -11,7 +11,11 @@ import com.metopsis.jobs.spec.internal.Durations;
 import com.metopsis.media.EncoderSpeed;
 import com.metopsis.media.VideoCodec;
 import com.metopsis.media.hardware.Nvenc;
+import com.metopsis.media.packaging.HlsContent;
 import com.metopsis.media.packaging.PackagingStrategy;
+import com.metopsis.media.packaging.TrackOptions;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -184,5 +188,95 @@ class JobFileParserTest {
     assertEquals(Optional.of(Duration.ofMillis(2500)), Durations.parse(2.5));
     assertEquals(Optional.empty(), Durations.parse("6 seconds"));
     assertEquals(Optional.empty(), Durations.parse("10m5"));
+  }
+
+  private static final String TRACKS =
+      """
+      apiVersion: metopsis/v1
+      kind: JobBatch
+      jobs:
+        - id: radio
+          task: { type: hls, input: show.flac, output: out/show, video: false, subtitles: false }
+        - id: dub
+          dependsOn: [radio]
+          task:
+            type: hls-audio
+            input: show.ita.ac3
+            output: out/show
+            track: 1
+            language: ITA
+            name: it-dub
+            title: Italiano (doppiaggio)
+            default: true
+            bitrate: 96
+        - id: subs
+          dependsOn: dub
+          task: { type: hls-subtitles, input: show.ita.srt, output: out/show, language: it, forced: true }
+      """;
+
+  @Test
+  void parsesAudioOnlyPackagesAndTracksAddedToAPackage() {
+    JobFile file = parser().parse(TRACKS, "tracks.yaml");
+
+    TaskDefinition.Hls radio = assertInstanceOf(TaskDefinition.Hls.class, file.jobs().getFirst().task());
+    assertEquals(Set.of(HlsContent.AUDIO), radio.contents());
+
+    TaskDefinition.HlsTracks dub = assertInstanceOf(TaskDefinition.HlsTracks.class, file.jobs().get(1).task());
+    assertEquals("hls-audio", dub.type());
+    assertEquals(BASE.toAbsolutePath().resolve("out/show"), dub.output());
+    assertEquals(
+        TrackOptions.defaults().withTrack(1).withLanguage("ita").withName("it-dub").withTitle("Italiano (doppiaggio)").withDefault(true),
+        dub.tracks());
+    assertEquals(96, dub.audio().bitrateKbps());
+
+    TaskDefinition.HlsTracks subs = assertInstanceOf(TaskDefinition.HlsTracks.class, file.jobs().get(2).task());
+    assertEquals(HlsContent.SUBTITLES, subs.content());
+    assertTrue(subs.tracks().forced());
+    assertEquals(List.of("dub"), file.jobs().get(2).dependsOn());
+  }
+
+  @Test
+  void addedTrackProblemsHaveTheirPaths() {
+    String yaml =
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: a
+            task: { type: hls, input: x.mkv, output: out, video: false, audio: false }
+          - id: b
+            task: { type: hls-subtitles, input: x.srt, output: out, bitrate: 96, language: italian, name: "it/x", track: 1, languages: [ita] }
+          - id: c
+            task: { type: hls, input: x.mkv, output: out, video: false, ladder: uhd }
+        """;
+    JobFileException e = assertThrows(JobFileException.class, () -> parser().parse(yaml, "bad.yaml"));
+    List<String> messages = e.problems().stream().map(Problem::toString).toList();
+    assertTrue(messages.contains(
+        "jobs[0].task.video: a package needs video or audio; to add subtitles to an existing package, use type: hls-subtitles"), messages.toString());
+    assertTrue(messages.stream().anyMatch(m -> m.startsWith("jobs[1].task.bitrate: unknown key")), messages.toString());
+    assertTrue(messages.contains("jobs[1].task.language: an ISO 639 code: ita, it, eng, ..."), messages.toString());
+    assertTrue(messages.contains("jobs[1].task.name: a folder name: letters, digits, - and _ only"), messages.toString());
+    assertTrue(messages.contains(
+        "jobs[1].task.languages: choose tracks by position (track) or by language (languages), not both"), messages.toString());
+    assertTrue(messages.contains("jobs[2].task.ladder: has no effect with video: false"), messages.toString());
+  }
+
+  @Test
+  void theExamplesParse() throws IOException {
+    // the examples are documentation: they must stay valid as the format changes
+    Path examples = Path.of("..", "examples", "jobs");
+    List<Path> files;
+    try (var listing = Files.list(examples)) {
+      files = listing.filter(f -> f.toString().endsWith(".yaml")).sorted().toList();
+    }
+    assertTrue(files.size() >= 2, files.toString());
+    // movie.yaml reads ${env:HOME}
+    JobFileParser parser = JobFileParser.relativeTo(BASE).withEnvironment(Map.of("HOME", "/home/me")::get);
+    for (Path file : files) {
+      JobFile parsed = parser.parse(Files.readString(file), file.getFileName().toString());
+      assertTrue(!parsed.jobs().isEmpty(), file.toString());
+    }
+    JobFile tracks = parser.parse(Files.readString(examples.resolve("add-tracks.yaml")), "add-tracks.yaml");
+    assertEquals(List.of("hls-audio", "hls-subtitles", "hls"), tracks.jobs().stream().map(j -> j.task().type()).toList());
   }
 }

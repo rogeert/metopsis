@@ -1,6 +1,7 @@
 package com.metopsis.media.packaging;
 
 import com.metopsis.core.command.FFmpegCommand;
+import com.metopsis.hls.MasterUpdate;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -53,6 +54,23 @@ public sealed interface PackagingStep {
     VIDEO,
     AUDIO,
     SUBTITLES
+  }
+
+  /**
+   * Add renditions to the {@code master.m3u8} of an existing package: read it, apply the updates,
+   * write it back atomically, under a lock so steps of different jobs do not lose each other's
+   * renditions. Fails when the master is missing or cannot be rewritten (see {@code
+   * PlaylistParser}).
+   */
+  record UpdateMaster(String id, String description, Path path, List<MasterUpdate> updates, List<String> dependsOn)
+      implements PackagingStep {
+    public UpdateMaster {
+      Objects.requireNonNull(id);
+      Objects.requireNonNull(description);
+      Objects.requireNonNull(path);
+      updates = List.copyOf(updates);
+      dependsOn = List.copyOf(dependsOn);
+    }
   }
 
   /** Write a small text file (playlists) atomically. */

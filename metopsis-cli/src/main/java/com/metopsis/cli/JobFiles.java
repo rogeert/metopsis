@@ -8,7 +8,10 @@ import com.metopsis.jobs.spec.JobFileException;
 import com.metopsis.jobs.spec.JobFileParser;
 import com.metopsis.jobs.spec.Problem;
 import com.metopsis.media.ladder.VideoRendition;
+import com.metopsis.media.packaging.HlsContent;
 import com.metopsis.media.packaging.HlsPlan;
+import com.metopsis.media.packaging.HlsRequest;
+import com.metopsis.media.packaging.MasterMode;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.file.NoSuchFileException;
@@ -54,14 +57,18 @@ final class JobFiles {
     Glyphs glyphs = Glyphs.forStream(out);
     for (Map.Entry<String, HlsPlan> entry : compilation.plans().entrySet()) {
       HlsPlan plan = entry.getValue();
-      out.println("hls " + entry.getKey() + ": " + plan.request().source().getFileName() + " " + glyphs.arrow() + " " + plan.request().outputDirectory()
-          + "  (" + plan.request().hardware().name() + ", " + plan.request().codec() + ", "
-          + plan.request().strategy().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-') + ")");
+      HlsRequest request = plan.request();
+      String strategy = request.strategy().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+      boolean merge = request.master() == MasterMode.MERGE;
+      String type = !merge ? "hls" : request.includes(HlsContent.AUDIO) ? "hls-audio" : "hls-subtitles";
+      out.println(type + " " + entry.getKey() + ": " + request.source().getFileName() + " " + glyphs.arrow() + " " + request.outputDirectory()
+          + (merge ? " (adds to the package's master)" : "")
+          + "  (" + (request.includes(HlsContent.VIDEO) ? request.hardware().name() + ", " + request.codec() + ", " : "") + strategy + ")");
       for (VideoRendition v : plan.video()) {
         out.printf("    %-9s %5dx%-5d %6d kbps  peak %6d  %s%n", v.name(), v.width(), v.height(), v.bitrateKbps(), v.maxRateKbps(), v.level().codecs());
       }
       plan.audio().forEach(a -> out.println("    " + a.name() + "     " + a.displayName() + (a.isDefault() ? " (default)" : "")));
-      plan.subtitles().forEach(s -> out.println("    " + s.name() + "     " + s.displayName()));
+      plan.subtitles().forEach(s -> out.println("    " + s.name() + "     " + s.displayName() + (s.isDefault() ? " (default)" : "")));
       plan.warnings().forEach(w -> out.println("    ! " + w));
     }
     JobGraph graph = compilation.graph();

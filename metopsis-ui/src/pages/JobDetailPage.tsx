@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DependencyGraph } from "@/components/DependencyGraph";
+import { JobGraph } from "@/components/graph/JobGraph";
 import { Page } from "@/components/page";
 import { JobStatusBadge } from "@/components/JobStatusBadge";
 import { api, unwrap } from "@/api/client";
@@ -266,7 +266,7 @@ export function JobDetailPage() {
           </TabsContent>
           <TabsContent value="graph">
             {batch.length > 1 ? (
-              <DependencyGraph jobs={batch} currentId={job.id} />
+              <JobGraph jobs={batch} currentId={job.id} />
             ) : (
               <p className="p-4 text-sm text-muted-foreground">This job has no dependencies.</p>
             )}

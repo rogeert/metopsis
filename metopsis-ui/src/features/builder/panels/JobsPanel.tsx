@@ -1,21 +1,46 @@
-import { ArrowDown, ArrowUp, Copy, Film, Images, Plus, Terminal, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Film, Plus, Trash2 } from "lucide-react";
+import { Fragment } from "react";
 import { FormSection, IconButton, OptionCards } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { addJob, duplicateJob, moveJob, removeJob, setTaskType } from "../actions";
 import { Bound } from "../bound";
-import { jobsOf, TASK_TYPES, type TaskType, taskTypeOf } from "../model/jobFile";
+import { KIND_ICONS } from "../kinds";
+import { JOB_KINDS, jobsOf, kindOf, TASK_TYPES, type TaskType, taskTypeOf } from "../model/jobFile";
+import { PipelineGraph } from "../PipelineGraph";
 import { useBuilder } from "../store";
 import { useErrorCounts, useValue } from "../useJobFile";
 import { HlsTaskForm } from "./HlsTaskForm";
 import { FfmpegTaskForm, ThumbnailsTaskForm } from "./OtherTaskForms";
 import { RunSettings } from "./RunSettings";
+import { TrackTaskForm } from "./TrackTaskForm";
 
-const TASK_ICONS: Record<TaskType, typeof Film> = { hls: Film, thumbnails: Images, ffmpeg: Terminal };
+const GROUPS = [...new Set(JOB_KINDS.map((k) => k.group))];
+
+/** The task types as cards, each with its icon. */
+const TASK_CARDS = TASK_TYPES.map((t) => {
+  const Icon = KIND_ICONS[t.value];
+  return {
+    ...t,
+    label: (
+      <span className="inline-flex items-center gap-1.5">
+        <Icon className="size-4 text-muted-foreground" />
+        {t.label}
+      </span>
+    ),
+  };
+});
 
 export function AddJobMenu({ variant = "outline" }: { variant?: "outline" | "default" }) {
   return (
@@ -26,19 +51,25 @@ export function AddJobMenu({ variant = "outline" }: { variant?: "outline" | "def
           Add job
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
-        {TASK_TYPES.map((t) => {
-          const Icon = TASK_ICONS[t.value];
-          return (
-            <DropdownMenuItem key={t.value} onSelect={() => addJob(t.value)} className="items-start gap-3 py-2">
-              <Icon className="mt-0.5" />
-              <span className="grid gap-0.5">
-                <span className="font-medium">{t.label}</span>
-                <span className="text-xs text-muted-foreground">{t.description}</span>
-              </span>
-            </DropdownMenuItem>
-          );
-        })}
+      <DropdownMenuContent align="end" className="w-84">
+        {GROUPS.map((group, g) => (
+          <Fragment key={group}>
+            {g > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuLabel className="text-xs text-muted-foreground">{group}</DropdownMenuLabel>
+            {JOB_KINDS.filter((k) => k.group === group).map((k) => {
+              const Icon = KIND_ICONS[k.value];
+              return (
+                <DropdownMenuItem key={k.value} onSelect={() => addJob(k.value)} className="items-start gap-3 py-2">
+                  <Icon className="mt-0.5" />
+                  <span className="grid gap-0.5">
+                    <span className="font-medium">{k.label}</span>
+                    <span className="text-xs text-muted-foreground">{k.description}</span>
+                  </span>
+                </DropdownMenuItem>
+              );
+            })}
+          </Fragment>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -56,7 +87,9 @@ export function JobsPanel() {
             <Film />
           </EmptyMedia>
           <EmptyTitle>No jobs yet</EmptyTitle>
-          <EmptyDescription>A job streams a video as HLS, makes thumbnails, or runs an FFmpeg command.</EmptyDescription>
+          <EmptyDescription>
+            A job packages a video or audio as HLS, adds a dub or subtitles to a package, makes thumbnails, or runs an FFmpeg command.
+          </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <AddJobMenu variant="default" />
@@ -65,7 +98,12 @@ export function JobsPanel() {
     );
   }
   const index = Math.min(selected, jobs.length - 1);
-  return <JobEditor key={index} index={index} />;
+  return (
+    <>
+      <PipelineGraph />
+      <JobEditor key={index} index={index} />
+    </>
+  );
 }
 
 function JobSwitcher({ index }: { index: number }) {
@@ -98,12 +136,13 @@ function JobEditor({ index }: { index: number }) {
   const jobs = jobsOf(useValue());
   const job = jobs[index];
   const type = taskTypeOf(job);
+  const kind = kindOf(job);
   const ids = jobs.map((j) => (typeof j.id === "string" ? j.id : "")).filter((id, i) => id && i !== index);
   return (
     <Bound.Scope path={["jobs", index]}>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2">
         <JobSwitcher index={index} />
-        {type && <Badge variant="secondary">{TASK_TYPES.find((t) => t.value === type)?.label}</Badge>}
+        {kind && <Badge variant="secondary">{JOB_KINDS.find((k) => k.value === kind)?.label}</Badge>}
         <span className="text-xs text-muted-foreground">
           {index + 1} of {jobs.length}
         </span>
@@ -158,13 +197,14 @@ function JobEditor({ index }: { index: number }) {
                 label="Task type"
                 columns={3}
                 value={type ?? null}
-                options={TASK_TYPES}
+                options={TASK_CARDS}
                 onChange={(v) => v !== type && setTaskType(index, v as TaskType)}
               />
             </div>
           </FormSection.Content>
         </FormSection>
         {type === "hls" && <HlsTaskForm pool={job.pool} />}
+        {(type === "hls-audio" || type === "hls-subtitles") && <TrackTaskForm type={type} index={index} />}
         {type === "thumbnails" && <ThumbnailsTaskForm />}
         {type === "ffmpeg" && <FfmpegTaskForm />}
       </Bound.Scope>

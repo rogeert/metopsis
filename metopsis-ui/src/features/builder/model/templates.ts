@@ -68,6 +68,57 @@ jobs:
 `,
   },
   {
+    id: "audio-only",
+    title: "Audio-only stream",
+    hint: "A podcast or soundtrack as HLS: no video",
+    text: `${HEADER}group: podcast-042
+
+vars:
+  in: /media/in/podcast
+  out: /media/hls/podcast
+
+jobs:
+  - id: episode
+    name: Episode 42 (audio)
+    task:
+      type: hls
+      input: \${in}/042.flac
+      output: \${out}/042           # master.m3u8 and audio/en/
+      video: false                 # audio renditions only
+      subtitles: false
+      audio:
+        bitrate: 160
+`,
+  },
+  {
+    id: "add-tracks",
+    title: "Add a dub and subtitles",
+    hint: "Into a package that exists: no re-encode of the video",
+    text: `${HEADER}group: my-movie-tracks
+
+vars:
+  in: /media/in
+  pkg: /media/hls/my-movie         # a package an earlier job wrote
+
+jobs:
+  - id: dub
+    task:
+      type: hls-audio
+      input: \${in}/my-movie.it-dub.m4a
+      output: \${pkg}               # writes audio/it-dub/ and updates master.m3u8
+      language: ita
+      name: it-dub                 # beside the original Italian track (audio/it)
+      title: Italiano (doppiaggio)
+
+  - id: subtitles
+    task:
+      type: hls-subtitles
+      input: \${in}/my-movie.it.srt
+      output: \${pkg}               # writes sub/it/ as WebVTT
+      language: ita
+`,
+  },
+  {
     id: "episode",
     title: "Episode with thumbnails",
     hint: "HLS and seek thumbnails, the thumbnails after the stream",

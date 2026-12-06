@@ -74,6 +74,8 @@
           "oneOf": [
             { "$ref": "#/$defs/ffmpegTask" },
             { "$ref": "#/$defs/hlsTask" },
+            { "$ref": "#/$defs/hlsAudioTask" },
+            { "$ref": "#/$defs/hlsSubtitlesTask" },
             { "$ref": "#/$defs/thumbnailsTask" }
           ]
         }
@@ -98,6 +100,7 @@
         "type": { "const": "hls" },
         "input": { "type": "string" },
         "output": { "type": "string" },
+        "video": { "type": "boolean", "description": "false: an audio-only package (default true)" },
         "ladder": {
           "oneOf": [
             { "enum": ["standard", "uhd"] },
@@ -144,16 +147,63 @@
         "segmentDuration": { "$ref": "#/$defs/duration" },
         "segmentFormat": { "enum": ["fmp4", "cmaf", "mpeg-ts", "ts"] },
         "audio": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "languages": { "type": "array", "items": { "type": "string" }, "description": "ISO 639 codes to keep, e.g. ita, eng" },
-            "bitrate": { "type": "integer", "minimum": 16, "maximum": 1024 },
-            "channels": { "type": "integer", "minimum": 1, "maximum": 8 },
-            "sampleRate": { "type": "integer", "minimum": 8000, "maximum": 192000 }
-          }
+          "oneOf": [
+            { "type": "boolean", "description": "false: a package without audio" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "languages": { "type": "array", "items": { "type": "string" }, "description": "ISO 639 codes to keep, e.g. ita, eng" },
+                "bitrate": { "type": "integer", "minimum": 16, "maximum": 1024 },
+                "channels": { "type": "integer", "minimum": 1, "maximum": 8 },
+                "sampleRate": { "type": "integer", "minimum": 8000, "maximum": 192000 }
+              }
+            }
+          ]
         },
         "subtitles": { "type": "boolean" }
+      }
+    },
+    "hlsAudioTask": {
+      "description": "Audio tracks of input (a dub, another file's tracks) added to the HLS package in output: encoded into audio/<language>/, then merged into its master.m3u8",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "input", "output"],
+      "properties": {
+        "type": { "const": "hls-audio" },
+        "input": { "type": "string" },
+        "output": { "type": "string", "description": "The package folder (the one with master.m3u8)" },
+        "track": { "type": "integer", "minimum": 1, "maximum": 99, "description": "Which audio track of input, 1 for the first" },
+        "languages": { "type": "array", "items": { "type": "string" }, "description": "Audio tracks to add, by ISO 639 code" },
+        "language": { "type": "string", "pattern": "^[A-Za-z]{2,3}$", "description": "Label the track with this language (one track)" },
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$", "description": "Folder name, audio/<name>/ (one track)" },
+        "title": { "type": "string", "description": "Name shown in players (one track)" },
+        "default": { "type": "boolean", "description": "Make it the default audio of the package" },
+        "replace": { "type": "boolean", "description": "Re-encode a track the package already has in this folder (otherwise an error)" },
+        "bitrate": { "type": "integer", "minimum": 16, "maximum": 1024 },
+        "channels": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "sampleRate": { "type": "integer", "minimum": 8000, "maximum": 192000 },
+        "segmentDuration": { "$ref": "#/$defs/duration" },
+        "segmentFormat": { "enum": ["fmp4", "cmaf", "mpeg-ts", "ts"] }
+      }
+    },
+    "hlsSubtitlesTask": {
+      "description": "Text subtitles of input (.srt, .ass, .vtt, or a video's tracks) added to the HLS package in output as WebVTT, then merged into its master.m3u8",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "input", "output"],
+      "properties": {
+        "type": { "const": "hls-subtitles" },
+        "input": { "type": "string" },
+        "output": { "type": "string", "description": "The package folder (the one with master.m3u8)" },
+        "track": { "type": "integer", "minimum": 1, "maximum": 99, "description": "Which subtitle track of input, 1 for the first" },
+        "languages": { "type": "array", "items": { "type": "string" }, "description": "Subtitle tracks to add, by ISO 639 code" },
+        "language": { "type": "string", "pattern": "^[A-Za-z]{2,3}$", "description": "Label the track with this language (one track)" },
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]+$", "description": "Folder name, sub/<name>/ (one track)" },
+        "title": { "type": "string", "description": "Name shown in players (one track)" },
+        "default": { "type": "boolean", "description": "Show these subtitles without the viewer choosing them" },
+        "forced": { "type": "boolean", "description": "Forced subtitles: foreign dialogue only (one track)" },
+        "replace": { "type": "boolean", "description": "Re-encode a track the package already has in this folder (otherwise an error)" }
       }
     },
     "thumbnailsTask": {

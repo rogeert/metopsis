@@ -60,7 +60,7 @@ export function isWithin(path: Path, ancestor: Path): boolean {
 }
 
 /** The first error found at or under a key, shown under its field. */
-function useError(path: Path): string | undefined {
+export function useError(path: Path): string | undefined {
   const { problems } = useChecked();
   return problems.find((p) => p.severity === "error" && p.path.length > 0 && isWithin(p.path, path))?.message;
 }

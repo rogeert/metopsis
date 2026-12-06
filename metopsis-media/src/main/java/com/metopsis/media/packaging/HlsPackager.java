@@ -4,11 +4,8 @@ import com.metopsis.core.FFmpeg;
 import com.metopsis.core.execution.ExecutionOptions;
 import com.metopsis.core.execution.ExecutionResult;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Objects;
@@ -62,6 +59,7 @@ public final class HlsPackager {
       switch (step) {
         case PackagingStep.Encode encode -> encode(encode, listener);
         case PackagingStep.WriteFile write -> write(write);
+        case PackagingStep.UpdateMaster update -> MasterPlaylistFiles.update(update.id(), update.path(), update.updates());
       }
       done.add(step.id());
       listener.stepFinished(step);
@@ -92,18 +90,15 @@ public final class HlsPackager {
     }
   }
 
-  /** Write to a temporary sibling, then rename: readers never see a half-written playlist. */
   private static void write(PackagingStep.WriteFile step) {
     Path target = step.path();
+    if (target.getFileName().toString().equals(HlsPlan.MASTER_PLAYLIST)) {
+      // under the master lock: a track may be merged into this package at the same time
+      MasterPlaylistFiles.replace(step.id(), target, step.content());
+      return;
+    }
     try {
-      Files.createDirectories(target.getParent());
-      Path temp = Files.createTempFile(target.getParent(), "." + target.getFileName(), ".tmp");
-      Files.writeString(temp, step.content(), StandardCharsets.UTF_8);
-      try {
-        Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-      } catch (AtomicMoveNotSupportedException e) {
-        Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-      }
+      MasterPlaylistFiles.write(target, step.content());
     } catch (IOException e) {
       throw new PackagingException(step.id(), "cannot write " + target, e);
     }

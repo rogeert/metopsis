@@ -1,14 +1,20 @@
 package com.metopsis.jobs.spec.codec;
 
+import com.metopsis.hls.MasterUpdate;
+import com.metopsis.hls.Rendition;
 import com.metopsis.jobs.task.FFmpegTask;
 import com.metopsis.jobs.task.TaskPayload;
+import com.metopsis.jobs.task.UpdateMasterTask;
 import com.metopsis.jobs.task.WriteFileTask;
+import com.metopsis.jobs.task.WriteMasterTask;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import org.snakeyaml.engine.v2.api.Load;
@@ -17,7 +23,8 @@ import org.snakeyaml.engine.v2.exceptions.YamlEngineException;
 import org.snakeyaml.engine.v2.schema.JsonSchema;
 
 /**
- * JSON payload codec. Built-in payloads ({@link FFmpegTask}, {@link WriteFileTask}) are registered;
+ * JSON payload codec. Built-in payloads ({@link FFmpegTask}, {@link WriteFileTask}, {@link
+ * WriteMasterTask}, {@link UpdateMasterTask}) are registered;
  * applications add theirs with {@link #register}:
  *
  * <pre>{@code
@@ -49,7 +56,11 @@ public final class JsonPayloadCodec implements PayloadCodec {
         .register(FFmpegTask.TYPE, FFmpegTask.class, JsonPayloadCodec::encodeFfmpeg, JsonPayloadCodec::decodeFfmpeg)
         .register(WriteFileTask.TYPE, WriteFileTask.class,
             w -> ordered("path", w.path().toString(), "content", w.content()),
-            m -> new WriteFileTask(Path.of(string(m, "path")), string(m, "content")));
+            m -> new WriteFileTask(Path.of(string(m, "path")), string(m, "content")))
+        .register(WriteMasterTask.TYPE, WriteMasterTask.class,
+            w -> ordered("master", w.master().toString(), "content", w.content()),
+            m -> new WriteMasterTask(Path.of(string(m, "master")), string(m, "content")))
+        .register(UpdateMasterTask.TYPE, UpdateMasterTask.class, JsonPayloadCodec::encodeUpdateMaster, JsonPayloadCodec::decodeUpdateMaster);
   }
 
   public <P extends TaskPayload> JsonPayloadCodec register(
@@ -113,6 +124,57 @@ public final class JsonPayloadCodec implements PayloadCodec {
         Optional.ofNullable(m.get("mediaDurationMillis")).map(v -> Duration.ofMillis(((Number) v).longValue())),
         // absent in payloads stored before the field existed
         Optional.ofNullable((String) m.get("workingDirectory")).map(Path::of));
+  }
+
+  private static Map<String, Object> encodeUpdateMaster(UpdateMasterTask t) {
+    List<Map<String, Object>> updates = new ArrayList<>();
+    for (MasterUpdate u : t.updates()) {
+      Rendition r = u.rendition();
+      Map<String, Object> m = new LinkedHashMap<>();
+      m.put("type", r.type().name());
+      m.put("groupId", r.groupId());
+      m.put("name", r.name());
+      m.put("language", r.language().orElse(null));
+      m.put("default", r.isDefault());
+      m.put("autoselect", r.autoselect());
+      m.put("forced", r.forced());
+      m.put("channels", r.channels().isPresent() ? r.channels().getAsInt() : null);
+      m.put("uri", r.uri());
+      m.put("codecs", u.codecs());
+      m.put("bandwidth", u.bandwidth());
+      m.put("minVersion", u.minVersion());
+      updates.add(m);
+    }
+    return ordered("master", t.master().toString(), "updates", updates);
+  }
+
+  private static UpdateMasterTask decodeUpdateMaster(Map<String, Object> m) {
+    Object raw = m.get("updates");
+    if (!(raw instanceof List<?> list)) {
+      throw new IllegalArgumentException("'updates' must be an array");
+    }
+    List<MasterUpdate> updates = new ArrayList<>();
+    for (Object item : list) {
+      if (!(item instanceof Map<?, ?> u)) {
+        throw new IllegalArgumentException("'updates' must hold objects");
+      }
+      Map<String, Object> f = new LinkedHashMap<>();
+      u.forEach((k, v) -> f.put(String.valueOf(k), v));
+      Rendition rendition =
+          new Rendition(
+              Rendition.Type.valueOf(string(f, "type")),
+              string(f, "groupId"),
+              string(f, "name"),
+              Optional.ofNullable((String) f.get("language")),
+              (Boolean) f.get("default"),
+              (Boolean) f.get("autoselect"),
+              (Boolean) f.get("forced"),
+              f.get("channels") == null ? OptionalInt.empty() : OptionalInt.of(((Number) f.get("channels")).intValue()),
+              string(f, "uri"));
+      updates.add(
+          new MasterUpdate(rendition, strings(f, "codecs"), ((Number) f.get("bandwidth")).longValue(), ((Number) f.get("minVersion")).intValue()));
+    }
+    return new UpdateMasterTask(Path.of(string(m, "master")), updates);
   }
 
   private static Map<String, Object> ordered(Object... keyValues) {

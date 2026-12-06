@@ -4,9 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.metopsis.hls.MasterUpdate;
+import com.metopsis.hls.Rendition;
 import com.metopsis.jobs.task.FFmpegTask;
 import com.metopsis.jobs.task.TaskPayload;
+import com.metopsis.jobs.task.UpdateMasterTask;
 import com.metopsis.jobs.task.WriteFileTask;
+import com.metopsis.jobs.task.WriteMasterTask;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +51,9 @@ class JsonPayloadCodecTest {
 
     WriteFileTask write = new WriteFileTask(Path.of("/out/master.m3u8"), "#EXTM3U\n#EXT-X-VERSION:7\nè ");
     assertEquals(write, codec.decode(codec.encode(write)));
+    WriteMasterTask master = new WriteMasterTask(Path.of("/out/master.m3u8"), "#EXTM3U\n");
+    assertEquals("write-master", codec.encode(master).type());
+    assertEquals(master, codec.decode(codec.encode(master)));
 
     // payloads stored before workingDirectory existed still decode
     assertEquals(
@@ -55,6 +62,20 @@ class JsonPayloadCodecTest {
 
     FFmpegTask noDuration = new FFmpegTask(List.of("-version"), List.of(), Optional.empty());
     assertEquals(noDuration, codec.decode(codec.encode(noDuration)));
+
+    UpdateMasterTask update =
+        new UpdateMasterTask(
+            Path.of("/out/master.m3u8"),
+            List.of(
+                new MasterUpdate(
+                    Rendition.audio("audio", "Italiano \"dub\"".replace("\"", "'"), Optional.of("it"), true, 6, "audio/it/playlist.m3u8"),
+                    List.of("mp4a.40.2"), 128_000, 7),
+                new MasterUpdate(
+                    Rendition.subtitles("subs", "Italiano (forced)", Optional.empty(), false, true, "sub/it-forced/playlist.m3u8"),
+                    List.of(), 0, 3)));
+    EncodedPayload encodedUpdate = codec.encode(update);
+    assertEquals("update-master", encodedUpdate.type());
+    assertEquals(update, codec.decode(encodedUpdate));
   }
 
   @Test
@@ -84,7 +105,7 @@ class JsonPayloadCodecTest {
       String text = com.metopsis.jobs.spec.JobFile.jsonSchema();
       Object schema = new Load(LoadSettings.builder().build()).loadFromString(text);
       assertTrue(schema instanceof Map<?, ?>);
-      for (String type : List.of("\"const\": \"ffmpeg\"", "\"const\": \"hls\"", "\"const\": \"thumbnails\"")) {
+      for (String type : List.of("ffmpeg", "hls", "hls-audio", "hls-subtitles", "thumbnails").stream().map(t -> "\"const\": \"" + t + "\"").toList()) {
         assertTrue(text.contains(type), type);
       }
     }

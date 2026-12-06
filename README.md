@@ -95,6 +95,16 @@ HlsPackager.of(ffmpeg).run(plan);
   Each rendition is its own HLS output, also in single pass (one decode, split, N outputs).
 - **The master playlist is written from the plan**, not by FFmpeg: language tags, display names,
   default/forced flags, audio and subtitle groups are consistent and include WebVTT subtitles.
+- **Audio-only packages** (`HlsRequest.withVideo(false)`): one variant whose URI is the default
+  audio playlist (`CODECS="mp4a.40.2"`), every kept language as a rendition; no video work at all.
+- **Adding tracks to an existing package** (`HlsRequest.addTracks(source, package, AUDIO|SUBTITLES)`,
+  `MasterMode.MERGE`): a dub or an `.srt` is encoded beside the package's tracks and the master is
+  updated in place. The existing master is read by a strict parser (`metopsis-hls`: tags or
+  attributes it does not model are refused with their line, never dropped), merged under a lock
+  (in-JVM and an OS file lock on `.master.m3u8.lock`) and written atomically, so concurrent
+  additions keep each other's tracks. A rerun replaces its rendition (same URI) instead of adding a
+  second one. A merged subtitle playlist is timed to the package (an `.srt` has no duration), and
+  subtitles are never switched on by default unless asked.
 
 Not yet: HDR on GPU profiles (planning fails with a clear message; CPU tone-maps via zimg), HDR10
 passthrough, DASH manifests, measured (rather than VBV-derived) `BANDWIDTH`.
@@ -145,8 +155,22 @@ metopsis run -f examples/jobs/movie.yaml --set in=/media/in --set out=/media/out
 metopsis run -f examples/jobs/movie.yaml --dry-run
 ```
 
-See [`examples/jobs/movie.yaml`](examples/jobs/movie.yaml). Task types: `hls` (expanded into one
-job per plan step), `thumbnails`, and `ffmpeg` (raw arguments). Highlights:
+See [`examples/jobs/movie.yaml`](examples/jobs/movie.yaml) and
+[`examples/jobs/add-tracks.yaml`](examples/jobs/add-tracks.yaml). Task types:
+
+| Type | What it does |
+|---|---|
+| `hls` | a new package, expanded into one job per plan step; `video: false` makes it audio only, `audio: false` / `subtitles: false` leave those out |
+| `hls-audio` | adds the audio of a file (a dub, a commentary) to an existing package: `audio/<name>/` plus the master updated in place |
+| `hls-subtitles` | adds text subtitles (an `.srt`/`.ass` file, or a file's subtitle tracks) as WebVTT: `sub/<name>/` |
+| `thumbnails` | one image every few seconds |
+| `ffmpeg` | raw arguments, monitored |
+
+Track jobs pick tracks with `track: 2` or `languages: [ita]`, and name them with `language`,
+`name` (the folder: `it-dub` beside `it`), `title`, `default` and `forced` (subtitles). A folder the
+package already has is refused at validation unless `replace: true`; two jobs of one file adding
+the same folder, or a track job that does not depend on the job writing its package, are refused
+too (both would race). Highlights:
 
 - **YAML 1.2** via SnakeYAML Engine's safe loader (no `no` → `false`, no object instantiation).
 - **Strict and complete errors**: unknown keys with "did you mean", every problem at once with its
@@ -200,13 +224,19 @@ while visible: they have no stream).
   a whole group. Filters live in the URL, so a view can be shared.
 - **Job**: state, progress, error, timings, the FFmpeg command, the log tail, and the batch's
   dependency graph.
+- **Jobs board** (`/jobs?view=board`): the running batches as live graphs: each job's state,
+  progress and pool on its node, arrows into running jobs animated, a failure visible where it
+  stopped its batch; finished batches stay ten minutes, or on demand.
 - **Job builder** (`/submit`): forms and YAML edit the same job file, side by side or alone.
   The YAML text is the source of truth: a form edits one key in place, so comments, key order
-  and quoting survive. Sections (batch, defaults, jobs, review) with error counts in the sidebar,
+  and quoting survive. Every task type has its form: a package with video, audio or subtitles (or
+  audio only), an audio track or subtitles added to a package (the file's packages offered in one
+  click), thumbnails, FFmpeg. The jobs section opens on the pipeline as a graph: click a job to
+  edit it, drag from one job to another to order them. Sections with error counts in the sidebar,
   templates, undo/redo, problems that jump to the field and the line, completion and lint from
-  the job-file schema, open/download, and a dry run that shows the server's plan (jobs,
-  dependencies, the HLS ladder and the output folders) before submitting. The draft stays in the
-  browser.
+  the job-file schema, folding, open/download, and a dry run that shows the server's plan (every
+  job it would create as a graph with its pool, the HLS ladder and the output folders) before
+  submitting. The draft stays in the browser.
 - **Ctrl+K**: commands of the current page, navigation, and jobs by name.
 - **Pools**: permits in use per pool.
 
@@ -288,8 +318,8 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | openapi-typescript, openapi-fetch | `metopsis-ui` | API types generated from the server's OpenAPI document and a typed fetch client: no hand-written DTO types to drift |
 | oidc-client-ts | `metopsis-ui` | OIDC authorization code + PKCE with refresh, for the `oidc` profile |
 | TanStack Table, TanStack Virtual | `metopsis-ui` | the jobs table (selection) with a virtualized body for thousands of rows |
-| @xyflow/react | `metopsis-ui` | the dependency graph; shadcn has none |
-| CodeMirror 6, codemirror-json-schema | `metopsis-ui` | the YAML editor with completion and lint from the job-file JSON Schema; shadcn has none |
+| @xyflow/react | `metopsis-ui` | the graphs (builder pipeline, jobs board, dry-run plan, a job's batch); shadcn has none |
+| CodeMirror 6 (view, state, language, lang-yaml, lint, autocomplete, commands, search, @lezer/highlight), codemirror-json-schema | `metopsis-ui` | the YAML editor with completion and lint from the job-file JSON Schema, themed from the shadcn tokens; shadcn has none. The extensions are listed one by one instead of `basicSetup`, so the editor has exactly the keymaps and gutters it shows |
 | Recharts | `metopsis-ui` | charts, through shadcn's chart component |
 | yaml (eemeli/yaml) | `metopsis-ui` | the job builder edits the YAML document in place, keeping comments, order and quoting: forms and text edit one source |
 | zundo | `metopsis-ui` | undo/redo for the builder's Zustand store (the text only) |

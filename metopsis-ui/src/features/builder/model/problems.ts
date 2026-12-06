@@ -1,4 +1,22 @@
-import { enumIs, ID_PATTERN, isDuration, isObject, type Json, jobsOf, RUNGS, taskOf, taskTypeOf, VAR_REF } from "./jobFile";
+import {
+  ancestorsOf,
+  enumIs,
+  folderKey,
+  FOLDER_NAME,
+  ID_PATTERN,
+  isDuration,
+  isObject,
+  type Json,
+  jobsOf,
+  LANGUAGE_CODE,
+  RUNGS,
+  TASK_TYPES,
+  taskOf,
+  type TaskType,
+  taskTypeOf,
+  TRACK_TYPES,
+  VAR_REF,
+} from "./jobFile";
 import { parse, type Path, rangeAt } from "./yamlDoc";
 
 /**
@@ -76,6 +94,7 @@ export function check(text: string, provided: readonly string[] = []): Checked {
   const ids = jobs.map((j) => (typeof j.id === "string" ? j.id : ""));
   jobs.forEach((job, i) => checkJob(job, i, ids, add));
   checkCycles(jobs, ids, add);
+  checkTrackJobs(jobs, ids, add);
   checkVariables(value, provided, add);
   return { value, problems };
 }
@@ -128,6 +147,18 @@ function checkRun(where: Json, path: Path, add: Add) {
   }
 }
 
+/**
+ * The keys each task type takes, as the server's parser allows them (`Obj.allowOnly`): it refuses
+ * any other, so a key left over from another type is an error here too.
+ */
+export const TASK_KEYS: Record<TaskType, readonly string[]> = {
+  ffmpeg: ["type", "args", "createDirectories", "mediaDuration"],
+  hls: ["type", "input", "output", "video", "ladder", "codec", "hardware", "strategy", "segmentDuration", "segmentFormat", "audio", "subtitles"],
+  "hls-audio": ["type", "input", "output", "track", "languages", "language", "name", "title", "default", "replace", "bitrate", "channels", "sampleRate", "segmentDuration", "segmentFormat"],
+  "hls-subtitles": ["type", "input", "output", "track", "languages", "language", "name", "title", "default", "forced", "replace"],
+  thumbnails: ["type", "input", "output", "every", "width"],
+};
+
 /** dependsOn: a list, or one id on its own (`dependsOn: stream`). */
 function dependenciesOf(job: Json): { id: string; at: Path }[] {
   const d = job.dependsOn;
@@ -157,8 +188,11 @@ function checkJob(job: Json, i: number, ids: string[], add: Add) {
     return;
   }
   if (!type) {
-    add("error", `Unknown task type "${String(task.type ?? "")}": hls, thumbnails or ffmpeg`, at("task", "type"));
+    add("error", `Unknown task type "${String(task.type ?? "")}": ${TASK_TYPES.map((t) => t.value).join(", ")}`, at("task", "type"));
     return;
+  }
+  for (const key of Object.keys(task)) {
+    if (!TASK_KEYS[type].includes(key)) add("error", `${key}: not a key of a ${type} task`, at("task", key));
   }
   checkDurations(task, at("task"), add);
   if (type === "ffmpeg") {
@@ -170,6 +204,31 @@ function checkJob(job: Json, i: number, ids: string[], add: Add) {
   }
   if (type === "thumbnails") checkInteger(task, "width", at("task"), add);
   if (type === "hls") checkHls(task, at("task"), add);
+  if (TRACK_TYPES.includes(type)) checkTracks(task, type, at("task"), add);
+}
+
+/** hls-audio and hls-subtitles: which tracks, and how they show in the player. */
+function checkTracks(task: Json, type: TaskType, path: Path, add: Add) {
+  checkInteger(task, "track", path, add);
+  if (Number.isInteger(task.track) && ((task.track as number) < 1 || (task.track as number) > 99)) {
+    add("error", "track counts from 1: the first track of its kind is 1", [...path, "track"]);
+  }
+  const languages = Array.isArray(task.languages) ? task.languages : task.languages === undefined || task.languages === null ? [] : [task.languages];
+  if (task.track !== undefined && task.track !== null && languages.length > 0) {
+    add("error", "Choose tracks by position (track) or by language (languages), not both", [...path, "languages"]);
+  }
+  if (typeof task.language === "string" && !task.language.includes("${") && !LANGUAGE_CODE.test(task.language)) {
+    add("error", `language: "${task.language}" is not an ISO 639 code (ita, it, eng)`, [...path, "language"]);
+  }
+  if (typeof task.name === "string" && !task.name.includes("${") && !FOLDER_NAME.test(task.name)) {
+    add("error", `name: "${task.name}" is a folder name: letters, digits, - and _ only`, [...path, "name"]);
+  }
+  if (typeof task.title === "string" && task.title.includes('"')) {
+    add("error", 'title cannot contain " (it is quoted in the playlist)', [...path, "title"]);
+  }
+  if (type === "hls-audio") {
+    for (const key of ["bitrate", "channels", "sampleRate"]) checkInteger(task, key, path, add);
+  }
 }
 
 function checkHls(task: Json, path: Path, add: Add) {
@@ -182,15 +241,61 @@ function checkHls(task: Json, path: Path, add: Add) {
       }
     });
   }
+  const video = task.video !== false;
+  if (!video && task.audio === false) {
+    add("error", "A package needs video or audio. To add subtitles to an existing package, use an Add subtitles job", [...path, "video"]);
+  }
+  if (!video) {
+    for (const key of ["ladder", "codec", "hardware"]) {
+      // `!= null`: the server reads a null value as absent
+      if (task[key] != null) add("error", `${key} has no effect without video: remove it`, [...path, key]);
+    }
+  }
   const mpegTs = enumIs(task.segmentFormat, "MPEG_TS", ["ts"]);
   const h264 = task.codec === undefined || enumIs(task.codec, "H264", ["avc"]);
-  if (mpegTs && !h264) add("error", "MPEG-TS segments carry H.264 only: use fMP4 for HEVC or AV1", [...path, "segmentFormat"]);
+  if (video && mpegTs && !h264) add("error", "MPEG-TS segments carry H.264 only: use fMP4 for HEVC or AV1", [...path, "segmentFormat"]);
   if (isObject(task.audio)) {
     for (const key of ["bitrate", "channels", "sampleRate"]) checkInteger(task.audio, key, [...path, "audio"], add);
   }
   if (isObject(task.hardware) && ["nvenc", "cuda"].includes(String(task.hardware.type).toLowerCase())) {
     checkInteger(task.hardware, "device", [...path, "hardware"], add);
   }
+}
+
+/**
+ * Track jobs add to a package: two of them adding the same named track to one package would
+ * write the same folder at once, and one that does not wait for the job writing its package would
+ * find no master to update (the server refuses both). The folders of unnamed tracks come from the
+ * inputs' languages, which only the dry run knows.
+ */
+function checkTrackJobs(jobs: Json[], ids: string[], add: Add) {
+  const named = new Map<string, string>();
+  const writers = new Map<string, string>();
+  jobs.forEach((job, i) => {
+    const output = folderKey(taskOf(job).output);
+    if (taskTypeOf(job) === "hls" && output && ids[i]) writers.set(output, ids[i]);
+  });
+  jobs.forEach((job, i) => {
+    const type = taskTypeOf(job);
+    const task = taskOf(job);
+    const output = folderKey(task.output);
+    if (!type || !TRACK_TYPES.includes(type) || !output) return;
+    if (typeof task.name === "string" && task.name) {
+      const folder = `${type === "hls-audio" ? "audio" : "sub"}/${task.name}`;
+      // folder names compare ignoring case, as on the server: audio/IT and audio/it are one folder on Windows and macOS
+      const key = `${output}\u0000${folder.toLowerCase()}`;
+      const first = named.get(key);
+      if (first !== undefined) {
+        add("error", `${folder} is also added by job '${first}': give one of them another name`, ["jobs", i, "task", "name"]);
+      } else {
+        named.set(key, ids[i] || `job ${i + 1}`);
+      }
+    }
+    const writer = writers.get(output);
+    if (writer && writer !== ids[i] && !ancestorsOf(jobs, i).has(writer)) {
+      add("error", `'${writer}' writes the package this job adds to: add it to Runs after, so the tracks are added once it is written`, ["jobs", i, "dependsOn"]);
+    }
+  });
 }
 
 function checkCycles(jobs: Json[], ids: string[], add: Add) {

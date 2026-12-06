@@ -5,8 +5,10 @@ import com.metopsis.media.VideoCodec;
 import com.metopsis.media.hardware.HardwareProfile;
 import com.metopsis.media.ladder.Ladder;
 import com.metopsis.media.packaging.AudioSettings;
+import com.metopsis.media.packaging.HlsContent;
 import com.metopsis.media.packaging.PackagingStrategy;
 import com.metopsis.media.packaging.SegmentFormat;
+import com.metopsis.media.packaging.TrackOptions;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -17,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * A parsed {@code metopsis/v1} job file: validated and with variables resolved, but not yet
@@ -129,7 +132,12 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
       }
     }
 
-    /** HLS/CMAF packaging; compiled into one job per plan step. */
+    /**
+     * HLS/CMAF packaging; compiled into one job per plan step.
+     *
+     * @param contents what the package holds: video (the ladder), audio, subtitles. Without video it
+     *     is an audio-only package
+     */
     record Hls(
         Path input,
         Path output,
@@ -140,9 +148,10 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
         Duration segmentDuration,
         SegmentFormat segmentFormat,
         AudioSettings audio,
-        boolean subtitles)
+        Set<HlsContent> contents)
         implements TaskDefinition {
       public Hls {
+        contents = Set.copyOf(contents);
         Objects.requireNonNull(input);
         Objects.requireNonNull(output);
         Objects.requireNonNull(ladder);
@@ -157,6 +166,43 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
       @Override
       public String type() {
         return "hls";
+      }
+    }
+
+    /**
+     * Audio ({@code hls-audio}) or subtitles ({@code hls-subtitles}) from {@code input} added to the
+     * HLS package in {@code output}: encoded into its {@code audio/} or {@code sub/} folder, then
+     * merged into its {@code master.m3u8}.
+     *
+     * @param replace whether a track may take the folder of one the package already has (re-encode
+     *     it); otherwise that is a problem, found when the file is compiled
+     */
+    record HlsTracks(
+        Path input,
+        Path output,
+        HlsContent content,
+        AudioSettings audio,
+        TrackOptions tracks,
+        Duration segmentDuration,
+        SegmentFormat segmentFormat,
+        boolean replace)
+        implements TaskDefinition {
+      public HlsTracks {
+        Objects.requireNonNull(input);
+        Objects.requireNonNull(output);
+        Objects.requireNonNull(content);
+        Objects.requireNonNull(audio);
+        Objects.requireNonNull(tracks);
+        Objects.requireNonNull(segmentDuration);
+        Objects.requireNonNull(segmentFormat);
+        if (content == HlsContent.VIDEO) {
+          throw new IllegalArgumentException("only audio or subtitles can be added to a package");
+        }
+      }
+
+      @Override
+      public String type() {
+        return content == HlsContent.AUDIO ? "hls-audio" : "hls-subtitles";
       }
     }
 

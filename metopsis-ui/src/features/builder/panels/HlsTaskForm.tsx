@@ -1,40 +1,65 @@
-import { Info } from "lucide-react";
+import { AudioLines, Captions, Film, Info, type LucideIcon } from "lucide-react";
 import { useId, useState } from "react";
 import { DocLabel, Disclosure, FormSection, OptionCards, Segmented } from "@/components/form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Field, FieldDescription } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError } from "@/components/ui/field";
+import { Switch } from "@/components/ui/switch";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Bound, useBound } from "../bound";
+import { Bound, useBound, useError } from "../bound";
+import { deleteIn, setIn } from "../model/yamlDoc";
+import { useBuilder } from "../store";
 import { CODECS, HARDWARE, isObject, LADDER_PRESETS, LANGUAGES, RUNGS, SEGMENT_FORMATS, SPEEDS, STRATEGIES } from "../model/jobFile";
 
-/** An `hls` task: source and output, the ladder, codec and hardware, packaging, audio, subtitles. */
+/** An `hls` task: what it packages, source and output, the ladder, codec and hardware, audio, subtitles. */
 export function HlsTaskForm({ pool }: { pool: unknown }) {
+  const { value } = useBound([]);
+  const task = (value ?? {}) as Record<string, unknown>;
+  const video = task.video !== false;
+  const audio = task.audio !== false;
   return (
     <>
+      <ContentField />
       <FormSection>
-        <FormSection.Header title="Source and output" description="The video to stream and the folder the HLS goes to." />
+        <FormSection.Header title="Source and output" description={video ? "The video to stream and the folder the HLS goes to." : "The audio to stream and the folder the HLS goes to."} />
         <FormSection.Content className="@xl:grid-cols-1">
-          <Bound.Text name="input" label="Input" mono placeholder="${in}/movie.mkv" doc="A file the server can read: a path, or a URL FFmpeg can open." />
+          <Bound.Text
+            name="input"
+            label="Input"
+            mono
+            placeholder={video ? "${in}/movie.mkv" : "${in}/episode.flac"}
+            doc="A file the server can read: a path, or a URL FFmpeg can open."
+          />
           <Bound.Text
             name="output"
             label="Output folder"
             mono
             placeholder="${out}/movie"
-            hint="master.m3u8, then video/720p/, audio/it/, sub/it/: each with playlist.m3u8, init.mp4 and segments."
+            hint={
+              video
+                ? "master.m3u8, then video/720p/, audio/it/, sub/it/: each with playlist.m3u8, init.mp4 and segments."
+                : "master.m3u8, then audio/it/ (one folder per language): each with playlist.m3u8, init.mp4 and segments."
+            }
           />
         </FormSection.Content>
       </FormSection>
+      {video && (
+        <FormSection>
+          <FormSection.Header title="Video" description="The renditions a player switches between, and how they are encoded." />
+          <FormSection.Content>
+            <LadderField />
+            <Bound.Choice name="codec" label="Codec" options={CODECS} cards columns={3} defaultValue="h264" />
+            <HardwareField pool={pool} />
+          </FormSection.Content>
+        </FormSection>
+      )}
+      {audio && (
       <FormSection>
-        <FormSection.Header title="Video" description="The renditions a player switches between, and how they are encoded." />
-        <FormSection.Content>
-          <LadderField />
-          <Bound.Choice name="codec" label="Codec" options={CODECS} cards columns={3} defaultValue="h264" />
-          <HardwareField pool={pool} />
-        </FormSection.Content>
-      </FormSection>
-      <FormSection>
-        <FormSection.Header title="Audio" description="Each kept track becomes a language in the player, AAC stereo by default." />
+        <FormSection.Header
+          title="Audio"
+          description={video ? "Each kept track becomes a language in the player, AAC stereo by default." : "Each kept track becomes a language; the player starts on the source's default track."}
+        />
         <FormSection.Content>
           <Bound.Scope path={["audio"]}>
             <Bound.Tags
@@ -50,24 +75,83 @@ export function HlsTaskForm({ pool }: { pool: unknown }) {
           </Bound.Scope>
         </FormSection.Content>
       </FormSection>
+      )}
       <FormSection>
-        <FormSection.Header title="Subtitles and packaging" />
+        <FormSection.Header title="Packaging" description="Segments, and how the encodes are split into processes." />
         <FormSection.Content>
-          <Bound.Toggle
-            name="subtitles"
-            label="Subtitles"
-            defaultValue
-            className="col-span-full"
-            hint="Text subtitles (SRT, ASS) become WebVTT tracks; bitmap ones (PGS) are skipped with a warning."
-          />
           <Disclosure title="Packaging" summary="segments, strategy">
             <Bound.Text name="segmentDuration" label="Segment duration" mono placeholder="6s" doc="Key frames are forced on every boundary so renditions switch cleanly." />
             <Bound.Choice name="segmentFormat" label="Segments" options={SEGMENT_FORMATS} defaultValue="fmp4" />
-            <Bound.Choice name="strategy" label="Strategy" options={STRATEGIES} cards defaultValue="single-pass" />
+            {video && <Bound.Choice name="strategy" label="Strategy" options={STRATEGIES} cards defaultValue="single-pass" />}
           </Disclosure>
         </FormSection.Content>
       </FormSection>
     </>
+  );
+}
+
+interface ContentCard {
+  key: "video" | "audio" | "subtitles";
+  label: string;
+  hint: string;
+  icon: LucideIcon;
+}
+
+const CONTENTS: readonly ContentCard[] = [
+  { key: "video", label: "Video", hint: "An adaptive ladder of renditions", icon: Film },
+  { key: "audio", label: "Audio", hint: "Every language you keep, AAC", icon: AudioLines },
+  { key: "subtitles", label: "Subtitles", hint: "Text subtitles as WebVTT", icon: Captions },
+];
+
+/**
+ * What the package holds. Video and audio are on unless `false`; a package needs one of them. Video
+ * off drops the video keys (the server refuses them there); audio off writes `audio: false`, so
+ * its settings go too (undo brings them back).
+ */
+function ContentField() {
+  const { path, value } = useBound([]);
+  const task = (value ?? {}) as Record<string, unknown>;
+  const error = useError([...path, "video"]);
+  const on = { video: task.video !== false, audio: task.audio !== false, subtitles: task.subtitles !== false };
+  const toggle = (key: ContentCard["key"], next: boolean) =>
+    useBuilder.getState().edit((doc) => {
+      if (next) deleteIn(doc, [...path, key]);
+      else setIn(doc, [...path, key], false);
+      if (key === "video" && !next) for (const k of ["ladder", "codec", "hardware"]) deleteIn(doc, [...path, k]);
+    });
+  return (
+    <FormSection>
+      <FormSection.Header
+        title="What to package"
+        description="Video, audio, subtitles, or audio alone (a podcast, a soundtrack). To add a dub or subtitles to an existing package, use an Add audio or Add subtitles job."
+      />
+      <FormSection.Content>
+        <div className="col-span-full grid gap-2 @md:grid-cols-3" role="group" aria-label="What to package">
+          {CONTENTS.map((c) => (
+            <label
+              key={c.key}
+              className={cn(
+                "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors hover:bg-accent/50",
+                on[c.key] && "border-primary bg-accent/40",
+              )}
+            >
+              <c.icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+              <span className="grid flex-1 gap-0.5">
+                <span className="text-sm font-medium">{c.label}</span>
+                <span className="text-xs text-muted-foreground">{c.hint}</span>
+              </span>
+              <Switch checked={on[c.key]} onCheckedChange={(v) => toggle(c.key, v)} aria-label={c.label} />
+            </label>
+          ))}
+        </div>
+        {error && <FieldError className="col-span-full text-xs">{error}</FieldError>}
+        {!on.video && on.audio && (
+          <FieldDescription className="col-span-full text-xs">
+            Audio only: one stream in the master, on the default language, with every kept language as a choice. Plays in browsers and on phones like any HLS.
+          </FieldDescription>
+        )}
+      </FormSection.Content>
+    </FormSection>
   );
 }
 

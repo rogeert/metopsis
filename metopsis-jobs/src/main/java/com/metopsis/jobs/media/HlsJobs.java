@@ -6,7 +6,9 @@ import com.metopsis.jobs.JobSpec;
 import com.metopsis.jobs.RetryPolicy;
 import com.metopsis.jobs.task.FFmpegTask;
 import com.metopsis.jobs.task.TaskPayload;
+import com.metopsis.jobs.task.UpdateMasterTask;
 import com.metopsis.jobs.task.WriteFileTask;
+import com.metopsis.jobs.task.WriteMasterTask;
 import com.metopsis.media.packaging.HlsPlan;
 import com.metopsis.media.packaging.PackagingStep;
 import java.time.Duration;
@@ -21,7 +23,8 @@ import java.util.Optional;
  * parallel, bounded by the pools.
  *
  * <p>Pools: video steps go to the pool named after the hardware profile ({@code cpu}, {@code
- * nvenc}, ...), everything else to {@code default}. Configure those pools on the engine.
+ * nvenc}, ...), everything else to {@code default}: an audio-only or subtitles-only plan needs no
+ * video pool. Configure those pools on the engine.
  */
 public final class HlsJobs {
 
@@ -92,7 +95,11 @@ public final class HlsJobs {
               FFmpegTask task = new FFmpegTask(e.command().toArguments(), e.directories(), e.mediaDuration());
               yield task;
             }
+            // the master under its lock: a track job may merge into this package at the same time
+            case PackagingStep.WriteFile w when w.path().getFileName().toString().equals(HlsPlan.MASTER_PLAYLIST) ->
+                new WriteMasterTask(w.path(), w.content());
             case PackagingStep.WriteFile w -> new WriteFileTask(w.path(), w.content());
+            case PackagingStep.UpdateMaster u -> new UpdateMasterTask(u.path(), u.updates());
           };
       String pool =
           step instanceof PackagingStep.Encode e && e.kind() == PackagingStep.Kind.VIDEO ? videoPool : JobSpec.DEFAULT_POOL;

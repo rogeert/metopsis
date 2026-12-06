@@ -8,8 +8,7 @@ import {
   useTable,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ChevronDown, FilePlus2, Search, XCircle } from "lucide-react";
-import { toast } from "sonner";
+import { ChevronDown, FilePlus2, Network, Search, Table2, XCircle } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,13 +34,15 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Page } from "@/components/page";
 import { JobStatusBadge } from "@/components/JobStatusBadge";
-import { api, unwrap } from "@/api/client";
 import { isTerminal, JOB_STATES, type JobState, type JobView } from "@/api/types";
 import { runTime, timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { useJobs } from "@/store/jobs";
+import { cancelGroup, cancelJobs } from "./jobActions";
+import { JobsBoard } from "./JobsBoard";
 
 const ALL_GROUPS = "__all__";
 const ROW_HEIGHT = 41;
@@ -126,6 +127,7 @@ function useFilters() {
   const statuses = params.getAll("status") as JobState[];
   const group = params.get("group");
   const text = params.get("q") ?? "";
+  const view: "table" | "board" = params.get("view") === "board" ? "board" : "table";
   function update(change: (p: URLSearchParams) => void) {
     setParams((p) => {
       const next = new URLSearchParams(p);
@@ -137,6 +139,10 @@ function useFilters() {
     statuses,
     group,
     text,
+    view,
+    setView(value: "table" | "board") {
+      update((p) => (value === "board" ? p.set("view", "board") : p.delete("view")));
+    },
     toggleStatus(status: JobState, on: boolean) {
       update((p) => {
         const rest = p.getAll("status").filter((s) => s !== status);
@@ -151,24 +157,6 @@ function useFilters() {
       update((p) => (value ? p.set("q", value) : p.delete("q")));
     },
   };
-}
-
-async function cancelJobs(ids: string[]) {
-  const results = await Promise.allSettled(
-    ids.map(async (id) => unwrap(await api.POST("/api/jobs/{id}/cancel", { params: { path: { id } } }))),
-  );
-  const failed = results.filter((r) => r.status === "rejected").length;
-  if (failed > 0) toast.error(`${failed} of ${ids.length} could not be cancelled`);
-  else toast.success(ids.length === 1 ? "Cancellation requested" : `Cancellation requested for ${ids.length} jobs`);
-}
-
-async function cancelGroup(group: string) {
-  try {
-    const result = unwrap(await api.POST("/api/groups/{group}/cancel", { params: { path: { group } } }));
-    toast.success(`${result.cancelled} jobs of ${group} cancelled`);
-  } catch (error) {
-    toast.error(error instanceof Error ? error.message : String(error));
-  }
 }
 
 export function JobsPage() {
@@ -221,6 +209,23 @@ export function JobsPage() {
     <Page>
       <Page.Header crumbs={[{ label: "Jobs" }, ...(filters.group ? [{ label: filters.group }] : [])]}>
         <Page.Actions>
+          <ToggleGroup
+            type="single"
+            variant="outline"
+            size="sm"
+            value={filters.view}
+            onValueChange={(v) => v && filters.setView(v as "table" | "board")}
+            aria-label="How to show the jobs"
+          >
+            <ToggleGroupItem value="table" title="Every job, in a table" aria-label="Table">
+              <Table2 />
+              <span className="max-md:sr-only">Table</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="board" title="Live batches, as graphs" aria-label="Board">
+              <Network />
+              <span className="max-md:sr-only">Board</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
           <Button size="sm" asChild>
             <Link to="/submit">
               <FilePlus2 />
@@ -229,6 +234,17 @@ export function JobsPage() {
           </Button>
         </Page.Actions>
       </Page.Header>
+      {filters.view === "board" ? (
+        <Page.Body className="p-4 md:p-6">
+          {loadError && (
+            <Alert variant="destructive" className="mb-4">
+              <AlertTitle>Could not load the jobs</AlertTitle>
+              <AlertDescription>{loadError}</AlertDescription>
+            </Alert>
+          )}
+          {loaded ? <JobsBoard jobs={filters.group ? all.filter((j) => j.group === filters.group) : all} /> : <Skeleton className="h-64 w-full" />}
+        </Page.Body>
+      ) : (
       <Page.Body scroll={false} className="flex flex-col gap-3 p-4 md:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative">
@@ -372,6 +388,7 @@ export function JobsPage() {
         </Table>
       </div>
       </Page.Body>
+      )}
     </Page>
   );
 }

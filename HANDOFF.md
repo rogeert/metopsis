@@ -28,7 +28,7 @@ deliberately **not** ported; see §5 for why.
 |---|---|---|
 | `metopsis-bom` | done | Parentless on purpose (no third-party version leakage) |
 | `metopsis-core` | done | FFmpeg/FFprobe wrapper. Only dependency: SLF4J API. JPMS module `com.metopsis.core` |
-| `metopsis-hls` | writer done | Master/media playlist model + RFC 8216 writer. **Parser not ported yet** |
+| `metopsis-hls` | done | Master/media playlist model, RFC 8216 writer, and a strict master parser + `MasterUpdate` (merging tracks into an existing master). Media playlists are only summed (`mediaDuration`), not modelled |
 | `metopsis-media` | done | Ladders, codec levels, hardware profiles, HLS plans, `HlsPackager` |
 | `metopsis-jobs` | done | Engine, store SPI, in-memory store, FFmpeg/WriteFile tasks, `HlsJobs` bridge |
 | `metopsis-jobs-spec` | done | YAML job files, compiler, JSON Schema, `JsonPayloadCodec` |
@@ -43,11 +43,11 @@ deliberately **not** ported; see §5 for why.
 | `metopsis-ui` | done | React 19 + Vite + TS + shadcn/ui + Zustand; Maven (`frontend-maven-plugin`, downloaded Node) builds it into the jar's `static/`, which the server depends on |
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
-Test counts (2026-12-06, `mvn clean verify` green on JDK 25): core 36 (4 skipped on Windows, see
-§3), hls 3, media 29, jobs 21, jobs-spec 10, api 3, client 16, starter 6, server 26 (real FFmpeg),
-cli 23 (real FFmpeg), integration 23 (incl. `ServerIT`, `ClientIT`: the shaded jar as a process
-against the real server, `OidcUiIT`, and `PackagingIT` for fMP4 and MPEG-TS), ui 50 (Vitest, run
-by `mvn verify`).
+Test counts (2026-12-06, after track jobs; `mvn clean verify` green on JDK 25): core 36 (4 skipped
+on Windows, see §3), hls 12, media 40, jobs 21, jobs-spec 13, api 3, client 16, starter 6, server 26
+(real FFmpeg), cli 23 (real FFmpeg), integration 25 (incl. `ServerIT`, `ClientIT`: the shaded jar as
+a process against the real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`),
+ui 72 (Vitest, run by `mvn verify`).
 
 ---
 
@@ -97,6 +97,22 @@ under `oidc` (`OidcUiIT`). **Never opened in a browser**: layout, dark mode, the
 the xyflow graph and the CodeMirror editor were type-checked and bundled, not looked at. **OIDC
 login (PKCE, refresh, logout) never ran against a real Keycloak.**
 
+**Track jobs and graphs verified (2026-12-06):** `TrackJobsIT` with FFmpeg 8 adds an AC-3 dub
+(re-encoded to AAC) and an `.srt` to a package **at the same time** and reads the merged master
+back (both renditions kept under the lock, the dub default, subtitles not default, the subtitle
+playlist timed to the package); a collision with the package's Italian track and a track job not
+waiting for its package are refused with exact messages; an audio-only package plays from its
+master in ffprobe. The UI was looked at in headless Chrome (CDP) against the real server: builder
+pipeline graph, track form, audio-only form, review with the dry-run plan graph, the jobs board
+while a batch ran (live progress) and after, light and dark. That run found the race the server now
+refuses: a subtitle job without `dependsOn` on its package's job failed its master merge (no master
+yet). Not looked at: phone widths, dragging a connection in the pipeline graph (covered by unit
+tests of the action, not by a browser drag). **Not verified in a player:** a track added to a
+package whose segments differ from it (an fMP4 dub added to an MPEG-TS package, or the reverse):
+the merge does not check that `segmentFormat` matches the package's, and players are not known to
+switch between the two within one presentation. Pass the package's `segmentFormat` until that is
+checked or refused.
+
 **Still unverified:**
 1. **`ProcessExecutionTest` (4 tests) is skipped on Windows**: it needs `/bin/sh`. The `q` → SIGTERM →
    tree-kill escalation with a process that ignores `q` has therefore only run on Linux (in the
@@ -141,6 +157,7 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 | JPMS + Spring | Libraries (incl. `metopsis-api`) are JPMS modules; **the starter and server run on the classpath** without `module-info` (Spring's reflection and Boot's fat jar fight JPMS for no gain) |
 | Config files | Spring config is **YAML only** (`application.yaml`, `application-<profile>.yaml`); no `.properties` |
 | Version info | The CLI reads its version from the jar manifest (`Implementation-Version`), no filtered resource |
+| Track jobs | **Both** (decided 2026-12-06): `hls-audio` / `hls-subtitles` tasks **add** tracks to an existing package (they write `audio/<name>/` or `sub/<name>/` and update `master.m3u8` in place, parsed strictly and merged under a lock), and `hls` takes `video: false` for audio-only packages. Asked for by the user: "create jobs of only adding one source of audio" |
 
 ---
 
@@ -214,6 +231,35 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
   `required`; the ones marked `com.metopsis.api.Nullable` are also nullable, so the generated TS
   types say `T | null` exactly where it is true.
 
+**Track jobs** (`hls-audio`, `hls-subtitles`; `MasterMode.MERGE`):
+- The existing master is read by `PlaylistParser.parseMaster`, which **refuses** what it does not
+  model (I-FRAME streams, CLOSED-CAPTIONS, unknown attributes) with the line number: rewriting
+  would silently drop it. Never make it lenient without modelling the tag.
+- **Every** write of a `master.m3u8` takes one lock (`MasterPlaylistFiles`): merges
+  (`update`, the `update-master` task) and the master an `hls` job writes (`replace`, the
+  `write-master` task, also used by `HlsPackager`). The lock is an in-JVM `ReentrantLock` keyed by
+  the folder's real path plus an OS file lock on `.master.m3u8.lock` (left in place); the write
+  goes to a temp file, then an atomic move. A package rewritten while a track is merged can no
+  longer lose the merge or its new ladder. Never write a master with a plain `write-file` task.
+- A master is extended only when all its variants reference **one** group of the added type (or
+  none does): `MasterUpdate.requireMergeable`, checked at compile time against the master on disk
+  and again in the merge. Several groups (an AAC and an EC-3 ladder) are refused, not collapsed.
+- Track folders (`audio/<name>`, `sub/<name>`) and rendition URIs compare **ignoring case**, on
+  every OS: `audio/IT` and `audio/it` are one folder on Windows and macOS, and a package must stay
+  portable. The browser check does the same.
+- A rendition with the same URI is **replaced**, so a rerun (at-least-once execution) is idempotent.
+  New renditions join the group the variants already reference; codecs are added; bandwidth only
+  when a variant had no group of that type; NAME is made unique in its group (" 2").
+- Only AUDIO gets an automatic default (when its group has none); subtitles are default only when
+  asked. A merged subtitle playlist is written at merge time with the package's duration (sum of
+  the first variant's EXTINF), since an `.srt` has none.
+- At compile time (`JobFileCompiler.checkTrackFolders`): a folder the package already has (on disk,
+  or written by an `hls` job of the file) is refused unless `replace: true`; two track jobs of one
+  file adding one folder are always refused; a track job that does not (transitively) depend on the
+  `hls` job writing its package is refused. The browser checks mirror the last two where the
+  folder is known from the text (`name:`).
+- Exit key of every hls-type job is `<id>/master`, so `dependsOn` on a track job waits for its merge.
+
 **UI** (`metopsis-ui`, rules in `.claude/rules/ui.md`):
 - One jobs store (`src/store/jobs.ts`): a job replaces the known one only with a higher `version`.
   `src/live/liveJobs.ts` loads a snapshot (newest 1000 + every unfinished job) on the first
@@ -232,6 +278,13 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
   and ui-config are public under `oidc`; everything else keeps its role checks.
 - `/callback` finishes the login with a full page load, because the event stream starts only on
   a normal page load.
+- Graphs: every `@xyflow/react` graph goes through `components/graph/FlowCanvas` (base CSS only,
+  colours from the tokens in `index.css`, zoom buttons, wheel scrolls the page) and the layered
+  layout of `components/graph/layout.ts` (no layout library). The builder pipeline edits only
+  through `actions.ts` (`addDependency` refuses cycles), like the forms.
+- The YAML editor has no CodeMirror theme: `theme="none"`, explicit extensions (no `basicSetup`),
+  colours from `--code-*` and shadcn tokens. Form edits reach it as the smallest text change
+  (`lib/minimalChange.ts`), so folds and the cursor survive.
 
 ---
 
@@ -318,8 +371,10 @@ typed fetch client generated from `openapi.json`; no second cache library unless
 ### 7.4 Later
 - `metopsis-library`: port library scanning + HMAC token URLs from old metopsis
   (`HmacTokenUtil`, `SecurePlaylistGenerator`), `FileAlterationMonitor` (commons-io) for NFS/SMB.
-- `metopsis-hls` parser: port and simplify the old `m3u8` parser (drop reflection/`TypeToken`);
-  use it to compute **measured** `BANDWIDTH` from real segment sizes.
+- `metopsis-hls`: the master parser is done (strict, for merges); a media-playlist model and
+  **measured** `BANDWIDTH` from real segment sizes remain. Track jobs could later merge without
+  re-planning when the package is on another machine (today the master must be reachable at
+  compile time for the folder check, else only the file's own jobs are checked).
 - JDBC `JobStore` (PostgreSQL first) + `JsonPayloadCodec`.
 - Core I/O adapters: stdin/stdout pipes (`Input.fromStream`, `Output.toStream`), with the progress
   channel moved off stdout when stdout carries media; then NUT frame I/O.

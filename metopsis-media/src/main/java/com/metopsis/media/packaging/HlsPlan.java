@@ -15,16 +15,19 @@ import java.util.Optional;
  * ordered steps. Pure data, so it can be inspected, logged, persisted with a job, or shown in a UI
  * dry run before anything runs.
  *
+ * @param sourceVideo the video stream the ladder is made from; empty when no video is packaged
+ * @param masterPlaylist the master the plan writes; empty when it merges into an existing one
+ *     ({@link MasterMode#MERGE}: see the {@link PackagingStep.UpdateMaster} step)
  * @param warnings things the planner chose to skip or approximate (bitmap subtitles, ...)
  */
 public record HlsPlan(
     HlsRequest request,
-    VideoStream sourceVideo,
+    Optional<VideoStream> sourceVideo,
     Optional<Duration> duration,
     List<VideoRendition> video,
     List<AudioRendition> audio,
     List<SubtitleRendition> subtitles,
-    MasterPlaylist masterPlaylist,
+    Optional<MasterPlaylist> masterPlaylist,
     Requirements requirements,
     List<PackagingStep> steps,
     List<String> warnings) {

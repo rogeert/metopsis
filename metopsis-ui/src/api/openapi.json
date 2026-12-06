@@ -546,10 +546,34 @@
         },
         "required" : [ "dependsOn", "key", "name", "pool" ]
       },
+      "PlanStepView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "dependsOn" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "dependsOn", "description", "id", "kind" ]
+      },
       "PlanView" : {
         "type" : "object",
         "properties" : {
           "key" : {
+            "type" : "string"
+          },
+          "type" : {
             "type" : "string"
           },
           "source" : {
@@ -558,11 +582,14 @@
           "output" : {
             "type" : "string"
           },
-          "hardware" : {
+          "master" : {
             "type" : "string"
           },
+          "hardware" : {
+            "type" : [ "string", "null" ]
+          },
           "codec" : {
-            "type" : "string"
+            "type" : [ "string", "null" ]
           },
           "strategy" : {
             "type" : "string"
@@ -585,6 +612,12 @@
               "type" : "string"
             }
           },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlanStepView"
+            }
+          },
           "warnings" : {
             "type" : "array",
             "items" : {
@@ -592,7 +625,7 @@
             }
           }
         },
-        "required" : [ "audio", "codec", "hardware", "key", "output", "source", "strategy", "subtitles", "video", "warnings" ]
+        "required" : [ "audio", "codec", "hardware", "key", "master", "output", "source", "steps", "strategy", "subtitles", "type", "video", "warnings" ]
       },
       "ValidationView" : {
         "type" : "object",

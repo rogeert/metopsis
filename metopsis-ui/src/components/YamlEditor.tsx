@@ -1,22 +1,88 @@
 // Custom component: shadcn has no code editor. CodeMirror 6 with YAML, plus completion, hover
-// and lint from the job-file JSON Schema the server serves; framed like a shadcn Textarea.
-import { useEffect, useMemo, useRef } from "react";
-import CodeMirror, { type ReactCodeMirrorRef } from "@uiw/react-codemirror";
+// and lint from the job-file JSON Schema the server serves. It has no CodeMirror theme of its
+// own: every colour comes from the shadcn tokens (index.css, "CodeMirror"), so it follows the
+// light and dark themes like the rest of the UI.
+import { useEffect, useMemo, useState } from "react";
+import CodeMirror, { ExternalChange } from "@uiw/react-codemirror";
+import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from "@codemirror/autocomplete";
+import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { yaml } from "@codemirror/lang-yaml";
+import {
+  bracketMatching,
+  codeFolding,
+  ensureSyntaxTree,
+  foldEffect,
+  foldGutter,
+  foldKeymap,
+  foldable,
+  HighlightStyle,
+  indentOnInput,
+  indentUnit,
+  syntaxHighlighting,
+  unfoldAll,
+} from "@codemirror/language";
 import { lintGutter } from "@codemirror/lint";
-import { EditorView } from "@codemirror/view";
+import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
+import { EditorSelection } from "@codemirror/state";
+import {
+  drawSelection,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+  placeholder,
+} from "@codemirror/view";
+import { tags as t } from "@lezer/highlight";
 import { yamlSchema } from "codemirror-json-schema/yaml";
-import { useTheme } from "@/lib/theme";
+import { minimalChange } from "@/lib/minimalChange";
 
-const frame = EditorView.theme({
-  "&": { fontSize: "13px", height: "100%", backgroundColor: "transparent" },
-  ".cm-gutters": { backgroundColor: "transparent", borderRight: "1px solid var(--border)" },
-  ".cm-scroller": { fontFamily: "var(--font-mono)" },
+/** Token classes, coloured in index.css: keys, strings, numbers, booleans, comments, punctuation. */
+const highlight = syntaxHighlighting(
+  HighlightStyle.define([
+    { tag: [t.propertyName, t.definition(t.propertyName)], class: "tok-key" },
+    { tag: [t.string, t.special(t.string)], class: "tok-str" },
+    { tag: [t.number], class: "tok-num" },
+    { tag: [t.bool, t.null, t.atom, t.keyword], class: "tok-bool" },
+    { tag: [t.comment, t.lineComment], class: "tok-comment" },
+    { tag: [t.punctuation, t.separator, t.brace, t.squareBracket, t.operator], class: "tok-punct" },
+  ]),
+);
+
+const foldMarkers = foldGutter({
+  markerDOM: (open) => {
+    const el = document.createElement("span");
+    el.className = "cm-fold-marker";
+    el.textContent = open ? "▾" : "▸";
+    el.title = open ? "Fold this block" : "Unfold";
+    return el;
+  },
 });
 
-function isDark(theme: string): boolean {
-  return theme === "dark" || (theme === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+/**
+ * Folds every block that starts at a depth: level 1 folds the top-level keys (defaults, jobs),
+ * level 2 what is directly inside them (each job), and so on. List items count one level deeper
+ * than their list, which is how the job file indents them.
+ */
+export function foldToLevel(view: EditorView, level: number): void {
+  unfoldAll(view);
+  const { state } = view;
+  // the parser reads a long file lazily; blocks further down are found only once it is all read
+  ensureSyntaxTree(state, state.doc.length, 500);
+  const want = (level - 1) * 2;
+  const effects = [];
+  for (let i = 1; i <= state.doc.lines; i++) {
+    const line = state.doc.line(i);
+    const trimmed = line.text.trim();
+    const indent = /^ */.exec(line.text)![0].length;
+    if (indent !== want || !trimmed || trimmed.startsWith("#")) continue;
+    const range = foldable(state, line.from, line.to);
+    if (range) effects.push(foldEffect.of(range));
+  }
+  if (effects.length) view.dispatch({ effects });
 }
+
+export { unfoldAll };
 
 export function YamlEditor({
   value,
@@ -24,6 +90,7 @@ export function YamlEditor({
   schema,
   reveal,
   onRevealed,
+  onView,
   className,
 }: {
   value: string;
@@ -34,35 +101,78 @@ export function YamlEditor({
   reveal?: { from: number; to: number; at: number } | null;
   /** Called once the editor has moved to `reveal`. */
   onRevealed?: () => void;
+  /** The editor, once created: for folding from a toolbar. */
+  onView?: (view: EditorView) => void;
   className?: string;
 }) {
-  const theme = useTheme((s) => s.theme);
-  const ref = useRef<ReactCodeMirrorRef>(null);
+  // CodeMirror gets its first text only; later changes from the forms are applied as the smallest edit
+  const [initial] = useState(value);
+  const [view, setView] = useState<EditorView | null>(null);
+
   useEffect(() => {
-    const view = ref.current?.view;
+    if (!view) return;
+    const change = minimalChange(view.state.doc.toString(), value);
+    if (change) view.dispatch({ changes: change, annotations: [ExternalChange.of(true)] });
+  }, [value, view]);
+
+  useEffect(() => {
     if (!reveal || !view) return;
     const length = view.state.doc.length;
     const from = Math.min(reveal.from, length);
     const to = Math.min(Math.max(reveal.to, from), length);
-    view.dispatch({ selection: { anchor: from, head: to }, effects: EditorView.scrollIntoView(from, { y: "center" }) });
+    view.dispatch({ selection: EditorSelection.single(from, to), effects: EditorView.scrollIntoView(from, { y: "center" }) });
     view.focus();
     // consumed: an editor mounted later (switching views) must not jump to an old range
     onRevealed?.();
-  }, [reveal]);
+  }, [reveal, view]);
+
   const extensions = useMemo(
-    () => [frame, lintGutter(), ...(schema ? [yamlSchema(schema as Parameters<typeof yamlSchema>[0])] : [yaml()])],
+    () => [
+      lineNumbers(),
+      foldMarkers,
+      codeFolding({ placeholderText: "…" }),
+      highlightActiveLineGutter(),
+      history(),
+      drawSelection(),
+      indentOnInput(),
+      bracketMatching(),
+      closeBrackets(),
+      highlightActiveLine(),
+      highlightSelectionMatches(),
+      indentUnit.of("  "),
+      EditorView.lineWrapping,
+      ...(schema ? [yamlSchema(schema as Parameters<typeof yamlSchema>[0])] : [yaml()]),
+      highlight,
+      lintGutter(),
+      autocompletion({ activateOnTyping: true, icons: false, maxRenderedOptions: 80 }),
+      keymap.of([
+        ...closeBracketsKeymap,
+        ...defaultKeymap,
+        ...searchKeymap,
+        ...historyKeymap,
+        ...completionKeymap,
+        ...foldKeymap,
+        indentWithTab,
+      ]),
+      placeholder("# Start with version: 1 and jobs: (Ctrl+Space lists the keys), or pick a template from New."),
+    ],
     [schema],
   );
+
   return (
     <CodeMirror
-      ref={ref}
-      value={value}
+      value={initial}
+      onCreateEditor={(v) => {
+        setView(v);
+        onView?.(v);
+      }}
       onChange={onChange}
       extensions={extensions}
-      theme={isDark(theme) ? "dark" : "light"}
+      theme="none"
+      basicSetup={false}
       height="100%"
+      aria-label="Job file YAML"
       className={className ?? "h-full overflow-hidden rounded-md border shadow-xs focus-within:ring-[3px] focus-within:ring-ring/50"}
-      basicSetup={{ foldGutter: false, highlightActiveLineGutter: false }}
     />
   );
 }

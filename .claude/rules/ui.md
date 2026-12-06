@@ -8,7 +8,8 @@ paths:
 - React + Vite + TypeScript + **shadcn/ui**. Use shadcn components for everything they cover
   (data-table, badge, progress, dialog, sheet, tabs, charts, form, toast/sonner, command, …).
   Build a custom component only where shadcn has none, style it with shadcn tokens, and say so in
-  a comment. Known custom ones: dependency graph (`@xyflow/react`), YAML editor (CodeMirror).
+  a comment. Known custom ones: graphs (`@xyflow/react`, always through
+  `components/graph/FlowCanvas`), YAML editor (CodeMirror, themed by tokens, no CodeMirror theme).
 - State: **Zustand** (decided with the user, HANDOFF §4). One jobs store, filled from
   `GET /api/jobs` and patched by job id from the event stream; a snapshot only replaces one with a
   lower `version`. No second cache library.
@@ -28,6 +29,9 @@ paths:
   re-serializing an object; a cleared field removes its key so the server's defaults apply.
   New fields are `Bound.*` components under a `Bound.Scope`; new checks go in `model/problems.ts`
   with a path, so they show at the field, in the sidebar counts and in the YAML.
+- A new task type needs: `TaskType`/`TASK_TYPES` and a `JOB_KINDS` entry with an icon
+  (`kinds.ts`), its keys in `TASK_KEYS` (the server's `allowOnly` list), its form, `newJob`, and
+  its checks; the pipeline graph and the add-job menu pick it up from there.
 - Builder checks read values the way the server parser does (`Durations.parse`, `Obj.enumValue`
   aliases, rung names in any case): a browser check must never be stricter than the server. When
   they disagree, a passed dry run of the same text and variables allows the submit.

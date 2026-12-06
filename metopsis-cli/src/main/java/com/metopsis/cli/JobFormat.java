@@ -68,7 +68,9 @@ final class JobFormat {
   /** What a job file would run, as the local {@code validate} prints it. */
   static void validation(ValidationView v, Glyphs glyphs, PrintStream out) {
     for (PlanView p : v.plans()) {
-      out.println("hls " + p.key() + ": " + p.source() + " " + glyphs.arrow() + " " + p.output() + "  (" + p.hardware() + ", " + p.codec() + ", " + p.strategy() + ")");
+      String settings = p.hardware() == null ? p.strategy() : p.hardware() + ", " + p.codec() + ", " + p.strategy();
+      String into = "merge".equals(p.master()) ? " (adds to the package's master)" : "";
+      out.println(p.type() + " " + p.key() + ": " + p.source() + " " + glyphs.arrow() + " " + p.output() + into + "  (" + settings + ")");
       for (VideoRenditionView r : p.video()) {
         out.printf(Locale.ROOT, "    %-9s %5dx%-5d %6d kbps  peak %6d  %s%n", r.name(), r.width(), r.height(), r.bitrateKbps(), r.maxRateKbps(), r.codecs());
       }

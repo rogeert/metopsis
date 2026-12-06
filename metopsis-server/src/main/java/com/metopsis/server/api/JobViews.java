@@ -5,6 +5,7 @@ import com.metopsis.api.JobNodeView;
 import com.metopsis.api.JobState;
 import com.metopsis.api.JobView;
 import com.metopsis.api.LogLineView;
+import com.metopsis.api.PlanStepView;
 import com.metopsis.api.PlanView;
 import com.metopsis.api.PoolView;
 import com.metopsis.api.ProgressView;
@@ -25,7 +26,11 @@ import com.metopsis.jobs.spec.codec.EncodedPayload;
 import com.metopsis.jobs.spec.codec.JsonPayloadCodec;
 import com.metopsis.jobs.task.TaskPayload;
 import com.metopsis.media.packaging.AudioRendition;
+import com.metopsis.media.packaging.HlsContent;
 import com.metopsis.media.packaging.HlsPlan;
+import com.metopsis.media.packaging.HlsRequest;
+import com.metopsis.media.packaging.MasterMode;
+import com.metopsis.media.packaging.PackagingStep;
 import com.metopsis.media.packaging.SubtitleRendition;
 import java.util.List;
 import java.util.Locale;
@@ -107,19 +112,35 @@ public final class JobViews {
 
   private static PlanView plan(Entry<String, HlsPlan> entry) {
     HlsPlan plan = entry.getValue();
+    HlsRequest request = plan.request();
+    boolean merge = request.master() == MasterMode.MERGE;
+    boolean video = request.includes(HlsContent.VIDEO);
     return new PlanView(
         entry.getKey(),
-        plan.request().source().toString(),
-        plan.request().outputDirectory().toString(),
-        plan.request().hardware().name(),
-        plan.request().codec().name().toLowerCase(Locale.ROOT),
-        plan.request().strategy().name().toLowerCase(Locale.ROOT).replace('_', '-'),
+        !merge ? "hls" : request.includes(HlsContent.AUDIO) ? "hls-audio" : "hls-subtitles",
+        request.source().toString(),
+        request.outputDirectory().toString(),
+        merge ? "merge" : "write",
+        video ? request.hardware().name() : null,
+        video ? request.codec().name().toLowerCase(Locale.ROOT) : null,
+        request.strategy().name().toLowerCase(Locale.ROOT).replace('_', '-'),
         plan.video().stream()
             .map(v -> new VideoRenditionView(v.name(), v.width(), v.height(), v.bitrateKbps(), v.maxRateKbps(), v.level().codecs()))
             .toList(),
         plan.audio().stream().map(AudioRendition::name).toList(),
         plan.subtitles().stream().map(SubtitleRendition::name).toList(),
+        plan.steps().stream().map(JobViews::step).toList(),
         plan.warnings());
+  }
+
+  private static PlanStepView step(PackagingStep step) {
+    String kind =
+        switch (step) {
+          case PackagingStep.Encode e -> e.kind().name().toLowerCase(Locale.ROOT);
+          case PackagingStep.WriteFile w -> w.path().getFileName().toString().equals(HlsPlan.MASTER_PLAYLIST) ? "master" : "playlist";
+          case PackagingStep.UpdateMaster u -> "master";
+        };
+    return new PlanStepView(step.id(), kind, step.description(), step.dependsOn());
   }
 
   private static ProgressView progress(JobProgress p) {

@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=../../metopsis-jobs-spec/src/main/resources/com/metopsis/jobs/spec/metopsis-v1.schema.json
+#
+# Tracks added to a package that exists: no video is re-encoded. Each job encodes its track beside
+# the others and updates master.m3u8 in place (under a lock, so the two can run at once).
+#
+#   metopsis validate -f examples/jobs/add-tracks.yaml --set in=/media/in --set pkg=/media/hls/my-movie
+apiVersion: metopsis/v1
+kind: JobBatch
+group: my-movie-tracks
+
+vars:
+  in: /media/in
+  pkg: /media/hls/my-movie       # a package an earlier hls job wrote
+
+jobs:
+  - id: dub
+    task:
+      type: hls-audio
+      input: ${in}/my-movie.it-dub.m4a
+      output: ${pkg}             # writes audio/it-dub/
+      language: ita
+      name: it-dub               # the package already has audio/it: a second Italian track goes beside it
+      title: Italiano (doppiaggio)
+      default: true              # the player starts on the dub
+
+  - id: subtitles
+    task:
+      type: hls-subtitles
+      input: ${in}/my-movie.it.srt
+      output: ${pkg}             # writes sub/it/ as WebVTT
+      language: ita
+
+  # An audio-only package of the soundtrack, in its own folder.
+  - id: soundtrack
+    task:
+      type: hls
+      input: ${in}/my-movie.soundtrack.flac
+      output: ${pkg}-soundtrack
+      video: false
+      subtitles: false
+      audio:
+        bitrate: 192

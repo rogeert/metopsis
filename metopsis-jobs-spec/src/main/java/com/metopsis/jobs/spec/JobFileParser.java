@@ -20,14 +20,17 @@ import com.metopsis.media.hardware.VideoToolbox;
 import com.metopsis.media.ladder.Ladder;
 import com.metopsis.media.ladder.Rung;
 import com.metopsis.media.packaging.AudioSettings;
+import com.metopsis.media.packaging.HlsContent;
 import com.metopsis.media.packaging.PackagingStrategy;
 import com.metopsis.media.packaging.SegmentFormat;
+import com.metopsis.media.packaging.TrackOptions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -59,6 +62,7 @@ import org.snakeyaml.engine.v2.schema.CoreSchema;
  */
 public final class JobFileParser {
 
+  private static final List<String> TASK_TYPES = List.of("ffmpeg", "hls", "hls-audio", "hls-subtitles", "thumbnails");
   private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]*");
   private static final Map<String, Rung> NAMED_RUNGS = new LinkedHashMap<>();
 
@@ -224,11 +228,15 @@ public final class JobFileParser {
     }
     return switch (type.get()) {
       case "ffmpeg" -> ffmpeg(t.allowOnly("type", "args", "createDirectories", "mediaDuration"));
-      case "hls" -> hls(t.allowOnly("type", "input", "output", "ladder", "codec", "hardware", "strategy",
+      case "hls" -> hls(t.allowOnly("type", "input", "output", "video", "ladder", "codec", "hardware", "strategy",
           "segmentDuration", "segmentFormat", "audio", "subtitles"));
+      case "hls-audio" -> hlsTracks(t.allowOnly("type", "input", "output", "track", "languages", "language", "name", "title",
+          "default", "replace", "bitrate", "channels", "sampleRate", "segmentDuration", "segmentFormat"), HlsContent.AUDIO);
+      case "hls-subtitles" -> hlsTracks(t.allowOnly("type", "input", "output", "track", "languages", "language", "name", "title",
+          "default", "forced", "replace"), HlsContent.SUBTITLES);
       case "thumbnails" -> thumbnails(t.allowOnly("type", "input", "output", "every", "width"));
       default -> {
-        t.problems().add(t.path("type"), "unknown task type '" + type.get() + "'; expected one of [ffmpeg, hls, thumbnails]");
+        t.problems().add(t.path("type"), "unknown task type '" + type.get() + "'; expected one of " + TASK_TYPES);
         yield Optional.empty();
       }
     };
@@ -257,26 +265,112 @@ public final class JobFileParser {
     Duration segment = t.duration("segmentDuration").orElse(Duration.ofSeconds(6));
     SegmentFormat format = t.enumValue("segmentFormat", SegmentFormat.class, Map.of("ts", SegmentFormat.MPEG_TS, "cmaf", SegmentFormat.FMP4)).orElse(SegmentFormat.FMP4);
     AudioSettings audio = AudioSettings.defaults();
-    Optional<Obj> a = t.object("audio");
-    if (a.isPresent()) {
-      Obj o = a.get().allowOnly("languages", "bitrate", "channels", "sampleRate");
-      audio = new AudioSettings(
-          o.integer("bitrate", 16, 1024).orElse(audio.bitrateKbps()),
-          o.integer("channels", 1, 8).orElse(audio.channels()),
-          o.integer("sampleRate", 8_000, 192_000).orElse(audio.sampleRate()),
-          Set.copyOf(o.stringList("languages")));
+    Set<HlsContent> contents = EnumSet.noneOf(HlsContent.class);
+    if (t.bool("video").orElse(true)) {
+      contents.add(HlsContent.VIDEO);
+    }
+    // audio: a mapping of settings, or false for a package without audio
+    if (t.raw("audio").orElse(null) instanceof Boolean keep) {
+      if (keep) {
+        contents.add(HlsContent.AUDIO);
+      }
+    } else {
+      contents.add(HlsContent.AUDIO);
+      Optional<Obj> a = t.object("audio");
+      if (a.isPresent()) {
+        audio = audioSettings(a.get().allowOnly("languages", "bitrate", "channels", "sampleRate"), Set.copyOf(a.get().stringList("languages")));
+      }
+    }
+    if (t.bool("subtitles").orElse(true)) {
+      contents.add(HlsContent.SUBTITLES);
+    }
+    if (!contents.contains(HlsContent.VIDEO) && !contents.contains(HlsContent.AUDIO)) {
+      t.problems().add(t.path("video"),
+          "a package needs video or audio; to add subtitles to an existing package, use type: hls-subtitles");
+    }
+    if (!contents.contains(HlsContent.VIDEO)) {
+      for (String key : List.of("ladder", "codec", "hardware")) {
+        if (t.has(key)) {
+          t.problems().add(t.path(key), "has no effect with video: false");
+        }
+      }
     }
     if (segment.compareTo(Duration.ofSeconds(1)) < 0) {
       t.problems().add(t.path("segmentDuration"), "must be at least 1s");
     }
-    if (format == SegmentFormat.MPEG_TS && codec != VideoCodec.H264) {
+    if (format == SegmentFormat.MPEG_TS && codec != VideoCodec.H264 && contents.contains(HlsContent.VIDEO)) {
       t.problems().add(t.path("segmentFormat"), codec + " in HLS requires fmp4 segments");
     }
-    if (input.isEmpty() || output.isEmpty()) {
+    if (input.isEmpty() || output.isEmpty() || contents.isEmpty()) {
       return Optional.empty();
     }
     return Optional.of(new TaskDefinition.Hls(
-        input.get(), output.get(), ladder, codec, hardware, strategy, segment, format, audio, t.bool("subtitles").orElse(true)));
+        input.get(), output.get(), ladder, codec, hardware, strategy, segment, format, audio, contents));
+  }
+
+  private static AudioSettings audioSettings(Obj o, Set<String> languages) {
+    AudioSettings defaults = AudioSettings.defaults();
+    return new AudioSettings(
+        o.integer("bitrate", 16, 1024).orElse(defaults.bitrateKbps()),
+        o.integer("channels", 1, 8).orElse(defaults.channels()),
+        o.integer("sampleRate", 8_000, 192_000).orElse(defaults.sampleRate()),
+        languages);
+  }
+
+  private static final Pattern LANGUAGE = Pattern.compile("[A-Za-z]{2,3}");
+  private static final Pattern FOLDER = Pattern.compile("[A-Za-z0-9_-]+");
+
+  /** hls-audio and hls-subtitles: tracks of {@code input} added to the package in {@code output}. */
+  private Optional<TaskDefinition> hlsTracks(Obj t, HlsContent content) {
+    Optional<Path> input = t.requiredString("input").map(this::path);
+    Optional<Path> output = t.requiredString("output").map(this::path);
+    TrackOptions tracks = TrackOptions.defaults();
+    Optional<Integer> track = t.integer("track", 1, 99);
+    List<String> languages = t.stringList("languages");
+    if (track.isPresent() && !languages.isEmpty()) {
+      t.problems().add(t.path("languages"), "choose tracks by position (track) or by language (languages), not both");
+    } else if (track.isPresent()) {
+      tracks = tracks.withTrack(track.get());
+    }
+    Optional<String> language = t.string("language");
+    if (language.isPresent()) {
+      if (LANGUAGE.matcher(language.get()).matches()) {
+        tracks = tracks.withLanguage(language.get().toLowerCase(Locale.ROOT));
+      } else {
+        t.problems().add(t.path("language"), "an ISO 639 code: ita, it, eng, ...");
+      }
+    }
+    Optional<String> name = t.string("name");
+    if (name.isPresent()) {
+      if (FOLDER.matcher(name.get()).matches()) {
+        tracks = tracks.withName(name.get());
+      } else {
+        t.problems().add(t.path("name"), "a folder name: letters, digits, - and _ only");
+      }
+    }
+    Optional<String> title = t.string("title");
+    if (title.isPresent() && title.get().contains("\"")) {
+      t.problems().add(t.path("title"), "cannot contain '\"' (it is quoted in the playlist)");
+    } else if (title.isPresent()) {
+      tracks = tracks.withTitle(title.get());
+    }
+    tracks = tracks.withDefault(t.bool("default").orElse(false)).withForced(t.bool("forced").orElse(false));
+    AudioSettings audio = AudioSettings.defaults();
+    if (content == HlsContent.AUDIO) {
+      audio = audioSettings(t, track.isPresent() ? Set.of() : Set.copyOf(languages));
+    } else if (track.isEmpty()) {
+      tracks = tracks.withLanguages(Set.copyOf(languages));
+    }
+    Duration segment = t.duration("segmentDuration").orElse(Duration.ofSeconds(6));
+    if (segment.compareTo(Duration.ofSeconds(1)) < 0) {
+      t.problems().add(t.path("segmentDuration"), "must be at least 1s");
+    }
+    SegmentFormat format = t.enumValue("segmentFormat", SegmentFormat.class, Map.of("ts", SegmentFormat.MPEG_TS, "cmaf", SegmentFormat.FMP4)).orElse(SegmentFormat.FMP4);
+    if (input.isEmpty() || output.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new TaskDefinition.HlsTracks(input.get(), output.get(), content, audio, tracks, segment, format, t.bool("replace").orElse(false)));
   }
 
   private Optional<TaskDefinition> thumbnails(Obj t) {

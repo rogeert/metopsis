@@ -4,6 +4,7 @@ import {
   ChevronDown,
   CircleAlert,
   ClipboardCopy,
+  ListTree,
   Columns2,
   Download,
   FilePlus2,
@@ -23,7 +24,8 @@ import { api } from "@/api/client";
 import { useRegisterCommands } from "@/app/commands";
 import { IconButton } from "@/components/form";
 import { Page } from "@/components/page";
-import { YamlEditor } from "@/components/YamlEditor";
+import { foldToLevel, unfoldAll, YamlEditor } from "@/components/YamlEditor";
+import type { EditorView } from "@codemirror/view";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -295,14 +297,38 @@ function useJobFileSchema(): object | null {
   return schema;
 }
 
+const FOLD_LEVELS = [
+  "Fold every top-level key: defaults, variables, jobs",
+  "Open the top-level keys and fold what is inside them: each job",
+  "Open one more level: each job shows its keys, folded",
+];
+
 function YamlPane() {
   const text = useBuilder((s) => s.text);
   const setText = useBuilder((s) => s.setText);
   const reveal = useBuilder((s) => s.reveal);
   const schema = useJobFileSchema();
+  const [view, setView] = useState<EditorView | null>(null);
   return (
-    <section aria-label="YAML" className="h-full min-h-0 bg-background">
-      <YamlEditor value={text} onChange={setText} schema={schema} reveal={reveal} onRevealed={clearReveal} className="h-full overflow-hidden" />
+    <section aria-label="YAML" className="flex h-full min-h-0 flex-col bg-background">
+      <div className="flex h-9 shrink-0 items-center justify-end gap-2 border-b bg-card px-2">
+        <ButtonGroup aria-label="Fold the YAML">
+          {[1, 2, 3].map((n) => (
+            <Button key={n} type="button" variant="outline" size="xs" title={FOLD_LEVELS[n - 1]} disabled={!view}
+              onClick={() => view && foldToLevel(view, n)}>
+              {n === 1 && <ListTree />}Level {n}
+            </Button>
+          ))}
+          <Button type="button" variant="outline" size="xs" title="Open every folded block" disabled={!view}
+            onClick={() => view && unfoldAll(view)}>
+            Open all
+          </Button>
+        </ButtonGroup>
+      </div>
+      <div className="min-h-0 flex-1">
+        <YamlEditor value={text} onChange={setText} schema={schema} reveal={reveal} onRevealed={clearReveal} onView={setView}
+          className="h-full overflow-hidden" />
+      </div>
     </section>
   );
 }

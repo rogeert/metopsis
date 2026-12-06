@@ -1,5 +1,6 @@
 import { toast } from "sonner";
-import { jobsOf, newJob, taskOf, type TaskType } from "./model/jobFile";
+import { wouldCycle } from "@/components/graph/layout";
+import { dependsOnOf, type JobKind, jobsOf, newJob, packagesOf, taskOf, type TaskType, TRACK_TYPES } from "./model/jobFile";
 import { jobIndexOf, type Problem, sectionOf } from "./model/problems";
 import { EMPTY, TEMPLATES } from "./model/templates";
 import { appendIn, deleteIn, moveItem, nodeAt, parse, setIn } from "./model/yamlDoc";
@@ -12,8 +13,8 @@ function jobIds(): string[] {
   return jobsOf(checkedOf(useBuilder.getState().text).value).map((j) => (typeof j.id === "string" ? j.id : ""));
 }
 
-export function addJob(type: TaskType) {
-  const job = newJob(type, jobIds());
+export function addJob(kind: JobKind) {
+  const job = newJob(kind, jobIds(), packagesOf(checkedOf(useBuilder.getState().text).value));
   let index = -1;
   if (useBuilder.getState().edit((doc) => (index = appendIn(doc, ["jobs"], job)))) {
     useBuilder.getState().openJob(index);
@@ -67,15 +68,68 @@ export function moveJob(i: number, by: -1 | 1) {
   }
 }
 
-/** Changes the type of a job's task: what the new type cannot use is dropped. */
+/**
+ * Changes the type of a job's task: what the new type cannot use is dropped. A job turned into a
+ * track job is pointed at a package of the file (and waits for it) unless it already has an output.
+ */
 export function setTaskType(i: number, type: TaskType) {
-  const fresh = newJob(type, []).task as Record<string, unknown>;
+  const value = checkedOf(useBuilder.getState().text).value;
+  const packages = packagesOf(value).filter((p) => p.index !== i);
+  const fresh = newJob(type, [], packages);
   useBuilder.getState().edit((doc) => {
     const task = (doc.toJS() as { jobs?: { task?: Record<string, unknown> }[] }).jobs?.[i]?.task ?? {};
-    const keep = type === "ffmpeg" ? [] : ["input", "output"];
-    const next: Record<string, unknown> = { ...fresh };
+    const keep = type === "ffmpeg" ? [] : TRACK_TYPES.includes(type) ? ["input"] : ["input", "output"];
+    const next: Record<string, unknown> = { ...(fresh.task as Record<string, unknown>) };
     for (const key of keep) if (typeof task[key] === "string") next[key] = task[key];
     setIn(doc, ["jobs", i, "task"], next);
+    const added = waitsToAdd(value, i, (fresh.dependsOn as string[] | undefined) ?? []);
+    if (added.length) setIn(doc, ["jobs", i, "dependsOn"], [...dependsOnOf(jobsOf(value)[i] ?? {}), ...added], { flow: true });
+  });
+}
+
+/**
+ * The jobs among `wanted` that job `i` does not wait for yet and can: waiting for a package whose
+ * job already waits for this one would close a cycle, so that link is left to the user (the
+ * builder then shows why the track job cannot run).
+ */
+function waitsToAdd(value: unknown, i: number, wanted: string[]): string[] {
+  const jobs = jobsOf(value);
+  const id = typeof jobs[i]?.id === "string" ? (jobs[i].id as string) : "";
+  const deps = dependsOnOf(jobs[i] ?? {});
+  const items = jobs.map((j) => ({ id: typeof j.id === "string" ? j.id : "", dependsOn: dependsOnOf(j) }));
+  return wanted.filter((d) => {
+    if (deps.includes(d)) return false;
+    // `id` waiting for `d` closes a cycle when `d` already waits for `id`
+    if (id && wouldCycle(items, d, id)) {
+      toast.warning(`${id} cannot wait for ${d}: ${d} already waits for ${id}`);
+      return false;
+    }
+    return true;
+  });
+}
+
+/** `to` waits for `from` (graph connections): refused with a reason when it would close a cycle. */
+export function addDependency(from: string, to: string): boolean {
+  const jobs = jobsOf(checkedOf(useBuilder.getState().text).value);
+  const items = jobs.map((j) => ({ id: typeof j.id === "string" ? j.id : "", dependsOn: dependsOnOf(j) }));
+  const target = items.findIndex((j) => j.id === to);
+  if (target < 0 || !from || items[target].dependsOn.includes(from)) return false;
+  if (wouldCycle(items, from, to)) {
+    toast.error(`${to} cannot wait for ${from}: ${from} already waits for ${to}`);
+    return false;
+  }
+  return useBuilder.getState().edit((doc) => setIn(doc, ["jobs", target, "dependsOn"], [...items[target].dependsOn, from], { flow: true }));
+}
+
+/** `to` no longer waits for `from`. */
+export function removeDependency(from: string, to: string): boolean {
+  const jobs = jobsOf(checkedOf(useBuilder.getState().text).value);
+  const target = jobs.findIndex((j) => j.id === to);
+  if (target < 0) return false;
+  const rest = dependsOnOf(jobs[target]).filter((d) => d !== from);
+  return useBuilder.getState().edit((doc) => {
+    if (rest.length) setIn(doc, ["jobs", target, "dependsOn"], rest, { flow: true });
+    else deleteIn(doc, ["jobs", target, "dependsOn"]);
   });
 }
 

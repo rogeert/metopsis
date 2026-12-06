@@ -4,7 +4,10 @@
  * pane lints with it, the dry run validates); this is its vocabulary for people.
  */
 
-export type TaskType = "hls" | "thumbnails" | "ffmpeg";
+export type TaskType = "hls" | "hls-audio" | "hls-subtitles" | "thumbnails" | "ffmpeg";
+
+/** The task types that add tracks to a package another job (or an earlier run) wrote. */
+export const TRACK_TYPES: readonly TaskType[] = ["hls-audio", "hls-subtitles"];
 
 export interface Choice<T extends string = string> {
   value: T;
@@ -13,10 +16,43 @@ export interface Choice<T extends string = string> {
 }
 
 export const TASK_TYPES: readonly Choice<TaskType>[] = [
-  { value: "hls", label: "HLS stream", description: "Probe a video, encode an adaptive ladder, write HLS with audio and subtitle tracks" },
+  { value: "hls", label: "HLS package", description: "A new stream: video ladder, audio and subtitles, or audio only" },
+  { value: "hls-audio", label: "Add audio", description: "A dub or commentary from another file, added to an existing package" },
+  { value: "hls-subtitles", label: "Add subtitles", description: "An .srt or .ass file (or a file's text subtitles) added to a package" },
   { value: "thumbnails", label: "Thumbnails", description: "One image every few seconds, for seek previews" },
   { value: "ffmpeg", label: "FFmpeg command", description: "Any ffmpeg arguments, run and monitored as a job" },
 ];
+
+/**
+ * What "Add job" offers: the task types, plus an audio-only package (an `hls` task with
+ * `video: false`), which people look for by that name.
+ */
+export type JobKind = TaskType | "hls-audio-only";
+
+export interface JobKindChoice extends Choice<JobKind> {
+  group: "Create" | "Add to a package" | "Other";
+}
+
+export const JOB_KINDS: readonly JobKindChoice[] = [
+  { value: "hls", group: "Create", label: "Video stream (HLS)", description: "Adaptive video ladder with every audio language and subtitles" },
+  { value: "hls-audio-only", group: "Create", label: "Audio-only stream (HLS)", description: "A podcast, a soundtrack, a radio show: audio renditions, no video" },
+  { value: "hls-audio", group: "Add to a package", label: "Add an audio track", description: "A dub or commentary from a separate file, into an existing package" },
+  { value: "hls-subtitles", group: "Add to a package", label: "Add subtitles", description: "An .srt or .ass file, as WebVTT, into an existing package" },
+  { value: "thumbnails", group: "Other", label: "Thumbnails", description: "One image every few seconds, for seek previews" },
+  { value: "ffmpeg", group: "Other", label: "FFmpeg command", description: "Any ffmpeg arguments, run and monitored as a job" },
+];
+
+/** Which tracks of the input a track job takes. */
+export const TRACK_SELECTIONS: readonly Choice[] = [
+  { value: "all", label: "All", description: "Every track of the input (the usual case: a dub file has one)" },
+  { value: "languages", label: "By language", description: "The tracks in these languages, in the input's order" },
+  { value: "track", label: "By position", description: "One track: the first, second, ... of its kind in the input" },
+];
+
+/** ISO 639 codes the server takes for `language`: two or three letters. */
+export const LANGUAGE_CODE = /^[A-Za-z]{2,3}$/;
+/** A track's folder name (`name`). */
+export const FOLDER_NAME = /^[A-Za-z0-9_-]+$/;
 
 export const LADDER_PRESETS: readonly Choice[] = [
   { value: "standard", label: "Standard", description: "1080p, 720p, 480p, 360p" },
@@ -109,7 +145,51 @@ export function taskOf(job: Json): Json {
 
 export function taskTypeOf(job: Json): TaskType | undefined {
   const t = taskOf(job).type;
-  return t === "hls" || t === "thumbnails" || t === "ffmpeg" ? t : undefined;
+  return TASK_TYPES.some((c) => c.value === t) ? (t as TaskType) : undefined;
+}
+
+/** What a job makes, in a word, for lists and graph nodes: an `hls` task without video is audio only. */
+export function kindOf(job: Json): JobKind | undefined {
+  const type = taskTypeOf(job);
+  return type === "hls" && taskOf(job).video === false ? "hls-audio-only" : type;
+}
+
+/** The ids a job waits for: `dependsOn` is a list, or one id on its own. */
+export function dependsOnOf(job: Json): string[] {
+  const d = job.dependsOn;
+  if (Array.isArray(d)) return d.map(String);
+  if (typeof d === "string" || typeof d === "number") return [String(d)];
+  return [];
+}
+
+/** The ids a job runs after: its dependsOn, and theirs, and so on (unknown ids end the chain). */
+export function ancestorsOf(jobs: readonly Json[], index: number): Set<string> {
+  const ids = jobs.map((j) => (typeof j.id === "string" ? j.id : ""));
+  const seen = new Set<string>();
+  const stack = dependsOnOf(jobs[index] ?? {});
+  while (stack.length) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const k = ids.indexOf(id);
+    if (k >= 0) stack.push(...dependsOnOf(jobs[k]));
+  }
+  return seen;
+}
+
+/** The output folder as written, without a trailing slash: two spellings of one folder compare equal. */
+export function folderKey(output: unknown): string | undefined {
+  return typeof output === "string" && output.trim() ? output.trim().replace(/[\\/]+$/, "") : undefined;
+}
+
+/** The packages the `hls` jobs of the file write: where a track job can add to. */
+export function packagesOf(value: unknown): { id: string; output: string; index: number }[] {
+  return jobsOf(value).flatMap((job, index) => {
+    const output = taskOf(job).output;
+    return taskTypeOf(job) === "hls" && typeof job.id === "string" && job.id && typeof output === "string" && output
+      ? [{ id: job.id, output, index }]
+      : [];
+  });
 }
 
 export function getIn(value: unknown, path: readonly (string | number)[]): unknown {
@@ -122,16 +202,41 @@ export function getIn(value: unknown, path: readonly (string | number)[]): unkno
   return cur;
 }
 
-/** A new job of a type, with an id not yet taken. */
-export function newJob(type: TaskType, taken: readonly string[]): Json {
-  const base = type === "hls" ? "stream" : type === "thumbnails" ? "thumbs" : "command";
+const BASE_IDS: Record<JobKind, string> = {
+  hls: "stream",
+  "hls-audio-only": "audio",
+  "hls-audio": "dub",
+  "hls-subtitles": "subtitles",
+  thumbnails: "thumbs",
+  ffmpeg: "command",
+};
+
+/**
+ * A new job of a kind, with an id not yet taken. A track job is pointed at the last package of the
+ * file and runs after the job that writes it: the master it updates must exist by then.
+ */
+export function newJob(kind: JobKind, taken: readonly string[], packages: readonly { id: string; output: string }[] = []): Json {
+  const base = BASE_IDS[kind];
   let id = base;
   for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
-  const task: Json =
-    type === "hls"
-      ? { type, input: "${in}/movie.mkv", output: "${out}/" + id, ladder: "standard" }
-      : type === "thumbnails"
-        ? { type, input: "${in}/movie.mkv", output: "${out}/" + id, every: "10s", width: 320 }
-        : { type, args: ["-i", "${in}/movie.mkv", "-c", "copy", "-y", "${out}/copy.mkv"] };
-  return { id, task };
+  const pkg = packages.at(-1);
+  switch (kind) {
+    case "hls":
+      return { id, task: { type: kind, input: "${in}/movie.mkv", output: "${out}/" + id, ladder: "standard" } };
+    case "hls-audio-only":
+      return { id, task: { type: "hls", input: "${in}/episode.flac", output: "${out}/" + id, video: false, subtitles: false } };
+    case "hls-audio":
+    case "hls-subtitles": {
+      const task: Json = {
+        type: kind,
+        input: kind === "hls-audio" ? "${in}/dub.m4a" : "${in}/movie.it.srt",
+        output: pkg?.output ?? "${out}/stream",
+      };
+      return pkg ? { id, dependsOn: [pkg.id], task } : { id, task };
+    }
+    case "thumbnails":
+      return { id, task: { type: kind, input: "${in}/movie.mkv", output: "${out}/" + id, every: "10s", width: 320 } };
+    case "ffmpeg":
+      return { id, task: { type: kind, args: ["-i", "${in}/movie.mkv", "-c", "copy", "-y", "${out}/copy.mkv"] } };
+  }
 }
