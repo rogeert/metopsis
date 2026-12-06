@@ -36,4 +36,17 @@ class JobLogsTest {
     assertEquals(List.of(), logs.after(b, 0));
     assertEquals(1, logs.after(c, 0).size());
   }
+
+  @Test
+  void readingALogDoesNotKeepItsJobAlive() {
+    JobLogs logs = new JobLogs(10, 2);
+    JobId old = JobId.random();
+    JobId running = JobId.random();
+    logs.append(old, 1, T, LogLevel.INFO, "old");
+    logs.append(running, 1, T, LogLevel.INFO, "running");
+    logs.after(old, 0); // a UI polling the old job's log
+    logs.append(JobId.random(), 1, T, LogLevel.INFO, "new");
+    assertEquals(List.of(), logs.after(old, 0));
+    assertEquals(1, logs.after(running, 0).size());
+  }
 }

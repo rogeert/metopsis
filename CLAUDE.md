@@ -2,7 +2,8 @@
 
 Java 28 multi-module Maven project: an FFmpeg CLI wrapper replacing Jaffree (`metopsis-core`), media
 recipes (`metopsis-media`), a job engine (`metopsis-jobs`), YAML job files (`metopsis-jobs-spec`), a
-CLI (`metopsis-cli`), with a Spring Boot server + React/shadcn UI to come.
+CLI (`metopsis-cli`), a Spring Boot server (`metopsis-api`, `-spring-boot-starter`,
+`-server`), with a React/shadcn UI to come.
 
 **Read `HANDOFF.md` at the start of a session**: module status, what has never been verified,
 decisions made with the user, design invariants, and the roadmap. Keep it current: update it when
@@ -40,6 +41,8 @@ ffprobe must be in the same directory).
   `default` on sealed types), virtual threads. Immutable values with `with…` methods; validate in
   compact constructors.
 - **JPMS**: every library module has a `module-info.java`; `…internal…` packages are never exported.
+  Exception (decided with the user): `metopsis-spring-boot-starter` and `metopsis-server` run on the
+  classpath, without `module-info`.
   Compiler runs with `-Xlint:all -Werror` (minus `processing`, `serial`, `requires-automatic`): no
   warnings allowed. Exported classes need explicit constructors (lint `missing-explicit-ctor`).
 - **Exceptions**: unchecked, rooted at `MetopsisException`. `InterruptedException` is declared
@@ -62,5 +65,6 @@ ffprobe must be in the same directory).
 
 - Don't reintroduce Jaffree, Lombok, Jackson in `metopsis-jobs-spec`, or a polling scheduler.
 - Don't put application concerns (library scanning, HMAC URLs) into core or media.
+- Don't add `application*.properties`: Spring config is YAML only.
 - Don't let ffmpeg write the master playlist; it is written from the plan.
 - Don't commit generated media; tests generate it with lavfi sources.

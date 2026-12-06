@@ -20,7 +20,10 @@ and FFmpeg 8.
 | `metopsis-jobs-spec` | ✅ | YAML job files (`metopsis/v1`): strict parsing with path-precise errors, variables, compilation to job graphs, JSON Schema, JSON payload codec |
 | `metopsis-cli` | ✅ (local) | `metopsis run / validate / probe`; one runnable jar. Client mode for the server follows |
 | `metopsis-library` | planned | Library scanning, signed URLs |
-| `metopsis-api`, `-spring-boot-starter`, `-server`, `-ui` | next | REST+SSE server, React/shadcn dashboard |
+| `metopsis-api` | ✅ (DTOs) | Wire records of the REST/SSE API; the Java client follows with CLI client mode |
+| `metopsis-spring-boot-starter` | ✅ | Auto-configuration: FFmpeg, engine, store, pools from `application.yaml`, health, metrics |
+| `metopsis-server` | ✅ (no UI) | Spring Boot app: REST + SSE (`Last-Event-ID` resume), OpenAPI, optional OIDC (`viewer`/`operator`) |
+| `metopsis-ui` | next | React/shadcn dashboard bundled in the server |
 
 ## Quick look
 
@@ -200,5 +203,9 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | commons-io | `metopsis-library` | polling folder monitor (works on NFS/SMB where `WatchService` misses events) |
 | SnakeYAML Engine | `metopsis-jobs-spec` | YAML 1.2 safe loading; also reads JSON (payload codec). Keeps the module free of any Jackson major version |
 | picocli | `metopsis-cli` | command-line parsing, help, completion |
+| Spring Boot 4 (web MVC, actuator, validation) | starter, server | the server runtime: virtual-thread MVC (SSE without a reactive stack), configuration binding, health, graceful shutdown |
+| Spring Security OAuth2 resource server | server | optional `oidc` profile: JWT validation against any OIDC issuer (Keycloak) |
+| springdoc-openapi (webmvc-api) | server | OpenAPI document generated from the controllers; source of the UI's TypeScript types. No Swagger UI bundled |
+| Micrometer | starter (optional) | pool and job-event metrics when Actuator is present |
 | jakarta.validation | server | REST DTOs and Spring config properties. Job files use path-precise structural validation instead, which reports better errors than bean validation for nested YAML |
 | Lombok | — | not used: records cover it, and it tracks javac internals, which is fragile on an early-access JDK |

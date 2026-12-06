@@ -1,6 +1,6 @@
 # Metopsis — Handoff
 
-Snapshot: 2026-12-06. Phases 0–5 of the plan are implemented. This file is the source of truth for
+Snapshot: 2026-12-06. Phases 0–6 of the plan are implemented. This file is the source of truth for
 **status, decisions and next steps**; `CLAUDE.md` holds the working rules. Update both when things
 change.
 
@@ -14,8 +14,8 @@ A from-scratch rewrite of *metopsis* (Rogeert's Java FFmpeg media library) that:
 - adds media recipes (ladders, hardware profiles, HLS/CMAF packaging);
 - adds a **job engine** that can run in one JVM or across many workers sharing a store;
 - adds **YAML job files** and a **CLI**;
-- will add a **Spring Boot server** (REST + SSE), a **React + shadcn/ui monitoring UI** bundled in
-  the server jar, and **CLI client mode**.
+- adds a **Spring Boot server** (REST + SSE, optional OIDC);
+- will add a **React + shadcn/ui monitoring UI** bundled in the server jar, and **CLI client mode**.
 
 The original metopsis code (Lombok `@SuperBuilder`, polling scheduler, Jaffree) was studied and
 deliberately **not** ported; see §5 for why.
@@ -36,14 +36,15 @@ deliberately **not** ported; see §5 for why.
 | `metopsis-examples` | done | Probe, transcode, HLS ladder, jobs examples |
 | `metopsis-it` | done | Integration tests against a real FFmpeg (lavfi-generated media) |
 | `metopsis-library` | **todo** | Library scanning (commons-io monitor), HMAC-signed URLs, from old metopsis |
-| `metopsis-api` | **todo** | REST DTOs + OpenAPI contract + Java client (java.net.http) |
-| `metopsis-spring-boot-starter` | **todo** | Auto-config: engine, store, pools from `application.yaml`, Actuator, Micrometer |
-| `metopsis-server` | **todo** | Spring Boot 4 app: REST + SSE + bundled UI, optional OIDC profile |
+| `metopsis-api` | DTOs done | REST/SSE view records (JPMS `com.metopsis.api`, no dependencies). **Java client todo** (Phase 7) |
+| `metopsis-spring-boot-starter` | done | Auto-config: FFmpeg (fail-fast), engine, in-memory store, pools from `application.yaml`, health, Micrometer. Classpath only |
+| `metopsis-server` | done (no UI) | Spring Boot 4.2 app: REST + SSE + OpenAPI, optional `oidc` profile. Classpath only; `-exec` jar |
 | `metopsis-ui` | **todo** | React + Vite + TS + shadcn/ui, built into the server's static resources |
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
-Size: ~13k lines of Java. Test counts (2026-12-06, `mvn verify` green): core 36 (4 skipped on
-Windows, see §3), hls 3, media 23, jobs 15, jobs-spec 10, cli 8 (real FFmpeg), integration 15.
+Test counts (2026-12-06, `mvn verify` green): core 36 (4 skipped on Windows, see §3), hls 3,
+media 23, jobs 21, jobs-spec 10, api 3, starter 6, server 21 (real FFmpeg), cli 9 (real FFmpeg),
+integration 17 (incl. `ServerIT`: real HTTP, SSE follow/resume/reset, shutdown with open streams).
 
 ---
 
@@ -76,6 +77,10 @@ Phases 0–5 were written in browser sessions (JDK 21, FFmpeg 6.1, no Maven Cent
 - The CLI's `logback.xml` had `--` inside an XML comment: Logback failed to configure and dumped
   its status on **stdout** on every run.
 - Tests that hard-coded Unix path strings now build their expectations per OS.
+
+**Phase 6 verified (2026-12-06):** Spring Boot 4.2 runs on JDK 28 EA; the `-exec` jar starts
+(health UP, pools, OpenAPI). `ServerIT` drives the real server over HTTP. The `oidc` profile is
+tested with a stub `JwtDecoder` only: **never run against a real Keycloak**.
 
 **Still unverified:**
 1. **`ProcessExecutionTest` (4 tests) is skipped on Windows**: it needs `/bin/sh`. The `q` → SIGTERM →
@@ -111,6 +116,9 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 | UI | React + shadcn/ui (shadcn components first, custom only where shadcn has none), **bundled in the Spring Boot jar** |
 | Live updates | **SSE** (server→browser), commands via REST |
 | Auth | **Pluggable, off by default**; optional OIDC resource-server profile (Keycloak works), roles `viewer` / `operator` |
+| JPMS + Spring | Libraries (incl. `metopsis-api`) are JPMS modules; **the starter and server run on the classpath** without `module-info` (Spring's reflection and Boot's fat jar fight JPMS for no gain) |
+| Config files | Spring config is **YAML only** (`application.yaml`, `application-<profile>.yaml`); no `.properties` |
+| Version info | The CLI reads its version from the jar manifest (`Implementation-Version`), no filtered resource |
 
 ---
 
@@ -157,6 +165,23 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 - `hls` inputs are **probed at compile time** (they must exist then).
 - In YAML flow style (`{…}`, `[…]`), values containing `${…}` must be quoted; the parser hints at it.
 
+**Server**
+- **FFmpeg fail-fast**: the application context does not start without FFmpeg; health is DOWN
+  when FFmpeg is older than 8 or the engine is not running.
+- Job files submitted over HTTP **cannot read the server's environment** (`${env:…}` is
+  "not defined"); variables come from `?var=name=value`. Relative paths resolve against
+  `metopsis.server.jobs-directory`; raw `ffmpeg` tasks run with that as working directory
+  (`FFmpegTask.workingDirectory`).
+- SSE ids are `<instance>-<sequence>`. Every stream starts with `connected` (its resume position);
+  a resume replays exactly the missed events, or sends `reset` when they are gone (buffer overrun,
+  other instance, backlog larger than the subscriber queue — replaying that would overflow and
+  loop). Publishing never blocks the engine: a full subscriber queue ends that stream, and the
+  client resumes.
+- Open streams end **when shutdown starts** (`ContextClosedEvent`), not at bean destruction: the
+  graceful web-server shutdown would otherwise wait the full grace period on them (`ServerIT`).
+- Errors are RFC 9457 problem details; job-file problems carry `problems[{path, message}]`.
+- `openapi.json` is generated by `OpenApiContractTest` into `metopsis-server/target/openapi/`.
+
 ---
 
 ## 6. Things the old metopsis had that are intentionally NOT ported
@@ -176,7 +201,7 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
    the hardware option names. Fix in `metopsis-media/.../hardware/*`.
 4. Make `ProcessExecutionTest` runnable on Windows or get the Linux CI running.
 
-### 7.1 Phase 6: server (`metopsis-api`, `-spring-boot-starter`, `-server`)
+### 7.1 ~~Phase 6: server~~ — done 2026-12-06 (as specified below, except the Java client)
 - Spring Boot 4.x, Jackson 3 (`tools.jackson`), jakarta.validation on DTOs/config properties.
 - Starter: `metopsis.engine.pools.*`, `metopsis.ffmpeg.home`, store selection (`in-memory` | `jdbc`),
   binds `JobEngine`, `TaskRegistry`, `FFmpeg`, `FFprobe` beans; health indicator (FFmpeg found and
@@ -194,10 +219,22 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
 - `springdoc` generates `openapi.json` at build time → TS types for the UI (`openapi-typescript`).
 - Retry endpoint: a new `JobEngine.resubmit(JobId)` (copy spec, new id, same group).
 
+### 7.1a Open questions for the user (from the Phase 6 review)
+1. **Open mode is network-wide.** Without `oidc`, anyone who reaches port 8080 can submit raw
+   `ffmpeg` args: write any file the server user can, read local files (lavfi `movie=`), fetch
+   URLs (probing at validate time = SSRF). `jobs-directory` is a base, not a jail. Proposed:
+   bind `127.0.0.1` unless `oidc` is on (explicit opt-in otherwise), and optionally a path
+   allow-list under `jobs-directory` plus `-protocol_whitelist file,pipe` for API job files.
+2. **SSE auth for the UI.** Under `oidc`, a browser `EventSource` cannot send a bearer token, so
+   `/api/events` would be 401 for the UI. Choose: fetch-based SSE client in the UI
+   (`@microsoft/fetch-event-source`, sends `Last-Event-ID` too), or a short-lived ticket query
+   parameter for `/api/events` only. Must be settled before Phase 8.
+
 ### 7.2 Phase 7: CLI client mode
 `metopsis jobs list|get|cancel|retry|logs -f`, `metopsis jobs submit -f batch.yaml [--wait]`,
 kubectl-style contexts in `~/.config/metopsis/config.yaml`, output `-o table|json|yaml`, same exit
-codes. Uses the `metopsis-api` Java client.
+codes. Uses the `metopsis-api` Java client, **to be written in this phase** (java.net.http, SSE
+reader; `ServerIT` has a minimal SSE line parser to start from).
 
 ### 7.3 Phase 8: UI (`metopsis-ui`)
 React + Vite + TS + **shadcn/ui** (custom components only where shadcn has none), TanStack Query,
@@ -244,7 +281,13 @@ metopsis-jobs/…/jobs/                    JobEngine, Job, JobSpec, JobGraph, Jo
               …/media/                   HlsJobs (plan → graph)
 metopsis-jobs-spec/…/spec/               JobFileParser, JobFileCompiler, JobFile, codec/JsonPayloadCodec
                    resources/…/metopsis-v1.schema.json
-metopsis-cli/…/cli/                      Main, Run/Validate/ProbeCommand, BatchRunner, ProgressView
+metopsis-cli/…/cli/                      Main, Run/Validate/ProbeCommand, BatchRunner, ProgressView, Glyphs
+metopsis-api/…/api/                      JobView, JobEventView, SubmissionView, … (wire records)
+metopsis-spring-boot-starter/…/boot/     MetopsisProperties, MetopsisAutoConfiguration, health, metrics
+metopsis-server/…/server/api/            JobsController, JobViews, ApiExceptionHandler, OpenApiConfiguration
+                …/server/events/         JobEventHub (ring buffer, resume), EventsController (SSE)
+                …/server/security/       SecurityConfiguration (oidc profile), JwtRolesConverter
+                resources/               application.yaml, application-oidc.yaml
 examples/jobs/movie.yaml                 annotated job file
 .gitlab-ci.yml                           needs a JDK 28 EA image (JAVA_IMAGE variable) and FFmpeg 8
 ```

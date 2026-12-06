@@ -37,7 +37,18 @@ public record MetopsisServerProperties(
       @DefaultValue("1000") @Min(1) int bufferSize,
       @DefaultValue("10000") @Min(1) int subscriberQueue,
       @DefaultValue("15s") @NotNull Duration heartbeat,
-      @DefaultValue("30m") @NotNull Duration maxConnection) {}
+      @DefaultValue("30m") @NotNull Duration maxConnection) {
+
+    public Events {
+      // zero would turn the stream loop into a busy loop of keep-alives
+      if (heartbeat != null && heartbeat.compareTo(Duration.ofMillis(100)) < 0) {
+        throw new IllegalArgumentException("metopsis.server.events.heartbeat must be at least 100ms, got " + heartbeat);
+      }
+      if (maxConnection != null && maxConnection.compareTo(Duration.ofSeconds(1)) < 0) {
+        throw new IllegalArgumentException("metopsis.server.events.max-connection must be at least 1s, got " + maxConnection);
+      }
+    }
+  }
 
   /**
    * Used by the {@code oidc} profile only.

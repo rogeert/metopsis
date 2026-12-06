@@ -181,6 +181,14 @@ class JobsApiTest {
   }
 
   @Test
+  void aJobForAPoolThisServerDoesNotHaveIsABadRequest() throws Exception {
+    String file = TestSupport.encodeJob("pools", "gpu").replace("    retry:", "    pool: gpu\n    retry:");
+    MockHttpServletResponse response = call(post("/api/jobs").contentType(YAML).content(file));
+    assertEquals(400, response.getStatus(), response.getContentAsString());
+    assertTrue(response.getContentAsString().contains("Unknown pool 'gpu'"), response.getContentAsString());
+  }
+
+  @Test
   void badIdsAndParameters() throws Exception {
     assertEquals(404, call(get("/api/jobs/{id}", JobId.random().toString())).getStatus());
     assertEquals(400, call(get("/api/jobs/{id}", "not-a-uuid")).getStatus());

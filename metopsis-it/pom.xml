@@ -38,6 +38,12 @@
             <groupId>com.metopsis</groupId>
             <artifactId>metopsis-jobs</artifactId>
         </dependency>
+        <!-- ServerIT boots the real server on a random port -->
+        <dependency>
+            <groupId>com.metopsis</groupId>
+            <artifactId>metopsis-server</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

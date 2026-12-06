@@ -28,8 +28,8 @@ final class JobLogs {
       throw new IllegalArgumentException("linesPerJob and jobs must be positive");
     }
     this.linesPerJob = linesPerJob;
-    // access order: the least recently written job is evicted first
-    this.tails = new LinkedHashMap<>(16, 0.75f, true) {
+    // insertion order, refreshed on write only: reading a log must not keep an old job alive
+    this.tails = new LinkedHashMap<>(16, 0.75f, false) {
       @Override
       protected boolean removeEldestEntry(Map.Entry<JobId, Tail> eldest) {
         return size() > jobs;
@@ -40,7 +40,9 @@ final class JobLogs {
   void append(JobId job, int attempt, Instant at, LogLevel level, String message) {
     Tail tail;
     synchronized (tails) {
-      tail = tails.computeIfAbsent(job, k -> new Tail());
+      Tail existing = tails.remove(job); // re-inserted last: the most recently written job
+      tail = existing == null ? new Tail() : existing;
+      tails.put(job, tail);
     }
     tail.append(attempt, at, level, message, linesPerJob);
   }

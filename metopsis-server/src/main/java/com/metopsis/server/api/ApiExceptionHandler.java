@@ -1,6 +1,12 @@
 package com.metopsis.server.api;
 
 import com.metopsis.api.ProblemView;
+import com.metopsis.core.MetopsisException;
+import com.metopsis.jobs.EngineStoppedException;
+import com.metopsis.jobs.IllegalJobTransitionException;
+import com.metopsis.jobs.JobNotFinishedException;
+import com.metopsis.jobs.JobRejectedException;
+import com.metopsis.jobs.UnknownJobException;
 import com.metopsis.jobs.spec.JobFileException;
 import java.util.List;
 import org.slf4j.Logger;
@@ -13,6 +19,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 /**
  * Maps domain exceptions to RFC 9457 problem details. Spring's own exceptions (validation,
  * {@code ResponseStatusException}) are rendered by Boot's problem-details support.
+ *
+ * <p>Only Metopsis' own exception types are mapped: a stray {@code IllegalArgumentException} or
+ * {@code IllegalStateException} is a server bug and must surface as 500, not as a client error
+ * carrying internal details.
  */
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -33,16 +43,26 @@ public class ApiExceptionHandler {
     return detail;
   }
 
-  /** E.g. an unknown pool or a task type without handler on this server. */
-  @ExceptionHandler(IllegalArgumentException.class)
-  public ProblemDetail illegalArgument(IllegalArgumentException e) {
+  /** An unknown pool or a task type without handler on this server. */
+  @ExceptionHandler(JobRejectedException.class)
+  public ProblemDetail rejected(JobRejectedException e) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
   }
 
-  /** E.g. a retry racing a status change. */
-  @ExceptionHandler(IllegalStateException.class)
-  public ProblemDetail illegalState(IllegalStateException e) {
+  @ExceptionHandler(UnknownJobException.class)
+  public ProblemDetail unknown(UnknownJobException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
+  }
+
+  /** A retry racing a status change. */
+  @ExceptionHandler({JobNotFinishedException.class, IllegalJobTransitionException.class})
+  public ProblemDetail conflict(MetopsisException e) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+  }
+
+  @ExceptionHandler(EngineStoppedException.class)
+  public ProblemDetail stopped(EngineStoppedException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "The server is shutting down");
   }
 
   /** Probing or planning was interrupted (shutdown): restore the flag, answer 503. */

@@ -193,11 +193,12 @@ public final class JobEventHub implements AutoCloseable {
       }
     }
 
+    /** Also wakes the stream thread waiting in {@link #next}: it ends now, not at the next heartbeat. */
     @Override
     public void close() {
       synchronized (JobEventHub.this) {
         subscribers.remove(this);
-        ended = true;
+        end();
       }
     }
   }

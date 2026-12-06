@@ -47,7 +47,10 @@ public class EventsController {
     SseEmitter emitter = new SseEmitter(config.maxConnection().toMillis());
     JobEventHub.Subscription subscription = hub.subscribe(Optional.ofNullable(lastEventId));
     emitter.onCompletion(subscription::close);
-    emitter.onTimeout(subscription::close);
+    emitter.onTimeout(() -> {
+      subscription.close();
+      emitter.complete();
+    });
     emitter.onError(e -> subscription.close());
     Thread.ofVirtual()
         .name("metopsis-sse-" + CONNECTIONS.incrementAndGet())
@@ -76,6 +79,11 @@ public class EventsController {
     } catch (IOException | IllegalStateException clientGone) {
       // the client disconnected or the emitter timed out: the subscription is closed by try
       LOG.debug("Event stream ended: {}", clientGone.toString());
+    } catch (RuntimeException e) {
+      // e.g. a view that cannot be serialized: end the response, or the client waits for
+      // max-connection without events or heartbeats, and never reconnects
+      LOG.warn("Event stream failed", e);
+      emitter.completeWithError(e);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       emitter.complete();

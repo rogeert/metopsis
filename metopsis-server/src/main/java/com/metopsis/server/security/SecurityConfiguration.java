@@ -1,6 +1,7 @@
 package com.metopsis.server.security;
 
 import com.metopsis.server.MetopsisServerProperties;
+import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -45,6 +46,8 @@ public class SecurityConfiguration {
   @Profile("oidc")
   public SecurityFilterChain oidc(HttpSecurity http, MetopsisServerProperties properties) throws Exception {
     return http.authorizeHttpRequests(a -> a
+            // error dispatches render the original status; the original request was already authorized
+            .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
             .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
             .requestMatchers(HttpMethod.GET, "/api/**", "/v3/api-docs/**").hasAnyRole(VIEWER, OPERATOR)
             .anyRequest().hasRole(OPERATOR))

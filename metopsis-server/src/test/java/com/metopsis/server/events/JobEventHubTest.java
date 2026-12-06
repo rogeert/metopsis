@@ -121,12 +121,14 @@ class JobEventHubTest {
   }
 
   @Test
-  void aClosedSubscriptionStopsReceiving() throws Exception {
+  void closingASubscriptionWakesItsReaderAndStopsDelivery() throws Exception {
     JobEventHub hub = new JobEventHub(views, 10, 10, "i");
     JobEventHub.Subscription s = hub.subscribe(Optional.empty());
-    drain(s);
-    s.close();
-    hub.publish(event("a"));
+    s.next(NOW); // connected
+    s.close(); // the client went away
+    hub.publish(event("late"));
+    // a reader blocked in next(heartbeat) gets Closed immediately instead of sleeping it out
+    assertInstanceOf(Item.Closed.class, s.next(Duration.ofMinutes(1)));
     assertNull(s.next(NOW));
     assertEquals(0, hub.subscriberCount());
   }

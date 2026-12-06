@@ -272,8 +272,8 @@ class JobEngineTest {
   void rejectsInvalidSubmissions() {
     TestTasks t = new TestTasks();
     try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
-      assertThrows(IllegalArgumentException.class, () -> engine.submit(sleep("x", 1).withPool("gpu")));
-      assertThrows(IllegalArgumentException.class, () -> engine.submit(JobSpec.of("x", new com.metopsis.jobs.task.WriteFileTask(java.nio.file.Path.of("/tmp/x"), ""))));
+      assertThrows(JobRejectedException.class, () -> engine.submit(sleep("x", 1).withPool("gpu")));
+      assertThrows(JobRejectedException.class, () -> engine.submit(JobSpec.of("x", new com.metopsis.jobs.task.WriteFileTask(java.nio.file.Path.of("/tmp/x"), ""))));
       assertThrows(IllegalArgumentException.class,
           () -> JobGraph.builder().add("a", sleep("a", 1), "b").add("b", sleep("b", 1), "a").build());
       assertThrows(IllegalArgumentException.class, () -> JobGraph.builder().add("a", sleep("a", 1), "missing").build());
@@ -318,8 +318,8 @@ class JobEngineTest {
       assertEquals(JobStatus.FAILED, engine.find(failed.id()).orElseThrow().status()); // original untouched
 
       Job gate = engine.submit(JobSpec.of("gate", new Gate("gate")));
-      assertThrows(IllegalStateException.class, () -> engine.resubmit(gate.id()));
-      assertThrows(IllegalArgumentException.class, () -> engine.resubmit(JobId.random()));
+      assertThrows(JobNotFinishedException.class, () -> engine.resubmit(gate.id()));
+      assertThrows(UnknownJobException.class, () -> engine.resubmit(JobId.random()));
       t.release("gate");
       await(engine, gate);
     }

@@ -99,7 +99,8 @@ public final class JobEngine implements AutoCloseable {
    *
    * @return snapshots of the created jobs, in the graph's topological order, taken right after
    *     submission; dispatching runs concurrently, so a root job may already be RUNNING
-   * @throws IllegalArgumentException for an unknown pool or a payload without handler
+   * @throws JobRejectedException for an unknown pool or a payload without handler
+   * @throws EngineStoppedException after {@link #close()} started
    */
   public List<Job> submit(JobGraph graph) {
     requireRunning();
@@ -129,13 +130,13 @@ public final class JobEngine implements AutoCloseable {
    * a fresh attempt budget). The copy has no dependencies: they were satisfied when the original
    * ran, or, for a skipped job, the failed dependency should be resubmitted first.
    *
-   * @throws IllegalArgumentException if the job does not exist
-   * @throws IllegalStateException if the job has not finished yet
+   * @throws UnknownJobException if the job does not exist
+   * @throws JobNotFinishedException if the job has not finished yet
    */
   public Job resubmit(JobId id) {
-    Job original = store.find(id).orElseThrow(() -> new IllegalArgumentException("Unknown job " + id));
+    Job original = store.find(id).orElseThrow(() -> new UnknownJobException(id));
     if (!original.status().isTerminal()) {
-      throw new IllegalStateException("Job " + id + " is " + original.status() + "; only finished jobs can be resubmitted");
+      throw new JobNotFinishedException(id, original.status());
     }
     JobGraph graph =
         original.group()
@@ -212,7 +213,7 @@ public final class JobEngine implements AutoCloseable {
     terminalWaiters.computeIfAbsent(id, k -> new CopyOnWriteArrayList<>()).add(future);
     store.find(id).filter(j -> j.status().isTerminal()).ifPresent(j -> completeWaiters(j));
     if (store.find(id).isEmpty()) {
-      future.completeExceptionally(new IllegalArgumentException("Unknown job " + id));
+      future.completeExceptionally(new UnknownJobException(id));
     }
     return future;
   }
@@ -505,16 +506,16 @@ public final class JobEngine implements AutoCloseable {
 
   private void validate(JobSpec spec) {
     if (!pools.containsKey(spec.pool())) {
-      throw new IllegalArgumentException("Unknown pool '" + spec.pool() + "' for job '" + spec.name() + "'; configured: " + pools.keySet());
+      throw new JobRejectedException("Unknown pool '" + spec.pool() + "' for job '" + spec.name() + "'; configured: " + pools.keySet());
     }
     if (!tasks.supports(spec.payload())) {
-      throw new IllegalArgumentException("No handler registered for task type '" + spec.payload().type() + "'");
+      throw new JobRejectedException("No handler registered for task type '" + spec.payload().type() + "'");
     }
   }
 
   private void requireRunning() {
     if (stopping.get()) {
-      throw new IllegalStateException("Engine is shut down");
+      throw new EngineStoppedException();
     }
   }
 
