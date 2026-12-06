@@ -32,8 +32,9 @@ These come from bugs found while building this project. Each one is covered by a
   must be a hardware filter (`scale_cuda`, `scale_vaapi`, …) and there must be no `-pix_fmt`.
   The hardware decoder has no software fallback in that mode.
 - **HLS**: force key frames on segment boundaries with `-force_key_frames expr:gte(t,n_forced*SEG)`
-  (works for VFR) plus `-forced-idr 1` on encoders that have it. `var_stream_map … name:X` makes
-  `%v` the name. HEVC in fMP4 needs `-tag:v hvc1` for Apple players.
+  (works for VFR) plus `-forced-idr 1` on encoders that have it. Several streams in one HLS output
+  (`var_stream_map`) rename the fMP4 init to `init_N.mp4` and break with an absolute `%v` init path,
+  so the planner writes one HLS output per stream (one process, split filter). HEVC in fMP4 needs `-tag:v hvc1` for Apple players.
 - **Probing**: `-print_format json -show_format -show_streams -show_chapters`. Matroska keeps stream
   durations in a `DURATION` tag (sexagesimal). Many numbers arrive as strings; `N/A` means absent.
 - Check option names against the installed build before trusting memory:

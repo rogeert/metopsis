@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
  * Turns a {@link JobFile} into a {@link JobGraph}.
  *
  * <p>An {@code hls} job becomes one job per plan step, keyed {@code <id>/<step>} (e.g. {@code
- * movie/video-v_720p}): its dependencies attach to the steps that start the plan, and jobs that
+ * movie/video-720p}): its dependencies attach to the steps that start the plan, and jobs that
  * depend on it wait for its {@code master} step. Planning probes the input, so an {@code hls}
  * input must exist when the file is compiled; produce intermediate files in a separate batch.
  */

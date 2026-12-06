@@ -108,7 +108,7 @@ class CommandsTest {
     c.dryRun = true;
     Captured r = run(c);
     assertEquals(ExitCodes.OK, r.exit(), r.err());
-    assertTrue(r.out().contains("v_480p"), r.out());
+    assertTrue(r.out().contains("480p"), r.out());
     assertTrue(r.out().contains("clip/master  [default]  after"), r.out());
     assertTrue(r.out().contains("thumbs  [default]  after clip/master"), r.out());
     assertTrue(Files.notExists(dir.resolve("out")));
@@ -130,7 +130,7 @@ class CommandsTest {
     Path file = Files.writeString(dir.resolve("batch.yaml"), BATCH);
     Captured r = run(runCommand(file));
     assertEquals(ExitCodes.OK, r.exit(), r.out() + r.err());
-    assertTrue(r.err().contains("pool 'cpu' is not configured") || r.out().contains("✓ clip/video-v_480p"), r.err());
+    assertTrue(r.err().contains("pool 'cpu' is not configured") || r.out().contains("✓ clip/video-480p"), r.err());
     assertTrue(r.out().contains("✓ thumbs"), r.out());
     assertTrue(r.out().contains("succeeded"), r.out());
     assertTrue(Files.readString(dir.resolve("out/clip/master.m3u8")).contains("RESOLUTION=854x480"));

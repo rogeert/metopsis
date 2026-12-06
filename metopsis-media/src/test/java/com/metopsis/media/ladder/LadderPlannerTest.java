@@ -20,7 +20,7 @@ class LadderPlannerTest {
     List<VideoRendition> r = LadderPlanner.plan(Ladder.standard(), video(1920, 1080, "25/1"), VideoCodec.H264);
     assertEquals(List.of("1920x1080", "1280x720", "852x480", "640x360"), sizes(r));
     VideoRendition top = r.getFirst();
-    assertEquals("v_1080p", top.name());
+    assertEquals("1080p", top.name());
     assertEquals(5000, top.bitrateKbps());
     assertEquals(5500, top.maxRateKbps());
     assertEquals(8250, top.bufferSizeKbps());
@@ -35,10 +35,18 @@ class LadderPlannerTest {
   }
 
   @Test
+  void renditionsAreNamedAfterTheQualityTheyFill() {
+    // 2.39:1 scope: each rendition fills its box's width, so it keeps the rung's name
+    List<VideoRendition> r = LadderPlanner.plan(Ladder.standard(), video(1920, 804, "24/1"), VideoCodec.H264);
+    assertEquals(List.of("1920x804", "1280x536", "854x356", "640x268"), sizes(r));
+    assertEquals(List.of("1080p", "720p", "480p", "360p"), r.stream().map(VideoRendition::name).toList());
+  }
+
+  @Test
   void inBetweenSourceGetsANativeTopRung() {
     List<VideoRendition> r = LadderPlanner.plan(Ladder.standard(), video(1600, 900, "24/1"), VideoCodec.H264);
     assertEquals(List.of("1600x900", "1280x720", "852x480", "640x360"), sizes(r));
-    assertEquals("v_900p", r.getFirst().name());
+    assertEquals("900p", r.getFirst().name());
     // 1080p budget scaled to the area actually used: 5000 * 1.44M / 2.07M
     assertEquals(3472, r.getFirst().bitrateKbps());
   }

@@ -6,7 +6,7 @@ import java.util.Objects;
 /**
  * A planned video rendition.
  *
- * @param name directory-safe name, e.g. {@code v_1080p}
+ * @param name the ladder rung's name, directory-safe, e.g. {@code 1080p} (folder {@code video/1080p})
  * @param bitrateKbps target average bitrate
  * @param maxRateKbps VBV peak rate
  * @param bufferSizeKbps VBV buffer size

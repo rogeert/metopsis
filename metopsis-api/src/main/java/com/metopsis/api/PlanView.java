@@ -7,8 +7,8 @@ import java.util.Objects;
  * An HLS packaging plan.
  *
  * @param key the job's key in the job file
- * @param audio rendition names, e.g. {@code a_ita}
- * @param subtitles rendition names, e.g. {@code s_ita}
+ * @param audio rendition names, e.g. {@code it}
+ * @param subtitles rendition names, e.g. {@code it} or {@code it-forced}
  */
 public record PlanView(
     String key,

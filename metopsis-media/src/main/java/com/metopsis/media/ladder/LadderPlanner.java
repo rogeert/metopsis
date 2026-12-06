@@ -49,6 +49,7 @@ public final class LadderPlanner {
     // Smallest boxes first, so the first rendition of a given size keeps the smallest budget.
     List<Rung> ascending = ladder.rungs().stream().sorted(Comparator.comparingLong(Rung::boxPixels)).toList();
     Set<String> sizes = new HashSet<>();
+    Set<String> taken = new HashSet<>();
     List<VideoRendition> renditions = new ArrayList<>();
     for (Rung rung : ascending) {
       double scale = Math.min(1.0, Math.min(rung.maxWidth() / displayWidth, rung.maxHeight() / displayHeight));
@@ -63,7 +64,7 @@ public final class LadderPlanner {
       int bufferSize = (int) Math.round(maxRate * BUFFER_FACTOR);
       renditions.add(
           new VideoRendition(
-              "v_" + height + "p",
+              rendition(rung, width, height, taken),
               width,
               height,
               bitrate,
@@ -82,6 +83,24 @@ public final class LadderPlanner {
         .filter(sar -> sar.numerator() > 0 && sar.numerator() != sar.denominator())
         .map(sar -> source.width() * sar.toDouble())
         .orElse((double) source.width());
+  }
+
+  /**
+   * The rendition's folder name ({@code video/720p}). A rendition that fills its rung's box in one
+   * dimension takes the rung's name: a 2.39:1 film in the 720p rung is 1280x536 but still "720p",
+   * the quality a viewer picks. A smaller native top rung (a 1600x900 source in the 1080p box) is
+   * named by its height, "900p", not after a quality it does not have. Made safe for file
+   * systems and unique.
+   */
+  private static String rendition(Rung rung, int width, int height, Set<String> taken) {
+    boolean fillsBox = width >= even(rung.maxWidth()) || height >= even(rung.maxHeight());
+    String base = fillsBox ? rung.name() : height + "p";
+    String safe = base.replaceAll("[^A-Za-z0-9_-]", "_");
+    String name = safe;
+    for (int n = 2; !taken.add(name); n++) {
+      name = safe + "-" + n;
+    }
+    return name;
   }
 
   /** Rounds down to an even number, minimum 2. */

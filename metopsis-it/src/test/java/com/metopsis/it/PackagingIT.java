@@ -96,7 +96,7 @@ class PackagingIT {
               }
             });
 
-    assertEquals(List.of("encode", "subtitle-s_ita", "playlist-s_ita", "master"), started);
+    assertEquals(List.of("encode", "subtitle-it", "playlist-it", "master"), started);
     String text = Files.readString(master);
     assertTrue(text.contains("RESOLUTION=1280x720"), text);
     assertTrue(text.contains("RESOLUTION=640x360"), text);
@@ -104,17 +104,27 @@ class PackagingIT {
     assertTrue(text.contains("LANGUAGE=\"it\",DEFAULT=YES"), text);
     assertTrue(text.contains("TYPE=SUBTITLES"), text);
 
-    for (String rendition : List.of("v_720p", "v_480p", "v_360p", "a_ita", "a_eng")) {
-      assertTrue(Files.readString(out.resolve(rendition).resolve("index.m3u8")).contains("#EXT-X-ENDLIST"), rendition);
+    // the original metopsis layout: video/<quality>, audio/<iso 639-1>, sub/<iso 639-1>
+    for (String rendition : List.of("video/720p", "video/480p", "video/360p", "audio/it", "audio/en")) {
+      Path dir = out.resolve(rendition);
+      String playlist = Files.readString(dir.resolve("playlist.m3u8"));
+      assertTrue(playlist.contains("#EXT-X-ENDLIST"), rendition);
+      assertTrue(playlist.contains("#EXT-X-MAP:URI=\"init.mp4\""), playlist);
+      assertTrue(playlist.contains("segment_00000.m4s"), playlist);
+      assertTrue(Files.exists(dir.resolve("init.mp4")), rendition);
+      assertTrue(Files.exists(dir.resolve("segment_00000.m4s")), rendition);
     }
-    String vtt = Files.readString(out.resolve("s_ita/subtitles.vtt"));
+    assertTrue(text.contains("URI=\"audio/it/playlist.m3u8\""), text);
+    assertTrue(text.contains("\nvideo/720p/playlist.m3u8"), text);
+    String vtt = Files.readString(out.resolve("sub/it/it.vtt"));
+    assertTrue(Files.readString(out.resolve("sub/it/playlist.m3u8")).contains("it.vtt"));
     assertTrue(vtt.startsWith("WEBVTT") && vtt.contains("Ciao, mondo"), vtt);
 
     // ffprobe can open the variant playlist: segments and init segment are consistent
-    ProbeResult variant = TestMedia.ffprobe().probe(out.resolve("v_480p/index.m3u8"));
+    ProbeResult variant = TestMedia.ffprobe().probe(out.resolve("video/480p/playlist.m3u8"));
     assertEquals(852, variant.primaryVideo().orElseThrow().width());
 
-    assertSegmentsAligned(out, List.of("v_720p", "v_480p", "v_360p"));
+    assertSegmentsAligned(out, List.of("video/720p", "video/480p", "video/360p"));
   }
 
   @Test
@@ -129,7 +139,7 @@ class PackagingIT {
     assertEquals(
         Files.readString(single.resolve("master.m3u8")),
         Files.readString(perRendition.resolve("master.m3u8")));
-    assertSegmentsAligned(perRendition, List.of("v_720p", "v_480p", "v_360p"));
+    assertSegmentsAligned(perRendition, List.of("video/720p", "video/480p", "video/360p"));
   }
 
   /** Every rendition must cut segments at the same timestamps, or ABR switching glitches. */
@@ -137,7 +147,7 @@ class PackagingIT {
     List<String> reference = null;
     for (String r : renditions) {
       List<String> durations =
-          Files.readAllLines(out.resolve(r).resolve("index.m3u8")).stream()
+          Files.readAllLines(out.resolve(r).resolve("playlist.m3u8")).stream()
               .filter(l -> l.startsWith("#EXTINF:"))
               .toList();
       assertTrue(durations.size() >= 3, r + " has " + durations);

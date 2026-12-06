@@ -13,7 +13,7 @@ import java.util.Optional;
  */
 public sealed interface PackagingStep {
 
-  /** Unique within the plan, e.g. {@code video-v_720p}. */
+  /** Unique within the plan, e.g. {@code video-720p}. */
   String id();
 
   String description();

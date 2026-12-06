@@ -43,16 +43,21 @@ import java.util.stream.Collectors;
  * Turns a probed source and an {@link HlsRequest} into an {@link HlsPlan}. Pure: no I/O, no
  * processes; everything it decides is visible in the plan.
  *
- * <p>Output layout (identical for both strategies):
+ * <p>Output layout, the one of the original metopsis (identical for both strategies):
  *
  * <pre>
  * out/master.m3u8
- * out/v_1080p/index.m3u8, init_*.mp4, seg_00000.m4s ...
- * out/a_ita/index.m3u8 ...          (one per audio track, shared by all video variants)
- * out/s_ita/index.m3u8, subtitles.vtt
+ * out/video/1080p/playlist.m3u8, init.mp4, segment_00000.m4s ...   (one per ladder rung)
+ * out/audio/it/playlist.m3u8, init.mp4, segment_00000.m4s ...      (one per audio track, ISO 639-1)
+ * out/sub/it/playlist.m3u8, it.vtt                                 (forced tracks: sub/it-forced)
  * </pre>
  *
- * FFmpeg writes the media playlists; the master playlist is written from the plan, so names,
+ * Every rendition is its own HLS output, also in single-pass, where one FFmpeg process decodes
+ * once and writes all of them. With one stream per output FFmpeg needs no {@code
+ * -var_stream_map}, so the fMP4 init segment keeps its plain name ({@code init.mp4}); several
+ * streams in one HLS output would get {@code init_0.mp4}, {@code init_1.mp4}, ...
+ *
+ * <p>FFmpeg writes the media playlists; the master playlist is written from the plan, so names,
  * languages, groups and {@code CODECS} are the same whichever strategy produced the media.
  */
 public final class HlsPlanner {
@@ -60,8 +65,12 @@ public final class HlsPlanner {
   static final String AUDIO_GROUP = "audio";
   static final String SUBTITLE_GROUP = "subs";
   private static final String AAC_CODECS = "mp4a.40.2";
-  private static final String MEDIA_PLAYLIST = "index.m3u8";
-  private static final String SUBTITLE_FILE = "subtitles.vtt";
+  static final String MEDIA_PLAYLIST = "playlist.m3u8";
+  static final String INIT_SEGMENT = "init.mp4";
+  static final String SEGMENT_PATTERN = "segment_%05d.";
+  static final String VIDEO_DIR = "video";
+  static final String AUDIO_DIR = "audio";
+  static final String SUBTITLE_DIR = "sub";
 
   private HlsPlanner() {}
 
@@ -110,8 +119,16 @@ public final class HlsPlanner {
 
   private record Context(HlsRequest request, VideoStream source, List<Filter> preprocess, Optional<Duration> duration) {
 
-    Path dir(String renditionName) {
-      return request.outputDirectory().resolve(renditionName);
+    Path dir(VideoRendition v) {
+      return request.outputDirectory().resolve(videoPath(v));
+    }
+
+    Path dir(AudioRendition a) {
+      return request.outputDirectory().resolve(audioPath(a));
+    }
+
+    Path dir(SubtitleRendition s) {
+      return request.outputDirectory().resolve(subtitlePath(s));
     }
 
     String sourceLabel() {
@@ -133,16 +150,16 @@ public final class HlsPlanner {
 
   // ---- strategies --------------------------------------------------------------------------------
 
+  /** One FFmpeg process: decode once, split, one HLS output per rendition. */
   private static PackagingStep singlePass(Context ctx, List<VideoRendition> video, List<AudioRendition> audio) {
-    HlsRequest request = ctx.request();
     List<FilterChain> chains = new ArrayList<>();
-    List<String> splitLabels = new ArrayList<>();
-    for (int i = 0; i < video.size(); i++) {
-      splitLabels.add("s" + i);
-    }
     if (video.size() == 1) {
       chains.add(scaledChain(ctx, FilterChain.from(ctx.sourceLabel()), ctx.preprocess(), video.getFirst(), "v0"));
     } else {
+      List<String> splitLabels = new ArrayList<>();
+      for (int i = 0; i < video.size(); i++) {
+        splitLabels.add("s" + i);
+      }
       FilterChain head = FilterChain.from(ctx.sourceLabel());
       for (Filter f : ctx.preprocess()) {
         head = head.then(f);
@@ -152,38 +169,17 @@ public final class HlsPlanner {
         chains.add(scaledChain(ctx, FilterChain.from(splitLabels.get(i)), List.of(), video.get(i), "v" + i));
       }
     }
-
-    Output output = Output.to(request.outputDirectory().resolve("%v").resolve(MEDIA_PLAYLIST));
+    FFmpegCommand command =
+        FFmpegCommand.create().global(ctx.global()).input(ctx.videoInput()).filterGraph(new FilterGraph(chains));
+    List<Path> dirs = new ArrayList<>();
     for (int i = 0; i < video.size(); i++) {
-      output = output.mapLabel("v" + i);
+      command = command.output(videoOutput(ctx, video.get(i), "v" + i));
+      dirs.add(ctx.dir(video.get(i)));
     }
     for (AudioRendition a : audio) {
-      output = output.map(StreamSpecifier.stream(0, a.streamIndex()));
+      command = command.output(audioOutput(ctx, a));
+      dirs.add(ctx.dir(a));
     }
-    output = videoEncoding(output, request, video);
-    if (!audio.isEmpty()) {
-      output = audioEncoding(output, request.audio());
-    }
-    List<String> streamMap = new ArrayList<>();
-    for (int i = 0; i < video.size(); i++) {
-      streamMap.add("v:" + i + ",name:" + video.get(i).name());
-    }
-    for (int i = 0; i < audio.size(); i++) {
-      streamMap.add("a:" + i + ",name:" + audio.get(i).name());
-    }
-    output =
-        hls(output, request, request.outputDirectory().resolve("%v"))
-            .option("-var_stream_map", String.join(" ", streamMap));
-
-    FFmpegCommand command =
-        FFmpegCommand.create()
-            .global(ctx.global())
-            .input(ctx.videoInput())
-            .filterGraph(new FilterGraph(chains))
-            .output(output);
-    List<Path> dirs = new ArrayList<>();
-    video.forEach(v -> dirs.add(ctx.dir(v.name())));
-    audio.forEach(a -> dirs.add(ctx.dir(a.name())));
     return new PackagingStep.Encode(
         "encode",
         "Encode " + video.size() + " video and " + audio.size() + " audio renditions in one pass",
@@ -194,59 +190,60 @@ public final class HlsPlanner {
         List.of());
   }
 
+  /** One FFmpeg process per rendition: independent steps, run in parallel by the job engine. */
   private static List<PackagingStep> perRendition(Context ctx, List<VideoRendition> video, List<AudioRendition> audio) {
-    HlsRequest request = ctx.request();
     List<PackagingStep> steps = new ArrayList<>();
     for (VideoRendition v : video) {
       FilterGraph graph = FilterGraph.of(scaledChain(ctx, FilterChain.from(ctx.sourceLabel()), ctx.preprocess(), v, "v"));
-      Output output =
-          hls(videoEncoding(Output.to(ctx.dir(v.name()).resolve(MEDIA_PLAYLIST)).mapLabel("v"), request, List.of(v)).disableAudio(),
-              request,
-              ctx.dir(v.name()));
       FFmpegCommand command =
-          FFmpegCommand.create().global(ctx.global()).input(ctx.videoInput()).filterGraph(graph).output(output);
+          FFmpegCommand.create().global(ctx.global()).input(ctx.videoInput()).filterGraph(graph).output(videoOutput(ctx, v, "v"));
       steps.add(
           new PackagingStep.Encode(
               "video-" + v.name(),
               "Encode video " + v.width() + "x" + v.height() + " @ " + v.bitrateKbps() + " kbps",
               PackagingStep.Kind.VIDEO,
               command,
-              List.of(ctx.dir(v.name())),
+              List.of(ctx.dir(v)),
               ctx.duration(),
               List.of()));
     }
     for (AudioRendition a : audio) {
-      Output output =
-          hls(audioEncoding(Output.to(ctx.dir(a.name()).resolve(MEDIA_PLAYLIST)).map(StreamSpecifier.stream(0, a.streamIndex())), request.audio())
-                  .disableVideo(),
-              request,
-              ctx.dir(a.name()));
       FFmpegCommand command =
-          FFmpegCommand.create()
-              .global(g -> g.withOverwrite(true))
-              .input(ctx.plainInput())
-              .output(output);
+          FFmpegCommand.create().global(g -> g.withOverwrite(true)).input(ctx.plainInput()).output(audioOutput(ctx, a));
       steps.add(
           new PackagingStep.Encode(
               "audio-" + a.name(),
               "Encode audio " + a.displayName(),
               PackagingStep.Kind.AUDIO,
               command,
-              List.of(ctx.dir(a.name())),
+              List.of(ctx.dir(a)),
               ctx.duration(),
               List.of()));
     }
     return steps;
   }
 
+  /** The HLS output of one video rendition, fed by filter label {@code label}. */
+  private static Output videoOutput(Context ctx, VideoRendition v, String label) {
+    Output output = videoEncoding(Output.to(ctx.dir(v).resolve(MEDIA_PLAYLIST)).mapLabel(label), ctx.request(), v);
+    return hls(output, ctx.request(), ctx.dir(v));
+  }
+
+  /** The HLS output of one audio track, taken straight from the input. */
+  private static Output audioOutput(Context ctx, AudioRendition a) {
+    Output output = audioEncoding(Output.to(ctx.dir(a).resolve(MEDIA_PLAYLIST)).map(StreamSpecifier.stream(0, a.streamIndex())), ctx.request().audio());
+    return hls(output, ctx.request(), ctx.dir(a));
+  }
+
   private static List<PackagingStep> subtitleSteps(Context ctx, SubtitleRendition s) {
-    Path dir = ctx.dir(s.name());
+    Path dir = ctx.dir(s);
+    String vtt = s.name() + ".vtt";
     FFmpegCommand extract =
         FFmpegCommand.create()
             .global(g -> g.withOverwrite(true))
             .input(ctx.plainInput())
             .output(
-                Output.to(dir.resolve(SUBTITLE_FILE))
+                Output.to(dir.resolve(vtt))
                     .map(StreamSpecifier.stream(0, s.streamIndex()))
                     .subtitleCodec("webvtt")
                     .format("webvtt"));
@@ -260,7 +257,7 @@ public final class HlsPlanner {
             "playlist-" + s.name(),
             "Write subtitle playlist " + s.name(),
             dir.resolve(MEDIA_PLAYLIST),
-            PlaylistWriter.write(MediaPlaylist.singleSegment(SUBTITLE_FILE, duration)),
+            PlaylistWriter.write(MediaPlaylist.singleSegment(vtt, duration)),
             List.of(encodeId)));
   }
 
@@ -278,24 +275,20 @@ public final class HlsPlanner {
     return c.then(Filters.setSampleAspectRatio("1")).to(outputLabel);
   }
 
-  private static Output videoEncoding(Output output, HlsRequest request, List<VideoRendition> video) {
+  private static Output videoEncoding(Output output, HlsRequest request, VideoRendition v) {
     HardwareProfile hw = request.hardware();
     Output o = hw.configureEncoder(output, request.codec());
-    for (int i = 0; i < video.size(); i++) {
-      VideoRendition v = video.get(i);
-      StreamSpecifier stream = StreamSpecifier.video(i);
-      o = o.bitrate(stream, v.bitrateKbps() + "k");
-      if (hw.supportsVbv(request.codec())) {
-        o = o.maxRate(stream, v.maxRateKbps() + "k").bufferSize(stream, v.bufferSizeKbps() + "k");
-      }
-      String levelName = v.level().name();
-      Optional<String> levelOption = hw.levelOption(request.codec());
-      if (levelOption.isPresent()) {
-        o = o.option(levelOption.get(), stream, levelName);
-      }
+    StreamSpecifier stream = StreamSpecifier.video(0);
+    o = o.bitrate(stream, v.bitrateKbps() + "k");
+    if (hw.supportsVbv(request.codec())) {
+      o = o.maxRate(stream, v.maxRateKbps() + "k").bufferSize(stream, v.bufferSizeKbps() + "k");
+    }
+    Optional<String> levelOption = hw.levelOption(request.codec());
+    if (levelOption.isPresent()) {
+      o = o.option(levelOption.get(), stream, v.level().name());
     }
     double segmentSeconds = request.segmentDuration().toMillis() / 1000.0;
-    long gop = Math.max(1, Math.round(video.getFirst().frameRate() * segmentSeconds));
+    long gop = Math.max(1, Math.round(v.frameRate() * segmentSeconds));
     return o.option("-g:v", Long.toString(gop))
         .option("-force_key_frames:v", "expr:gte(t,n_forced*" + seconds(request.segmentDuration()) + ")");
   }
@@ -308,15 +301,34 @@ public final class HlsPlanner {
         .audioSampleRate(audio.sampleRate());
   }
 
-  private static Output hls(Output output, HlsRequest request, Path segmentDirectory) {
+  private static Output hls(Output output, HlsRequest request, Path directory) {
     SegmentFormat format = request.segmentFormat();
-    return output
-        .format("hls")
-        .option("-hls_time", seconds(request.segmentDuration()))
-        .option("-hls_playlist_type", "vod")
-        .option("-hls_flags", "independent_segments")
-        .option("-hls_segment_type", format.ffmpegName())
-        .option("-hls_segment_filename", FilePaths.argument(segmentDirectory.resolve("seg_%05d." + format.extension())));
+    Output o =
+        output
+            .format("hls")
+            .option("-hls_time", seconds(request.segmentDuration()))
+            .option("-hls_playlist_type", "vod")
+            .option("-hls_flags", "independent_segments")
+            .option("-hls_segment_type", format.ffmpegName());
+    if (format == SegmentFormat.FMP4) {
+      // relative to the playlist's directory; the default name, spelled out because the layout
+      // depends on it
+      o = o.option("-hls_fmp4_init_filename", INIT_SEGMENT);
+    }
+    return o.option("-hls_segment_filename", FilePaths.argument(directory.resolve(SEGMENT_PATTERN + format.extension())));
+  }
+
+  /** Where a rendition lives under the output directory, with {@code /}: also its URI in the master. */
+  static String videoPath(VideoRendition v) {
+    return VIDEO_DIR + "/" + v.name();
+  }
+
+  static String audioPath(AudioRendition a) {
+    return AUDIO_DIR + "/" + a.name();
+  }
+
+  static String subtitlePath(SubtitleRendition s) {
+    return SUBTITLE_DIR + "/" + s.name();
   }
 
   private static String seconds(Duration duration) {
@@ -358,7 +370,7 @@ public final class HlsPlanner {
           a.header().title().or(() -> iso3.flatMap(Languages::displayName)).orElse("Audio " + (i + 1));
       renditions.add(
           new AudioRendition(
-              unique("a_" + iso3.orElse(Integer.toString(i + 1)), names),
+              unique(folderName(iso3).orElse(Integer.toString(i + 1)), names),
               a.index(),
               iso3.flatMap(Languages::toRfc5646),
               uniqueDisplay(display, displayNames),
@@ -396,7 +408,7 @@ public final class HlsPlanner {
               + (forced ? " (forced)" : "");
       renditions.add(
           new SubtitleRendition(
-              unique("s_" + iso3.orElse(Integer.toString(ordinal)) + (forced ? "_forced" : ""), names),
+              unique(folderName(iso3).orElse(Integer.toString(ordinal)) + (forced ? "-forced" : ""), names),
               s.index(),
               iso3.flatMap(Languages::toRfc5646),
               uniqueDisplay(display, displayNames),
@@ -405,11 +417,17 @@ public final class HlsPlanner {
     return renditions;
   }
 
+  /** The folder of a language: ISO 639-1 ({@code ita} → {@code it}), else the tag as found. */
+  private static Optional<String> folderName(Optional<String> language) {
+    return language.map(l -> Languages.toRfc5646(l).orElse(l.toLowerCase(Locale.ROOT)));
+  }
+
+  /** A folder name: safe on every file system, and {@code it-2} for a second {@code it}. */
   private static String unique(String base, Set<String> taken) {
     String safe = base.replaceAll("[^A-Za-z0-9_-]", "_");
     String name = safe;
     for (int n = 2; !taken.add(name); n++) {
-      name = safe + "_" + n;
+      name = safe + "-" + n;
     }
     return name;
   }
@@ -430,12 +448,12 @@ public final class HlsPlanner {
     for (AudioRendition a : audio) {
       renditions.add(
           Rendition.audio(AUDIO_GROUP, a.displayName(), a.language(), a.isDefault(), request.audio().channels(),
-              a.name() + "/" + MEDIA_PLAYLIST));
+              audioPath(a) + "/" + MEDIA_PLAYLIST));
     }
     for (SubtitleRendition s : subtitles) {
       renditions.add(
           Rendition.subtitles(SUBTITLE_GROUP, s.displayName(), s.language(), false, s.forced(),
-              s.name() + "/" + MEDIA_PLAYLIST));
+              subtitlePath(s) + "/" + MEDIA_PLAYLIST));
     }
     boolean vbv = request.hardware().supportsVbv(request.codec());
     long audioBps = audio.isEmpty() ? 0 : request.audio().bitrateKbps() * 1000L;
@@ -449,7 +467,7 @@ public final class HlsPlanner {
       }
       variants.add(
           new VariantStream(
-              v.name() + "/" + MEDIA_PLAYLIST,
+              videoPath(v) + "/" + MEDIA_PLAYLIST,
               peakVideoBps + audioBps,
               OptionalLong.of(v.bitrateKbps() * 1000L + audioBps),
               codecs,

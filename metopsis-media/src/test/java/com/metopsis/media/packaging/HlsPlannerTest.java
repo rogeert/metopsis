@@ -44,7 +44,7 @@ class HlsPlannerTest {
     HlsPlan plan = HlsPlanner.plan(movie(), HlsRequest.of(SRC, OUT));
 
     assertEquals(
-        List.of("encode", "subtitle-s_ita", "playlist-s_ita", "subtitle-s_ita_forced", "playlist-s_ita_forced", "master"),
+        List.of("encode", "subtitle-it", "playlist-it", "subtitle-it-forced", "playlist-it-forced", "master"),
         plan.steps().stream().map(PackagingStep::id).toList());
 
     PackagingStep.Encode encode = assertInstanceOf(PackagingStep.Encode.class, plan.steps().getFirst());
@@ -57,14 +57,24 @@ class HlsPlannerTest {
             + "[s2]scale=w=852:h=480,format=yuv420p,setsar=1[v2];"
             + "[s3]scale=w=640:h=360,format=yuv420p,setsar=1[v3]",
         graph);
+    assertFalse(args.contains("-var_stream_map"));
+    String line = String.join(" ", args);
+    // one HLS output per rendition, in plan order: 4 video, then the audio tracks
     assertEquals(
-        "v:0,name:v_1080p v:1,name:v_720p v:2,name:v_480p v:3,name:v_360p a:0,name:a_eng a:1,name:a_ita",
-        args.get(args.indexOf("-var_stream_map") + 1));
-    assertTrue(String.join(" ", args).contains("-map 0:1 -map 0:2"));
-    assertTrue(String.join(" ", args).contains("-c:v libx264 -preset medium -profile:v high -forced-idr 1"));
-    assertTrue(String.join(" ", args).contains("-b:v:0 5000k -maxrate:v:0 5500k -bufsize:v:0 8250k -level:v:0 4.0"));
-    assertTrue(String.join(" ", args).contains("-g:v 144 -force_key_frames:v expr:gte(t,n_forced*6)"));
-    assertEquals(FilePaths.argument(OUT.resolve("%v/index.m3u8")), args.getLast());
+        List.of("video/1080p", "video/720p", "video/480p", "video/360p", "audio/en", "audio/it").stream()
+            .map(d -> FilePaths.argument(OUT.resolve(d).resolve("playlist.m3u8")))
+            .toList(),
+        args.stream().filter(a -> a.endsWith("playlist.m3u8")).toList());
+    assertTrue(line.contains("-map [v1] -c:v libx264 -preset medium -profile:v high -forced-idr 1"), line);
+    assertTrue(line.contains("-b:v:0 5000k -maxrate:v:0 5500k -bufsize:v:0 8250k -level:v:0 4.0"), line);
+    assertTrue(line.contains("-g:v 144 -force_key_frames:v expr:gte(t,n_forced*6)"), line);
+    assertTrue(line.contains("-map 0:1 -c:a aac"), line);
+    assertTrue(line.contains(
+        "-hls_segment_type fmp4 -hls_fmp4_init_filename init.mp4 -hls_segment_filename "
+            + FilePaths.argument(OUT.resolve("audio/it/segment_%05d.m4s"))), line);
+    assertEquals(6, args.stream().filter("-hls_fmp4_init_filename"::equals).count());
+    assertEquals(List.of(OUT.resolve("video/1080p"), OUT.resolve("video/720p"), OUT.resolve("video/480p"),
+        OUT.resolve("video/360p"), OUT.resolve("audio/en"), OUT.resolve("audio/it")), encode.directories());
   }
 
   @Test
@@ -75,9 +85,9 @@ class HlsPlannerTest {
 
     List<String> args =
         ((PackagingStep.Encode) HlsPlanner.plan(movie(), request).steps().getFirst()).command().toArguments();
-    Path dir = request.outputDirectory().resolve("%v");
-    assertEquals(FilePaths.argument(dir.resolve("seg_%05d.m4s")), args.get(args.indexOf("-hls_segment_filename") + 1));
-    assertEquals(FilePaths.argument(dir.resolve("index.m3u8")), args.getLast());
+    Path dir = request.outputDirectory().resolve("audio/it");
+    assertEquals(FilePaths.argument(dir.resolve("segment_%05d.m4s")), args.get(args.lastIndexOf("-hls_segment_filename") + 1));
+    assertEquals(FilePaths.argument(dir.resolve("playlist.m3u8")), args.getLast());
   }
 
   @Test
@@ -86,12 +96,12 @@ class HlsPlannerTest {
     String master = PlaylistWriter.write(plan.masterPlaylist());
 
     assertTrue(master.contains(
-        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Italian\",LANGUAGE=\"it\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"a_ita/index.m3u8\""),
+        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Italian\",LANGUAGE=\"it\",DEFAULT=YES,AUTOSELECT=YES,CHANNELS=\"2\",URI=\"audio/it/playlist.m3u8\""),
         master);
     assertTrue(master.contains("NAME=\"English\",LANGUAGE=\"en\",DEFAULT=NO"), master);
     assertTrue(master.contains("NAME=\"Italian (forced)\",LANGUAGE=\"it\",DEFAULT=NO,AUTOSELECT=YES,FORCED=YES"), master);
     assertTrue(master.contains(
-        "#EXT-X-STREAM-INF:BANDWIDTH=5628000,AVERAGE-BANDWIDTH=5128000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x1080,FRAME-RATE=23.976,AUDIO=\"audio\",SUBTITLES=\"subs\"\nv_1080p/index.m3u8"),
+        "#EXT-X-STREAM-INF:BANDWIDTH=5628000,AVERAGE-BANDWIDTH=5128000,CODECS=\"avc1.640028,mp4a.40.2\",RESOLUTION=1920x1080,FRAME-RATE=23.976,AUDIO=\"audio\",SUBTITLES=\"subs\"\nvideo/1080p/playlist.m3u8"),
         master);
     assertEquals(4, plan.masterPlaylist().variants().size());
     assertEquals(List.of("master"), plan.steps().stream().filter(s -> s.dependsOn().size() == 5).map(PackagingStep::id).toList());
@@ -110,23 +120,26 @@ class HlsPlannerTest {
     HlsPlan plan =
         HlsPlanner.plan(movie(), HlsRequest.of(SRC, OUT).withStrategy(PackagingStrategy.PER_RENDITION).withSubtitles(false));
     assertEquals(
-        List.of("video-v_1080p", "video-v_720p", "video-v_480p", "video-v_360p", "audio-a_eng", "audio-a_ita", "master"),
+        List.of("video-1080p", "video-720p", "video-480p", "video-360p", "audio-en", "audio-it", "master"),
         plan.steps().stream().map(PackagingStep::id).toList());
     plan.steps().stream().filter(s -> !s.id().equals("master")).forEach(s -> assertTrue(s.dependsOn().isEmpty()));
 
     PackagingStep.Encode v720 = (PackagingStep.Encode) plan.steps().get(1);
     List<String> args = v720.command().toArguments();
     assertEquals("[0:0]scale=w=1280:h=720,format=yuv420p,setsar=1[v]", args.get(args.indexOf("-filter_complex") + 1));
-    assertTrue(args.contains("-an"));
+    assertFalse(args.contains("-c:a"), "explicit mapping: the video step carries no audio");
     assertFalse(args.contains("-var_stream_map"));
-    assertEquals(FilePaths.argument(OUT.resolve("v_720p/index.m3u8")), args.getLast());
+    assertEquals("[v]", args.get(args.indexOf("-map") + 1));
+    assertTrue(String.join(" ", args).contains("-hls_fmp4_init_filename init.mp4 -hls_segment_filename "
+        + FilePaths.argument(OUT.resolve("video/720p/segment_%05d.m4s"))));
+    assertEquals(FilePaths.argument(OUT.resolve("video/720p/playlist.m3u8")), args.getLast());
   }
 
   @Test
   void audioLanguageFilter() {
     HlsPlan plan =
         HlsPlanner.plan(movie(), HlsRequest.of(SRC, OUT).withAudio(AudioSettings.defaults().withLanguages("it")));
-    assertEquals(List.of("a_ita"), plan.audio().stream().map(AudioRendition::name).toList());
+    assertEquals(List.of("it"), plan.audio().stream().map(AudioRendition::name).toList());
     assertTrue(plan.audio().getFirst().isDefault());
   }
 

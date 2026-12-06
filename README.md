@@ -80,6 +80,16 @@ HlsPackager.of(ffmpeg).run(plan);
   so zero-copy GPU pipelines cannot be broken by a stray `-pix_fmt` or CPU filter.
 - **Both strategies produce identical output** (`master.m3u8` byte-for-byte, same layout), with key
   frames forced on segment boundaries so renditions stay aligned.
+- **Output layout** (as in the original metopsis):
+
+  ```
+  out/master.m3u8
+  out/video/720p/playlist.m3u8, init.mp4, segment_00000.m4s ...
+  out/audio/it/…   out/audio/en/…
+  out/sub/it/playlist.m3u8, it.vtt      (forced: sub/it-forced)
+  ```
+
+  Each rendition is its own HLS output, also in single pass (one decode, split, N outputs).
 - **The master playlist is written from the plan**, not by FFmpeg: language tags, display names,
   default/forced flags, audio and subtitle groups are consistent and include WebVTT subtitles.
 

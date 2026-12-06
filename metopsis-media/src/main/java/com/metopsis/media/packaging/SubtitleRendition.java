@@ -6,7 +6,7 @@ import java.util.Optional;
 /**
  * A planned WebVTT subtitle rendition.
  *
- * @param name directory-safe name, e.g. {@code s_ita} or {@code s_ita_forced}
+ * @param name directory-safe name, e.g. {@code it} or {@code it-forced} (folder {@code sub/it})
  * @param streamIndex absolute index of the source stream
  * @param forced forced-narrative track (foreign dialogue only)
  */
