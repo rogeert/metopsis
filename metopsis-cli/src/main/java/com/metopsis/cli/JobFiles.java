@@ -51,9 +51,10 @@ final class JobFiles {
 
   /** What would run: plans, then the job graph in execution order. */
   static void describe(JobFileCompiler.Compilation compilation, PrintStream out) {
+    Glyphs glyphs = Glyphs.forStream(out);
     for (Map.Entry<String, HlsPlan> entry : compilation.plans().entrySet()) {
       HlsPlan plan = entry.getValue();
-      out.println("hls " + entry.getKey() + ": " + plan.request().source().getFileName() + " → " + plan.request().outputDirectory()
+      out.println("hls " + entry.getKey() + ": " + plan.request().source().getFileName() + " " + glyphs.arrow() + " " + plan.request().outputDirectory()
           + "  (" + plan.request().hardware().name() + ", " + plan.request().codec() + ", "
           + plan.request().strategy().name().toLowerCase(java.util.Locale.ROOT).replace('_', '-') + ")");
       for (VideoRendition v : plan.video()) {

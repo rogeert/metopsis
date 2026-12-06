@@ -37,6 +37,7 @@ final class ProgressView {
 
   private final PrintStream out;
   private final Mode mode;
+  private final Glyphs glyphs;
   private final Map<String, Job> jobs = new LinkedHashMap<>();
   private final Map<String, Long> lastLine = new ConcurrentHashMap<>();
   private int liveLines;
@@ -45,6 +46,11 @@ final class ProgressView {
   ProgressView(PrintStream out, Mode mode) {
     this.out = out;
     this.mode = mode;
+    this.glyphs = Glyphs.forStream(out);
+  }
+
+  Glyphs glyphs() {
+    return glyphs;
   }
 
   synchronized void start(List<Job> submitted) {
@@ -82,12 +88,12 @@ final class ProgressView {
     jobs.put(key, job);
     String line =
         switch (event) {
-          case JobEvent.Started e -> mode == Mode.QUIET ? null : "▶ " + key + attempt(job);
-          case JobEvent.Succeeded e -> mode == Mode.QUIET ? null : "✓ " + key + "  " + elapsed(job);
-          case JobEvent.Retrying e -> "↻ " + key + "  attempt " + job.attempt() + " failed, retrying: " + job.error().orElse("");
-          case JobEvent.Failed e -> "✗ " + key + "  " + job.error().orElse("failed");
-          case JobEvent.Cancelled e -> "■ " + key + "  cancelled";
-          case JobEvent.Skipped e -> mode == Mode.QUIET ? null : "– " + key + "  skipped: " + job.error().orElse("");
+          case JobEvent.Started e -> mode == Mode.QUIET ? null : glyphs.started() + " " + key + attempt(job);
+          case JobEvent.Succeeded e -> mode == Mode.QUIET ? null : glyphs.succeeded() + " " + key + "  " + elapsed(job);
+          case JobEvent.Retrying e -> glyphs.retrying() + " " + key + "  attempt " + job.attempt() + " failed, retrying: " + job.error().orElse("");
+          case JobEvent.Failed e -> glyphs.failed() + " " + key + "  " + job.error().orElse("failed");
+          case JobEvent.Cancelled e -> glyphs.cancelled() + " " + key + "  cancelled";
+          case JobEvent.Skipped e -> mode == Mode.QUIET ? null : glyphs.skipped() + " " + key + "  skipped: " + job.error().orElse("");
           case JobEvent.Progressed e -> mode == Mode.LINES ? throttledProgress(key, job) : null;
           case JobEvent.Submitted e -> null;
           case JobEvent.Queued e -> null;
@@ -124,7 +130,7 @@ final class ProgressView {
       switch (j.status()) {
         case RUNNING -> {
           running++;
-          lines.add(String.format(Locale.ROOT, "  %-30s %s %s", truncate(key(j), 30), bar(j), j.progress().flatMap(p -> p.detail()).orElse("")));
+          lines.add(String.format(Locale.ROOT, "  %-30s %s %s", truncate(key(j), 30, glyphs.ellipsis()), bar(j), j.progress().flatMap(p -> p.detail()).orElse("")));
         }
         case WAITING, QUEUED -> waiting++;
         default -> done++;
@@ -143,13 +149,13 @@ final class ProgressView {
     }
   }
 
-  private static String bar(Job job) {
+  private String bar(Job job) {
     double pct = job.progress().flatMap(p -> p.percent().isPresent() ? java.util.Optional.of(p.percent().getAsDouble()) : java.util.Optional.empty()).orElse(-1.0);
     if (pct < 0) {
-      return "[" + " ".repeat(BAR_WIDTH) + "]   …  ";
+      return "[" + " ".repeat(BAR_WIDTH) + "]  " + glyphs.ellipsis() + "  ";
     }
     int filled = (int) Math.round(pct / 100 * BAR_WIDTH);
-    return "[" + "█".repeat(filled) + "░".repeat(BAR_WIDTH - filled) + "] " + String.format(Locale.ROOT, "%5.1f%%", pct);
+    return "[" + glyphs.barFull().repeat(filled) + glyphs.barEmpty().repeat(BAR_WIDTH - filled) + "] " + String.format(Locale.ROOT, "%5.1f%%", pct);
   }
 
   private String throttledProgress(String key, Job job) {
@@ -180,7 +186,7 @@ final class ProgressView {
     return Durations.clock(d);
   }
 
-  private static String truncate(String s, int max) {
-    return s.length() <= max ? s : "…" + s.substring(s.length() - max + 1);
+  private static String truncate(String s, int max, String ellipsis) {
+    return s.length() <= max ? s : ellipsis + s.substring(s.length() - max + ellipsis.length());
   }
 }

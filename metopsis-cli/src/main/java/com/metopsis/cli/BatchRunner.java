@@ -48,7 +48,7 @@ final class BatchRunner {
       view.start(jobs);
       Thread hook = Thread.ofPlatform().name("metopsis-cli-interrupt").unstarted(() -> {
         interrupted.set(true);
-        view.note("interrupted: cancelling running jobs…");
+        view.note("interrupted: cancelling running jobs" + view.glyphs().ellipsis());
         jobs.forEach(j -> engine.cancel(j.id()));
         awaitAll(engine, jobs, CANCEL_WAIT);
         view.stop();

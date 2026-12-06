@@ -13,6 +13,7 @@ import com.metopsis.core.command.Output;
 import com.metopsis.core.command.StreamSpecifier;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -80,12 +81,17 @@ class CommandsTest {
   record Captured(int exit, String out, String err) {}
 
   private static Captured run(RunCommand command) throws Exception {
+    return run(command, StandardCharsets.UTF_8);
+  }
+
+  /** Runs with stdout/stderr encoded in {@code charset}, as a console with that code page would. */
+  private static Captured run(RunCommand command, Charset charset) throws Exception {
     ByteArrayOutputStream out = new ByteArrayOutputStream();
     ByteArrayOutputStream err = new ByteArrayOutputStream();
-    command.out = new PrintStream(out, true, StandardCharsets.UTF_8);
-    command.err = new PrintStream(err, true, StandardCharsets.UTF_8);
+    command.out = new PrintStream(out, true, charset);
+    command.err = new PrintStream(err, true, charset);
     int exit = command.call();
-    return new Captured(exit, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
+    return new Captured(exit, out.toString(charset), err.toString(charset));
   }
 
   private static RunCommand runCommand(Path file) {
@@ -106,6 +112,17 @@ class CommandsTest {
     assertTrue(r.out().contains("clip/master  [default]  after"), r.out());
     assertTrue(r.out().contains("thumbs  [default]  after clip/master"), r.out());
     assertTrue(Files.notExists(dir.resolve("out")));
+  }
+
+  @Test
+  void legacyCodePageConsolesGetAsciiSymbols() throws Exception {
+    Path file = Files.writeString(dir.resolve("ascii.yaml"), BATCH);
+    RunCommand c = runCommand(file);
+    c.dryRun = true;
+    Captured r = run(c, Charset.forName("windows-1252"));
+    assertEquals(ExitCodes.OK, r.exit(), r.err());
+    assertTrue(r.out().contains("clip.mp4 -> "), r.out());
+    assertTrue(!r.out().contains("?"), r.out());
   }
 
   @Test

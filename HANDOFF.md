@@ -43,7 +43,7 @@ deliberately **not** ported; see §5 for why.
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
 Size: ~13k lines of Java. Test counts (2026-12-06, `mvn verify` green): core 36 (4 skipped on
-Windows, see §3), hls 3, media 23, jobs 15, jobs-spec 10, cli 5 (real FFmpeg), integration 15.
+Windows, see §3), hls 3, media 23, jobs 15, jobs-spec 10, cli 8 (real FFmpeg), integration 15.
 
 ---
 
@@ -89,8 +89,8 @@ Phases 0–5 were written in browser sessions (JDK 21, FFmpeg 6.1, no Maven Cent
 5. Plugin/dependency versions resolve, but nobody checked for newer ones
    (`mvn versions:display-dependency-updates versions:display-plugin-updates`).
 
-**Known rough edges (not fixed yet):** the CLI prints `✓ ✗ → …`; on a Windows console whose code
-page is not UTF-8 (and when piped) they come out as `?`.
+CLI symbols (`✓ ✗ → …`) fall back to ASCII (`OK FAIL -> ...`) when the output charset cannot
+encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-cli.
 
 ---
 
@@ -174,8 +174,7 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
 2. ~~CLI dry run + picocli parsing with the shaded jar~~ — done 2026-12-06.
 3. If you have an NVIDIA/Intel GPU: `HlsLadderExample <in> <out> nvenc` (and `hevc`) to validate
    the hardware option names. Fix in `metopsis-media/.../hardware/*`.
-4. CLI glyph fallback for non-UTF-8 consoles (§3 "rough edges"); make `ProcessExecutionTest`
-   runnable on Windows or get the Linux CI running.
+4. Make `ProcessExecutionTest` runnable on Windows or get the Linux CI running.
 
 ### 7.1 Phase 6: server (`metopsis-api`, `-spring-boot-starter`, `-server`)
 - Spring Boot 4.x, Jackson 3 (`tools.jackson`), jakarta.validation on DTOs/config properties.
