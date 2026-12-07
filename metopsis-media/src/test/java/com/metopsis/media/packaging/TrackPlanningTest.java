@@ -62,6 +62,45 @@ class TrackPlanningTest {
   }
 
   @Test
+  void aPackageTakesExactlyThePickedTracksOfEachKind() {
+    var source =
+        probe(
+            Duration.ofMinutes(45),
+            video(1920, 1080, "24/1"),
+            audio(1, "ita", true),
+            audio(2, "eng", false),
+            audio(3, "ita", false),
+            subtitle(4, "subrip", "eng", false),
+            subtitle(5, "hdmv_pgs_subtitle", "eng", false),
+            subtitle(6, "subrip", "ita", true));
+    HlsRequest request = HlsRequest.of(DUB, PKG).withPicks(TrackPicks.none().withVideo(1).withAudio(List.of(3, 1)).withSubtitles(List.of(3)));
+    HlsPlan plan = HlsPlanner.plan(source, request);
+    assertEquals(List.of(1, 3), plan.audio().stream().map(AudioRendition::streamIndex).toList(), "in source order; English left out");
+    assertEquals(List.of("it", "it-2"), plan.audio().stream().map(AudioRendition::name).toList());
+    assertEquals(List.of(true, false), plan.audio().stream().map(AudioRendition::isDefault).toList(), "the source's default, being picked");
+    assertEquals(List.of(6), plan.subtitles().stream().map(SubtitleRendition::streamIndex).toList());
+    assertEquals(List.of("it-forced"), plan.subtitles().stream().map(SubtitleRendition::name).toList());
+
+    // without the source's default among the picks, the first picked one is the default
+    HlsPlan english = HlsPlanner.plan(source, HlsRequest.of(DUB, PKG).withPicks(TrackPicks.none().withAudio(List.of(2))));
+    assertTrue(english.audio().getFirst().isDefault());
+
+    assertEquals(
+        "Subtitle track 2 (hdmv_pgs_subtitle) is bitmap-based and cannot become WebVTT",
+        assertThrows(MediaPlanningException.class, () -> HlsPlanner.plan(source, request.withPicks(TrackPicks.none().withSubtitles(List.of(2)))))
+            .getMessage());
+    assertEquals(
+        "The source has 1 video track; track 2 does not exist",
+        assertThrows(MediaPlanningException.class, () -> HlsPlanner.plan(source, request.withPicks(TrackPicks.none().withVideo(2)))).getMessage());
+    assertThrows(IllegalArgumentException.class, () -> HlsRequest.of(DUB, PKG).withVideo(false).withPicks(TrackPicks.none().withVideo(1)));
+    assertThrows(IllegalArgumentException.class, () -> new TrackPicks(java.util.OptionalInt.empty(), List.of(1, 1), List.of()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> HlsRequest.of(DUB, PKG).withAudio(new AudioSettings(128, 2, 48000, Set.of("ita"))).withPicks(TrackPicks.none().withAudio(List.of(1))),
+        "by track or by language, not both");
+  }
+
+  @Test
   void aNewPackageNeedsVideoOrAudio() {
     assertThrows(
         IllegalArgumentException.class, () -> HlsRequest.of(SRT, PKG).withContents(Set.of(HlsContent.SUBTITLES)));

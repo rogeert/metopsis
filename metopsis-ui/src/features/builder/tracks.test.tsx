@@ -119,6 +119,17 @@ describe("checks mirror the server parser", () => {
     expect(found.filter((m) => m.includes("jobs.1."))).toEqual([]);
   });
 
+  it("takes the picked tracks of a package, by track or by language but not both", () => {
+    const picked = `${HEADER}jobs:
+  - id: s
+    task: { type: hls, input: a, output: b, video: { track: 2 }, audio: { tracks: [1, 3] }, subtitles: { tracks: [2] } }
+`;
+    expect(messages(picked)).toEqual([]);
+    expect(messages(picked.replace("tracks: [1, 3] }", "tracks: [1, 3], languages: [ita] }"))).toContain(
+      "error: Choose audio by track or by language, not both @ jobs.0.task.audio.tracks",
+    );
+  });
+
   it("compares track folders ignoring case, and reads null as absent, like the server", () => {
     const found = messages(`${HEADER}jobs:
   - id: stream

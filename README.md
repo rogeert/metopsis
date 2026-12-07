@@ -160,7 +160,7 @@ See [`examples/jobs/movie.yaml`](examples/jobs/movie.yaml) and
 
 | Type | What it does |
 |---|---|
-| `hls` | a new package, expanded into one job per plan step; `video: false` makes it audio only, `audio: false` / `subtitles: false` leave those out |
+| `hls` | a new package, expanded into one job per plan step; `video: false` makes it audio only, `audio: false` / `subtitles: false` leave those out; `video: { track: 2 }`, `audio: { tracks: [1, 3] }`, `subtitles: { tracks: [2] }` take exactly those tracks (1 is the first of its kind) |
 | `hls-audio` | adds the audio of a file (a dub, a commentary) to an existing package: `audio/<name>/` plus the master updated in place |
 | `hls-subtitles` | adds text subtitles (an `.srt`/`.ass` file, or a file's subtitle tracks) as WebVTT: `sub/<name>/` |
 | `extract` | one stream of a file (`stream:` its index) to a file of its own; the extension picks the format: `.mka`/`.ac3`/`.m4a` audio, `.srt`/`.vtt`/`.ass` text subtitles, `.sup` PGS, `.mkv`/`.mp4` video. Copied, or `codec: aac` |
@@ -227,7 +227,8 @@ while visible: they have no stream).
   a whole group. Filters live in the URL, so a view can be shared.
 - **Job**: state, progress, error, timings, the FFmpeg command, the log tail, and the batch's
   dependency graph.
-- **Jobs board** (`/jobs?view=board`): the running batches as live graphs: each job's state,
+- **Jobs board** (`/jobs?view=board`): the running batches as live graphs (one batch fills the
+  page): each job's state,
   progress and pool on its node, arrows into running jobs animated, a failure visible where it
   stopped its batch; finished batches stay ten minutes, or on demand.
 - **Job builder** (`/submit`): forms and YAML edit the same job file, side by side or alone.
@@ -244,10 +245,12 @@ while visible: they have no stream).
   (codec, language, channels, resolution, default/forced, text or image subtitles). What the file
   is, a movie or an episode, is guessed from its name and folders (`Show.S01E03…`,
   `Movies/Title (2016)/…`) and can be corrected; the server places it in the library
-  (`shows/Show/s01/e03/hls/`, configurable per server and per job). For each stream choose
-  **Package** (a track of the title's HLS package, each track a job of its own, named apart from
-  the tracks the package already has) and/or **File** (extracted next to the package:
-  `Show - S01E03.it.mka`). Submit the batch, or open it in the builder to tune and dry-run it.
+  (`shows/Show/s01/e03/hls/`, configurable per server and per job). **Package for streaming**:
+  pick the video, the audio tracks and the subtitle tracks that go in, made as **one job** (one
+  pass over the source) or **a job per track** (each can fail or be retried alone); tracks added
+  to a package that is already there are named apart from its own. **Extract to files**: any
+  stream next to the package (`Show - S01E03.it.mka`). Submit the batch, or open it in the builder
+  to tune and dry-run it.
 - **Ctrl+K**: commands of the current page, navigation, and jobs by name.
 - **Pools**: permits in use per pool.
 

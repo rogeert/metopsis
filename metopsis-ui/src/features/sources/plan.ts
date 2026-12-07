@@ -2,27 +2,53 @@ import { Document } from "yaml";
 import type { SourceView, StreamView, TitleView } from "@/api/types";
 
 /**
- * What the Sources page makes of a source: for each stream the user picked, a job of the batch.
+ * What the Sources page makes of a source: the package (its video, audio and subtitle tracks,
+ * picked), and files extracted from single streams.
  *
- * - video into the package: an `hls` job writing the package (video only; the tracks join it);
- * - audio or text subtitles into the package: an `hls-audio` / `hls-subtitles` job adding one
- *   track (`track:` its position), named apart from the package's other tracks, waiting for the
- *   package job when there is one;
- * - any stream to a file: an `extract` job (`stream:` its index) writing next to the package.
+ * The package is made either as **one job** (an `hls` job taking the picked tracks:
+ * `video: { track }`, `audio: { tracks }`, `subtitles: { tracks }`; the source is decoded once) or
+ * as **one job per track**: an `hls` job for the video (or the first audio track of an
+ * audio-only package), then an `hls-audio` / `hls-subtitles` job per other track (`track:` its
+ * position), named apart from the package's other tracks and waiting for the package job. Adding
+ * to a package that already exists is always one job per track. Each file is an `extract` job
+ * (`stream:` its index) writing next to the package.
  *
  * Pure, so the batch a selection produces is unit-tested; the server checks it again when it is
  * submitted (or dry-run in the builder).
  */
 
-/** What to do with one stream. */
-export interface StreamChoice {
-  hls: boolean;
-  /** A {@link FileOption} id, or null for no file. */
-  file: string | null;
+/** How the package is made: one `hls` job, or a job per track. */
+export type PackageMode = "one" | "tracks";
+
+/** The package: which track of each kind goes in (stream indexes), and how it is made. */
+export interface PackageChoice {
+  enabled: boolean;
+  mode: PackageMode;
+  video: number | null;
+  audio: number[];
+  subtitles: number[];
 }
 
-/** By stream index. */
-export type Choices = Record<number, StreamChoice>;
+/** What to make of a source: the package, and a {@link FileOption} id per stream to extract. */
+export interface Selection {
+  package: PackageChoice;
+  files: Record<number, string | null>;
+}
+
+/** Packaging off, with everything that can go in picked for when it is turned on. */
+export function defaultSelection(source: SourceView): Selection {
+  const video = source.streams.find((s) => s.kind === "VIDEO" && s.packageable);
+  return {
+    package: {
+      enabled: false,
+      mode: "one",
+      video: video?.index ?? null,
+      audio: source.streams.filter((s) => s.kind === "AUDIO").map((s) => s.index),
+      subtitles: source.streams.filter((s) => s.kind === "SUBTITLE" && s.packageable).map((s) => s.index),
+    },
+    files: {},
+  };
+}
 
 export interface FileOption {
   id: string;
@@ -155,75 +181,145 @@ function trackFolderBase(stream: StreamView): string {
   return stream.kind === "SUBTITLE" && stream.forced ? `${base}-forced` : base;
 }
 
-export function planJobs(source: SourceView, destination: Destination, choices: Choices): Plan {
+function count(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+export function planJobs(source: SourceView, destination: Destination, selection: Selection): Plan {
   const jobs: PlannedJob[] = [];
   const problems: string[] = [];
   const warnings: string[] = [];
   const ids = new Set<string>();
   const id = (base: string) => unique(base, ids, "-");
-  const chosen = (s: StreamView) => choices[s.index] ?? { hls: false, file: null };
 
   const streams = source.streams;
-  const video = streams.filter((s) => s.kind === "VIDEO" && s.packageable && chosen(s).hls);
-  const audio = streams.filter((s) => s.kind === "AUDIO" && chosen(s).hls);
-  const subtitles = streams.filter((s) => s.kind === "SUBTITLE" && s.packageable && chosen(s).hls);
-  const creating = video.length > 0 || (!destination.packageExists && audio.length > 0);
+  const pick = selection.package;
+  const video = pick.enabled && pick.video !== null ? streams.find((s) => s.index === pick.video && s.kind === "VIDEO" && s.packageable) : undefined;
+  const audio = pick.enabled ? streams.filter((s) => s.kind === "AUDIO" && pick.audio.includes(s.index)) : [];
+  const subtitles = pick.enabled ? streams.filter((s) => s.kind === "SUBTITLE" && s.packageable && pick.subtitles.includes(s.index)) : [];
+  const anything = !!video || audio.length > 0 || subtitles.length > 0;
+  // no video and a package already there: the picked tracks are added to it
+  const adding = !video && destination.packageExists;
 
-  // track folders the package has, or will have: new tracks are named apart from them
-  const taken = {
-    audio: new Set(destination.packageExists && !video.length ? destination.tracks.filter((t) => t.startsWith("audio/")).map((t) => t.slice(6).toLowerCase()) : []),
-    sub: new Set(destination.packageExists && !video.length ? destination.tracks.filter((t) => t.startsWith("sub/")).map((t) => t.slice(4).toLowerCase()) : []),
-  };
+  if (pick.enabled && !anything) {
+    problems.push("Pick at least one track to package, or turn packaging off.");
+  } else if (pick.enabled && !video && audio.length === 0 && !destination.packageExists) {
+    problems.push(`There is no package at ${destination.packageFolder} yet: pick a video or an audio track too, so the subtitles have one to join.`);
+  } else if (pick.enabled && pick.mode === "one" && !adding) {
+    if (destination.packageExists) {
+      warnings.push("A package is already there: packaging again rewrites its master.m3u8, and tracks added to it since are left out of it.");
+    }
+    const videos = streams.filter((s) => s.kind === "VIDEO" && s.packageable);
+    const what = [video ? "the video" : null, audio.length ? count(audio.length, "audio track") : null, subtitles.length ? count(subtitles.length, "subtitle track") : null].filter(Boolean);
+    jobs.push({
+      id: id("package"),
+      kind: "package",
+      stream: video ?? audio[0],
+      label: `Package ${what.join(", ").replace(/, ([^,]*)$/, " and $1")} (one job)`,
+      output: destination.packageFolder,
+      task: {
+        type: "hls",
+        input: source.file,
+        output: destination.packageFolder,
+        // the first video is the default: name the track only when there is a choice
+        ...(video ? (videos.length > 1 ? { video: { track: video.position } } : {}) : { video: false }),
+        audio: audio.length ? { tracks: audio.map((s) => s.position) } : false,
+        subtitles: subtitles.length ? { tracks: subtitles.map((s) => s.position) } : false,
+      },
+    });
+  } else if (pick.enabled) {
+    if (adding && pick.mode === "one") warnings.push("A package is already there: the picked tracks are added to it, one job each.");
+    planPerTrack(source, destination, video, audio, subtitles, id, jobs, warnings);
+  }
+
+  // extracts write with -y: a name already in the folder would be overwritten, so it is taken
+  const files = new Set<string>(destination.files.map((f) => f.toLowerCase()));
+  for (const s of streams) {
+    const option = fileOptions(s).find((o) => o.id === selection.files[s.index]);
+    if (!option) continue;
+    const suffix = s.kind === "VIDEO" ? "" : `.${s.folder ?? `${s.kind === "AUDIO" ? "audio" : "sub"}${s.position}`}${s.kind === "SUBTITLE" && s.forced ? ".forced" : ""}`;
+    // Show.en.m4a and Show.en.srt live side by side; a second Show.en.srt becomes Show.en.2.srt
+    const base = `${destination.fileName}${suffix}`;
+    let name = `${base}.${option.ext}`;
+    for (let n = 2; files.has(name.toLowerCase()); n++) name = `${base}.${n}.${option.ext}`;
+    files.add(name.toLowerCase());
+    const output = join(destination.folder, name);
+    jobs.push({
+      id: id(`file-${s.kind === "VIDEO" ? "video" : s.kind === "AUDIO" ? "audio" : "sub"}-${s.folder ?? s.position}`),
+      kind: "file",
+      stream: s,
+      label: `Extract ${streamLabel(s)} to ${option.label}`,
+      output,
+      task: { type: "extract", input: source.file, output, stream: s.index, ...(option.codec ? { codec: option.codec } : {}) },
+    });
+  }
+  return { jobs, problems, warnings };
+}
+
+/**
+ * The package as a job per track: the video (or, for an audio-only package, its first audio track)
+ * makes the package, every other track is added to it by a job of its own.
+ */
+function planPerTrack(
+  source: SourceView,
+  destination: Destination,
+  video: StreamView | undefined,
+  audio: StreamView[],
+  subtitles: StreamView[],
+  id: (base: string) => string,
+  jobs: PlannedJob[],
+  warnings: string[],
+) {
+  const creating = !!video || !destination.packageExists;
+  // track folders the package keeps: new tracks are named apart from them
+  const kept = (prefix: string) =>
+    new Set(destination.packageExists && !video ? destination.tracks.filter((t) => t.startsWith(prefix)).map((t) => t.slice(prefix.length).toLowerCase()) : []);
+  const taken = { audio: kept("audio/"), sub: kept("sub/") };
 
   let packageJob: PlannedJob | null = null;
   let tracks = audio;
-  if (video.length > 0) {
-    const v = video[0];
-    if (video.length > 1) warnings.push("Only the first video stream is packaged: an HLS package has one video, in several sizes.");
+  if (video) {
     if (destination.packageExists) {
       warnings.push("A package is already there: packaging the video again rewrites its master.m3u8, and tracks added to it since are left out of it.");
     }
+    const videos = source.streams.filter((s) => s.kind === "VIDEO" && s.packageable);
     packageJob = {
       id: id("package"),
       kind: "package",
-      stream: v,
+      stream: video,
       label: "Package the video for streaming",
       output: destination.packageFolder,
-      task: { type: "hls", input: source.file, output: destination.packageFolder, audio: false, subtitles: false },
-    };
-  } else if (creating) {
-    // an audio-only package: the hls task picks its audio by language (compared as ISO 639-1, as
-    // the server folds ita and it into one), so the first track must be the only one in its language
-    const first = audio[0];
-    const sameLanguage = streams.filter((s) => s.kind === "AUDIO" && s.folder && s.folder === first.folder);
-    if (!first.language || !first.folder || first.folder.length !== 2 || sameLanguage.length > 1) {
-      const why = !first.language ? "has none" : sameLanguage.length > 1 ? "shares it with another track" : "has no two-letter (ISO 639-1) code";
-      problems.push(
-        `There is no package at ${destination.packageFolder} yet. Package the video too, or open this in the job builder: an audio-only package picks its track by language, and ${streamLabel(first)} ${why}.`,
-      );
-    } else {
-      packageJob = {
-        id: id("package"),
-        kind: "package",
-        stream: first,
-        label: `Package ${streamLabel(first)} (audio only)`,
+      task: {
+        type: "hls",
+        input: source.file,
         output: destination.packageFolder,
-        task: { type: "hls", input: source.file, output: destination.packageFolder, video: false, audio: { languages: [first.language] }, subtitles: false },
-      };
-      taken.audio.add(trackFolderBase(first).toLowerCase());
-      tracks = audio.slice(1);
-    }
-  } else if (subtitles.length > 0 && !destination.packageExists) {
-    problems.push(`There is no package at ${destination.packageFolder} yet: package the video or an audio track too, so the subtitles have one to join.`);
+        ...(videos.length > 1 ? { video: { track: video.position } } : {}),
+        audio: false,
+        subtitles: false,
+      },
+    };
+  } else if (creating && audio.length > 0) {
+    // an audio-only package starts from its first picked track
+    const first = audio[0];
+    packageJob = {
+      id: id("package"),
+      kind: "package",
+      stream: first,
+      label: `Package ${streamLabel(first)} (audio only)`,
+      output: destination.packageFolder,
+      task: { type: "hls", input: source.file, output: destination.packageFolder, video: false, audio: { tracks: [first.position] }, subtitles: false },
+    };
+    taken.audio.add(trackFolderBase(first).toLowerCase());
+    tracks = audio.slice(1);
   }
 
   const after = packageJob ? [packageJob.id] : undefined;
   if (packageJob) jobs.push(packageJob);
   // a new package takes the source's default track as its default, else the first chosen one (not
   // whichever merge finishes first); an audio-only package's own track is its default already
-  const defaultTrack = creating ? (tracks.find((s) => s.isDefault) ?? (video.length > 0 ? tracks[0] : undefined)) : undefined;
+  const defaultTrack = creating ? (tracks.find((s) => s.isDefault) ?? (video ? tracks[0] : undefined)) : undefined;
   // packaging the video again rewrites the master; tracks then take back their folders on disk
-  const onDisk = new Set(video.length > 0 && destination.packageExists ? destination.tracks.map((t) => t.toLowerCase()) : []);
+  const onDisk = new Set(video && destination.packageExists ? destination.tracks.map((t) => t.toLowerCase()) : []);
   const replace = (folder: string) => (onDisk.has(folder.toLowerCase()) ? { replace: true } : {});
   for (const s of tracks) {
     const name = unique(trackFolderBase(s), taken.audio, "-");
@@ -257,29 +353,6 @@ export function planJobs(source: SourceView, destination: Destination, choices: 
       dependsOn: after,
     });
   }
-
-  // extracts write with -y: a name already in the folder would be overwritten, so it is taken
-  const files = new Set<string>(destination.files.map((f) => f.toLowerCase()));
-  for (const s of streams) {
-    const option = fileOptions(s).find((o) => o.id === chosen(s).file);
-    if (!option) continue;
-    const suffix = s.kind === "VIDEO" ? "" : `.${s.folder ?? `${s.kind === "AUDIO" ? "audio" : "sub"}${s.position}`}${s.kind === "SUBTITLE" && s.forced ? ".forced" : ""}`;
-    // Show.en.m4a and Show.en.srt live side by side; a second Show.en.srt becomes Show.en.2.srt
-    const base = `${destination.fileName}${suffix}`;
-    let name = `${base}.${option.ext}`;
-    for (let n = 2; files.has(name.toLowerCase()); n++) name = `${base}.${n}.${option.ext}`;
-    files.add(name.toLowerCase());
-    const output = join(destination.folder, name);
-    jobs.push({
-      id: id(`file-${s.kind === "VIDEO" ? "video" : s.kind === "AUDIO" ? "audio" : "sub"}-${s.folder ?? s.position}`),
-      kind: "file",
-      stream: s,
-      label: `Extract ${streamLabel(s)} to ${option.label}`,
-      output,
-      task: { type: "extract", input: source.file, output, stream: s.index, ...(option.codec ? { codec: option.codec } : {}) },
-    });
-  }
-  return { jobs, problems, warnings };
 }
 
 /** "Severance S01E03", "Arrival (2016)": how the batch and its jobs are labelled. */

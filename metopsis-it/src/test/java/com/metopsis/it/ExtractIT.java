@@ -30,7 +30,7 @@ import org.junit.jupiter.api.Test;
 class ExtractIT {
 
   /** 4 s: video, Italian AC-3, English AAC, Italian SubRip. */
-  private static Path multiTrackSource(Path dir) throws Exception {
+  static Path multiTrackSource(Path dir) throws Exception {
     Path srt = dir.resolve("it.srt");
     Files.writeString(srt, "1\n00:00:00,500 --> 00:00:02,000\nCiao\n\n2\n00:00:02,500 --> 00:00:03,500\nArrivederci\n");
     Path source = dir.resolve("movie.mkv");

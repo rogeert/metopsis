@@ -44,10 +44,10 @@ deliberately **not** ported; see §5 for why.
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
 Test counts (2026-12-07, after sources and the library; `mvn clean verify` green on JDK 25): core 36
-(4 skipped on Windows, see §3), hls 12, media 46, library 38 (1 skipped on Windows: symbolic links
-need a privilege), jobs 21, jobs-spec 14, api 3, client 16, starter 6, server 31 (real FFmpeg), cli 23
-(real FFmpeg), integration 26 (incl. `ServerIT`, `ClientIT`: the shaded jar as a process against the
-real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`, `ExtractIT`), ui 84
+(4 skipped on Windows, see §3), hls 12, media 47, library 38 (1 skipped on Windows: symbolic links
+need a privilege), jobs 21, jobs-spec 15, api 3, client 16, starter 6, server 32 (real FFmpeg), cli 23
+(real FFmpeg), integration 27 (incl. `ServerIT`, `ClientIT`: the shaded jar as a process against the
+real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`, `ExtractIT`), ui 92
 (Vitest, run by `mvn verify`).
 
 ---
@@ -142,6 +142,14 @@ Not looked at: image subtitles (FFmpeg cannot make PGS for a fixture; covered by
 a root with thousands of entries, network shares. **The link-escape test of `MediaRoots` skips on
 Windows** (creating a symbolic link needs a privilege): a link leading out of a root has not been
 refused in a real run yet; the check is on `toRealPath`, which should hold on Linux.
+
+**Package picks verified (2026-12-07):** `TrackJobsIT.aPackageTakesOnlyThePickedTracks` packages, in
+one `hls` job, the video, the second audio track and the subtitles of a multi-track MKV, and the
+master lists exactly those (the first audio track is left out). In headless Chrome: the package
+card (one video radio, audio and subtitle checkboxes, image subtitles disabled, One job / A job per
+track), both modes' batches (1 job vs 4), a one-job batch run to the end, and the board with one
+batch filling the page. Not looked at: the board with many batches at once (each scrolls, sized to
+its rows up to 720 px).
 
 **Still unverified:**
 1. **`ProcessExecutionTest` (4 tests) is skipped on Windows**: it needs `/bin/sh`. The `q` → SIGTERM →
@@ -300,11 +308,17 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
   job's own template is sent (400 with `field` and `position`). Values never add folders (`/`,
   `\`, `:` become `-`), characters Windows refuses are dropped, empty folders and `..` are
   refused, reserved names get `_`.
-- The Sources page makes one job per stream: the package job (`hls` with `audio: false,
-  subtitles: false`, or an audio-only `hls` picking its track by a language no other track has),
-  then `hls-audio`/`hls-subtitles` with `track:` (position) and an explicit `name:` chosen apart
-  from the package's existing tracks (case-insensitive), waiting for the package job; `extract`
-  jobs with `stream:` (index). The batch is checked again by the server on submit.
+- The Sources page's package is the user's picks per kind (video, audio, subtitles), made as
+  **one job** (`hls` with `video: { track }` when the source has several, `audio: { tracks }`,
+  `subtitles: { tracks }`) or **a job per track** (`hls` for the video, or for the first audio
+  track of an audio-only package, then `hls-audio`/`hls-subtitles` with `track:` and an explicit
+  `name:` chosen apart from the package's existing tracks, case-insensitive, waiting for it).
+  Adding to an existing package is always a job per track. Files are `extract` jobs with
+  `stream:` (index). The batch is checked again by the server on submit. (Decided with the user,
+  2026-12-07: both modes, one job by default.)
+- Track picks (`TrackPicks`) are 1-based positions among the source's streams of the kind (video:
+  cover art skipped), taken in source order; picking audio by track and by language at once is
+  refused, as is an image subtitle pick (no OCR). Without picks the planner chooses as before.
 - Every compiled job carries `type` (the job file's task type) beside `job`: an `extract` runs as
   an FFmpeg task, and the UI tells them apart by this label.
 

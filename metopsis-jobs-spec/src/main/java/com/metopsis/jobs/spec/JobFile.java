@@ -10,6 +10,7 @@ import com.metopsis.media.packaging.HlsContent;
 import com.metopsis.media.packaging.PackagingStrategy;
 import com.metopsis.media.packaging.SegmentFormat;
 import com.metopsis.media.packaging.TrackOptions;
+import com.metopsis.media.packaging.TrackPicks;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -139,6 +140,7 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
      *
      * @param contents what the package holds: video (the ladder), audio, subtitles. Without video it
      *     is an audio-only package
+     * @param picks the tracks of each kind it takes, when the file names them ({@code tracks: [1, 3]})
      */
     record Hls(
         Path input,
@@ -150,10 +152,12 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
         Duration segmentDuration,
         SegmentFormat segmentFormat,
         AudioSettings audio,
-        Set<HlsContent> contents)
+        Set<HlsContent> contents,
+        TrackPicks picks)
         implements TaskDefinition {
       public Hls {
         contents = Set.copyOf(contents);
+        Objects.requireNonNull(picks);
         Objects.requireNonNull(input);
         Objects.requireNonNull(output);
         Objects.requireNonNull(ladder);

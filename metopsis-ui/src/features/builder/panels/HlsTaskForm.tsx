@@ -108,6 +108,17 @@ const CONTENTS: readonly ContentCard[] = [
  * off drops the video keys (the server refuses them there); audio off writes `audio: false`, so
  * its settings go too (undo brings them back).
  */
+/** "video 2 · audio 1, 3 · subtitles 2": the tracks the task names (the Sources page writes them), or null. */
+function picks(task: Record<string, unknown>): string | null {
+  const list = (v: unknown) => (Array.isArray(v) ? v.join(", ") : null);
+  const parts = [
+    isObject(task.video) && task.video.track != null ? `video ${String(task.video.track)}` : null,
+    isObject(task.audio) && list(task.audio.tracks) ? `audio ${list(task.audio.tracks)}` : null,
+    isObject(task.subtitles) && list(task.subtitles.tracks) ? `subtitles ${list(task.subtitles.tracks)}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
 function ContentField() {
   const { path, value } = useBound([]);
   const task = (value ?? {}) as Record<string, unknown>;
@@ -145,6 +156,7 @@ function ContentField() {
           ))}
         </div>
         {error && <FieldError className="col-span-full text-xs">{error}</FieldError>}
+        {picks(task) && <FieldDescription className="col-span-full text-xs">Tracks picked: {picks(task)} (1 is the first of its kind in the input).</FieldDescription>}
         {!on.video && on.audio && (
           <FieldDescription className="col-span-full text-xs">
             Audio only: one stream in the master, on the default language, with every kept language as a choice. Plays in browsers and on phones like any HLS.

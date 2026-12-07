@@ -262,6 +262,39 @@ class JobFileParserTest {
   }
 
   @Test
+  void parsesThePickedTracksOfAPackage() {
+    String yaml =
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: movie
+            task: { type: hls, input: movie.mkv, output: out, video: { track: 1 }, audio: { tracks: [3, 1], bitrate: 160 }, subtitles: { tracks: [2] } }
+        """;
+    TaskDefinition.Hls hls = assertInstanceOf(TaskDefinition.Hls.class, parser().parse(yaml, "picks.yaml").jobs().getFirst().task());
+    assertEquals(
+        com.metopsis.media.packaging.TrackPicks.none().withVideo(1).withAudio(List.of(3, 1)).withSubtitles(List.of(2)), hls.picks());
+    assertEquals(Set.of(HlsContent.VIDEO, HlsContent.AUDIO, HlsContent.SUBTITLES), hls.contents());
+    assertEquals(160, hls.audio().bitrateKbps());
+
+    String bad =
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: movie
+            task: { type: hls, input: movie.mkv, output: out, video: { }, audio: { tracks: [1, 1, 0, x], languages: [ita] }, subtitles: { tracks: [] } }
+        """;
+    List<String> messages = assertThrows(JobFileException.class, () -> parser().parse(bad, "bad.yaml")).problems().stream().map(Problem::toString).toList();
+    assertTrue(messages.contains("jobs[0].task.video.track: is required: the video track to package (1 is the first)"), messages.toString());
+    assertTrue(messages.contains("jobs[0].task.audio.tracks[1]: track 1 is listed twice"), messages.toString());
+    assertTrue(messages.contains("jobs[0].task.audio.tracks[2]: track numbers start at 1, found 0"), messages.toString());
+    assertTrue(messages.contains("jobs[0].task.audio.tracks[3]: expected a track number (1 is the first), found 'x'"), messages.toString());
+    assertTrue(messages.contains("jobs[0].task.audio.tracks: choose audio by track or by language, not both"), messages.toString());
+    assertTrue(messages.contains("jobs[0].task.subtitles.tracks: is required: the subtitle tracks to package (1 is the first), or subtitles: false"), messages.toString());
+  }
+
+  @Test
   void parsesExtractTasksAndTheirProblems() {
     String yaml =
         """

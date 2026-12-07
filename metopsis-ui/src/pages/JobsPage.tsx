@@ -235,7 +235,7 @@ export function JobsPage() {
         </Page.Actions>
       </Page.Header>
       {filters.view === "board" ? (
-        <Page.Body className="p-4 md:p-6">
+        <Page.Body scroll={false} className="flex min-h-0 flex-col p-4 md:p-6">
           {loadError && (
             <Alert variant="destructive" className="mb-4">
               <AlertTitle>Could not load the jobs</AlertTitle>

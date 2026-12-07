@@ -270,6 +270,9 @@ function checkHls(task: Json, path: Path, add: Add) {
   if (video && mpegTs && !h264) add("error", "MPEG-TS segments carry H.264 only: use fMP4 for HEVC or AV1", [...path, "segmentFormat"]);
   if (isObject(task.audio)) {
     for (const key of ["bitrate", "channels", "sampleRate"]) checkInteger(task.audio, key, [...path, "audio"], add);
+    if (Array.isArray(task.audio.tracks) && task.audio.tracks.length > 0 && task.audio.languages != null) {
+      add("error", "Choose audio by track or by language, not both", [...path, "audio", "tracks"]);
+    }
   }
   if (isObject(task.hardware) && ["nvenc", "cuda"].includes(String(task.hardware.type).toLowerCase())) {
     checkInteger(task.hardware, "device", [...path, "hardware"], add);

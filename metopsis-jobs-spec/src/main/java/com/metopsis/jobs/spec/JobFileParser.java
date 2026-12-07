@@ -25,6 +25,7 @@ import com.metopsis.media.packaging.HlsContent;
 import com.metopsis.media.packaging.PackagingStrategy;
 import com.metopsis.media.packaging.SegmentFormat;
 import com.metopsis.media.packaging.TrackOptions;
+import com.metopsis.media.packaging.TrackPicks;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -268,8 +269,20 @@ public final class JobFileParser {
     Duration segment = t.duration("segmentDuration").orElse(Duration.ofSeconds(6));
     SegmentFormat format = t.enumValue("segmentFormat", SegmentFormat.class, Map.of("ts", SegmentFormat.MPEG_TS, "cmaf", SegmentFormat.FMP4)).orElse(SegmentFormat.FMP4);
     AudioSettings audio = AudioSettings.defaults();
+    TrackPicks picks = TrackPicks.none();
     Set<HlsContent> contents = EnumSet.noneOf(HlsContent.class);
-    if (t.bool("video").orElse(true)) {
+    // video: true/false, or { track: 2 } for one video track of several
+    if (t.raw("video").orElse(null) instanceof Map<?, ?>) {
+      contents.add(HlsContent.VIDEO);
+      Obj v = t.object("video").orElseThrow().allowOnly("track");
+      if (!v.has("track")) {
+        t.problems().add(v.path("track"), "is required: the video track to package (1 is the first)");
+      }
+      Optional<Integer> track = v.integer("track", 1, 99);
+      if (track.isPresent()) {
+        picks = picks.withVideo(track.get());
+      }
+    } else if (t.bool("video").orElse(true)) {
       contents.add(HlsContent.VIDEO);
     }
     // audio: a mapping of settings, or false for a package without audio
@@ -281,10 +294,26 @@ public final class JobFileParser {
       contents.add(HlsContent.AUDIO);
       Optional<Obj> a = t.object("audio");
       if (a.isPresent()) {
-        audio = audioSettings(a.get().allowOnly("languages", "bitrate", "channels", "sampleRate"), Set.copyOf(a.get().stringList("languages")));
+        Obj o = a.get().allowOnly("tracks", "languages", "bitrate", "channels", "sampleRate");
+        List<Integer> tracks = o.positions("tracks");
+        if (!tracks.isEmpty() && o.has("languages")) {
+          t.problems().add(o.path("tracks"), "choose audio by track or by language, not both");
+        } else {
+          picks = picks.withAudio(tracks);
+        }
+        audio = audioSettings(o, Set.copyOf(o.stringList("languages")));
       }
     }
-    if (t.bool("subtitles").orElse(true)) {
+    // subtitles: true/false, or { tracks: [1, 3] }
+    if (t.raw("subtitles").orElse(null) instanceof Map<?, ?>) {
+      contents.add(HlsContent.SUBTITLES);
+      Obj s = t.object("subtitles").orElseThrow().allowOnly("tracks");
+      List<Integer> tracks = s.positions("tracks");
+      if (tracks.isEmpty()) {
+        t.problems().add(s.path("tracks"), "is required: the subtitle tracks to package (1 is the first), or subtitles: false");
+      }
+      picks = picks.withSubtitles(tracks);
+    } else if (t.bool("subtitles").orElse(true)) {
       contents.add(HlsContent.SUBTITLES);
     }
     if (!contents.contains(HlsContent.VIDEO) && !contents.contains(HlsContent.AUDIO)) {
@@ -308,7 +337,7 @@ public final class JobFileParser {
       return Optional.empty();
     }
     return Optional.of(new TaskDefinition.Hls(
-        input.get(), output.get(), ladder, codec, hardware, strategy, segment, format, audio, contents));
+        input.get(), output.get(), ladder, codec, hardware, strategy, segment, format, audio, contents, picks));
   }
 
   private static AudioSettings audioSettings(Obj o, Set<String> languages) {

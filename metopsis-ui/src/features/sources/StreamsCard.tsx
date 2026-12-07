@@ -1,12 +1,10 @@
-import { AudioLines, Captions, Film, Package, Paperclip } from "lucide-react";
+import { AudioLines, Captions, Film, Paperclip } from "lucide-react";
 import type { SourceView, StreamView } from "@/api/types";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Toggle } from "@/components/ui/toggle";
 import { cn } from "@/lib/utils";
-import { type Choices, fileOptions, languageName, type StreamChoice } from "./plan";
+import { fileOptions, languageName, type Selection } from "./plan";
 
 const CODECS: Record<string, string> = {
   h264: "H.264", hevc: "HEVC", av1: "AV1", vp9: "VP9", mpeg2video: "MPEG-2", mpeg4: "MPEG-4",
@@ -52,56 +50,50 @@ export function details(s: StreamView): string {
   return parts.join(" · ");
 }
 
-const GROUPS = [
+/** A stream as both cards show it: index, language (or size), title and flags, then its details. */
+export function StreamSummary({ stream: s }: { stream: StreamView }) {
+  const language = s.kind === "VIDEO" || s.kind === "OTHER" ? null : languageName(s);
+  return (
+    <span className="grid min-w-0 gap-0.5">
+      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+        <span className="num font-mono text-xs text-muted-foreground" title="Stream index">#{s.index}</span>
+        <span className="truncate font-medium">
+          {language ?? (s.kind === "VIDEO" ? `${s.width ?? "?"}×${s.height ?? "?"}` : s.kind === "OTHER" ? codecName(s.codec) : "No language")}
+        </span>
+        {s.title && <span className="min-w-0 truncate text-sm font-normal text-muted-foreground">{s.title}</span>}
+        {s.isDefault && <Badge variant="secondary">default</Badge>}
+        {s.forced && <Badge variant="secondary">forced</Badge>}
+        {s.hdr && <Badge variant="outline">HDR</Badge>}
+      </span>
+      <span className="truncate text-xs font-normal text-muted-foreground">{details(s)}</span>
+    </span>
+  );
+}
+
+export const GROUPS = [
   { kind: "VIDEO", title: "Video", icon: Film },
   { kind: "AUDIO", title: "Audio", icon: AudioLines },
   { kind: "SUBTITLE", title: "Subtitles", icon: Captions },
   { kind: "OTHER", title: "Other", icon: Paperclip },
 ] as const;
 
-/** Why a stream cannot go into an HLS package, or null if it can. */
-function packageBlock(s: StreamView, firstVideo: number | undefined): string | null {
-  if (s.kind === "OTHER") return "Attachments and data streams do not go into a package";
-  if (s.kind === "SUBTITLE" && !s.textBased) return "Image subtitles (PGS, VobSub) would need OCR to become WebVTT: extract them to a file instead";
-  if (s.kind === "VIDEO" && s.index !== firstVideo) return "A package has one video: the first video stream";
-  return null;
-}
-
 const NONE = "none";
 
-/** The source's streams, each with what to make of it: a track of the package, a file, or both. */
-export function StreamsCard({ source, choices, onChange }: { source: SourceView; choices: Choices; onChange(update: (choices: Choices) => Choices): void }) {
-  const firstVideo = source.streams.find((s) => s.kind === "VIDEO")?.index;
-  const choice = (s: StreamView, from: Choices = choices): StreamChoice => from[s.index] ?? { hls: false, file: null };
-  // updates read the latest choices: two quick clicks must not drop the first
-  const set = (s: StreamView, patch: Partial<StreamChoice>) => onChange((prev) => ({ ...prev, [s.index]: { ...choice(s, prev), ...patch } }));
-  const streamAll = () =>
-    onChange((prev) => {
-      const next: Choices = { ...prev };
-      for (const s of source.streams) if (s.packageable && !packageBlock(s, firstVideo)) next[s.index] = { ...choice(s, prev), hls: true };
-      return next;
-    });
-  const any = Object.values(choices).some((c) => c.hls || c.file);
-
+/** Every stream of the source, each of which can be extracted to a file of its own. */
+export function StreamsCard({
+  source,
+  files,
+  onChange,
+}: {
+  source: SourceView;
+  files: Selection["files"];
+  onChange(update: (files: Selection["files"]) => Selection["files"]): void;
+}) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Streams</CardTitle>
-        <CardDescription>
-          Pick what to make of each: <strong className="font-medium text-foreground">Package</strong> puts it in the title's HLS package (each track is a job of its own),{" "}
-          <strong className="font-medium text-foreground">File</strong> extracts it next to it.
-        </CardDescription>
-        <CardAction className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={streamAll}>
-            <Package />
-            Package all
-          </Button>
-          {any && (
-            <Button variant="ghost" size="sm" onClick={() => onChange(() => ({}))}>
-              Clear
-            </Button>
-          )}
-        </CardAction>
+        <CardTitle>Extract to files</CardTitle>
+        <CardDescription>Any stream as a file of its own, next to the package: a dub as .mka, subtitles as .srt, the video as .mkv. One job each.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-5">
         {GROUPS.map(({ kind, title, icon: Icon }) => {
@@ -115,65 +107,40 @@ export function StreamsCard({ source, choices, onChange }: { source: SourceView;
                 <span className="num">{streams.length}</span>
               </h3>
               <ul className="divide-y rounded-lg border">
-                {streams.map((s) => (
-                  <StreamRow key={s.index} stream={s} choice={choice(s)} block={packageBlock(s, firstVideo)} onChange={(patch) => set(s, patch)} />
-                ))}
+                {streams.map((s) => {
+                  const options = fileOptions(s);
+                  const file = files[s.index] ?? null;
+                  return (
+                    <li key={s.index} className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 transition-colors", file && "bg-accent/40")}>
+                      <div className="min-w-0 flex-1 basis-64">
+                        <StreamSummary stream={s} />
+                      </div>
+                      {options.length > 0 ? (
+                        // updates read the latest files: two quick choices must not drop the first
+                        <Select value={file ?? NONE} onValueChange={(v) => onChange((prev) => ({ ...prev, [s.index]: v === NONE ? null : v }))}>
+                          <SelectTrigger size="sm" className={cn("w-40", file && "border-primary")} aria-label={`Extract stream ${s.index} to a file`}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value={NONE}>No file</SelectItem>
+                            {options.map((o) => (
+                              <SelectItem key={o.id} value={o.id}>
+                                {o.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">Cannot be extracted</span>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           );
         })}
       </CardContent>
     </Card>
-  );
-}
-
-function StreamRow({ stream: s, choice, block, onChange }: { stream: StreamView; choice: StreamChoice; block: string | null; onChange(patch: Partial<StreamChoice>): void }) {
-  const options = fileOptions(s);
-  const language = s.kind === "VIDEO" || s.kind === "OTHER" ? null : languageName(s);
-  const picked = choice.hls || !!choice.file;
-  return (
-    <li className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2.5 transition-colors", picked && "bg-accent/40")}>
-      <div className="grid min-w-0 flex-1 basis-64 gap-0.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="num font-mono text-xs text-muted-foreground" title="Stream index">#{s.index}</span>
-          <span className="truncate font-medium">{language ?? (s.kind === "VIDEO" ? `${s.width ?? "?"}×${s.height ?? "?"}` : s.kind === "OTHER" ? codecName(s.codec) : "No language")}</span>
-          {s.title && <span className="min-w-0 truncate text-sm text-muted-foreground">{s.title}</span>}
-          {s.isDefault && <Badge variant="secondary">default</Badge>}
-          {s.forced && <Badge variant="secondary">forced</Badge>}
-          {s.hdr && <Badge variant="outline">HDR</Badge>}
-        </div>
-        <span className="truncate text-xs text-muted-foreground">{details(s)}</span>
-      </div>
-      <div className="flex items-center gap-2">
-        <Toggle
-          variant="outline"
-          size="sm"
-          pressed={choice.hls}
-          disabled={!!block}
-          onPressedChange={(hls) => onChange({ hls })}
-          title={block ?? (choice.hls ? "In the package" : "Put it in the title's HLS package")}
-          aria-label={`Package ${language ?? s.kind.toLowerCase()} stream ${s.index}`}
-          className="data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
-        >
-          <Package />
-          Package
-        </Toggle>
-        {options.length > 0 && (
-          <Select value={choice.file ?? NONE} onValueChange={(v) => onChange({ file: v === NONE ? null : v })}>
-            <SelectTrigger size="sm" className={cn("w-40", choice.file && "border-primary")} aria-label={`Extract stream ${s.index} to a file`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NONE}>No file</SelectItem>
-              {options.map((o) => (
-                <SelectItem key={o.id} value={o.id}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
-      </div>
-    </li>
   );
 }

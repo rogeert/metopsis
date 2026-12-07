@@ -35,6 +35,7 @@ import java.util.Set;
  * @param segmentDuration target segment length; key frames are forced on these boundaries
  * @param master write a new {@code master.m3u8}, or add to the existing one
  * @param tracks how audio-only and subtitles-only requests choose and label their tracks
+ * @param picks exactly which tracks a new package takes, by kind (see {@link TrackPicks})
  */
 public record HlsRequest(
     Path source,
@@ -48,7 +49,8 @@ public record HlsRequest(
     SegmentFormat segmentFormat,
     PackagingStrategy strategy,
     MasterMode master,
-    TrackOptions tracks) {
+    TrackOptions tracks,
+    TrackPicks picks) {
 
   public HlsRequest {
     Objects.requireNonNull(source, "source");
@@ -62,6 +64,7 @@ public record HlsRequest(
     Objects.requireNonNull(strategy, "strategy");
     Objects.requireNonNull(master, "master");
     Objects.requireNonNull(tracks, "tracks");
+    Objects.requireNonNull(picks, "picks");
     contents = contents.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(contents));
     source = source.toAbsolutePath().normalize();
     outputDirectory = outputDirectory.toAbsolutePath().normalize();
@@ -79,6 +82,21 @@ public record HlsRequest(
       if (contents.size() != 1 || contents.contains(HlsContent.VIDEO)) {
         throw new IllegalArgumentException("Track options apply to a request for audio only or subtitles only");
       }
+    }
+    if (!picks.isEmpty() && master == MasterMode.MERGE) {
+      throw new IllegalArgumentException("Track picks choose what a new package takes; a merge picks its track with track options");
+    }
+    if (picks.video().isPresent() && !contents.contains(HlsContent.VIDEO)) {
+      throw new IllegalArgumentException("A video track is picked, but the package has no video");
+    }
+    if (!picks.audio().isEmpty() && !contents.contains(HlsContent.AUDIO)) {
+      throw new IllegalArgumentException("Audio tracks are picked, but the package has no audio");
+    }
+    if (!picks.subtitles().isEmpty() && !contents.contains(HlsContent.SUBTITLES)) {
+      throw new IllegalArgumentException("Subtitle tracks are picked, but the package has no subtitles");
+    }
+    if (!picks.audio().isEmpty() && !audio.languages().isEmpty()) {
+      throw new IllegalArgumentException("Choose audio by track or by language, not both");
     }
     if (segmentDuration.compareTo(Duration.ofSeconds(1)) < 0) {
       throw new IllegalArgumentException("segmentDuration must be at least 1 s");
@@ -102,7 +120,8 @@ public record HlsRequest(
         SegmentFormat.FMP4,
         PackagingStrategy.SINGLE_PASS,
         MasterMode.WRITE,
-        TrackOptions.defaults());
+        TrackOptions.defaults(),
+        TrackPicks.none());
   }
 
   /**
@@ -116,7 +135,7 @@ public record HlsRequest(
     HlsRequest defaults = of(source, packageDirectory);
     return new HlsRequest(
         defaults.source, defaults.outputDirectory, defaults.ladder, defaults.codec, defaults.hardware, defaults.audio,
-        Set.of(content), defaults.segmentDuration, defaults.segmentFormat, defaults.strategy, MasterMode.MERGE, defaults.tracks);
+        Set.of(content), defaults.segmentDuration, defaults.segmentFormat, defaults.strategy, MasterMode.MERGE, defaults.tracks, defaults.picks);
   }
 
   public boolean includes(HlsContent content) {
@@ -129,23 +148,23 @@ public record HlsRequest(
   }
 
   public HlsRequest withLadder(Ladder value) {
-    return new HlsRequest(source, outputDirectory, value, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks);
+    return new HlsRequest(source, outputDirectory, value, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
   }
 
   public HlsRequest withCodec(VideoCodec value) {
-    return new HlsRequest(source, outputDirectory, ladder, value, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks);
+    return new HlsRequest(source, outputDirectory, ladder, value, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
   }
 
   public HlsRequest withHardware(HardwareProfile value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, value, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks);
+    return new HlsRequest(source, outputDirectory, ladder, codec, value, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
   }
 
   public HlsRequest withAudio(AudioSettings value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, value, contents, segmentDuration, segmentFormat, strategy, master, tracks);
+    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, value, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
   }
 
   public HlsRequest withContents(Set<HlsContent> value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, value, segmentDuration, segmentFormat, strategy, master, tracks);
+    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, value, segmentDuration, segmentFormat, strategy, master, tracks, picks);
   }
 
   /** Adds or removes subtitles from what is packaged. */
@@ -169,22 +188,26 @@ public record HlsRequest(
   }
 
   public HlsRequest withSegmentDuration(Duration value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, value, segmentFormat, strategy, master, tracks);
+    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, value, segmentFormat, strategy, master, tracks, picks);
   }
 
   public HlsRequest withSegmentFormat(SegmentFormat value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, value, strategy, master, tracks);
+    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, value, strategy, master, tracks, picks);
   }
 
   public HlsRequest withStrategy(PackagingStrategy value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, value, master, tracks);
+    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, value, master, tracks, picks);
   }
 
   public HlsRequest withMaster(MasterMode value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, value, tracks);
+    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, value, tracks, picks);
   }
 
   public HlsRequest withTrackOptions(TrackOptions value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, value);
+    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, value, picks);
+  }
+
+  public HlsRequest withPicks(TrackPicks value) {
+    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, value);
   }
 }

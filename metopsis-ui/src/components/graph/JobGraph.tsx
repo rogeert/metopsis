@@ -138,18 +138,22 @@ export function jobGraphOf(jobs: readonly JobView[], currentId?: string) {
       })),
   );
   const rows = Math.max(1, ...[...positions.values()].map((p) => Math.round(p.y / ROW) + 1));
-  return { nodes, edges, height: Math.min(460, Math.max(150, rows * ROW + 60)) };
+  // tall enough to read a big batch without zooming; the board's only batch fills the page instead
+  return { nodes, edges, height: Math.min(720, Math.max(220, rows * ROW + 60)) };
 }
 
-/** The jobs of a batch and their dependencies, live; `currentId` is outlined, a click opens a job. */
-export function JobGraph({ jobs, currentId, className }: { jobs: readonly JobView[]; currentId?: string; className?: string }) {
+/**
+ * The jobs of a batch and their dependencies, live; `currentId` is outlined, a click opens a job.
+ * Sized to its rows, or, with `fill`, to the box it is given (the board's only batch).
+ */
+export function JobGraph({ jobs, currentId, className, fill }: { jobs: readonly JobView[]; currentId?: string; className?: string; fill?: boolean }) {
   const navigate = useNavigate();
   const { nodes, edges, height } = useMemo(() => jobGraphOf(jobs, currentId), [jobs, currentId]);
   return (
     <FlowCanvas
       aria-label="Jobs and their dependencies"
       className={cn("w-full", className)}
-      style={{ height }}
+      style={fill ? undefined : { height }}
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypes}

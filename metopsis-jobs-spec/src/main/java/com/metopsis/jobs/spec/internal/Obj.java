@@ -170,6 +170,27 @@ public final class Obj {
     return out;
   }
 
+  /**
+   * A list of track positions ({@code tracks: [1, 3]}): whole numbers from 1, each once.
+   */
+  public List<Integer> positions(String key) {
+    List<Integer> out = new ArrayList<>();
+    List<Object> items = list(key);
+    for (int i = 0; i < items.size(); i++) {
+      Object item = items.get(i);
+      if (!(item instanceof Integer || item instanceof Long || item instanceof BigInteger)) {
+        problems.add(Paths.index(path(key), i), "expected a track number (1 is the first), found " + describe(item));
+      } else if (((Number) item).longValue() < 1 || ((Number) item).longValue() > 999) {
+        problems.add(Paths.index(path(key), i), "track numbers start at 1, found " + item);
+      } else if (out.contains(((Number) item).intValue())) {
+        problems.add(Paths.index(path(key), i), "track " + item + " is listed twice");
+      } else {
+        out.add(((Number) item).intValue());
+      }
+    }
+    return out;
+  }
+
   public Map<String, String> stringMap(String key) {
     Map<String, String> out = new LinkedHashMap<>();
     object(key).ifPresent(o -> o.map.forEach((k, v) -> {

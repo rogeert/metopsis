@@ -282,7 +282,9 @@ public final class JobFileCompiler {
         .withSegmentDuration(hls.segmentDuration())
         .withSegmentFormat(hls.segmentFormat())
         .withAudio(hls.audio())
-        .withContents(hls.contents());
+        .withContents(hls.contents())
+        // last: picks are checked against what the package contains
+        .withPicks(hls.picks());
   }
 
   /** The package in {@code output} need not exist yet: its master is merged into when the job runs. */

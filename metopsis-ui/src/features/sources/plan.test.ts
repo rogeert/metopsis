@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SourceView, StreamView } from "@/api/types";
 import { check } from "@/features/builder/model/problems";
-import { type Destination, fileOptions, jobFileOf, planJobs, streamLabel, titleLabel, titleLabels } from "./plan";
+import { defaultSelection, type Destination, fileOptions, jobFileOf, type PackageChoice, planJobs, type Selection, streamLabel, titleLabel, titleLabels } from "./plan";
 
 function stream(s: Partial<StreamView> & Pick<StreamView, "index" | "kind" | "position" | "codec">): StreamView {
   return {
@@ -56,11 +56,47 @@ const NEW: Destination = {
   files: [],
 };
 
-const hls = { hls: true, file: null };
+/** Packaging on, with these picks (stream indexes). */
+const pkg = (p: Partial<PackageChoice>, files: Selection["files"] = {}): Selection => ({
+  package: { enabled: true, mode: "one", video: null, audio: [], subtitles: [], ...p },
+  files,
+});
+const tracks = (p: Partial<PackageChoice>) => pkg({ ...p, mode: "tracks" });
+/** Files only, packaging off. */
+const files = (f: Selection["files"]): Selection => ({ ...defaultSelection(SOURCE), files: f });
 
 describe("planning jobs from a source", () => {
-  it("packages the video and adds each chosen track as its own job, named apart", () => {
-    const plan = planJobs(SOURCE, NEW, { 0: hls, 1: hls, 3: hls, 4: hls, 5: hls });
+  it("picks every packageable track for the package, off until it is turned on", () => {
+    expect(defaultSelection(SOURCE)).toEqual({
+      package: { enabled: false, mode: "one", video: 0, audio: [1, 2, 3], subtitles: [4, 5] },
+      files: {},
+    });
+    expect(planJobs(SOURCE, NEW, defaultSelection(SOURCE)).jobs).toEqual([]);
+  });
+
+  it("makes the package one job taking exactly the picked tracks", () => {
+    const plan = planJobs(SOURCE, NEW, pkg({ video: 0, audio: [3, 1], subtitles: [5] }));
+    expect(plan.problems).toEqual([]);
+    expect(plan.jobs.map((j) => j.id)).toEqual(["package"]);
+    // one video in the source: the default one, not named
+    expect(plan.jobs[0].task).toEqual({
+      type: "hls",
+      input: SOURCE.file,
+      output: NEW.packageFolder,
+      audio: { tracks: [1, 3] },
+      subtitles: { tracks: [2] },
+    });
+    expect(plan.jobs[0].label).toBe("Package the video, 2 audio tracks and 1 subtitle track (one job)");
+
+    const twoVideos = { ...SOURCE, streams: [...SOURCE.streams, { ...SOURCE.streams[0], index: 7, position: 2 }] };
+    expect(planJobs(twoVideos, NEW, pkg({ video: 7, audio: [2] })).jobs[0].task).toMatchObject({ video: { track: 2 }, audio: { tracks: [2] }, subtitles: false });
+
+    const audioOnly = planJobs(SOURCE, NEW, pkg({ audio: [2] }));
+    expect(audioOnly.jobs[0].task).toMatchObject({ video: false, audio: { tracks: [2] }, subtitles: false });
+  });
+
+  it("makes the package a job per track when asked, named apart", () => {
+    const plan = planJobs(SOURCE, NEW, tracks({ video: 0, audio: [1, 3], subtitles: [4, 5] }));
     expect(plan.problems).toEqual([]);
     expect(plan.jobs.map((j) => [j.id, j.dependsOn ?? []])).toEqual([
       ["package", []],
@@ -76,78 +112,64 @@ describe("planning jobs from a source", () => {
     expect(plan.jobs[4].task).toEqual({ type: "hls-subtitles", input: SOURCE.file, output: NEW.packageFolder, track: 2, name: "it-forced", forced: true });
   });
 
-  it("adds a track to an existing package beside the tracks it has", () => {
+  it("adds picked tracks to an existing package one job each, beside the tracks it has", () => {
     const existing = { ...NEW, packageExists: true, tracks: ["audio/it", "audio/EN", "sub/en"] };
-    const plan = planJobs(SOURCE, existing, { 2: hls, 4: hls });
-    expect(plan.problems).toEqual([]);
-    expect(plan.jobs.map((j) => j.id)).toEqual(["audio-en-2", "sub-en-2"]);
-    expect(plan.jobs[0].dependsOn).toBeUndefined();
-    expect(plan.jobs[0].task).not.toHaveProperty("default");
+    for (const mode of ["one", "tracks"] as const) {
+      const plan = planJobs(SOURCE, existing, pkg({ mode, audio: [2], subtitles: [4] }));
+      expect(plan.problems).toEqual([]);
+      expect(plan.jobs.map((j) => j.id)).toEqual(["audio-en-2", "sub-en-2"]);
+      expect(plan.jobs[0].dependsOn).toBeUndefined();
+      expect(plan.jobs[0].task).not.toHaveProperty("default");
+    }
+    expect(planJobs(SOURCE, existing, pkg({ audio: [2] })).warnings[0]).toContain("added to it, one job each");
   });
 
-  it("makes an audio-only package from a track alone in its language", () => {
-    const plan = planJobs(SOURCE, NEW, { 2: hls, 4: hls });
-    expect(plan.jobs[0].task).toEqual({
-      type: "hls",
-      input: SOURCE.file,
-      output: NEW.packageFolder,
-      video: false,
-      audio: { languages: ["eng"] },
-      subtitles: false,
-    });
-    expect(plan.jobs.map((j) => j.id)).toEqual(["package", "sub-en"]);
+  it("makes an audio-only package per track from the first picked track, by position", () => {
+    const plan = planJobs(SOURCE, NEW, tracks({ audio: [1, 3], subtitles: [4] }));
+    expect(plan.jobs[0].task).toEqual({ type: "hls", input: SOURCE.file, output: NEW.packageFolder, video: false, audio: { tracks: [1] }, subtitles: false });
+    // two Italian tracks are fine: picked by position, not by language
+    expect(plan.jobs.map((j) => j.id)).toEqual(["package", "audio-it-2", "sub-en"]);
+  });
 
-    const shared = planJobs(SOURCE, NEW, { 1: hls });
-    expect(shared.problems[0]).toContain("Italian audio shares it with another track");
-    const orphan = planJobs(SOURCE, NEW, { 4: hls });
-    expect(orphan.problems[0]).toContain("so the subtitles have one to join");
+  it("needs something to package, and something for subtitles to join", () => {
+    expect(planJobs(SOURCE, NEW, pkg({})).problems[0]).toBe("Pick at least one track to package, or turn packaging off.");
+    expect(planJobs(SOURCE, NEW, pkg({ subtitles: [4] })).problems[0]).toContain("so the subtitles have one to join");
+    expect(planJobs(SOURCE, { ...NEW, packageExists: true }, pkg({ subtitles: [4] })).problems).toEqual([]);
   });
 
   it("warns that packaging the video again rewrites an existing master", () => {
-    const plan = planJobs(SOURCE, { ...NEW, packageExists: true, tracks: ["audio/it"] }, { 0: hls, 1: hls });
+    const existing = { ...NEW, packageExists: true, tracks: ["audio/it"] };
+    expect(planJobs(SOURCE, existing, pkg({ video: 0, audio: [1] })).warnings[0]).toContain("rewrites its master.m3u8");
+    const plan = planJobs(SOURCE, existing, tracks({ video: 0, audio: [1] }));
     expect(plan.warnings[0]).toContain("rewrites its master.m3u8");
     // the server refuses a folder the package has on disk unless replaced: the master is rewritten anyway
     expect(plan.jobs[1].task).toMatchObject({ name: "it", replace: true });
   });
 
-  it("makes the first chosen track the default of a new package when the source's default is not chosen", () => {
-    const plan = planJobs(SOURCE, NEW, { 0: hls, 2: hls, 3: hls });
+  it("makes the first picked track the default of a new package when the source's default is not picked", () => {
+    const plan = planJobs(SOURCE, NEW, tracks({ video: 0, audio: [2, 3] }));
     expect(plan.jobs.filter((j) => j.task.default).map((j) => j.id)).toEqual(["audio-en"]);
-    const existing = planJobs(SOURCE, { ...NEW, packageExists: true, tracks: ["audio/it"] }, { 2: hls });
-    expect(existing.jobs[0].task).not.toHaveProperty("default");
   });
 
   it("names extracted files apart from those already in the title's folder", () => {
-    const plan = planJobs(SOURCE, { ...NEW, files: ["Severance - S01E03.EN.srt"] }, { 4: { hls: false, file: "srt" } });
+    const plan = planJobs(SOURCE, { ...NEW, files: ["Severance - S01E03.EN.srt"] }, files({ 4: "srt" }));
     expect(plan.jobs[0].output).toBe("/lib/shows/Severance/s01/e03/Severance - S01E03.en.2.srt");
   });
 
-  it("refuses an audio-only package for a language without a two-letter code", () => {
-    const hawaiian = { ...SOURCE, streams: [{ ...SOURCE.streams[1], language: "haw", folder: "haw" }] };
-    expect(planJobs(hawaiian, NEW, { 1: hls }).problems[0]).toContain("has no two-letter (ISO 639-1) code");
-  });
-
   it("extracts files next to the package, named after the title and language", () => {
-    const plan = planJobs(SOURCE, NEW, {
-      0: { hls: false, file: "mp4" },
-      2: { hls: false, file: "aac" },
-      4: { hls: true, file: "srt" },
-      5: { hls: false, file: "vtt" },
-      6: { hls: false, file: "sup" },
-    });
-    const files = plan.jobs.filter((j) => j.kind === "file");
-    expect(files.map((j) => j.output)).toEqual([
+    const plan = planJobs(SOURCE, NEW, pkg({ subtitles: [4], audio: [1] }, { 0: "mp4", 2: "aac", 4: "srt", 5: "vtt", 6: "sup" }));
+    const extracted = plan.jobs.filter((j) => j.kind === "file");
+    expect(extracted.map((j) => j.output)).toEqual([
       "/lib/shows/Severance/s01/e03/Severance - S01E03.mp4",
       "/lib/shows/Severance/s01/e03/Severance - S01E03.en.m4a",
       "/lib/shows/Severance/s01/e03/Severance - S01E03.en.srt",
       "/lib/shows/Severance/s01/e03/Severance - S01E03.it.forced.vtt",
       "/lib/shows/Severance/s01/e03/Severance - S01E03.en.sup",
     ]);
-    const clash = planJobs(SOURCE, NEW, { 4: { hls: false, file: "mks" }, 6: { hls: false, file: "mks" } });
+    const clash = planJobs(SOURCE, NEW, files({ 4: "mks", 6: "mks" }));
     expect(clash.jobs.map((j) => j.output.split("/").at(-1))).toEqual(["Severance - S01E03.en.mks", "Severance - S01E03.en.2.mks"]);
-    expect(files[1].task).toEqual({ type: "extract", input: SOURCE.file, output: files[1].output, stream: 2, codec: "aac" });
-    expect(files[0].task).not.toHaveProperty("codec");
-    expect(plan.jobs.find((j) => j.kind === "subtitles")?.id).toBe("sub-en");
+    expect(extracted[1].task).toEqual({ type: "extract", input: SOURCE.file, output: extracted[1].output, stream: 2, codec: "aac" });
+    expect(extracted[0].task).not.toHaveProperty("codec");
   });
 
   it("offers the files each stream can become", () => {
@@ -163,7 +185,10 @@ describe("planning jobs from a source", () => {
   });
 
   it("writes a job file the builder's checks accept, labelled with the title", () => {
-    const plan = planJobs(SOURCE, NEW, { 0: hls, 1: hls, 4: { hls: false, file: "srt" } });
+    const plan = planJobs(SOURCE, NEW, tracks({ video: 0, audio: [1] }));
+    const one = jobFileOf(planJobs(SOURCE, NEW, pkg({ video: 0, audio: [1, 3], subtitles: [4] }, { 4: "srt" })), { group: "g", labels: {} });
+    expect(one).toContain("      audio:\n        tracks:\n          - 1\n          - 3\n");
+    expect(check(one).problems.filter((p) => p.severity === "error")).toEqual([]);
     const text = jobFileOf(plan, { group: titleLabel(SOURCE.title, "x"), labels: titleLabels(SOURCE.title) });
     expect(text).toContain("group: Severance S01E03\n");
     expect(text).toContain("defaults:\n  labels:\n    media: episode\n    show: Severance\n    season: \"1\"\n    episode: \"3\"\n");
@@ -173,7 +198,7 @@ describe("planning jobs from a source", () => {
 
   it("keeps a ${ in a path literal: the job file would read it as a variable", () => {
     const odd = { ...SOURCE, file: "/media/${weird}.mkv" };
-    const text = jobFileOf(planJobs(odd, NEW, { 4: { hls: false, file: "srt" } }), { group: "g", labels: {} });
+    const text = jobFileOf(planJobs(odd, NEW, files({ 4: "srt" })), { group: "g", labels: {} });
     expect(text).toContain("input: /media/$${weird}.mkv\n");
   });
 

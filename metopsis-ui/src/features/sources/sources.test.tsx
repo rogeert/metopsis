@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { useState } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { SourceView, StreamView } from "@/api/types";
-import { type Choices, join } from "./plan";
-import { StreamsCard } from "./StreamsCard";
+import { PackageCard } from "./PackageCard";
+import { defaultSelection, join, type PackageChoice } from "./plan";
 import { initialDraft, titleOf } from "./TitleCard";
 
 const base = {
@@ -29,29 +29,39 @@ const SOURCE: SourceView = {
 
 afterEach(cleanup);
 
-function Harness({ onChoices }: { onChoices(c: Choices): void }) {
-  const [choices, setChoices] = useState<Choices>({});
-  onChoices(choices);
-  return <StreamsCard source={SOURCE} choices={choices} onChange={setChoices} />;
+function Harness({ onChoice }: { onChoice(c: PackageChoice): void }) {
+  const [choice, setChoice] = useState<PackageChoice>({ ...defaultSelection(SOURCE).package, enabled: true, audio: [] });
+  onChoice(choice);
+  return <PackageCard source={SOURCE} choice={choice} packageExists={false} onChange={setChoice} />;
 }
 
-describe("the streams card", () => {
-  it("keeps every choice when toggles are clicked in quick succession", () => {
-    let latest: Choices = {};
-    render(<Harness onChoices={(c) => (latest = c)} />);
+describe("the package card", () => {
+  it("keeps every pick when tracks are ticked in quick succession", () => {
+    let latest = defaultSelection(SOURCE).package;
+    render(<Harness onChoice={(c) => (latest = c)} />);
     act(() => {
       // both in one batch: the second click must see the first
-      fireEvent.click(screen.getByRole("button", { name: "Package Italian stream 0" }));
-      fireEvent.click(screen.getByRole("button", { name: "Package English stream 1" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Audio stream 0" }));
+      fireEvent.click(screen.getByRole("checkbox", { name: "Audio stream 1" }));
     });
-    expect(latest).toEqual({ 0: { hls: true, file: null }, 1: { hls: true, file: null } });
+    expect(latest.audio).toEqual([0, 1]);
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "No audio track" }));
+    });
+    expect(latest.audio).toEqual([]);
   });
 
-  it("does not offer image subtitles for the package, and says why", () => {
-    render(<Harness onChoices={() => {}} />);
-    const pgs = screen.getByRole("button", { name: "Package English stream 2" });
+  it("does not let image subtitles into the package, and says why", () => {
+    render(<Harness onChoice={() => {}} />);
+    const pgs = screen.getByRole("checkbox", { name: "Subtitle stream 2" });
     expect(pgs).toHaveProperty("disabled", true);
-    expect(pgs.getAttribute("title")).toContain("would need OCR");
+    expect(pgs.closest("li")?.getAttribute("title")).toContain("would need OCR");
+  });
+
+  it("offers both ways of making the package", () => {
+    render(<Harness onChoice={() => {}} />);
+    expect(screen.getByRole("radio", { name: "One job" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "A job per track" })).toBeTruthy();
   });
 });
 

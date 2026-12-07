@@ -182,6 +182,38 @@ class TrackJobsIT {
   }
 
   @Test
+  void aPackageTakesOnlyThePickedTracks() throws Exception {
+    Path dir = Files.createDirectories(TestMedia.workDir().resolve("tracks-picked"));
+    // video, Italian AC-3 (audio 1), English AAC (audio 2), Italian SubRip (subtitles 1)
+    ExtractIT.multiTrackSource(dir);
+    run(
+        dir,
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: movie
+            task:
+              type: hls
+              input: movie.mkv
+              output: out
+              ladder: [360p]
+              hardware: { type: cpu, speed: fast }
+              segmentDuration: 2s
+              video: { track: 1 }
+              audio: { tracks: [2] }
+              subtitles: { tracks: [1] }
+        """);
+    MasterPlaylist master = PlaylistParser.parseMaster(Files.readString(dir.resolve("out/master.m3u8")));
+    assertEquals(
+        List.of("audio/en/playlist.m3u8", "sub/it/playlist.m3u8"),
+        master.renditions().stream().map(Rendition::uri).toList(),
+        "one job, one pass: the English track and the subtitles, not the Italian audio");
+    assertTrue(master.renditions().getFirst().isDefault(), "the only audio track is the default");
+    assertFalse(Files.exists(dir.resolve("out/audio/it")));
+  }
+
+  @Test
   void anAudioOnlyPackagePlaysFromItsMaster() throws Exception {
     Path dir = Files.createDirectories(TestMedia.workDir().resolve("tracks-audio-only"));
     Files.copy(TestMedia.sample(), dir.resolve("show.mp4"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);

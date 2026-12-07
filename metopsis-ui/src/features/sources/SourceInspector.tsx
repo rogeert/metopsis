@@ -12,7 +12,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { replaceText } from "@/features/builder/store";
 import { duration } from "@/lib/format";
 import { jobsStore } from "@/store/jobs";
-import { type Choices, type Destination, jobFileOf, type Plan, type PlannedJob, planJobs, titleLabel, titleLabels } from "./plan";
+import { defaultSelection, type Destination, jobFileOf, type Plan, type PlannedJob, planJobs, type Selection, titleLabel, titleLabels } from "./plan";
+import { PackageCard } from "./PackageCard";
 import { bytes } from "./SourceBrowser";
 import { codecName, StreamsCard } from "./StreamsCard";
 import { initialDraft, TitleCard, type TitleDraft, titleOf, useDestination } from "./TitleCard";
@@ -95,16 +96,22 @@ function summary(source: SourceView): string {
 
 function Workbench({ source, library }: { source: SourceView; library: LibraryView }) {
   const [draft, setDraft] = useState<TitleDraft>(() => initialDraft(source, library));
-  const [choices, setChoices] = useState<Choices>({});
+  const [selection, setSelection] = useState<Selection>(() => defaultSelection(source));
   const state = useDestination(draft);
-  const plan = useMemo(() => (state.destination ? planJobs(source, state.destination, choices) : null), [source, state.destination, choices]);
+  const plan = useMemo(() => (state.destination ? planJobs(source, state.destination, selection) : null), [source, state.destination, selection]);
   const batch = useBatch(source, draft, state.destination, plan);
   const card = useRef<HTMLDivElement>(null);
   const cardVisible = useVisible(card);
   return (
     <>
       <TitleCard source={source} library={library} draft={draft} onChange={setDraft} state={state} />
-      <StreamsCard source={source} choices={choices} onChange={setChoices} />
+      <PackageCard
+        source={source}
+        choice={selection.package}
+        packageExists={state.destination?.packageExists ?? false}
+        onChange={(update) => setSelection((prev) => ({ ...prev, package: update(prev.package) }))}
+      />
+      <StreamsCard source={source} files={selection.files} onChange={(update) => setSelection((prev) => ({ ...prev, files: update(prev.files) }))} />
       <BatchCard ref={card} batch={batch} plan={plan} />
       {batch.jobs.length > 0 && !cardVisible && <BatchBar batch={batch} onReview={() => card.current?.scrollIntoView({ behavior: "smooth", block: "end" })} />}
     </>
@@ -126,7 +133,7 @@ function useVisible(ref: RefObject<HTMLElement | null>): boolean {
 
 type Batch = ReturnType<typeof useBatch>;
 
-/** The batch the choices make, and submitting it or opening it in the builder. */
+/** The batch the selection makes, and submitting it or opening it in the builder. */
 function useBatch(source: SourceView, draft: TitleDraft, destination: Destination | null, plan: Plan | null) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -215,7 +222,7 @@ function BatchCard({ ref, batch, plan }: { ref: RefObject<HTMLDivElement | null>
         </CardTitle>
         <CardDescription>
           {jobs.length === 0
-            ? "Choose Package or a file for the streams you want."
+            ? "Turn on packaging and pick its tracks, or extract streams to files."
             : "Each runs on its own: one can fail or be retried without the others. Track jobs start once the package is written."}
         </CardDescription>
       </CardHeader>

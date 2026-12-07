@@ -94,7 +94,7 @@ public final class HlsPlanner {
     List<Filter> preprocess = List.of();
     Requirements requirements = Requirements.none();
     if (request.includes(HlsContent.VIDEO)) {
-      VideoStream v = probe.primaryVideo().orElseThrow(() -> new MediaPlanningException("Source has no video stream"));
+      VideoStream v = selectVideo(probe, request.picks());
       SourceTraits traits = SourceTraits.of(v);
       source = Optional.of(v);
       video = LadderPlanner.plan(request.ladder(), v, request.codec());
@@ -401,6 +401,20 @@ public final class HlsPlanner {
 
   // ---- track selection --------------------------------------------------------------------------
 
+  /** The picked video track, else the first one; cover art is not a video track. */
+  private static VideoStream selectVideo(ProbeResult probe, TrackPicks picks) {
+    if (picks.video().isPresent()) {
+      List<VideoStream> real = probe.videoStreams().stream().filter(v -> !v.isAttachedPicture()).toList();
+      return nth(real, picks.video().getAsInt(), "video");
+    }
+    return probe.primaryVideo().orElseThrow(() -> new MediaPlanningException("Source has no video stream"));
+  }
+
+  /** The tracks at {@code positions}, in source order. */
+  private static <T> List<T> picked(List<T> streams, List<Integer> positions, String kind) {
+    return positions.stream().sorted().map(p -> nth(streams, p, kind)).toList();
+  }
+
   private static List<AudioRendition> selectAudio(ProbeResult probe, HlsRequest request, List<String> warnings) {
     List<AudioStream> all = probe.audioStreams();
     TrackOptions options = request.tracks();
@@ -409,6 +423,8 @@ public final class HlsPlanner {
     List<AudioStream> selected;
     if (options.track().isPresent()) {
       selected = List.of(nth(all, options.track().getAsInt(), "audio"));
+    } else if (!request.picks().audio().isEmpty()) {
+      selected = picked(all, request.picks().audio(), "audio");
     } else {
       Set<String> wanted = rfc5646(settings.languages());
       selected =
@@ -476,6 +492,14 @@ public final class HlsPlanner {
                 + ") is bitmap-based and cannot become WebVTT");
       }
       candidates = List.of(chosen);
+    } else if (!request.picks().subtitles().isEmpty()) {
+      candidates = picked(all, request.picks().subtitles(), "subtitle");
+      for (SubtitleStream s : candidates) {
+        if (!s.isTextBased()) {
+          throw new MediaPlanningException(
+              "Subtitle track " + (all.indexOf(s) + 1) + " (" + s.header().codecName().orElse("?") + ") is bitmap-based and cannot become WebVTT");
+        }
+      }
     } else {
       Set<String> wanted = rfc5646(options.languages());
       candidates =
