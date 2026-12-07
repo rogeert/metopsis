@@ -56,7 +56,7 @@ class OpenApiContractTest {
     Map<?, ?> paths = (Map<?, ?>) api.get("paths");
     for (String path : List.of("/api/jobs", "/api/jobs/{id}", "/api/jobs:validate", "/api/jobs/{id}/cancel",
         "/api/jobs/{id}/retry", "/api/jobs/{id}/log", "/api/groups/{group}/cancel", "/api/pools", "/api/events",
-        "/api/library", "/api/library:place", "/api/sources/{root}/entries", "/api/sources/{root}/probe")) {
+        "/api/library", "/api/library:place", "/api/sources/{root}/entries", "/api/sources/{root}/probe", "/api/sources:probe")) {
       assertTrue(paths.containsKey(path), () -> "missing " + path + " in " + paths.keySet());
     }
     Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");

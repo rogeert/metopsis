@@ -2,25 +2,31 @@ import { AudioLines, Captions, Film, Info, type LucideIcon } from "lucide-react"
 import { useId, useState } from "react";
 import { DocLabel, Disclosure, FormSection, OptionCards, Segmented } from "@/components/form";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Bound, useBound, useError } from "../bound";
+import { HlsTracksField, useInputTracks } from "./InputTracks";
 import { deleteIn, setIn } from "../model/yamlDoc";
 import { useBuilder } from "../store";
-import { CODECS, HARDWARE, isObject, LADDER_PRESETS, LANGUAGES, RUNGS, SEGMENT_FORMATS, SPEEDS, STRATEGIES } from "../model/jobFile";
+import { CODECS, HARDWARE, isObject, LADDER_PRESETS, RUNGS, SEGMENT_FORMATS, SPEEDS, STRATEGIES } from "../model/jobFile";
 
 /** An `hls` task: what it packages, source and output, the ladder, codec and hardware, audio, subtitles. */
 export function HlsTaskForm({ pool }: { pool: unknown }) {
-  const { value } = useBound([]);
+  const { path, value } = useBound([]);
   const task = (value ?? {}) as Record<string, unknown>;
   const video = task.video !== false;
   const audio = task.audio !== false;
+  // the input's tracks, read from the file: then tracks are picked from it, never by language codes
+  const known = useInputTracks().source !== null;
+  const filter = isObject(task.audio) && Array.isArray(task.audio.languages) && task.audio.languages.length > 0;
   return (
     <>
       <ContentField />
+      <HlsTracksField />
       <FormSection>
         <FormSection.Header title="Source and output" description={video ? "The video to stream and the folder the HLS goes to." : "The audio to stream and the folder the HLS goes to."} />
         <FormSection.Content className="@xl:grid-cols-1">
@@ -57,19 +63,36 @@ export function HlsTaskForm({ pool }: { pool: unknown }) {
       {audio && (
       <FormSection>
         <FormSection.Header
-          title="Audio"
-          description={video ? "Each kept track becomes a language in the player, AAC stereo by default." : "Each kept track becomes a language; the player starts on the source's default track."}
+          title="Audio encoding"
+          description={
+            known
+              ? "How the audio tracks ticked above are encoded: AAC, stereo by default."
+              : "How the input's audio tracks are encoded: AAC, stereo by default."
+          }
         />
         <FormSection.Content>
           <Bound.Scope path={["audio"]}>
-            <Bound.Tags
-              name="languages"
-              label="Languages"
-              placeholder="All tracks"
-              suggestions={LANGUAGES}
-              className="col-span-full"
-              doc="ISO 639 codes (ita, eng): the tracks to keep, in the source's order; the source's default track stays the default. Empty: every track."
-            />
+            {known ? (
+              filter && (
+                <Alert className="col-span-full">
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                    This job also filters audio by language codes ({String((task.audio as { languages: unknown[] }).languages.join(", "))}). Pick tracks above instead.
+                    <Button variant="outline" size="sm" onClick={() => useBuilder.getState().edit((doc) => deleteIn(doc, [...path, "audio", "languages"]))}>
+                      Remove the filter
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              )
+            ) : (
+              // without the file, the only way to choose: a filter the server applies to the tracks it finds when the job runs
+              <Bound.Tags
+                name="languages"
+                label="Keep languages"
+                placeholder="Every track"
+                className="col-span-full"
+                doc="The input cannot be read here (not a file in the server's source folders), so its tracks are not listed. ISO 639 codes (ita, eng) keep only the tracks tagged with them when the job runs. Empty: every track."
+              />
+            )}
             <Bound.Text name="bitrate" label="Bitrate" integer suffix="kb/s" placeholder="128" />
             <Bound.Text name="channels" label="Channels" integer placeholder="2" doc="2 = stereo downmix, plays everywhere. 6 keeps 5.1." />
           </Bound.Scope>

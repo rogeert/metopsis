@@ -19,6 +19,7 @@ import {
   Undo2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useStore } from "zustand";
 import { api } from "@/api/client";
 import { useRegisterCommands } from "@/app/commands";
@@ -72,6 +73,11 @@ export function BuilderPage() {
   const stored = useBuilder((s) => s.view);
   const view: View = narrow && stored === "split" ? "form" : stored;
   const section = useBuilder((s) => s.section);
+  // opened with a source file (from the Sources page): its tracks are in the jobs section
+  const source = useSearchParams()[0].get("source");
+  useEffect(() => {
+    if (source) useBuilder.getState().setSection("jobs");
+  }, [source]);
   useBuilderCommands();
   useBuilderShortcuts();
   return (

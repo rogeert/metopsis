@@ -1,16 +1,14 @@
 import { FolderSearch } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { api, unwrap } from "@/api/client";
 import type { LibraryView } from "@/api/types";
 import { Page } from "@/components/page";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
+import { join } from "./plan";
 import { SourceBrowser } from "./SourceBrowser";
-import { SourceInspector } from "./SourceInspector";
 
 const EXAMPLE = `metopsis:
   server:
@@ -21,13 +19,15 @@ const EXAMPLE = `metopsis:
       root: D:/Media/library`;
 
 /**
- * Sources: browse the server's source folders, inspect a file's streams, and make jobs of the ones
- * you pick. The folder and file are in the URL (`?root=&dir=&file=`), so a link opens the same file.
+ * Sources: the server's source folders, to pick a file from. A file opens in the job builder,
+ * which reads its tracks and makes jobs of the ones picked. The folder is in the URL
+ * (`?root=&dir=`), so a link opens the same folder.
  */
 export function SourcesPage() {
   const [library, setLibrary] = useState<LibraryView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
 
   useEffect(() => {
     api
@@ -37,31 +37,28 @@ export function SourcesPage() {
   }, []);
 
   const roots = library?.sources ?? [];
-  const root = roots.find((r) => r.name === params.get("root"))?.name ?? roots[0]?.name ?? null;
+  const root = roots.find((r) => r.name === params.get("root")) ?? roots[0];
   const dir = params.get("dir") ?? "";
-  const file = params.get("file");
-  const go = (next: { root?: string; dir?: string; file?: string | null }) =>
+  const go = (next: { root?: string; dir: string }) =>
     setParams((p) => {
       const n = new URLSearchParams(p);
       if (next.root !== undefined) n.set("root", next.root);
-      if (next.dir !== undefined) n.set("dir", next.dir);
-      if (next.file === null) n.delete("file");
-      else if (next.file !== undefined) n.set("file", next.file);
+      n.set("dir", next.dir);
       return n;
     });
 
   return (
     <Page>
-      <Page.Header crumbs={[{ label: "Sources", to: "/sources" }, ...(file ? [{ label: file.split("/").at(-1) ?? file }] : [])]} />
+      <Page.Header crumbs={[{ label: "Sources" }]} />
       {error ? (
         <Page.Body width="max-w-3xl">
           <Alert variant="destructive">
-            <AlertTitle>Cannot read the server's library settings</AlertTitle>
+            <AlertTitle>Cannot read the server's source folders</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         </Page.Body>
       ) : !library ? (
-        <Page.Body>
+        <Page.Body width="max-w-3xl">
           <Skeleton className="h-96 w-full" />
         </Page.Body>
       ) : !root ? (
@@ -73,7 +70,8 @@ export function SourcesPage() {
               </EmptyMedia>
               <EmptyTitle>No source folders</EmptyTitle>
               <EmptyDescription>
-                The server browses only the folders it is told to. Add them to its <code className="font-mono">application.yaml</code> (and a library root, for movie and episode layouts), then restart it.
+                The server browses only the folders it is told to. Add them to its <code className="font-mono">application.yaml</code> (and a library root, so outputs go to a
+                movie or episode folder), then restart it.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
@@ -82,35 +80,19 @@ export function SourcesPage() {
           </Empty>
         </Page.Body>
       ) : (
-        <Page.Body scroll={false} className="grid min-h-0 md:grid-cols-[minmax(16rem,22rem)_1fr]">
-          <aside className={cn("min-h-0 border-r max-md:border-r-0", file && "max-md:hidden")} aria-label="Source folders">
+        <Page.Body scroll={false} className="mx-auto flex min-h-0 w-full max-w-3xl flex-col p-4 md:p-6">
+          <p className="mb-3 shrink-0 text-sm text-muted-foreground">Pick a file: the job builder reads its tracks, and you choose what to make of them.</p>
+          <div className="min-h-0 flex-1 overflow-hidden rounded-lg border">
             <SourceBrowser
               roots={roots}
-              root={root}
+              root={root.name}
               folder={dir}
-              selected={file}
-              onRoot={(r) => go({ root: r, dir: "", file: null })}
-              onFolder={(d) => go({ root, dir: d })}
-              onFile={(f) => go({ root, file: f })}
+              selected={null}
+              onRoot={(r) => go({ root: r, dir: "" })}
+              onFolder={(d) => go({ root: root.name, dir: d })}
+              onFile={(f) => navigate(`/submit?source=${encodeURIComponent(join(root.path, f))}`)}
             />
-          </aside>
-          <ScrollArea className={cn("min-h-0", !file && "max-md:hidden")}>
-            {file ? (
-              <SourceInspector library={library} root={root} path={file} onBack={() => go({ file: null })} />
-            ) : (
-              <Empty className="m-6">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <FolderSearch />
-                  </EmptyMedia>
-                  <EmptyTitle>Pick a file</EmptyTitle>
-                  <EmptyDescription>
-                    Its video, audio and subtitle streams are listed here: package any of them for streaming, or extract them to files, each as a job of its own.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            )}
-          </ScrollArea>
+          </div>
         </Page.Body>
       )}
     </Page>

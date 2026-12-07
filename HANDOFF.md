@@ -308,14 +308,18 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
   job's own template is sent (400 with `field` and `position`). Values never add folders (`/`,
   `\`, `:` become `-`), characters Windows refuses are dropped, empty folders and `..` are
   refused, reserved names get `_`.
-- The Sources page's package is the user's picks per kind (video, audio, subtitles), made as
-  **one job** (`hls` with `video: { track }` when the source has several, `audio: { tracks }`,
-  `subtitles: { tracks }`) or **a job per track** (`hls` for the video, or for the first audio
-  track of an audio-only package, then `hls-audio`/`hls-subtitles` with `track:` and an explicit
-  `name:` chosen apart from the package's existing tracks, case-insensitive, waiting for it).
-  Adding to an existing package is always a job per track. Files are `extract` jobs with
-  `stream:` (index). The batch is checked again by the server on submit. (Decided with the user,
-  2026-12-07: both modes, one job by default.)
+- Sources is a folder browser; a file opens the builder (`/submit?source=<absolute path>`),
+  whose source panel makes jobs of the picked tracks: **one job** (`hls` with `video: { track }`
+  when the source has several, `audio: { tracks }`, `subtitles: { tracks }`), **a job per track**
+  (`hls` for the video, or the first audio track of an audio-only package, then
+  `hls-audio`/`hls-subtitles` with `track:` and an explicit `name:` chosen apart from the
+  package's existing tracks, case-insensitive, waiting for it), or **files** (`extract`,
+  `stream:` its index). Adding to an existing package is always a job per track. (Decided with
+  the user, 2026-12-07: everything from the input file, no guessing; Sources only browses.)
+- The builder reads a job's input with `GET /api/sources:probe?file=` when it resolves (file
+  vars and submit-time vars filled in) to an absolute path in a source folder; the server refuses
+  any other path. Then tracks are picked from the file (the hls Tracks section, the track
+  select of track jobs, the stream select of extracts) and the language filter is hidden.
 - Track picks (`TrackPicks`) are 1-based positions among the source's streams of the kind (video:
   cover art skipped), taken in source order; picking audio by track and by language at once is
   refused, as is an image subtitle pick (no OCR). Without picks the planner chooses as before.

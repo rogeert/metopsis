@@ -55,6 +55,17 @@ class MediaRootsTest {
   }
 
   @Test
+  void locatesAnAbsolutePathInItsRoot() throws IOException {
+    MediaRoots roots = roots();
+    MediaRoots.Located located = roots.locate(dir.resolve("inbox/Shows/Severance/S01E01.mkv").toString());
+    assertEquals("inbox", located.root().name());
+    assertEquals("Shows/Severance/S01E01.mkv", located.path());
+    assertEquals(SourceAccessException.Reason.OUTSIDE_ROOT, assertThrows(SourceAccessException.class, () -> roots.locate(dir.resolve("secret/keys.txt").toString())).reason());
+    assertEquals(SourceAccessException.Reason.OUTSIDE_ROOT, assertThrows(SourceAccessException.class, () -> roots.locate("inbox/movie.MKV")).reason(), "relative");
+    assertEquals(SourceAccessException.Reason.NOT_FOUND, assertThrows(SourceAccessException.class, () -> roots.locate(dir.resolve("inbox/nope.mkv").toString())).reason());
+  }
+
+  @Test
   void aLinkLeadingOutOfTheRootIsNeitherListedNorOpened() throws IOException {
     MediaRoots roots = roots();
     Path link = dir.resolve("inbox/escape");

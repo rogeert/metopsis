@@ -131,6 +131,47 @@ public final class MediaRoots {
     }
   }
 
+  /** A file of a root: the root, and the path relative to it with {@code /} separators. */
+  public record Located(Root root, String path) {}
+
+  /**
+   * The root an absolute path is in: how a job's input (a path on the server) is checked before it
+   * is opened. The real path is compared, so a link cannot lead out of a root.
+   *
+   * @throws SourceAccessException when the path is relative, missing, or in no root
+   */
+  public Located locate(String absolute) {
+    Path path;
+    try {
+      path = Path.of(Objects.requireNonNull(absolute, "absolute").strip());
+    } catch (InvalidPathException e) {
+      throw new SourceAccessException(SourceAccessException.Reason.NOT_FOUND, "'" + absolute + "' is not a path on this server: " + e.getReason());
+    }
+    if (!path.isAbsolute()) {
+      throw new SourceAccessException(SourceAccessException.Reason.OUTSIDE_ROOT, "'" + absolute + "' is not an absolute path");
+    }
+    Path real;
+    try {
+      real = path.toRealPath();
+    } catch (NoSuchFileException e) {
+      throw new SourceAccessException(SourceAccessException.Reason.NOT_FOUND, absolute + " does not exist");
+    } catch (IOException e) {
+      throw new SourceAccessException(SourceAccessException.Reason.UNREADABLE, "cannot read " + absolute + ": " + e.getMessage());
+    }
+    for (Root root : roots) {
+      try {
+        Path rootReal = root.path().toRealPath();
+        if (real.startsWith(rootReal)) {
+          return new Located(root, relativeOf(rootReal, real));
+        }
+      } catch (IOException e) {
+        // a root that is gone: not this one
+      }
+    }
+    throw new SourceAccessException(
+        SourceAccessException.Reason.OUTSIDE_ROOT, absolute + " is in none of the server's source folders: only their files are inspected");
+  }
+
   /**
    * The folder {@code relative} of root {@code name}: folders first, then files, by name ignoring
    * case. Hidden entries (a leading {@code .}) are left out.

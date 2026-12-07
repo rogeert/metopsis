@@ -1,5 +1,6 @@
-import { ArrowDown, ArrowUp, Copy, Film, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Film, FolderSearch, Plus, Trash2 } from "lucide-react";
 import { Fragment } from "react";
+import { useNavigate, useSearchParams } from "react-router";
 import { FormSection, IconButton, OptionCards } from "@/components/form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,7 @@ import { useErrorCounts, useValue } from "../useJobFile";
 import { HlsTaskForm } from "./HlsTaskForm";
 import { ExtractTaskForm, FfmpegTaskForm, ThumbnailsTaskForm } from "./OtherTaskForms";
 import { RunSettings } from "./RunSettings";
+import { SourcePanel } from "./SourcePanel";
 import { TrackTaskForm } from "./TrackTaskForm";
 
 const GROUPS = [...new Set(JOB_KINDS.map((k) => k.group))];
@@ -43,6 +45,7 @@ const TASK_CARDS = TASK_TYPES.map((t) => {
 });
 
 export function AddJobMenu({ variant = "outline" }: { variant?: "outline" | "default" }) {
+  const navigate = useNavigate();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -52,6 +55,14 @@ export function AddJobMenu({ variant = "outline" }: { variant?: "outline" | "def
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-84">
+        <DropdownMenuItem onSelect={() => navigate("/sources")} className="items-start gap-3 py-2">
+          <FolderSearch className="mt-0.5" />
+          <span className="grid gap-0.5">
+            <span className="font-medium">From a source file…</span>
+            <span className="text-xs text-muted-foreground">Pick a file on the server, then the tracks to package or extract</span>
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         {GROUPS.map((group, g) => (
           <Fragment key={group}>
             {g > 0 && <DropdownMenuSeparator />}
@@ -79,8 +90,23 @@ export function AddJobMenu({ variant = "outline" }: { variant?: "outline" | "def
 export function JobsPanel() {
   const jobs = jobsOf(useValue());
   const selected = useBuilder((s) => s.job);
+  // a file picked on the Sources page: its tracks, to make jobs of
+  const [params, setParams] = useSearchParams();
+  const source = params.get("source");
+  const panel = source && (
+    <SourcePanel
+      file={source}
+      onClose={() =>
+        setParams((p) => {
+          const n = new URLSearchParams(p);
+          n.delete("source");
+          return n;
+        })
+      }
+    />
+  );
   if (jobs.length === 0) {
-    return (
+    return panel || (
       <Empty className="border border-dashed">
         <EmptyHeader>
           <EmptyMedia variant="icon">
@@ -100,6 +126,7 @@ export function JobsPanel() {
   const index = Math.min(selected, jobs.length - 1);
   return (
     <>
+      {panel}
       <PipelineGraph />
       <JobEditor key={index} index={index} />
     </>

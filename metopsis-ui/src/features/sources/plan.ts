@@ -377,7 +377,7 @@ export function titleLabels(title: TitleView | null): Record<string, string> {
 }
 
 /** Text as a job file value: `${` would start a variable, `$${` is a literal one. */
-function literal(value: unknown): unknown {
+export function literal(value: unknown): unknown {
   // a function: in a replacement string "$$" would mean one "$"
   if (typeof value === "string") return value.replaceAll("${", () => "$${");
   if (Array.isArray(value)) return value.map(literal);

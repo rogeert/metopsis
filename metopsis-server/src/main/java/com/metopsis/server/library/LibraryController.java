@@ -55,6 +55,15 @@ public class LibraryController {
     return library.list(root, path);
   }
 
+  /**
+   * Probes a file by its absolute path on the server (a job's input), when it is inside one of the
+   * source folders; anything else is refused.
+   */
+  @GetMapping("/sources:probe")
+  public SourceView probeFile(@RequestParam String file) throws InterruptedException {
+    return library.probeFile(file);
+  }
+
   /** Probes a file: its streams, and what it probably is. */
   @GetMapping("/sources/{root}/probe")
   public SourceView probe(@PathVariable String root, @RequestParam String path) throws InterruptedException {

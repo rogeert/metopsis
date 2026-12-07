@@ -7,6 +7,7 @@ import { Field, FieldDescription } from "@/components/ui/field";
 import { addDependency } from "../actions";
 import { Bound, useBound } from "../bound";
 import { ancestorsOf, folderKey, jobsOf, LANGUAGES, packagesOf, SEGMENT_FORMATS, TRACK_SELECTIONS } from "../model/jobFile";
+import { StreamSelectField, Unavailable, useInputTracks } from "./InputTracks";
 import { deleteIn, setIn } from "../model/yamlDoc";
 import { useBuilder } from "../store";
 import { useValue } from "../useJobFile";
@@ -170,6 +171,7 @@ type Selection = "all" | "languages" | "track";
 /** All tracks, the tracks of some languages, or one track by its position: `languages` and `track` exclude each other. */
 function SelectionField({ type }: { type: TrackType }) {
   const { path, value: task } = useBound([]);
+  const tracks = useInputTracks();
   const t = (task ?? {}) as Record<string, unknown>;
   const fromFile: Selection = t.track !== undefined && t.track !== null ? "track" : Array.isArray(t.languages) && t.languages.length ? "languages" : "all";
   // "By language" with no language yet is a choice the file cannot hold: keep it here until one is typed
@@ -187,13 +189,27 @@ function SelectionField({ type }: { type: TrackType }) {
     <>
       <Field className="col-span-full gap-2">
         <DocLabel doc={type === "hls-audio" ? "Of the input's audio tracks." : "Of the input's subtitle tracks; an .srt file has one."}>Tracks</DocLabel>
-        <Segmented label="Tracks" value={mode} options={TRACK_SELECTIONS} onChange={(v) => choose(v as Selection)} />
+        {/* the input's tracks known: pick from them, not by language codes */}
+        <Segmented
+          label="Tracks"
+          value={mode}
+          options={tracks.source && mode !== "languages" ? TRACK_SELECTIONS.filter((s) => s.value !== "languages") : TRACK_SELECTIONS}
+          onChange={(v) => choose(v as Selection)}
+        />
         <FieldDescription className="text-xs">{TRACK_SELECTIONS.find((s) => s.value === mode)?.description}</FieldDescription>
       </Field>
       {mode === "languages" && (
         <Bound.Tags name="languages" label="Languages" placeholder="ita, eng" suggestions={LANGUAGES} className="col-span-full" doc="ISO 639 codes: the tracks in these languages, in the input's order." />
       )}
-      {mode === "track" && <Bound.Text name="track" label="Track" integer placeholder="1" doc="1 is the first track of its kind in the input, 2 the second, ..." />}
+      {mode === "track" &&
+        (tracks.source ? (
+          <StreamSelectField name="track" label="Track" source={tracks.source} kind={type === "hls-audio" ? "AUDIO" : "SUBTITLE"} />
+        ) : (
+          <>
+            <Bound.Text name="track" label="Track" integer placeholder="1" doc="1 is the first track of its kind in the input, 2 the second, ..." />
+            <Unavailable probed={tracks} />
+          </>
+        ))}
     </>
   );
 }

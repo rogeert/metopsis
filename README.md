@@ -241,16 +241,16 @@ while visible: they have no stream).
   the job-file schema, folding, open/download, and a dry run that shows the server's plan (every
   job it would create as a graph with its pool, the HLS ladder and the output folders) before
   submitting. The draft stays in the browser.
-- **Sources** (`/sources`): browse the server's source folders, open a file, and see its streams
-  (codec, language, channels, resolution, default/forced, text or image subtitles). What the file
-  is, a movie or an episode, is guessed from its name and folders (`Show.S01E03…`,
-  `Movies/Title (2016)/…`) and can be corrected; the server places it in the library
-  (`shows/Show/s01/e03/hls/`, configurable per server and per job). **Package for streaming**:
-  pick the video, the audio tracks and the subtitle tracks that go in, made as **one job** (one
-  pass over the source) or **a job per track** (each can fail or be retried alone); tracks added
-  to a package that is already there are named apart from its own. **Extract to files**: any
-  stream next to the package (`Show - S01E03.it.mka`). Submit the batch, or open it in the builder
-  to tune and dry-run it.
+- **Sources** (`/sources`): browse the server's source folders and pick a file: it opens in the
+  job builder.
+- **From a source, in the builder**: the file's tracks as the server reads them (codec,
+  language, channels, resolution, default/forced, text or image subtitles), nothing guessed.
+  Tick the video, audio and subtitle tracks, choose **One job** (one package, one pass over the
+  source), **A job per track** (each can fail or be retried alone) or **Files** (each track
+  extracted), and add the jobs to the file. The output folder is the library's folder for the
+  title the file name suggests (editable), and a package already there is added to, never
+  packaged over by mistake. Any HLS, track or extract job whose input is a file of a source
+  folder lists that file's tracks to pick from; the language filter shows only when it cannot.
 - **Ctrl+K**: commands of the current page, navigation, and jobs by name.
 - **Pools**: permits in use per pool.
 

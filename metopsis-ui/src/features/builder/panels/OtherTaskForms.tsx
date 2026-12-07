@@ -4,6 +4,7 @@ import { Field, FieldDescription, FieldError } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { EXTRACT_CODECS } from "../model/jobFile";
 import { Bound, useBound } from "../bound";
+import { StreamSelectField, Unavailable, useInputTracks } from "./InputTracks";
 
 /** A `thumbnails` task: one image every few seconds. */
 export function ThumbnailsTaskForm() {
@@ -23,6 +24,7 @@ export function ThumbnailsTaskForm() {
 /** An `extract` task: one stream of the input to a file; the output's extension picks the format. */
 export function ExtractTaskForm() {
   const { value: codec } = useBound(["codec"]);
+  const tracks = useInputTracks();
   const aac = typeof codec === "string" && codec.toLowerCase() === "aac";
   return (
     <FormSection>
@@ -33,7 +35,14 @@ export function ExtractTaskForm() {
       <FormSection.Content>
         <Bound.Text name="input" label="Input" mono placeholder="${in}/movie.mkv" className="col-span-full" />
         <Bound.Text name="output" label="Output file" mono placeholder="${out}/movie.it.mka" className="col-span-full" />
-        <Bound.Text name="stream" label="Stream" integer placeholder="1" doc="Its index in the input, as the Sources page or metopsis probe lists it." />
+        {tracks.source ? (
+          <StreamSelectField name="stream" label="Stream" source={tracks.source} kind={null} />
+        ) : (
+          <>
+            <Bound.Text name="stream" label="Stream" integer placeholder="1" doc="Its index in the input, as metopsis probe lists it." />
+            <Unavailable probed={tracks} />
+          </>
+        )}
         <Bound.Choice name="codec" label="Codec" options={EXTRACT_CODECS} defaultValue="copy" />
         {aac && <Bound.Text name="bitrate" label="Bitrate" integer suffix="kb/s" placeholder="192" doc="Unset: 192, or 384 above two channels." />}
       </FormSection.Content>

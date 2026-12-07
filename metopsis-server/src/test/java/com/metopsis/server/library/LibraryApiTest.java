@@ -157,6 +157,9 @@ class LibraryApiTest {
 
     SourceView loose = read(call(get("/api/sources/inbox/probe").param("path", "S01E04.mkv")), SourceView.class);
     assertNull(loose.title(), "the root's own folder (inbox) is no show's name");
+    SourceView byFile = read(call(get("/api/sources:probe").param("file", source.file())), SourceView.class);
+    assertEquals(source.path(), byFile.path(), "a job's input, by its absolute path");
+    assertEquals(403, call(get("/api/sources:probe").param("file", LIBRARY.toAbsolutePath().toString())).getStatus(), "outside the source folders");
     assertEquals(400, call(get("/api/sources/inbox/probe").param("path", "notes.txt")).getStatus(), "only media files are probed");
     assertEquals(422, call(get("/api/sources/inbox/probe").param("path", "broken.mkv")).getStatus(), "FFprobe cannot read it");
     assertEquals(400, call(get("/api/sources/inbox/probe").param("path", "Severance")).getStatus());

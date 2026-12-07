@@ -122,7 +122,21 @@ public class LibraryService {
    * @throws com.metopsis.core.probe.ProbeException when FFprobe cannot read it as media
    */
   public SourceView probe(String root, String path) throws InterruptedException {
-    Path file = roots.resolve(root, path);
+    return probe(roots.resolve(root, path), path, roots.root(root).orElseThrow());
+  }
+
+  /**
+   * Probes a file by its absolute path, when it is in one of the source roots: the builder reading
+   * the tracks of a job's input.
+   *
+   * @throws SourceAccessException for a path in no root
+   */
+  public SourceView probeFile(String file) throws InterruptedException {
+    MediaRoots.Located located = roots.locate(file);
+    return probe(roots.resolve(located.root().name(), located.path()), located.path(), located.root());
+  }
+
+  private SourceView probe(Path file, String path, MediaRoots.Root r) throws InterruptedException {
     if (Files.isDirectory(file)) {
       throw new SourceAccessException(SourceAccessException.Reason.NOT_A_FOLDER, "'" + path + "' is a folder: pick a file in it");
     }
@@ -131,7 +145,6 @@ public class LibraryService {
       throw new SourceAccessException(SourceAccessException.Reason.NOT_MEDIA, "'" + path + "' is not a media file Metopsis inspects");
     }
     ProbeResult probe = ffprobe.probe(file);
-    MediaRoots.Root r = roots.root(root).orElseThrow();
     String relative = realRelative(r.path(), file);
     // the name is read from inside the root: its own folder ("inbox") is no show's name
     return SourceViews.source(r.name(), relative, file, probe, NameParser.identify(Path.of(relative)).map(SourceViews::title));
