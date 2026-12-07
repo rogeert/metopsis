@@ -12,14 +12,14 @@ and FFmpeg 8.
 |---|---|---|
 | `metopsis-bom` | ✅ | Version alignment for consumers (parentless on purpose) |
 | `metopsis-core` | ✅ | Typed FFmpeg command model, filtergraphs, process supervision, progress, FFprobe. Zero dependencies besides the SLF4J API |
-| `metopsis-hls` | ✅ (writer) | HLS playlist model and RFC 8216 writer; the parser port follows |
+| `metopsis-hls` | ✅ | HLS playlist model, RFC 8216 writer, strict master parser and merge (tracks added to a package) |
 | `metopsis-media` | ✅ | Ladders, codec levels, hardware profiles (CPU/NVENC/VAAPI/QSV/VideoToolbox), HLS/CMAF packaging plans |
 | `metopsis-examples` | ✅ | Runnable probe / transcode / HLS packaging examples |
 | `metopsis-it` | ✅ | Integration tests against a real FFmpeg; media generated with lavfi |
 | `metopsis-jobs` | ✅ | Job engine: DAGs, resource pools, priority aging, retries, timeouts, cancel, events; store SPI with lease-based claiming (in-memory store included) |
 | `metopsis-jobs-spec` | ✅ | YAML job files (`metopsis/v1`): strict parsing with path-precise errors, variables, compilation to job graphs, JSON Schema, JSON payload codec |
 | `metopsis-cli` | ✅ | `metopsis run / validate / probe` locally; `metopsis jobs / pools / config` against a server. One runnable jar |
-| `metopsis-library` | planned | Library scanning, signed URLs |
+| `metopsis-library` | ✅ (layout) | Movies and episodes: identity guessed from file names, output layout templates under a library root, browsing confined to source roots. Scanning and signed URLs are planned |
 | `metopsis-api` | ✅ | Wire records of the REST/SSE API, no dependencies |
 | `metopsis-client` | ✅ | Java client: REST calls and the resumable event stream (`java.net.http` + Jackson 3) |
 | `metopsis-spring-boot-starter` | ✅ | Auto-configuration: FFmpeg, engine, store, pools from `application.yaml`, health, metrics |
@@ -163,6 +163,7 @@ See [`examples/jobs/movie.yaml`](examples/jobs/movie.yaml) and
 | `hls` | a new package, expanded into one job per plan step; `video: false` makes it audio only, `audio: false` / `subtitles: false` leave those out |
 | `hls-audio` | adds the audio of a file (a dub, a commentary) to an existing package: `audio/<name>/` plus the master updated in place |
 | `hls-subtitles` | adds text subtitles (an `.srt`/`.ass` file, or a file's subtitle tracks) as WebVTT: `sub/<name>/` |
+| `extract` | one stream of a file (`stream:` its index) to a file of its own; the extension picks the format: `.mka`/`.ac3`/`.m4a` audio, `.srt`/`.vtt`/`.ass` text subtitles, `.sup` PGS, `.mkv`/`.mp4` video. Copied, or `codec: aac` |
 | `thumbnails` | one image every few seconds |
 | `ffmpeg` | raw arguments, monitored |
 
@@ -170,7 +171,9 @@ Track jobs pick tracks with `track: 2` or `languages: [ita]`, and name them with
 `name` (the folder: `it-dub` beside `it`), `title`, `default` and `forced` (subtitles). A folder the
 package already has is refused at validation unless `replace: true`; two jobs of one file adding
 the same folder, or a track job that does not depend on the job writing its package, are refused
-too (both would race). Highlights:
+too (both would race). An `extract` that cannot work is refused at validation with the fix: an
+image subtitle to `.srt` needs OCR (extract it to `.sup` or `.mks`), DTS cannot be copied into
+`.m4a` (`.dts`, `.mka`, or `codec: aac`). Highlights:
 
 - **YAML 1.2** via SnakeYAML Engine's safe loader (no `no` → `false`, no object instantiation).
 - **Strict and complete errors**: unknown keys with "did you mean", every problem at once with its
@@ -237,8 +240,38 @@ while visible: they have no stream).
   the job-file schema, folding, open/download, and a dry run that shows the server's plan (every
   job it would create as a graph with its pool, the HLS ladder and the output folders) before
   submitting. The draft stays in the browser.
+- **Sources** (`/sources`): browse the server's source folders, open a file, and see its streams
+  (codec, language, channels, resolution, default/forced, text or image subtitles). What the file
+  is, a movie or an episode, is guessed from its name and folders (`Show.S01E03…`,
+  `Movies/Title (2016)/…`) and can be corrected; the server places it in the library
+  (`shows/Show/s01/e03/hls/`, configurable per server and per job). For each stream choose
+  **Package** (a track of the title's HLS package, each track a job of its own, named apart from
+  the tracks the package already has) and/or **File** (extracted next to the package:
+  `Show - S01E03.it.mka`). Submit the batch, or open it in the builder to tune and dry-run it.
 - **Ctrl+K**: commands of the current page, navigation, and jobs by name.
 - **Pools**: permits in use per pool.
+
+Sources and the library are configured in the server's `application.yaml`:
+
+```yaml
+metopsis:
+  server:
+    sources:                      # the only folders the UI can browse and probe
+      - name: inbox
+        path: D:/Media/inbox
+    library:
+      root: D:/Media/library      # unset: outputs are chosen by hand
+      package-folder: hls         # "" puts the package in the title's folder
+      templates:                  # checked at startup; quoted: { } and [ ] are YAML syntax
+        movie-folder: "movies/{title}[ ({year})]"
+        movie-file: "{title}[ ({year})]"
+        episode-folder: "shows/{show}/s{season:00}/e{episode:00}"
+        episode-file: "{show} - S{season:00}E{episode:00}"
+```
+
+Templates take `{title}`, `{year}` (movies) and `{show}`, `{year}`, `{season}`, `{episode}`,
+`{title}` (episodes); `{season:00}` pads; `[ ... ]` is left out when a field in it is unknown.
+Values cannot add folders (`AC/DC` becomes `AC-DC`) and characters Windows refuses are dropped.
 
 Under the `oidc` profile the UI logs in by itself (authorization code + PKCE, a public client):
 register a client (default id `metopsis-ui`, `METOPSIS_OIDC_UI_CLIENT_ID`) with
@@ -301,7 +334,7 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 |---|---|---|
 | SLF4J API | all library modules | logging facade |
 | Logback | examples, server, CLI (runtime) | logging backend |
-| commons-io | `metopsis-library` | polling folder monitor (works on NFS/SMB where `WatchService` misses events) |
+| commons-io | `metopsis-library` (planned) | polling folder monitor (works on NFS/SMB where `WatchService` misses events); not added until library scanning is |
 | SnakeYAML Engine | `metopsis-jobs-spec` | YAML 1.2 safe loading; also reads JSON (payload codec). Keeps the module free of any Jackson major version |
 | picocli | `metopsis-cli` | command-line parsing, help, completion |
 | Jackson 3 (databind) | `metopsis-client` | reads and writes the API records exactly as the server (Spring Boot 4, Jackson 3) does: records and `java.time` built in. Kept out of `metopsis-api`, which stays dependency-free |

@@ -97,6 +97,9 @@ class OidcSecurityTest {
     assertEquals(200, status(as("viewer-token", get("/api/jobs"))));
     assertEquals(403, status(as("viewer-token", validate())));
     assertEquals(403, status(as("viewer-token", post("/api/groups/sec/cancel"))));
+    // placing a title only reads: allowed (409 here, as this server has no library)
+    assertEquals(409, status(as("viewer-token", post("/api/library:place").contentType(MediaType.APPLICATION_JSON)
+        .content("{\"title\":{\"kind\":\"MOVIE\",\"title\":\"Arrival\"}}"))));
   }
 
   @Test

@@ -95,7 +95,7 @@ class JobsApiTest {
     assertEquals(JobState.SUCCEEDED, job.status());
     assertEquals("ffmpeg", job.task().type());
     assertTrue(((List<?>) job.task().payload().get("arguments")).contains("testsrc2=size=320x240:rate=25:duration=1"));
-    assertEquals(Map.of("job", "gen"), job.labels());
+    assertEquals(Map.of("job", "gen", "type", "ffmpeg"), job.labels());
     assertTrue(job.finishedAt() != null && job.startedAt() != null);
 
     List<JobView> listed =

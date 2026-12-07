@@ -9,6 +9,7 @@ module com.metopsis.media {
   requires org.slf4j;
 
   exports com.metopsis.media;
+  exports com.metopsis.media.extract;
   exports com.metopsis.media.hardware;
   exports com.metopsis.media.ladder;
   exports com.metopsis.media.packaging;

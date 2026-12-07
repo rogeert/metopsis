@@ -12,6 +12,7 @@ import { completeLogin } from "@/auth/auth";
 // the bundle, and the jobs list needs none of them
 const JobDetailPage = lazy(() => import("@/pages/JobDetailPage").then((m) => ({ default: m.JobDetailPage })));
 const BuilderPage = lazy(() => import("@/features/builder/BuilderPage").then((m) => ({ default: m.BuilderPage })));
+const SourcesPage = lazy(() => import("@/features/sources/SourcesPage").then((m) => ({ default: m.SourcesPage })));
 const PoolsPage = lazy(() => import("@/pages/PoolsPage").then((m) => ({ default: m.PoolsPage })));
 
 function Loading() {
@@ -66,6 +67,7 @@ const router = createBrowserRouter([
       { path: "jobs", element: <JobsPage /> },
       { path: "jobs/:id", element: <Suspense fallback={<Loading />}><JobDetailPage /></Suspense> },
       { path: "submit", element: <Suspense fallback={<Loading />}><BuilderPage /></Suspense> },
+      { path: "sources", element: <Suspense fallback={<Loading />}><SourcesPage /></Suspense> },
       { path: "pools", element: <Suspense fallback={<Loading />}><PoolsPage /></Suspense> },
       { path: "*", element: <NotFound /> },
     ],

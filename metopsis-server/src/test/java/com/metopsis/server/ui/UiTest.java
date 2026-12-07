@@ -29,7 +29,7 @@ class UiTest {
 
   @Test
   void clientRoutesForwardToThePage() throws Exception {
-    for (String path : new String[] {"/", "/jobs", "/jobs/0b7e6c0e-6d8a-4c1e-9a31-2f5d0c1e9b11", "/submit", "/pools", "/callback"}) {
+    for (String path : new String[] {"/", "/jobs", "/jobs/0b7e6c0e-6d8a-4c1e-9a31-2f5d0c1e9b11", "/submit", "/sources", "/pools", "/callback"}) {
       MockHttpServletResponse response = call(path);
       assertEquals(200, response.getStatus(), path);
       assertEquals("/index.html", response.getForwardedUrl(), path);

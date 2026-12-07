@@ -2,12 +2,15 @@ package com.metopsis.server.api;
 
 import com.metopsis.api.ProblemView;
 import com.metopsis.core.MetopsisException;
+import com.metopsis.core.probe.ProbeException;
 import com.metopsis.jobs.EngineStoppedException;
 import com.metopsis.jobs.IllegalJobTransitionException;
 import com.metopsis.jobs.JobNotFinishedException;
 import com.metopsis.jobs.JobRejectedException;
 import com.metopsis.jobs.UnknownJobException;
 import com.metopsis.jobs.spec.JobFileException;
+import com.metopsis.library.SourceAccessException;
+import com.metopsis.server.library.PlacementException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,6 +61,45 @@ public class ApiExceptionHandler {
   @ExceptionHandler({JobNotFinishedException.class, IllegalJobTransitionException.class})
   public ProblemDetail conflict(MetopsisException e) {
     return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+  }
+
+  /** A source path that does not exist, or that the roots do not allow. */
+  @ExceptionHandler(SourceAccessException.class)
+  public ProblemDetail source(SourceAccessException e) {
+    HttpStatus status =
+        switch (e.reason()) {
+          case NOT_FOUND -> HttpStatus.NOT_FOUND;
+          case OUTSIDE_ROOT -> HttpStatus.FORBIDDEN;
+          case NOT_A_FOLDER, NOT_MEDIA -> HttpStatus.BAD_REQUEST;
+          case UNREADABLE -> HttpStatus.UNPROCESSABLE_CONTENT;
+        };
+    return ProblemDetail.forStatusAndDetail(status, e.getMessage());
+  }
+
+  /** A file FFprobe cannot read as media. */
+  @ExceptionHandler(ProbeException.class)
+  public ProblemDetail probe(ProbeException e) {
+    ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+    detail.setTitle("Not readable as media");
+    return detail;
+  }
+
+  /**
+   * A title that cannot be placed: {@code field} names the request part at fault ({@code title},
+   * {@code folderTemplate}, {@code fileTemplate}, or {@code library} when none is configured), and
+   * {@code position} the template character, when there is one.
+   */
+  @ExceptionHandler(PlacementException.class)
+  public ProblemDetail placement(PlacementException e) {
+    ProblemDetail detail =
+        ProblemDetail.forStatusAndDetail(
+            e.field() == PlacementException.Field.LIBRARY ? HttpStatus.CONFLICT : HttpStatus.BAD_REQUEST, e.getMessage());
+    detail.setTitle("Cannot place the title");
+    detail.setProperty("field", e.field().jsonName());
+    if (e.position() >= 0) {
+      detail.setProperty("position", e.position());
+    }
+    return detail;
   }
 
   @ExceptionHandler(EngineStoppedException.class)

@@ -1,4 +1,4 @@
-import { FilePlus2, LayoutList, LogOut, Monitor, Moon, Server, Sun, Workflow } from "lucide-react";
+import { FilePlus2, FolderSearch, LayoutList, LogOut, Monitor, Moon, Server, Sun, Workflow } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { NavLink, useLocation } from "react-router";
 import {
@@ -154,6 +154,7 @@ export function AppSidebar() {
           <SidebarGroupContent>
             <SidebarMenu>
               <NavItem to="/jobs" label="Jobs" icon={LayoutList} badge={running} />
+              <NavItem to="/sources" label="Sources" icon={FolderSearch} />
               <NavItem to="/submit" label="Job builder" icon={FilePlus2} />
               <NavItem to="/pools" label="Pools" icon={Server} />
             </SidebarMenu>

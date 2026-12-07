@@ -14,6 +14,17 @@ export type LogLineView = Schemas["LogLineView"];
 export type PoolView = Schemas["PoolView"];
 export type UiConfigView = Schemas["UiConfigView"];
 export type UiOidcView = Schemas["UiOidcView"];
+export type LibraryView = Schemas["LibraryView"];
+export type LayoutTemplatesView = Schemas["LayoutTemplatesView"];
+export type SourceRootView = Schemas["SourceRootView"];
+export type SourceListingView = Schemas["SourceListingView"];
+export type SourceEntryView = Schemas["SourceEntryView"];
+export type SourceView = Schemas["SourceView"];
+export type StreamView = Schemas["StreamView"];
+export type TitleView = Schemas["TitleView"];
+export type PlacementRequest = Schemas["PlacementRequest"];
+export type PlacementView = Schemas["PlacementView"];
+export type FolderRequest = Schemas["FolderRequest"];
 
 export const JOB_STATES: readonly JobState[] = [
   "WAITING",

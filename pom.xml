@@ -17,6 +17,7 @@
         <module>metopsis-core</module>
         <module>metopsis-hls</module>
         <module>metopsis-media</module>
+        <module>metopsis-library</module>
         <module>metopsis-jobs</module>
         <module>metopsis-jobs-spec</module>
         <module>metopsis-api</module>
@@ -27,9 +28,6 @@
         <module>metopsis-cli</module>
         <module>metopsis-examples</module>
         <module>metopsis-it</module>
-        <!-- Next phase:
-        <module>metopsis-library</module>
-        -->
     </modules>
 
     <properties>
@@ -92,6 +90,11 @@
             <dependency>
                 <groupId>com.metopsis</groupId>
                 <artifactId>metopsis-media</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.metopsis</groupId>
+                <artifactId>metopsis-library</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>

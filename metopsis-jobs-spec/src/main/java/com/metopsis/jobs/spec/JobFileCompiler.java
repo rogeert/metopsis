@@ -19,7 +19,9 @@ import com.metopsis.jobs.media.HlsJobs;
 import com.metopsis.jobs.spec.JobFile.JobDefinition;
 import com.metopsis.jobs.spec.JobFile.TaskDefinition;
 import com.metopsis.jobs.task.FFmpegTask;
+import com.metopsis.core.probe.ProbeResult;
 import com.metopsis.media.MediaPlanningException;
+import com.metopsis.media.extract.StreamExtraction;
 import com.metopsis.media.packaging.HlsPlan;
 import com.metopsis.media.packaging.HlsPlanner;
 import com.metopsis.media.packaging.HlsRequest;
@@ -58,6 +60,12 @@ public final class JobFileCompiler {
   /** Label carrying the job's key in the file, e.g. {@code movie/master}. */
   public static final String KEY_LABEL = "job";
 
+  /**
+   * Label carrying the job file's task type ({@code extract}, {@code hls-audio}): what the job is
+   * for, which its payload does not say (an extract runs as an FFmpeg task).
+   */
+  public static final String TYPE_LABEL = "type";
+
   private final FFprobe ffprobe;
   private final Optional<Capabilities> capabilities;
 
@@ -95,6 +103,8 @@ public final class JobFileCompiler {
     // entry steps receive the job's dependencies; the exit key is what dependents wait for
     Map<String, String> exits = new HashMap<>();
     List<PendingNode> pending = new ArrayList<>();
+    // several extracts of one source probe it once
+    Map<Path, ProbeResult> probes = new HashMap<>();
 
     for (JobDefinition job : file.jobs()) {
       String path = "jobs[" + job.id() + "].task";
@@ -115,6 +125,10 @@ public final class JobFileCompiler {
           case TaskDefinition.Ffmpeg ff -> {
             FFmpegTask task =
                 new FFmpegTask(ff.arguments(), ff.createDirectories(), ff.mediaDuration(), Optional.of(ff.workingDirectory()));
+            single(job, job.pool().orElse(JobSpec.DEFAULT_POOL), task, pending, exits);
+          }
+          case TaskDefinition.Extract ex -> {
+            FFmpegTask task = extract(ex, probes);
             single(job, job.pool().orElse(JobSpec.DEFAULT_POOL), task, pending, exits);
           }
           case TaskDefinition.Thumbnails th -> {
@@ -297,7 +311,7 @@ public final class JobFileCompiler {
       String key = job.id() + "/" + node.key();
       List<String> deps = node.dependsOn().stream().map(d -> job.id() + "/" + d).toList();
       boolean entry = node.dependsOn().isEmpty();
-      JobSpec spec = node.spec().withLabel(KEY_LABEL, key);
+      JobSpec spec = node.spec().withLabel(KEY_LABEL, key).withLabel(TYPE_LABEL, job.task().type());
       pending.add(new PendingNode(job, key, renamed(spec, job, node.key()), deps, entry));
     }
     exits.put(job.id(), job.id() + "/master");
@@ -313,16 +327,33 @@ public final class JobFileCompiler {
         JobSpec.of(job.name(), task)
             .withPriority(job.priority())
             .withPool(pool)
-            .withRetry(job.retry())
-            .withLabel(KEY_LABEL, job.id());
+            .withRetry(job.retry());
     if (job.timeout().isPresent()) {
       spec = spec.withTimeout(job.timeout().get());
     }
     for (Map.Entry<String, String> label : job.labels().entrySet()) {
       spec = spec.withLabel(label.getKey(), label.getValue());
     }
+    // after the file's labels: job and type are what the UI and the API rely on
+    spec = spec.withLabel(KEY_LABEL, job.id()).withLabel(TYPE_LABEL, job.task().type());
     pending.add(new PendingNode(job, job.id(), spec, List.of(), true));
     exits.put(job.id(), job.id());
+  }
+
+  private FFmpegTask extract(TaskDefinition.Extract ex, Map<Path, ProbeResult> probes) throws InterruptedException {
+    if (!Files.exists(ex.input())) {
+      throw new MetopsisException("input " + ex.input() + " does not exist (extract inputs are probed when the file is compiled)");
+    }
+    ProbeResult source = probes.get(ex.input());
+    if (source == null) {
+      source = ffprobe.probe(ex.input());
+      probes.put(ex.input(), source);
+    }
+    StreamExtraction.Plan plan =
+        StreamExtraction.plan(source, new StreamExtraction.Request(ex.input(), ex.stream(), ex.output(), ex.codec(), ex.bitrateKbps()));
+    capabilities.ifPresent(c -> plan.requirements().requireSatisfiedBy(c));
+    Path folder = ex.output().toAbsolutePath().getParent();
+    return new FFmpegTask(plan.command().toArguments(), folder == null ? List.of() : List.of(folder), source.duration());
   }
 
   private FFmpegTask thumbnails(TaskDefinition.Thumbnails th) throws InterruptedException {

@@ -10,6 +10,62 @@
     "description" : "Generated server url"
   } ],
   "paths" : {
+    "/api/library:place" : {
+      "post" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "place",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlacementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlacementView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library:inspect" : {
+      "post" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "inspect",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FolderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlacementView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/jobs" : {
       "get" : {
         "tags" : [ "jobs-controller" ],
@@ -253,6 +309,73 @@
         }
       }
     },
+    "/api/sources/{root}/probe" : {
+      "get" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "probe",
+        "parameters" : [ {
+          "name" : "root",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "path",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SourceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/{root}/entries" : {
+      "get" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "entries",
+        "parameters" : [ {
+          "name" : "root",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "path",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SourceListingView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/schema/job-file" : {
       "get" : {
         "tags" : [ "ui-controller" ],
@@ -285,6 +408,24 @@
                   "items" : {
                     "$ref" : "#/components/schemas/PoolView"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library" : {
+      "get" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "library",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LibraryView"
                 }
               }
             }
@@ -386,6 +527,94 @@
   },
   "components" : {
     "schemas" : {
+      "PlacementRequest" : {
+        "type" : "object",
+        "properties" : {
+          "title" : {
+            "$ref" : "#/components/schemas/TitleView"
+          },
+          "folderTemplate" : {
+            "type" : [ "string", "null" ]
+          },
+          "fileTemplate" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "fileTemplate", "folderTemplate", "title" ]
+      },
+      "TitleView" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "MOVIE", "EPISODE" ]
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
+          },
+          "year" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "show" : {
+            "type" : [ "string", "null" ]
+          },
+          "season" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "episode" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          }
+        },
+        "required" : [ "episode", "kind", "season", "show", "title", "year" ]
+      },
+      "PlacementView" : {
+        "type" : "object",
+        "properties" : {
+          "folder" : {
+            "type" : "string"
+          },
+          "relativeFolder" : {
+            "type" : "string"
+          },
+          "packageFolder" : {
+            "type" : "string"
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "packageExists" : {
+            "type" : "boolean"
+          },
+          "tracks" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "fileName", "files", "folder", "packageExists", "packageFolder", "relativeFolder", "tracks" ]
+      },
+      "FolderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "folder" : {
+            "type" : "string"
+          },
+          "fileName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "fileName", "folder" ]
+      },
       "JobView" : {
         "properties" : {
           "id" : {
@@ -720,6 +949,172 @@
         },
         "required" : [ "authority", "clientId", "scope" ]
       },
+      "SourceView" : {
+        "type" : "object",
+        "properties" : {
+          "root" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "file" : {
+            "type" : "string"
+          },
+          "container" : {
+            "type" : "string"
+          },
+          "durationMillis" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "sizeBytes" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "bitRate" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "streams" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StreamView"
+            }
+          },
+          "title" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/TitleView"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "bitRate", "container", "durationMillis", "file", "path", "root", "sizeBytes", "streams", "title" ]
+      },
+      "StreamView" : {
+        "type" : "object",
+        "properties" : {
+          "index" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "VIDEO", "AUDIO", "SUBTITLE", "OTHER" ]
+          },
+          "position" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "codec" : {
+            "type" : "string"
+          },
+          "codecLongName" : {
+            "type" : [ "string", "null" ]
+          },
+          "language" : {
+            "type" : [ "string", "null" ]
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "forced" : {
+            "type" : "boolean"
+          },
+          "channels" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "channelLayout" : {
+            "type" : [ "string", "null" ]
+          },
+          "sampleRate" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "width" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "height" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "frameRate" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          },
+          "hdr" : {
+            "type" : "boolean"
+          },
+          "textBased" : {
+            "type" : "boolean"
+          },
+          "bitRate" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "extension" : {
+            "type" : "string"
+          },
+          "folder" : {
+            "type" : [ "string", "null" ]
+          },
+          "packageable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bitRate", "channelLayout", "channels", "codec", "codecLongName", "extension", "folder", "forced", "frameRate", "hdr", "height", "index", "isDefault", "kind", "language", "packageable", "position", "sampleRate", "textBased", "title", "width" ]
+      },
+      "SourceEntryView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "DIRECTORY", "VIDEO", "AUDIO", "SUBTITLE", "OTHER" ]
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "modified" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "kind", "modified", "name", "path", "size" ]
+      },
+      "SourceListingView" : {
+        "type" : "object",
+        "properties" : {
+          "root" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceEntryView"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "entries", "path", "root", "truncated" ]
+      },
       "PoolView" : {
         "type" : "object",
         "properties" : {
@@ -736,6 +1131,57 @@
           }
         },
         "required" : [ "capacity", "inUse", "name" ]
+      },
+      "LayoutTemplatesView" : {
+        "type" : "object",
+        "properties" : {
+          "movieFolder" : {
+            "type" : "string"
+          },
+          "movieFile" : {
+            "type" : "string"
+          },
+          "episodeFolder" : {
+            "type" : "string"
+          },
+          "episodeFile" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "episodeFile", "episodeFolder", "movieFile", "movieFolder" ]
+      },
+      "LibraryView" : {
+        "type" : "object",
+        "properties" : {
+          "root" : {
+            "type" : [ "string", "null" ]
+          },
+          "packageFolder" : {
+            "type" : "string"
+          },
+          "templates" : {
+            "$ref" : "#/components/schemas/LayoutTemplatesView"
+          },
+          "sources" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceRootView"
+            }
+          }
+        },
+        "required" : [ "packageFolder", "root", "sources", "templates" ]
+      },
+      "SourceRootView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "path" ]
       },
       "LogLineView" : {
         "type" : "object",

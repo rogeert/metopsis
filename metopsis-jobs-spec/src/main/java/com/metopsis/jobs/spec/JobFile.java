@@ -2,6 +2,7 @@ package com.metopsis.jobs.spec;
 
 import com.metopsis.jobs.RetryPolicy;
 import com.metopsis.media.VideoCodec;
+import com.metopsis.media.extract.StreamExtraction;
 import com.metopsis.media.hardware.HardwareProfile;
 import com.metopsis.media.ladder.Ladder;
 import com.metopsis.media.packaging.AudioSettings;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -203,6 +205,28 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
       @Override
       public String type() {
         return content == HlsContent.AUDIO ? "hls-audio" : "hls-subtitles";
+      }
+    }
+
+    /**
+     * One stream of {@code input} written to the file {@code output}, whose extension picks the
+     * format (see {@code StreamExtraction}).
+     *
+     * @param stream the stream's absolute index, as {@code metopsis probe} lists it
+     * @param bitrateKbps with {@code codec: aac} only
+     */
+    record Extract(Path input, Path output, int stream, StreamExtraction.Codec codec, OptionalInt bitrateKbps)
+        implements TaskDefinition {
+      public Extract {
+        Objects.requireNonNull(input);
+        Objects.requireNonNull(output);
+        Objects.requireNonNull(codec);
+        Objects.requireNonNull(bitrateKbps);
+      }
+
+      @Override
+      public String type() {
+        return "extract";
       }
     }
 

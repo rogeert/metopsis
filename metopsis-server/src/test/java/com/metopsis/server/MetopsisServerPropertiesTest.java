@@ -28,6 +28,8 @@ class MetopsisServerPropertiesTest {
         jobsDirectory,
         new MetopsisServerProperties.Events(10, 10, Duration.ofSeconds(15), Duration.ofMinutes(30)),
         new MetopsisServerProperties.Security("realm_access.roles"),
-        new MetopsisServerProperties.Ui(null));
+        new MetopsisServerProperties.Ui(null),
+        java.util.List.of(),
+        new MetopsisServerProperties.Library(null, "hls", new MetopsisServerProperties.Templates("m", "m", "e", "e")));
   }
 }

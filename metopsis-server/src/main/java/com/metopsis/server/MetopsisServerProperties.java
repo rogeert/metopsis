@@ -1,11 +1,15 @@
 package com.metopsis.server;
 
+import com.metopsis.library.LibraryLayout;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 import org.springframework.validation.annotation.Validated;
@@ -17,6 +21,8 @@ import org.springframework.validation.annotation.Validated;
  *     to the server's working directory. Text, not a {@code Path}: Spring binds {@code Path}
  *     through a resource lookup, which in a web app turns {@code .} into the servlet container's
  *     temporary docbase.
+ * @param sources the folders the UI may browse and probe sources in; nothing outside them
+ * @param library where movies and episodes go, and how their folders are named
  */
 @ConfigurationProperties("metopsis.server")
 @Validated
@@ -24,7 +30,13 @@ public record MetopsisServerProperties(
     @DefaultValue(".") @NotBlank String jobsDirectory,
     @Valid @DefaultValue Events events,
     @Valid @DefaultValue Security security,
-    @Valid @DefaultValue Ui ui) {
+    @Valid @DefaultValue Ui ui,
+    @Valid @DefaultValue List<Source> sources,
+    @Valid @DefaultValue Library library) {
+
+  public MetopsisServerProperties {
+    sources = sources == null ? List.of() : List.copyOf(sources);
+  }
 
   /** {@link #jobsDirectory()} as an absolute path, against the working directory. */
   public Path jobsPath() {
@@ -58,6 +70,43 @@ public record MetopsisServerProperties(
       }
     }
   }
+
+  /**
+   * A folder sources are picked from.
+   *
+   * @param name what the API calls it: letters, digits, {@code -} and {@code _}
+   * @param path the folder; relative paths resolve against the working directory. Text, for the
+   *     reason given for {@code jobsDirectory}
+   */
+  public record Source(@NotBlank @Pattern(regexp = "[A-Za-z0-9_-]+") String name, @NotBlank String path) {
+
+    public Path absolutePath() {
+      return Path.of(path).toAbsolutePath().normalize();
+    }
+  }
+
+  /**
+   * Where titles go: {@code <root>/<folder template>/<package folder>} for an HLS package, and
+   * {@code <root>/<folder template>/<file template>.<lang>.<ext>} for extracted files.
+   *
+   * @param root unset: no library; outputs are chosen by hand
+   * @param packageFolder the package's folder inside a title's folder; empty for the title's
+   *     folder itself
+   * @param templates checked at startup: a typo stops the server with its position
+   */
+  public record Library(String root, @DefaultValue(LibraryLayout.PACKAGE_FOLDER) String packageFolder, @Valid @DefaultValue Templates templates) {
+
+    public Optional<Path> rootPath() {
+      return root == null || root.isBlank() ? Optional.empty() : Optional.of(Path.of(root).toAbsolutePath().normalize());
+    }
+  }
+
+  /** The default layout templates; see {@code LayoutTemplate} for the syntax. */
+  public record Templates(
+      @DefaultValue(LibraryLayout.Templates.MOVIE_FOLDER) @NotBlank String movieFolder,
+      @DefaultValue(LibraryLayout.Templates.MOVIE_FILE) @NotBlank String movieFile,
+      @DefaultValue(LibraryLayout.Templates.EPISODE_FOLDER) @NotBlank String episodeFolder,
+      @DefaultValue(LibraryLayout.Templates.EPISODE_FILE) @NotBlank String episodeFile) {}
 
   /**
    * Used by the {@code oidc} profile only.

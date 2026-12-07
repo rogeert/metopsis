@@ -76,6 +76,7 @@
             { "$ref": "#/$defs/hlsTask" },
             { "$ref": "#/$defs/hlsAudioTask" },
             { "$ref": "#/$defs/hlsSubtitlesTask" },
+            { "$ref": "#/$defs/extractTask" },
             { "$ref": "#/$defs/thumbnailsTask" }
           ]
         }
@@ -204,6 +205,20 @@
         "default": { "type": "boolean", "description": "Show these subtitles without the viewer choosing them" },
         "forced": { "type": "boolean", "description": "Forced subtitles: foreign dialogue only (one track)" },
         "replace": { "type": "boolean", "description": "Re-encode a track the package already has in this folder (otherwise an error)" }
+      }
+    },
+    "extractTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "input", "output", "stream"],
+      "description": "One stream of the input written to a file of its own; the output's extension picks the format",
+      "properties": {
+        "type": { "const": "extract" },
+        "input": { "type": "string" },
+        "output": { "type": "string", "description": "A file: movie.it.mka, movie.en.srt, movie.en.sup ..." },
+        "stream": { "type": "integer", "minimum": 0, "maximum": 9999, "description": "The stream's index, as metopsis probe lists it" },
+        "codec": { "enum": ["copy", "aac", "COPY", "AAC"], "description": "copy (default; text subtitles are converted to the extension's format) or aac (audio)" },
+        "bitrate": { "type": "integer", "minimum": 16, "maximum": 1024, "description": "kb/s, with codec: aac" }
       }
     },
     "thumbnailsTask": {

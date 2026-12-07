@@ -262,6 +262,44 @@ class JobFileParserTest {
   }
 
   @Test
+  void parsesExtractTasksAndTheirProblems() {
+    String yaml =
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: dub
+            task: { type: extract, input: movie.mkv, output: out/movie.it.mka, stream: 2 }
+          - id: aac
+            task: { type: extract, input: movie.mkv, output: out/movie.en.m4a, stream: 3, codec: aac, bitrate: 160 }
+        """;
+    JobFile file = parser().parse(yaml, "extract.yaml");
+    TaskDefinition.Extract dub = assertInstanceOf(TaskDefinition.Extract.class, file.jobs().getFirst().task());
+    assertEquals(BASE.toAbsolutePath().resolve("out/movie.it.mka"), dub.output());
+    assertEquals(2, dub.stream());
+    assertEquals(com.metopsis.media.extract.StreamExtraction.Codec.COPY, dub.codec());
+    assertEquals(java.util.OptionalInt.empty(), dub.bitrateKbps());
+    TaskDefinition.Extract aac = assertInstanceOf(TaskDefinition.Extract.class, file.jobs().get(1).task());
+    assertEquals(java.util.OptionalInt.of(160), aac.bitrateKbps());
+
+    String bad =
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: a
+            task: { type: extract, input: movie.mkv, output: x.mka, bitrate: 96, codec: flac, title: x }
+          - id: b
+            task: { type: extract, input: movie.mkv, output: x.mka, stream: -1 }
+        """;
+    List<String> messages = assertThrows(JobFileException.class, () -> parser().parse(bad, "bad.yaml")).problems().stream().map(Problem::toString).toList();
+    assertTrue(messages.contains("jobs[0].task.stream: is required: the stream's index, as metopsis probe lists it"), messages.toString());
+    assertTrue(messages.stream().anyMatch(m -> m.startsWith("jobs[0].task.codec: ")), messages.toString());
+    assertTrue(messages.stream().anyMatch(m -> m.startsWith("jobs[0].task.title: unknown key")), messages.toString());
+    assertTrue(messages.contains("jobs[1].task.stream: must be between 0 and 9999, found -1"), messages.toString());
+  }
+
+  @Test
   void theExamplesParse() throws IOException {
     // the examples are documentation: they must stay valid as the format changes
     Path examples = Path.of("..", "examples", "jobs");

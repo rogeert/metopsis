@@ -29,13 +29,13 @@ deliberately **not** ported; see §5 for why.
 | `metopsis-bom` | done | Parentless on purpose (no third-party version leakage) |
 | `metopsis-core` | done | FFmpeg/FFprobe wrapper. Only dependency: SLF4J API. JPMS module `com.metopsis.core` |
 | `metopsis-hls` | done | Master/media playlist model, RFC 8216 writer, and a strict master parser + `MasterUpdate` (merging tracks into an existing master). Media playlists are only summed (`mediaDuration`), not modelled |
-| `metopsis-media` | done | Ladders, codec levels, hardware profiles, HLS plans, `HlsPackager` |
+| `metopsis-media` | done | Ladders, codec levels, hardware profiles, HLS plans, `HlsPackager`, `StreamExtraction` (one stream to a file) |
 | `metopsis-jobs` | done | Engine, store SPI, in-memory store, FFmpeg/WriteFile tasks, `HlsJobs` bridge |
 | `metopsis-jobs-spec` | done | YAML job files, compiler, JSON Schema, `JsonPayloadCodec` |
 | `metopsis-cli` | done | Local: `run`, `validate`, `probe`. Client: `jobs list/get/submit/cancel/retry/logs`, `pools`, `config` contexts. Shaded `metopsis.jar` |
 | `metopsis-examples` | done | Probe, transcode, HLS ladder, jobs examples |
 | `metopsis-it` | done | Integration tests against a real FFmpeg (lavfi-generated media) |
-| `metopsis-library` | **todo** | Library scanning (commons-io monitor), HMAC-signed URLs, from old metopsis |
+| `metopsis-library` | done (layout) | Movies and episodes: `NameParser` (identity from file/folder names), `LayoutTemplate`/`LibraryLayout` (output tree under a root), `MediaRoots` (browsing confined to source roots). JPMS `com.metopsis.library`, depends on core only. **Todo**: scanning (commons-io monitor), HMAC-signed URLs |
 | `metopsis-api` | done | REST/SSE view records (JPMS `com.metopsis.api`, no dependencies) |
 | `metopsis-client` | done | Java client (JPMS `com.metopsis.client`): `java.net.http` + Jackson 3, resumable `EventStream` |
 | `metopsis-spring-boot-starter` | done | Auto-config: FFmpeg (fail-fast), engine, in-memory store, pools from `application.yaml`, health, Micrometer. Classpath only |
@@ -43,11 +43,12 @@ deliberately **not** ported; see §5 for why.
 | `metopsis-ui` | done | React 19 + Vite + TS + shadcn/ui + Zustand; Maven (`frontend-maven-plugin`, downloaded Node) builds it into the jar's `static/`, which the server depends on |
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
-Test counts (2026-12-06, after track jobs; `mvn clean verify` green on JDK 25): core 36 (4 skipped
-on Windows, see §3), hls 12, media 40, jobs 21, jobs-spec 13, api 3, client 16, starter 6, server 26
-(real FFmpeg), cli 23 (real FFmpeg), integration 25 (incl. `ServerIT`, `ClientIT`: the shaded jar as
-a process against the real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`),
-ui 72 (Vitest, run by `mvn verify`).
+Test counts (2026-12-07, after sources and the library; `mvn clean verify` green on JDK 25): core 36
+(4 skipped on Windows, see §3), hls 12, media 46, library 38 (1 skipped on Windows: symbolic links
+need a privilege), jobs 21, jobs-spec 14, api 3, client 16, starter 6, server 31 (real FFmpeg), cli 23
+(real FFmpeg), integration 26 (incl. `ServerIT`, `ClientIT`: the shaded jar as a process against the
+real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`, `ExtractIT`), ui 84
+(Vitest, run by `mvn verify`).
 
 ---
 
@@ -113,6 +114,35 @@ the merge does not check that `segmentFormat` matches the package's, and players
 switch between the two within one presentation. Pass the package's `segmentFormat` until that is
 checked or refused.
 
+**Sources and the library verified (2026-12-07):** `ExtractIT` with FFmpeg 8 extracts from one
+multi-track MKV an AC-3 track (copied), an AAC track re-encoded (`codec: aac`, language tag kept),
+SubRip converted to WebVTT and the H.264 video copied to MP4, and refuses a copy into the wrong
+container at compile time with the fix. `LibraryApiTest` runs the endpoints against a real file:
+browse confined to the root (`..` → 403), probe with streams and the guessed episode, 422 for a
+non-media file, placement with the server's and a job's templates, the package's existing tracks,
+and template mistakes with field and position. In headless Chrome against the real server (light,
+dark, 390 px phone): browsing, the inspector, a 6-job batch from one episode (video package, two
+Italian tracks, two subtitle tracks, one extracted file) submitted and run to the end (11 jobs
+succeeded), a second batch adding tracks named apart from the package on disk (`it-3`), a movie
+with a job-specific template, a template typo shown at its field. Found and fixed there: quick
+successive stream toggles dropped earlier ones (stale state; now functional updates, tested).
+The review then found, and FFmpeg 8.0 confirmed, that **`.mks` has no muxer FFmpeg picks by
+itself** and that `.m4a` (the `ipod` muxer) takes only AAC, ALAC and AC-3, `.mov` no Opus/FLAC,
+`.m4v` no HEVC: every extract now passes `-f <muxer>`, the copy table is the measured one, HEVC
+into MP4/MOV is tagged `hvc1`, and `ExtractIT` runs `.mks`, `.ass`, AC-3 and AAC into `.m4a`.
+Also fixed: "Other folder" assumed no package was there (an audio-only `hls` job could have
+replaced an existing master; the server now inspects the folder), a batch could be made for the
+title before an edit (a placement now belongs to the request it answered), re-packaging over a
+package now replaces its tracks' folders (`replace: true`) instead of being refused, extracted
+files are named apart from the title's existing ones, a default audio track is always chosen for a
+new package, `${` in paths is escaped, a root's own folder is no longer read as a show's name,
+only media files are probed (a playlist could make FFprobe open files outside the root), and an
+invalid path is a 404, not a 500.
+Not looked at: image subtitles (FFmpeg cannot make PGS for a fixture; covered by unit tests),
+a root with thousands of entries, network shares. **The link-escape test of `MediaRoots` skips on
+Windows** (creating a symbolic link needs a privilege): a link leading out of a root has not been
+refused in a real run yet; the check is on `toRealPath`, which should hold on Linux.
+
 **Still unverified:**
 1. **`ProcessExecutionTest` (4 tests) is skipped on Windows**: it needs `/bin/sh`. The `q` → SIGTERM →
    tree-kill escalation with a process that ignores `q` has therefore only run on Linux (in the
@@ -146,6 +176,7 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 | HLS encoding | **Configurable**: `SINGLE_PASS` (default, decode once + split) or `PER_RENDITION` |
 | HLS output layout | **The original metopsis layout** (decided 2026-12-06): `master.m3u8`, `video/<rung>/` (`720p`), `audio/<ISO 639-1>/` (`it`; a second `it` → `it-2`), `sub/<ISO 639-1>[-forced]/`, each with `playlist.m3u8`, `init.mp4`, `segment_00000.m4s` (subtitles: `it.vtt`; MPEG-TS: `segment_00000.ts`, no init). Video folders take the ladder rung's name (a 1280x536 scope film is still `720p`); a smaller native top rung is named by its height in the box's shape (1600x900 and 1600x668 → `900p`), so names follow quality. Folder names are unique ignoring case; tracks with no language (or `und`/`zxx`/`mis`/`mul`) are numbered. The library tree (`movies/<Title (Year)>/`, `shows/<Show>/s01/e03/`) and `master_streaming.m3u8` (HMAC) belong to `metopsis-library`; the `hls` task writes into the output it is given |
 | Library scanning / HMAC playlists | **Separate module** (`metopsis-library`) |
+| Sources and library layout | Decided 2026-12-07, asked for by the user ("feed a movie, see what I can extract, run single jobs from it"; "show/season/episode/the-hls-folder"). **Extract to both**: a stream goes into the title's HLS package (track jobs) or to a standalone file (`extract` task). **Identity**: parsed from file and folder names, shown pre-filled and editable; no external lookup (TMDB rejected for now). **Templates**: server defaults in `application.yaml` (`metopsis.server.library`), overridable per job; the job file records the resolved paths. **Sources**: browsed only inside named roots (`metopsis.server.sources`). The package goes in a folder of the title's (`package-folder`, default `hls`): `shows/<Show>/s01/e03/hls/master.m3u8`, extracted files beside it (`Show - S01E03.it.srt`); this changes the row above, where the title folder was the package |
 | Dependencies allowed | commons-io (library module), Lombok *if it makes sense* (decided **no**: records cover it, and it breaks on EA JDKs), jakarta.validation *where it makes sense* (server REST/config only) |
 | Logging | **SLF4J 2 API** in libraries; Logback only in runnables (examples, CLI, server via Boot) |
 | YAML | **SnakeYAML Engine** (YAML 1.2, safe loader), not Jackson. Keeps jobs-spec free of Jackson 2/3; the server will use Jackson 3 via Spring Boot 4 |
@@ -260,6 +291,23 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
   folder is known from the text (`name:`).
 - Exit key of every hls-type job is `<id>/master`, so `dependsOn` on a track job waits for its merge.
 
+**Sources and library** (`metopsis-library`, server `LibraryService`):
+- Every path a client sends for browsing or probing is relative to a named root and goes through
+  `MediaRoots.resolve`: `..` and absolute paths are refused, and the real path (links followed)
+  must stay under the root's real path. Listings leave out hidden entries and links leading out.
+  (Job files themselves can still name any path: see §7.1a.)
+- Templates are parsed when the server starts (a typo stops it, naming the setting) and when a
+  job's own template is sent (400 with `field` and `position`). Values never add folders (`/`,
+  `\`, `:` become `-`), characters Windows refuses are dropped, empty folders and `..` are
+  refused, reserved names get `_`.
+- The Sources page makes one job per stream: the package job (`hls` with `audio: false,
+  subtitles: false`, or an audio-only `hls` picking its track by a language no other track has),
+  then `hls-audio`/`hls-subtitles` with `track:` (position) and an explicit `name:` chosen apart
+  from the package's existing tracks (case-insensitive), waiting for the package job; `extract`
+  jobs with `stream:` (index). The batch is checked again by the server on submit.
+- Every compiled job carries `type` (the job file's task type) beside `job`: an `extract` runs as
+  an FFmpeg task, and the UI tells them apart by this label.
+
 **UI** (`metopsis-ui`, rules in `.claude/rules/ui.md`):
 - One jobs store (`src/store/jobs.ts`): a job replaces the known one only with a higher `version`.
   `src/live/liveJobs.ts` loads a snapshot (newest 1000 + every unfinished job) on the first
@@ -323,6 +371,18 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
 - `springdoc` generates `openapi.json` at build time → TS types for the UI (`openapi-typescript`).
 - Retry endpoint: a new `JobEngine.resubmit(JobId)` (copy spec, new id, same group).
 
+### 7.1b Open questions for the user (from the sources review, 2026-12-07)
+1. **An `hls` job writing over an existing `master.m3u8`** is never refused: a job file (or two
+   batches, the second placed before the first's package exists) can replace a package and drop
+   the tracks merged into it. Proposal: refuse it at compile time unless `replace: true`, like
+   track folders. Changes what `hls` does today, so it is the user's call.
+2. **`extract` overwrites its output** (`-y`, idempotent retries). The Sources page names files
+   apart from existing ones, but a job file does not. Proposal: refuse an existing output at
+   compile time unless `replace: true`, keep `-y` at run time.
+3. The HLS planner matches `audio.languages` through ISO 639-1, so a language without one (`haw`,
+   `yue`) matches no track (`No audio track matches`), although its folder is named after the tag.
+   The Sources page refuses those for audio-only packages; the planner itself is unchanged.
+
 ### 7.1a Open questions for the user (from the Phase 6 review)
 1. ~~Bind to localhost in open mode~~: rejected, see §4 "Network binding". Still open, optional:
    a path allow-list under `jobs-directory` plus `-protocol_whitelist file,pipe` for job files
@@ -369,8 +429,11 @@ typed fetch client generated from `openapi.json`; no second cache library unless
 - Pools page: shadcn charts. Built by `frontend-maven-plugin` into the server's static resources.
 
 ### 7.4 Later
-- `metopsis-library`: port library scanning + HMAC token URLs from old metopsis
-  (`HmacTokenUtil`, `SecurePlaylistGenerator`), `FileAlterationMonitor` (commons-io) for NFS/SMB.
+- `metopsis-library`: layout, identity and source browsing are done; port library scanning +
+  HMAC token URLs from old metopsis (`HmacTokenUtil`, `SecurePlaylistGenerator`),
+  `FileAlterationMonitor` (commons-io) for NFS/SMB. A library page listing titles and their
+  packages could build on `LibraryLayout`. Image subtitles (PGS) into a package would need OCR.
+  Optional: TMDB lookup for canonical titles (needs a key; sends titles out).
 - `metopsis-hls`: the master parser is done (strict, for merges); a media-playlist model and
   **measured** `BANDWIDTH` from real segment sizes remain. Track jobs could later merge without
   re-planning when the package is on another machine (today the master must be reachable at

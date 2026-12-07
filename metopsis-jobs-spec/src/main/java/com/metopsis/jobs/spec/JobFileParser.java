@@ -11,6 +11,7 @@ import com.metopsis.jobs.spec.internal.Paths;
 import com.metopsis.jobs.spec.internal.Problems;
 import com.metopsis.media.EncoderSpeed;
 import com.metopsis.media.VideoCodec;
+import com.metopsis.media.extract.StreamExtraction;
 import com.metopsis.media.hardware.Cpu;
 import com.metopsis.media.hardware.HardwareProfile;
 import com.metopsis.media.hardware.Nvenc;
@@ -39,6 +40,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
@@ -62,7 +64,7 @@ import org.snakeyaml.engine.v2.schema.CoreSchema;
  */
 public final class JobFileParser {
 
-  private static final List<String> TASK_TYPES = List.of("ffmpeg", "hls", "hls-audio", "hls-subtitles", "thumbnails");
+  private static final List<String> TASK_TYPES = List.of("ffmpeg", "hls", "hls-audio", "hls-subtitles", "extract", "thumbnails");
   private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]*");
   private static final Map<String, Rung> NAMED_RUNGS = new LinkedHashMap<>();
 
@@ -234,6 +236,7 @@ public final class JobFileParser {
           "default", "replace", "bitrate", "channels", "sampleRate", "segmentDuration", "segmentFormat"), HlsContent.AUDIO);
       case "hls-subtitles" -> hlsTracks(t.allowOnly("type", "input", "output", "track", "languages", "language", "name", "title",
           "default", "forced", "replace"), HlsContent.SUBTITLES);
+      case "extract" -> extract(t.allowOnly("type", "input", "output", "stream", "codec", "bitrate"));
       case "thumbnails" -> thumbnails(t.allowOnly("type", "input", "output", "every", "width"));
       default -> {
         t.problems().add(t.path("type"), "unknown task type '" + type.get() + "'; expected one of " + TASK_TYPES);
@@ -371,6 +374,26 @@ public final class JobFileParser {
     }
     return Optional.of(
         new TaskDefinition.HlsTracks(input.get(), output.get(), content, audio, tracks, segment, format, t.bool("replace").orElse(false)));
+  }
+
+  private Optional<TaskDefinition> extract(Obj t) {
+    Optional<Path> input = t.requiredString("input").map(this::path);
+    Optional<Path> output = t.requiredString("output").map(this::path);
+    if (!t.has("stream")) {
+      t.problems().add(t.path("stream"), "is required: the stream's index, as metopsis probe lists it");
+    }
+    Optional<Integer> stream = t.integer("stream", 0, 9999);
+    StreamExtraction.Codec codec = t.enumValue("codec", StreamExtraction.Codec.class, Map.of()).orElse(StreamExtraction.Codec.COPY);
+    Optional<Integer> bitrate = t.integer("bitrate", 16, 1024);
+    if (bitrate.isPresent() && codec != StreamExtraction.Codec.AAC) {
+      t.problems().add(t.path("bitrate"), "needs codec: aac (a copy keeps the source's bitrate)");
+      bitrate = Optional.empty();
+    }
+    if (input.isEmpty() || output.isEmpty() || stream.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(new TaskDefinition.Extract(
+        input.get(), output.get(), stream.get(), codec, bitrate.map(OptionalInt::of).orElse(OptionalInt.empty())));
   }
 
   private Optional<TaskDefinition> thumbnails(Obj t) {

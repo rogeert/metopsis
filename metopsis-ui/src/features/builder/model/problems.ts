@@ -156,6 +156,7 @@ export const TASK_KEYS: Record<TaskType, readonly string[]> = {
   hls: ["type", "input", "output", "video", "ladder", "codec", "hardware", "strategy", "segmentDuration", "segmentFormat", "audio", "subtitles"],
   "hls-audio": ["type", "input", "output", "track", "languages", "language", "name", "title", "default", "replace", "bitrate", "channels", "sampleRate", "segmentDuration", "segmentFormat"],
   "hls-subtitles": ["type", "input", "output", "track", "languages", "language", "name", "title", "default", "forced", "replace"],
+  extract: ["type", "input", "output", "stream", "codec", "bitrate"],
   thumbnails: ["type", "input", "output", "every", "width"],
 };
 
@@ -203,8 +204,21 @@ function checkJob(job: Json, i: number, ids: string[], add: Add) {
     if (typeof task[key] !== "string" || !task[key]) add("error", `${type} task: ${key} is required`, at("task", key));
   }
   if (type === "thumbnails") checkInteger(task, "width", at("task"), add);
+  if (type === "extract") checkExtract(task, at("task"), add);
   if (type === "hls") checkHls(task, at("task"), add);
   if (TRACK_TYPES.includes(type)) checkTracks(task, type, at("task"), add);
+}
+
+/** extract: the stream by index, and a bitrate only when re-encoding (as the server's parser reads them). */
+function checkExtract(task: Json, path: Path, add: Add) {
+  if (task.stream == null) add("error", "stream is required: the stream's index, as the Sources page or metopsis probe lists it", [...path, "stream"]);
+  else if (!Number.isInteger(task.stream) || (task.stream as number) < 0 || (task.stream as number) > 9999) {
+    add("error", `stream must be a whole number from 0 to 9999, not "${String(task.stream)}"`, [...path, "stream"]);
+  }
+  const aac = task.codec != null && enumIs(task.codec, "AAC", []);
+  if (task.codec != null && !aac && !enumIs(task.codec, "COPY", [])) add("error", `codec: "${String(task.codec)}" is copy or aac`, [...path, "codec"]);
+  checkInteger(task, "bitrate", path, add);
+  if (task.bitrate != null && !aac) add("error", "bitrate needs codec: aac (a copy keeps the source's bitrate)", [...path, "bitrate"]);
 }
 
 /** hls-audio and hls-subtitles: which tracks, and how they show in the player. */

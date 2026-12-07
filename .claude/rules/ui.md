@@ -32,6 +32,11 @@ paths:
 - A new task type needs: `TaskType`/`TASK_TYPES` and a `JOB_KINDS` entry with an icon
   (`kinds.ts`), its keys in `TASK_KEYS` (the server's `allowOnly` list), its form, `newJob`, and
   its checks; the pipeline graph and the add-job menu pick it up from there.
+- Sources page (`features/sources`): what a selection makes is the pure `plan.ts` (`planJobs`,
+  `jobFileOf`), unit-tested; components only render it. Folder names, extensions and language
+  folders come from the server (`StreamView.folder`, `.extension`, `PlacementView.tracks`); the browser only adds
+  what the planner adds to them (`-forced`, `-2`), and passes the result as an explicit `name:`. Submitting goes through `POST /api/jobs` like the builder; anything
+  the page cannot express opens in the builder instead.
 - Builder checks read values the way the server parser does (`Durations.parse`, `Obj.enumValue`
   aliases, rung names in any case): a browser check must never be stricter than the server. When
   they disagree, a passed dry run of the same text and variables allows the submit.

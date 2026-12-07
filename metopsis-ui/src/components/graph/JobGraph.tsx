@@ -2,7 +2,7 @@
 // FlowCanvas), styled with the shadcn tokens: status, progress and pool on each node, updated from
 // the jobs store (SSE), and the arrows into a running job animated.
 import { type Edge, Handle, MarkerType, type Node, type NodeProps, Position } from "@xyflow/react";
-import { AudioLines, Captions, Cog, Film, Images, ListTree, type LucideIcon, Terminal } from "lucide-react";
+import { AudioLines, Captions, Cog, Film, Images, ListTree, type LucideIcon, Scissors, Terminal } from "lucide-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import type { JobState, JobView } from "@/api/types";
@@ -46,7 +46,9 @@ export function iconOf(job: JobView): LucideIcon {
   if (step.startsWith("audio-")) return AudioLines;
   if (step.startsWith("subtitle-")) return Captions;
   if (step === "master" || step.startsWith("playlist-")) return ListTree;
-  if (job.task.type === "thumbnails") return Images;
+  // the job file's task type: an extract runs as an FFmpeg task, but is not a raw command
+  if (job.labels.type === "extract") return Scissors;
+  if (job.task.type === "thumbnails" || job.labels.type === "thumbnails") return Images;
   if (job.task.type === "ffmpeg") return Terminal;
   return Cog;
 }

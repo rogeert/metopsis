@@ -22,7 +22,7 @@ import { PipelineGraph } from "../PipelineGraph";
 import { useBuilder } from "../store";
 import { useErrorCounts, useValue } from "../useJobFile";
 import { HlsTaskForm } from "./HlsTaskForm";
-import { FfmpegTaskForm, ThumbnailsTaskForm } from "./OtherTaskForms";
+import { ExtractTaskForm, FfmpegTaskForm, ThumbnailsTaskForm } from "./OtherTaskForms";
 import { RunSettings } from "./RunSettings";
 import { TrackTaskForm } from "./TrackTaskForm";
 
@@ -205,6 +205,7 @@ function JobEditor({ index }: { index: number }) {
         </FormSection>
         {type === "hls" && <HlsTaskForm pool={job.pool} />}
         {(type === "hls-audio" || type === "hls-subtitles") && <TrackTaskForm type={type} index={index} />}
+        {type === "extract" && <ExtractTaskForm />}
         {type === "thumbnails" && <ThumbnailsTaskForm />}
         {type === "ffmpeg" && <FfmpegTaskForm />}
       </Bound.Scope>

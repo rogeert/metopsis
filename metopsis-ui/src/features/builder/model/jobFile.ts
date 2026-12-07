@@ -4,7 +4,7 @@
  * pane lints with it, the dry run validates); this is its vocabulary for people.
  */
 
-export type TaskType = "hls" | "hls-audio" | "hls-subtitles" | "thumbnails" | "ffmpeg";
+export type TaskType = "hls" | "hls-audio" | "hls-subtitles" | "extract" | "thumbnails" | "ffmpeg";
 
 /** The task types that add tracks to a package another job (or an earlier run) wrote. */
 export const TRACK_TYPES: readonly TaskType[] = ["hls-audio", "hls-subtitles"];
@@ -19,6 +19,7 @@ export const TASK_TYPES: readonly Choice<TaskType>[] = [
   { value: "hls", label: "HLS package", description: "A new stream: video ladder, audio and subtitles, or audio only" },
   { value: "hls-audio", label: "Add audio", description: "A dub or commentary from another file, added to an existing package" },
   { value: "hls-subtitles", label: "Add subtitles", description: "An .srt or .ass file (or a file's text subtitles) added to a package" },
+  { value: "extract", label: "Extract a stream", description: "One audio, subtitle or video stream to a file of its own" },
   { value: "thumbnails", label: "Thumbnails", description: "One image every few seconds, for seek previews" },
   { value: "ffmpeg", label: "FFmpeg command", description: "Any ffmpeg arguments, run and monitored as a job" },
 ];
@@ -38,6 +39,7 @@ export const JOB_KINDS: readonly JobKindChoice[] = [
   { value: "hls-audio-only", group: "Create", label: "Audio-only stream (HLS)", description: "A podcast, a soundtrack, a radio show: audio renditions, no video" },
   { value: "hls-audio", group: "Add to a package", label: "Add an audio track", description: "A dub or commentary from a separate file, into an existing package" },
   { value: "hls-subtitles", group: "Add to a package", label: "Add subtitles", description: "An .srt or .ass file, as WebVTT, into an existing package" },
+  { value: "extract", group: "Other", label: "Extract a stream", description: "One audio track, subtitle or the video to a file: .mka, .srt, .sup ..." },
   { value: "thumbnails", group: "Other", label: "Thumbnails", description: "One image every few seconds, for seek previews" },
   { value: "ffmpeg", group: "Other", label: "FFmpeg command", description: "Any ffmpeg arguments, run and monitored as a job" },
 ];
@@ -51,6 +53,12 @@ export const TRACK_SELECTIONS: readonly Choice[] = [
 
 /** ISO 639 codes the server takes for `language`: two or three letters. */
 export const LANGUAGE_CODE = /^[A-Za-z]{2,3}$/;
+/** How an `extract` task writes its stream (`StreamExtraction.Codec`). */
+export const EXTRACT_CODECS: readonly Choice[] = [
+  { value: "copy", label: "As it is", description: "Copied; text subtitles take the output's format (.srt, .vtt, .ass)" },
+  { value: "aac", label: "AAC", description: "Audio re-encoded, for players that cannot play DTS or TrueHD" },
+];
+
 /** A track's folder name (`name`). */
 export const FOLDER_NAME = /^[A-Za-z0-9_-]+$/;
 
@@ -207,6 +215,7 @@ const BASE_IDS: Record<JobKind, string> = {
   "hls-audio-only": "audio",
   "hls-audio": "dub",
   "hls-subtitles": "subtitles",
+  extract: "extract",
   thumbnails: "thumbs",
   ffmpeg: "command",
 };
@@ -234,6 +243,8 @@ export function newJob(kind: JobKind, taken: readonly string[], packages: readon
       };
       return pkg ? { id, dependsOn: [pkg.id], task } : { id, task };
     }
+    case "extract":
+      return { id, task: { type: kind, input: "${in}/movie.mkv", output: "${out}/movie.it.mka", stream: 1 } };
     case "thumbnails":
       return { id, task: { type: kind, input: "${in}/movie.mkv", output: "${out}/" + id, every: "10s", width: 320 } };
     case "ffmpeg":

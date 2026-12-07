@@ -42,6 +42,17 @@ metopsis:
       buffer-size: 1000
       heartbeat: 15s
       max-connection: 30m
+    # sources:                 # folders the UI may browse and probe sources in; nothing outside
+    #   - name: inbox          # them can be opened (.. and links leading out are refused)
+    #     path: D:/Media/inbox
+    # library:
+    #   root: D:/Media/library # where movies and episodes go; unset: outputs are chosen by hand
+    #   package-folder: hls    # the HLS package inside a title's folder ("" = the folder itself)
+    #   templates:             # quoted: { } and [ ] are YAML syntax. Checked at startup
+    #     movie-folder: "movies/{title}[ ({year})]"
+    #     movie-file: "{title}[ ({year})]"            # base name of extracted files
+    #     episode-folder: "shows/{show}/s{season:00}/e{episode:00}"
+    #     episode-file: "{show} - S{season:00}E{episode:00}"
 
 springdoc:
   api-docs:

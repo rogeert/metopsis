@@ -444,7 +444,7 @@ public final class HlsPlanner {
               .or(() -> options.language().isPresent() ? Optional.empty() : a.header().title())
               .or(() -> iso.flatMap(Languages::displayName))
               .orElse("Audio " + ordinal);
-      String folder = options.name().orElseGet(() -> folderName(iso).orElse(Integer.toString(ordinal)));
+      String folder = options.name().orElseGet(() -> languageFolder(iso).orElse(Integer.toString(ordinal)));
       renditions.add(
           new AudioRendition(
               unique(folder, names), a.index(), iso.flatMap(Languages::toRfc5646), uniqueDisplay(display, displayNames), i == defaultIndex));
@@ -525,7 +525,7 @@ public final class HlsPlanner {
               .or(() -> iso.flatMap(Languages::displayName))
               .orElse("Subtitles " + ordinal)
               + (forced && options.title().isEmpty() ? " (forced)" : "");
-      String folder = options.name().orElseGet(() -> folderName(iso).orElse(Integer.toString(ordinal)) + (forced ? "-forced" : ""));
+      String folder = options.name().orElseGet(() -> languageFolder(iso).orElse(Integer.toString(ordinal)) + (forced ? "-forced" : ""));
       renditions.add(
           new SubtitleRendition(
               unique(folder, names), s.index(), iso.flatMap(Languages::toRfc5646), uniqueDisplay(display, displayNames), forced,
@@ -567,7 +567,7 @@ public final class HlsPlanner {
    * found ({@code haw}). Tags that name no language ({@code und}, {@code zxx}, {@code mis},
    * {@code mul}) give none: the track is numbered, like one without a tag.
    */
-  private static Optional<String> folderName(Optional<String> language) {
+  public static Optional<String> languageFolder(Optional<String> language) {
     return language
         .filter(l -> !NO_LANGUAGE.contains(l.strip().toLowerCase(Locale.ROOT)))
         .map(l -> Languages.toRfc5646(l).orElse(l.strip().toLowerCase(Locale.ROOT)));

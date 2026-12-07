@@ -57,6 +57,8 @@ public class SecurityConfiguration {
             // the UI's page and assets hold no data; the page logs in itself, using ui-config
             .requestMatchers(HttpMethod.GET, uiPaths()).permitAll()
             .requestMatchers(HttpMethod.GET, "/api/**", "/v3/api-docs/**").hasAnyRole(VIEWER, OPERATOR)
+            // POSTs that only read: where a title would go, what a folder holds
+            .requestMatchers(HttpMethod.POST, "/api/library:place", "/api/library:inspect").hasAnyRole(VIEWER, OPERATOR)
             .anyRequest().hasRole(OPERATOR))
         .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(new JwtRolesConverter(properties.security().rolesClaim()))))
         .csrf(AbstractHttpConfigurer::disable)

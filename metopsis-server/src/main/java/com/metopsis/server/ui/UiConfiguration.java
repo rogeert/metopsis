@@ -22,7 +22,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class UiConfiguration implements WebMvcConfigurer {
 
   /** Client-side routes; kept in sync with {@code metopsis-ui/src/App.tsx}. */
-  public static final List<String> ROUTES = List.of("/", "/jobs", "/jobs/{id}", "/submit", "/pools", "/callback");
+  public static final List<String> ROUTES = List.of("/", "/jobs", "/jobs/{id}", "/submit", "/sources", "/pools", "/callback");
 
   public UiConfiguration() {}
 
