@@ -38,6 +38,12 @@ export const JOB_STATES: readonly JobState[] = [
 
 const TERMINAL: ReadonlySet<JobState> = new Set(["SUCCEEDED", "FAILED", "CANCELLED", "SKIPPED"]);
 
+/** The job's scheduled start while it is still ahead, or null: waiting or queued for a later time. */
+export function scheduledFor(job: Pick<JobView, "status" | "startAt">, now = Date.now()): string | null {
+  if (job.status !== "QUEUED" && job.status !== "WAITING") return null;
+  return job.startAt && Date.parse(job.startAt) > now ? job.startAt : null;
+}
+
 export function isTerminal(state: JobState): boolean {
   return TERMINAL.has(state);
 }

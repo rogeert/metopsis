@@ -22,6 +22,7 @@ import com.metopsis.server.TestSupport;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -106,6 +107,50 @@ class JobsApiTest {
     assertTrue(log.getFirst().message().startsWith("ffmpeg -f lavfi -i testsrc2"), log.getFirst().message());
     assertEquals(List.of(), read(call(get("/api/jobs/{id}/log", id).param("after", Long.toString(log.getLast().sequence()))),
         new TypeReference<List<LogLineView>>() {}));
+  }
+
+  @Test
+  void aBatchWaitsForAJobOfAnotherAndStartsAtItsTime() throws Exception {
+    // a batch that runs until cancelled: the one waiting for it must not start meanwhile
+    String first = read(call(post("/api/jobs").contentType(YAML).content(TestSupport.endlessJob("first"))), SubmissionView.class).jobs().getFirst().id();
+    awaitRunning(first);
+    Instant start = Instant.now().plusSeconds(2).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+    String waiting = """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        group: second
+        defaults:
+          startAt: %s
+          after: [{ group: first, job: endless }]
+        jobs:
+          - id: probe
+            task: { type: ffmpeg, args: [-f, lavfi, -i, "testsrc2=duration=1", -f, "null", "-"] }
+        """.formatted(start);
+    MockHttpServletResponse created = call(post("/api/jobs").contentType(YAML).content(waiting));
+    assertEquals(201, created.getStatus(), created.getContentAsString());
+    JobView second = read(created, SubmissionView.class).jobs().getFirst();
+    assertEquals(JobState.WAITING, second.status());
+    assertEquals(List.of(first), second.dependsOn(), "the other batch's job");
+    assertEquals(start, second.startAt());
+
+    // the job waited for is cancelled: the waiting batch is skipped
+    call(post("/api/jobs/{id}/cancel", first));
+    assertEquals(JobStatus.SKIPPED, awaitTerminal(second.id()).status());
+
+    // a scheduled start alone: queued, not claimable before its time
+    String later = TestSupport.encodeJob("later", "later").replace("  - id: later", "  - id: later\n    startAt: " + start.plusSeconds(1));
+    JobView queued = read(call(post("/api/jobs").contentType(YAML).content(later)), SubmissionView.class).jobs().getFirst();
+    assertEquals(JobState.QUEUED, queued.status());
+    assertEquals(start.plusSeconds(1), queued.notBefore());
+    Job done = awaitTerminal(queued.id());
+    assertEquals(JobStatus.SUCCEEDED, done.status());
+    assertTrue(!done.startedAt().orElseThrow().isBefore(start.plusSeconds(1)), done.startedAt().toString());
+
+    // a job of another batch that does not exist is a problem at its entry, before anything runs
+    MockHttpServletResponse missing = call(post("/api/jobs:validate").contentType(YAML).content(waiting.replace("job: endless", "job: nope")));
+    assertEquals(400, missing.getStatus());
+    assertTrue(missing.getContentAsString().contains("jobs[probe].after[0]"), missing.getContentAsString());
+    assertTrue(missing.getContentAsString().contains("batch 'first' has no job 'nope'; its jobs: endless"), missing.getContentAsString());
   }
 
   @Test

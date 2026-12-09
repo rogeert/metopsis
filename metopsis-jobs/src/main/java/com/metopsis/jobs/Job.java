@@ -18,7 +18,8 @@ import java.util.function.Consumer;
  * @param version incremented on every change
  * @param cancelRequested a cancel was requested while running; the owning worker stops the task
  * @param queuedAt when the job last became runnable; the base for priority aging
- * @param notBefore a retry backoff: not claimable before this instant
+ * @param notBefore not claimable before this instant: the scheduled start ({@link JobSpec#startAt()})
+ *     or a retry backoff
  * @param worker the worker holding the job while running
  * @param leaseUntil the worker's lease; an expired lease means the worker is presumed dead
  * @param error the last error or the cancel/skip reason
@@ -66,17 +67,23 @@ public record Job(
     boolean ready = dependsOn.isEmpty();
     return new Job(
         id, group, spec, dependsOn, ready ? JobStatus.QUEUED : JobStatus.WAITING, 0, 0, false, now, now,
-        ready ? Optional.of(now) : Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+        ready ? Optional.of(now) : Optional.empty(), Optional.empty(), Optional.empty(), ready ? scheduled(spec, now) : Optional.empty(),
         Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+  }
+
+  /** The scheduled start, while it is still ahead. */
+  private static Optional<Instant> scheduled(JobSpec spec, Instant now) {
+    return spec.startAt().filter(at -> at.isAfter(now));
   }
 
   // ---- transitions -----------------------------------------------------------------------------
 
-  /** WAITING → QUEUED: all dependencies succeeded. */
+  /** WAITING → QUEUED: all dependencies succeeded; claimable at the scheduled start, if one is ahead. */
   public Job queue(Instant now) {
     return edit(now, EnumSet.of(JobStatus.WAITING), d -> {
       d.status = JobStatus.QUEUED;
       d.queuedAt = Optional.of(now);
+      d.notBefore = scheduled(spec, now);
     });
   }
 
@@ -118,7 +125,8 @@ public record Job(
     return edit(now, EnumSet.of(JobStatus.RUNNING), d -> {
       d.status = JobStatus.QUEUED;
       d.queuedAt = Optional.of(now);
-      d.notBefore = Optional.of(notBefore);
+      // a retry never runs before the scheduled start either
+      d.notBefore = Optional.of(spec.startAt().filter(notBefore::isBefore).orElse(notBefore));
       d.worker = Optional.empty();
       d.leaseUntil = Optional.empty();
       d.cancelRequested = false;

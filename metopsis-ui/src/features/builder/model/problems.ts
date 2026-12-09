@@ -136,9 +136,23 @@ function checkInteger(where: Json, key: string, path: Path, add: Add) {
   }
 }
 
-/** priority and retry: the same for the defaults and for a job. */
+/** An ISO date and time, with or without an offset, as the server reads `startAt` (`OffsetDateTime`, `LocalDateTime`). */
+const START_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2}(:\d{2})?)?$/;
+
+/** priority, retry, startAt and after: the same for the defaults and for a job. */
 function checkRun(where: Json, path: Path, add: Add) {
   checkInteger(where, "priority", path, add);
+  if (where.startAt != null && !(typeof where.startAt === "string" && START_AT.test(where.startAt.trim()))) {
+    add("error", `startAt: "${String(where.startAt)}" is not a date and time such as 2026-12-08T02:00`, [...path, "startAt"]);
+  }
+  if (where.after != null) {
+    if (!Array.isArray(where.after)) add("error", "after: a list of { group, job } or job ids", [...path, "after"]);
+    else
+      where.after.forEach((e, i) => {
+        const ok = typeof e === "string" || (isObject(e) && typeof e.group === "string" && typeof e.job === "string");
+        if (!ok) add("error", "after: { group: <batch>, job: <id in its file> } or a job id", [...path, "after", i]);
+      });
+  }
   if (isObject(where.retry)) {
     checkInteger(where.retry, "attempts", [...path, "retry"], add);
     checkDurations(where.retry, [...path, "retry"], add);

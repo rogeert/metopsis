@@ -5,7 +5,7 @@ import { type Edge, Handle, MarkerType, type Node, type NodeProps, Position } fr
 import { AudioLines, Captions, Cog, Film, Images, ListTree, type LucideIcon, Scissors, Terminal } from "lucide-react";
 import { useMemo } from "react";
 import { useNavigate } from "react-router";
-import type { JobState, JobView } from "@/api/types";
+import { type JobState, type JobView, scheduledFor } from "@/api/types";
 import { JobStatusBadge } from "@/components/JobStatusBadge";
 import { Progress } from "@/components/ui/progress";
 import { runTime } from "@/lib/format";
@@ -80,7 +80,7 @@ function LiveJobNodeView({ data: { job, current } }: NodeProps<LiveJobNode>) {
         {fileJob && <span className="ml-auto truncate rounded bg-muted px-1 font-mono text-[10px] text-muted-foreground">{fileJob}</span>}
       </span>
       <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-        <JobStatusBadge status={job.status} className="h-4 px-1 text-[10px]" />
+        <JobStatusBadge status={job.status} scheduled={scheduledFor(job)} className="h-4 px-1 text-[10px]" />
         <span className="truncate font-mono" title={`Pool ${job.pool}`}>
           {job.pool}
         </span>

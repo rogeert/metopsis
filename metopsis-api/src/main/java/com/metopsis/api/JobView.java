@@ -15,7 +15,9 @@ import java.util.Objects;
  * @param queuedAt null while waiting for dependencies
  * @param startedAt null until the first attempt starts
  * @param finishedAt null until the job is terminal
- * @param notBefore null unless a retry is backing off
+ * @param notBefore not started before this instant: the scheduled start, once the job is ready,
+ *     or a retry's backoff; null when neither is ahead
+ * @param startAt the scheduled start, as submitted; null for a job that starts when ready
  * @param worker the worker running (or that last ran) the job; null before the first start
  * @param error the last failure reason; null if none
  * @param progress null until the running task reports progress
@@ -39,6 +41,7 @@ public record JobView(
     @Nullable Instant startedAt,
     @Nullable Instant finishedAt,
     @Nullable Instant notBefore,
+    @Nullable Instant startAt,
     @Nullable String worker,
     @Nullable String error,
     @Nullable ProgressView progress,

@@ -61,6 +61,49 @@ class JobEngineTest {
   }
 
   @Test
+  void aScheduledJobStartsAtItsTimeAndADependentNotBeforeItsOwn() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      Instant at = Instant.now().plusMillis(600);
+      List<Job> jobs =
+          engine.submit(
+              JobGraph.builder("night")
+                  .add("first", sleep("first", 10).withStartAt(at))
+                  // its dependency is done long before: it still waits for its own time
+                  .add("early", sleep("early", 10))
+                  .add("after", sleep("after", 10).withStartAt(at.plusMillis(400)), "early")
+                  .build());
+      assertEquals(JobStatus.QUEUED, jobs.get(0).status());
+      assertEquals(Optional.of(at), jobs.get(0).notBefore(), "claimable from its scheduled start");
+      Job first = await(engine, jobs.get(0));
+      assertFalse(first.startedAt().orElseThrow().isBefore(at), first.startedAt() + " before " + at);
+      Job after = await(engine, jobs.get(2));
+      assertFalse(after.startedAt().orElseThrow().isBefore(at.plusMillis(400)));
+      // a start already past runs at once
+      Job past = await(engine, engine.submit(sleep("past", 10).withStartAt(Instant.now().minusSeconds(60))));
+      assertEquals(JobStatus.SUCCEEDED, past.status());
+    }
+  }
+
+  @Test
+  void aBatchCanWaitForAJobOfAnotherOne() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {
+      Job movie = engine.submit(JobGraph.builder("movie").add("package", sleep("package", 300)).build()).getFirst();
+      List<Job> extras =
+          engine.submit(JobGraph.builder("extras").addAfter("thumbs", sleep("thumbs", 10), Set.of(movie.id())).add("more", sleep("more", 10), "thumbs").build());
+      assertEquals(JobStatus.WAITING, extras.getFirst().status(), "waits for the other batch's job");
+      assertEquals(JobStatus.SUCCEEDED, await(engine, extras.getLast()).status());
+      assertEquals(List.of("package", "thumbs", "more"), t.finished);
+
+      // the job waited for fails: the waiting batch is skipped, not run
+      Job broken = engine.submit(JobGraph.builder("broken").add("x", JobSpec.of("x", new Flaky("x", 9))).build()).getFirst();
+      Job skipped = await(engine, engine.submit(JobGraph.builder("later").addAfter("y", sleep("y", 10), Set.of(broken.id())).build()).getFirst());
+      assertEquals(JobStatus.SKIPPED, skipped.status());
+    }
+  }
+
+  @Test
   void poolBoundsConcurrencyWhileOtherPoolsRunInParallel() throws Exception {
     TestTasks t = new TestTasks();
     try (JobEngine engine = JobEngine.start(config("w1"), new InMemoryJobStore(), t.registry())) {

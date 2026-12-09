@@ -1,4 +1,6 @@
+import { Clock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { dateTime } from "@/lib/format";
 import type { JobState } from "@/api/types";
 import { cn } from "@/lib/utils";
 
@@ -12,12 +14,18 @@ const STYLE: Record<JobState, string> = {
   SKIPPED: "bg-muted text-muted-foreground line-through",
 };
 
-/** shadcn Badge coloured by job state (theme tokens only, so dark mode follows). */
-export function JobStatusBadge({ status, className }: { status: JobState; className?: string }) {
+/**
+ * shadcn Badge coloured by job state (theme tokens only, so dark mode follows). A queued job with a
+ * start ahead reads "scheduled"; the time is in its title (and a clock marks a waiting one).
+ */
+export function JobStatusBadge({ status, scheduled, className }: { status: JobState; scheduled?: string | null; className?: string }) {
+  const at = scheduled ? `Starts at ${dateTime(scheduled)}` : undefined;
   return (
-    <Badge variant="outline" className={cn("font-mono text-[11px] tracking-wide", STYLE[status], className)}>
+    <Badge variant="outline" title={at} className={cn("font-mono text-[11px] tracking-wide", STYLE[status], className)}>
       {status === "RUNNING" && <span className="size-1.5 animate-pulse rounded-full bg-current" aria-hidden />}
-      {status.toLowerCase()}
+      {scheduled && <Clock className="size-3" aria-hidden />}
+      {scheduled && status === "QUEUED" ? "scheduled" : status.toLowerCase()}
+      {at && <span className="sr-only">, {at}</span>}
     </Badge>
   );
 }

@@ -73,6 +73,7 @@ public final class JobViews {
         job.startedAt().orElse(null),
         job.finishedAt().orElse(null),
         job.notBefore().orElse(null),
+        job.spec().startAt().orElse(null),
         job.worker().orElse(null),
         job.error().orElse(null),
         job.progress().map(JobViews::progress).orElse(null),

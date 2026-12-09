@@ -262,6 +262,52 @@ class JobFileParserTest {
   }
 
   @Test
+  void parsesScheduledStartsAndJobsOfOtherBatchesToWaitFor() {
+    String yaml =
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        defaults:
+          startAt: 2026-12-08T02:00:00+01:00
+          after:
+            - { group: movie-4335, job: package }
+        jobs:
+          - id: thumbs
+            task: { type: thumbnails, input: a.mkv, output: t }
+          - id: more
+            dependsOn: [thumbs]
+            startAt: 2026-12-08T03:30
+            after: [0b7e6c0e-6d8a-4c1e-9a31-2f5d0c1e9b11]
+            task: { type: thumbnails, input: a.mkv, output: u }
+        """;
+    JobFile file = parser().parse(yaml, "night.yaml");
+    JobFile.JobDefinition thumbs = file.jobs().get(0);
+    JobFile.JobDefinition more = file.jobs().get(1);
+    assertEquals(Optional.of(java.time.Instant.parse("2026-12-08T01:00:00Z")), thumbs.startAt(), "the batch's start");
+    assertEquals(List.of(new JobFile.After.ByKey("movie-4335", "package")), thumbs.after(), "the batch's after, on a job waiting for nothing in the file");
+    assertEquals(
+        Optional.of(java.time.LocalDateTime.parse("2026-12-08T03:30").atZone(java.time.ZoneId.systemDefault()).toInstant()),
+        more.startAt(),
+        "without an offset: the server's time zone");
+    assertEquals(List.of(new JobFile.After.ById("0b7e6c0e-6d8a-4c1e-9a31-2f5d0c1e9b11")), more.after(), "it waits for thumbs, which waits for the batch");
+
+    String bad =
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: a
+            startAt: tomorrow
+            after: [{ group: x }, 3]
+            task: { type: thumbnails, input: a.mkv, output: t }
+        """;
+    List<String> messages = assertThrows(JobFileException.class, () -> parser().parse(bad, "bad.yaml")).problems().stream().map(Problem::toString).toList();
+    assertTrue(messages.contains("jobs[0].startAt: expected a date and time such as 2026-12-08T02:00 or 2026-12-08T02:00:00+01:00, found 'tomorrow'"), messages.toString());
+    assertTrue(messages.contains("jobs[0].after[0].job: is required"), messages.toString());
+    assertTrue(messages.contains("jobs[0].after[1]: expected { group: <batch>, job: <id in its file> } or a job id"), messages.toString());
+  }
+
+  @Test
   void parsesThePickedTracksOfAPackage() {
     String yaml =
         """

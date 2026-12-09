@@ -173,7 +173,15 @@ package already has is refused at validation unless `replace: true`; two jobs of
 the same folder, or a track job that does not depend on the job writing its package, are refused
 too (both would race). An `extract` that cannot work is refused at validation with the fix: an
 image subtitle to `.srt` needs OCR (extract it to `.sup` or `.mks`), DTS cannot be copied into
-`.m4a` (`.dts`, `.mka`, or `codec: aac`). Highlights:
+`.m4a` (`.dts`, `.mka`, or `codec: aac`).
+
+**When jobs run**: `startAt: 2026-12-08T02:00:00+01:00` (or without an offset, in the server's time
+zone) schedules a job, or in `defaults` the whole batch; a job with dependencies starts at the later
+of its time and their success. `after: [{ group: movie-4335, job: package }]` (or a job id) makes a
+job wait for a job of a batch already on the server; in `defaults` the whole batch waits. A job of
+another batch that does not exist is refused at validation; if it fails or is cancelled, the
+waiting jobs are skipped. A reused group name means its newest batch. The builder sets both under
+"When it runs", picking the other batch's job from the live list. Highlights:
 
 - **YAML 1.2** via SnakeYAML Engine's safe loader (no `no` → `false`, no object instantiation).
 - **Strict and complete errors**: unknown keys with "did you mean", every problem at once with its

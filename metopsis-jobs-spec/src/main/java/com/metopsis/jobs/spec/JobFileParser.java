@@ -2,6 +2,7 @@ package com.metopsis.jobs.spec;
 
 import com.metopsis.jobs.JobSpec;
 import com.metopsis.jobs.RetryPolicy;
+import com.metopsis.jobs.spec.JobFile.After;
 import com.metopsis.jobs.spec.JobFile.Defaults;
 import com.metopsis.jobs.spec.JobFile.JobDefinition;
 import com.metopsis.jobs.spec.JobFile.TaskDefinition;
@@ -31,6 +32,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -180,20 +186,22 @@ public final class JobFileParser {
 
   private Defaults defaults(Optional<Obj> section, Problems problems) {
     if (section.isEmpty()) {
-      return new Defaults(JobSpec.DEFAULT_PRIORITY, Optional.empty(), RetryPolicy.none(), Optional.empty(), Map.of());
+      return new Defaults(JobSpec.DEFAULT_PRIORITY, Optional.empty(), RetryPolicy.none(), Optional.empty(), Map.of(), Optional.empty(), List.of());
     }
-    Obj d = section.get().allowOnly("priority", "pool", "retry", "timeout", "labels");
+    Obj d = section.get().allowOnly("priority", "pool", "retry", "timeout", "labels", "startAt", "after");
     return new Defaults(
         d.integer("priority", 0, 1000).orElse(JobSpec.DEFAULT_PRIORITY),
         d.string("pool"),
         retry(d, "retry").orElse(RetryPolicy.none()),
         d.duration("timeout"),
-        d.stringMap("labels"));
+        d.stringMap("labels"),
+        startAt(d),
+        after(d));
   }
 
   private Optional<JobDefinition> job(Obj j, Defaults defaults, Set<String> ids) {
     Problems problems = j.problems();
-    j.allowOnly("id", "name", "dependsOn", "priority", "pool", "retry", "timeout", "labels", "task");
+    j.allowOnly("id", "name", "dependsOn", "priority", "pool", "retry", "timeout", "labels", "startAt", "after", "task");
     Optional<String> id = j.requiredString("id");
     id.ifPresent(v -> {
       if (!ID.matcher(v).matches()) {
@@ -208,6 +216,13 @@ public final class JobFileParser {
     if (!j.has("task")) {
       problems.add(j.path("task"), "is required");
     }
+    Optional<Instant> startAt = startAt(j).or(defaults::startAt);
+    List<String> dependsOn = j.stringList("dependsOn");
+    // the batch's after: its jobs that wait for nothing in the file wait for those, so all of it does
+    List<After> after = new ArrayList<>(after(j));
+    if (dependsOn.isEmpty()) {
+      defaults.after().stream().filter(a -> !after.contains(a)).forEach(after::add);
+    }
     if (id.isEmpty() || task.isEmpty()) {
       return Optional.empty();
     }
@@ -215,13 +230,65 @@ public final class JobFileParser {
         new JobDefinition(
             id.get(),
             j.string("name").orElse(id.get()),
-            j.stringList("dependsOn"),
+            dependsOn,
             j.integer("priority", 0, 1000).orElse(defaults.priority()),
             j.string("pool").or(defaults::pool),
             retry(j, "retry").orElse(defaults.retry()),
             j.duration("timeout").or(defaults::timeout),
             labels,
-            task.get()));
+            task.get(),
+            startAt,
+            after));
+  }
+
+  /**
+   * {@code startAt}: an ISO date and time, with an offset ({@code 2026-12-08T02:00:00+01:00}, what
+   * the UI writes) or without one, in the server's time zone ({@code 2026-12-08T02:00}).
+   */
+  private Optional<Instant> startAt(Obj o) {
+    return o.string("startAt").flatMap(text -> {
+      String t = text.strip();
+      try {
+        return Optional.of(OffsetDateTime.parse(t).toInstant());
+      } catch (DateTimeParseException e) {
+        try {
+          return Optional.of(LocalDateTime.parse(t).atZone(ZoneId.systemDefault()).toInstant());
+        } catch (DateTimeParseException e2) {
+          o.problems().add(o.path("startAt"), "expected a date and time such as 2026-12-08T02:00 or 2026-12-08T02:00:00+01:00, found '" + t + "'");
+          return Optional.empty();
+        }
+      }
+    });
+  }
+
+  /** {@code after}: jobs of earlier batches, as {@code { group, job }} or a job id. */
+  private static List<After> after(Obj o) {
+    List<After> out = new ArrayList<>();
+    if (!o.has("after")) {
+      return out;
+    }
+    if (!(o.raw("after").orElse(null) instanceof List<?> items)) {
+      o.problems().add(o.path("after"), "expected a list: - { group: <batch>, job: <id in its file> }, or - <job id>");
+      return out;
+    }
+    String at = o.path("after");
+    for (int i = 0; i < items.size(); i++) {
+      Object item = items.get(i);
+      String here = Paths.index(at, i);
+      if (item instanceof String id) {
+        out.add(new After.ById(id.strip()));
+      } else if (item instanceof Map<?, ?>) {
+        Obj ref = Obj.of(item, here, o.problems()).orElseThrow().allowOnly("group", "job");
+        Optional<String> group = ref.requiredString("group");
+        Optional<String> job = ref.requiredString("job");
+        if (group.isPresent() && job.isPresent()) {
+          out.add(new After.ByKey(group.get(), job.get()));
+        }
+      } else {
+        o.problems().add(here, "expected { group: <batch>, job: <id in its file> } or a job id");
+      }
+    }
+    return out;
   }
 
   private Optional<TaskDefinition> task(Obj t) {

@@ -710,6 +710,10 @@
             "type" : [ "string", "null" ],
             "format" : "date-time"
           },
+          "startAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
           "worker" : {
             "type" : [ "string", "null" ]
           },
@@ -731,7 +735,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "attempt", "cancelRequested", "createdAt", "dependsOn", "error", "finishedAt", "group", "id", "labels", "maxAttempts", "name", "notBefore", "pool", "priority", "progress", "queuedAt", "startedAt", "status", "task", "updatedAt", "version", "worker" ]
+        "required" : [ "attempt", "cancelRequested", "createdAt", "dependsOn", "error", "finishedAt", "group", "id", "labels", "maxAttempts", "name", "notBefore", "pool", "priority", "progress", "queuedAt", "startAt", "startedAt", "status", "task", "updatedAt", "version", "worker" ]
       },
       "ProgressView" : {
         "properties" : {

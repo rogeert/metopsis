@@ -94,7 +94,7 @@ class JobWaiterTest {
   static JobView job(String id, JobState state, long version, String error) {
     Instant finished = state.isTerminal() ? T.plusSeconds(5) : null;
     return new JobView(id, null, "clip-" + id, state, 0, "default", Map.of(), 1, 2, List.of(), false, T, T, T, state == JobState.QUEUED ? null : T,
-        finished, null, null, error, null, new TaskView("ffmpeg", Map.of()), version);
+        finished, null, null, null, error, null, new TaskView("ffmpeg", Map.of()), version);
   }
 
   private static String event(String sseId, String type, JobView job) {

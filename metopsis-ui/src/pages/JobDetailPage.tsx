@@ -14,7 +14,7 @@ import { JobGraph } from "@/components/graph/JobGraph";
 import { Page } from "@/components/page";
 import { JobStatusBadge } from "@/components/JobStatusBadge";
 import { api, unwrap } from "@/api/client";
-import { isTerminal, type JobView, type LogLineView } from "@/api/types";
+import { isTerminal, type JobView, type LogLineView, scheduledFor } from "@/api/types";
 import { dateTime, runTime } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { usePolling } from "@/lib/usePolling";
@@ -198,7 +198,7 @@ export function JobDetailPage() {
           title={
             <span className="flex flex-wrap items-center gap-3">
               {job.name}
-              <JobStatusBadge status={job.status} />
+              <JobStatusBadge status={job.status} scheduled={scheduledFor(job)} />
               {job.cancelRequested && !terminal && <Badge variant="outline">cancelling</Badge>}
             </span>
           }

@@ -44,10 +44,10 @@ deliberately **not** ported; see §5 for why.
 | JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
 Test counts (2026-12-07, after sources and the library; `mvn clean verify` green on JDK 25): core 36
-(4 skipped on Windows, see §3), hls 12, media 47, library 38 (1 skipped on Windows: symbolic links
-need a privilege), jobs 21, jobs-spec 15, api 3, client 16, starter 6, server 32 (real FFmpeg), cli 23
+(4 skipped on Windows, see §3), hls 12, media 47, library 39 (1 skipped on Windows: symbolic links
+need a privilege), jobs 23, jobs-spec 16, api 3, client 16, starter 6, server 33 (real FFmpeg), cli 23
 (real FFmpeg), integration 27 (incl. `ServerIT`, `ClientIT`: the shaded jar as a process against the
-real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`, `ExtractIT`), ui 92
+real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`, `ExtractIT`), ui 99
 (Vitest, run by `mvn verify`).
 
 ---
@@ -325,6 +325,19 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
   refused, as is an image subtitle pick (no OCR). Without picks the planner chooses as before.
 - Every compiled job carries `type` (the job file's task type) beside `job`: an `extract` runs as
   an FFmpeg task, and the UI tells them apart by this label.
+
+**Scheduling and other batches** (asked for by the user, 2026-12-07):
+- `JobSpec.startAt` becomes the job's `notBefore` when the job is ready (at creation without
+  dependencies, at `queue()` with them); a retry's backoff never moves it earlier. The dispatcher's
+  existing timed wait (`pollInterval`) picks it up: no scheduler thread or polling loop was added.
+- `after:` entries are resolved when the file is compiled (`JobRefResolver`; the server's is its
+  engine) into external dependencies of the job's entry steps (`JobGraph.Node.external`), so the
+  engine's usual rules apply: queued once they succeed, skipped if one fails or is cancelled.
+  `{ group, job }` finds the newest job labelled `job` (or `<job>/master`) in that group.
+  Without an engine (the CLI validating a file alone) every entry is a problem.
+- `JobView.startAt` is the submitted start; the UI shows a queued job with a start ahead as
+  "scheduled". Not done: recurring schedules (cron), and the pipeline graph does not draw
+  dependencies on other batches.
 
 **UI** (`metopsis-ui`, rules in `.claude/rules/ui.md`):
 - One jobs store (`src/store/jobs.ts`): a job replaces the known one only with a higher `version`.

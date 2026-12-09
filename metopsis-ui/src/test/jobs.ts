@@ -20,6 +20,7 @@ export function job(id: string, version: number, overrides: Partial<JobView> = {
     startedAt: null,
     finishedAt: null,
     notBefore: null,
+    startAt: null,
     worker: null,
     error: null,
     progress: null,

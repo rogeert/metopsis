@@ -25,6 +25,7 @@ import { useErrorCounts, useValue } from "../useJobFile";
 import { HlsTaskForm } from "./HlsTaskForm";
 import { ExtractTaskForm, FfmpegTaskForm, ThumbnailsTaskForm } from "./OtherTaskForms";
 import { RunSettings } from "./RunSettings";
+import { ScheduleSettings } from "./ScheduleSettings";
 import { SourcePanel } from "./SourcePanel";
 import { TrackTaskForm } from "./TrackTaskForm";
 
@@ -212,6 +213,13 @@ function JobEditor({ index }: { index: number }) {
         <FormSection.Header title="Running" description="Unset fields take the file's defaults." />
         <FormSection.Content>
           <RunSettings inherited />
+        </FormSection.Content>
+      </FormSection>
+
+      <FormSection>
+        <FormSection.Header title="When it runs" description="A start time, and jobs of other batches to wait for. Unset: the batch's, then as soon as it is ready." />
+        <FormSection.Content>
+          <ScheduleSettings />
         </FormSection.Content>
       </FormSection>
 

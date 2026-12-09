@@ -160,7 +160,7 @@ class ClientModeTest {
 
   static JobView job() {
     Instant t = Instant.parse("2026-12-06T10:00:00Z");
-    return new JobView("a1", null, "clip", JobState.SUCCEEDED, 0, "default", Map.of(), 1, 1, List.of(), false, t, t, t, t, t.plusSeconds(75), null, "w1",
+    return new JobView("a1", null, "clip", JobState.SUCCEEDED, 0, "default", Map.of(), 1, 1, List.of(), false, t, t, t, t, t.plusSeconds(75), null, null, "w1",
         null, null, new TaskView("ffmpeg", Map.of("arguments", List.of("-i", "my clip.mp4", "-y", "out.mp4"))), 5);
   }
 

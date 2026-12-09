@@ -37,7 +37,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Page } from "@/components/page";
 import { JobStatusBadge } from "@/components/JobStatusBadge";
-import { isTerminal, JOB_STATES, type JobState, type JobView } from "@/api/types";
+import { isTerminal, JOB_STATES, type JobState, type JobView, scheduledFor } from "@/api/types";
 import { runTime, timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { useJobs } from "@/store/jobs";
@@ -103,7 +103,7 @@ const columns = column.columns([
     header: "Group",
     cell: ({ getValue }) => <span className="text-muted-foreground">{getValue() ?? "—"}</span>,
   }),
-  column.accessor("status", { header: "Status", cell: ({ getValue }) => <JobStatusBadge status={getValue()} /> }),
+  column.accessor("status", { header: "Status", cell: ({ getValue, row }) => <JobStatusBadge status={getValue()} scheduled={scheduledFor(row.original)} /> }),
   column.display({ id: "progress", header: "Progress", cell: ({ row }) => <ProgressCell job={row.original} /> }),
   column.accessor("pool", { header: "Pool", cell: ({ getValue }) => <span className="font-mono text-xs">{getValue()}</span> }),
   column.display({

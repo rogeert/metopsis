@@ -14,6 +14,7 @@ import com.metopsis.hls.MasterUpdate;
 import com.metopsis.hls.PlaylistParser;
 import com.metopsis.hls.Rendition;
 import com.metopsis.jobs.JobGraph;
+import com.metopsis.jobs.JobId;
 import com.metopsis.jobs.JobSpec;
 import com.metopsis.jobs.media.HlsJobs;
 import com.metopsis.jobs.spec.JobFile.JobDefinition;
@@ -68,19 +69,26 @@ public final class JobFileCompiler {
 
   private final FFprobe ffprobe;
   private final Optional<Capabilities> capabilities;
+  private final JobRefResolver resolver;
 
-  private JobFileCompiler(FFprobe ffprobe, Optional<Capabilities> capabilities) {
+  private JobFileCompiler(FFprobe ffprobe, Optional<Capabilities> capabilities, JobRefResolver resolver) {
     this.ffprobe = Objects.requireNonNull(ffprobe);
     this.capabilities = capabilities;
+    this.resolver = Objects.requireNonNull(resolver);
   }
 
   public static JobFileCompiler using(FFprobe ffprobe) {
-    return new JobFileCompiler(ffprobe, Optional.empty());
+    return new JobFileCompiler(ffprobe, Optional.empty(), JobRefResolver.none());
   }
 
   /** Also checks every plan against the FFmpeg build. */
   public JobFileCompiler checking(Capabilities value) {
-    return new JobFileCompiler(ffprobe, Optional.of(value));
+    return new JobFileCompiler(ffprobe, Optional.of(value), resolver);
+  }
+
+  /** Finds the jobs of earlier batches the file's {@code after:} entries name (an engine's jobs). */
+  public JobFileCompiler resolving(JobRefResolver value) {
+    return new JobFileCompiler(ffprobe, capabilities, value);
   }
 
   /**
@@ -142,6 +150,18 @@ public final class JobFileCompiler {
         problems.add(new Problem(path + ".input", e.getMessage()));
       }
     }
+    // jobs of earlier batches the file waits for, found now: a typo is a problem, not a job that never starts
+    Map<String, Set<JobId>> externals = new HashMap<>();
+    for (JobDefinition job : file.jobs()) {
+      for (int i = 0; i < job.after().size(); i++) {
+        JobFile.After after = job.after().get(i);
+        try {
+          externals.computeIfAbsent(job.id(), k -> new HashSet<>()).add(resolver.resolve(after));
+        } catch (IllegalArgumentException e) {
+          problems.add(new Problem("jobs[" + job.id() + "].after[" + i + "]", after.describe() + ": " + e.getMessage()));
+        }
+      }
+    }
     checkTrackFolders(file, plans, problems);
     if (!problems.isEmpty()) {
       throw new JobFileException(problems);
@@ -153,7 +173,10 @@ public final class JobFileCompiler {
       if (node.entry()) {
         node.owner().dependsOn().forEach(d -> deps.add(exits.get(d)));
       }
-      builder.add(node.key(), node.spec(), deps.toArray(String[]::new));
+      // jobs of earlier batches: waited for by the job's first steps, so by all of it
+      Set<JobId> external = node.entry() ? externals.getOrDefault(node.owner().id(), Set.of()) : Set.of();
+      JobSpec spec = node.owner().startAt().map(node.spec()::withStartAt).orElse(node.spec());
+      builder.add(new JobGraph.Node(node.key(), spec, Set.copyOf(deps), external));
     }
     JobGraph graph;
     try {
@@ -320,7 +343,7 @@ public final class JobFileCompiler {
   }
 
   private static JobSpec renamed(JobSpec spec, JobDefinition job, String stepKey) {
-    return new JobSpec(job.name() + " · " + stepKey, spec.payload(), spec.priority(), spec.pool(), spec.retry(), spec.timeout(), spec.labels());
+    return new JobSpec(job.name() + " · " + stepKey, spec.payload(), spec.priority(), spec.pool(), spec.retry(), spec.timeout(), spec.labels(), spec.startAt());
   }
 
   private static void single(

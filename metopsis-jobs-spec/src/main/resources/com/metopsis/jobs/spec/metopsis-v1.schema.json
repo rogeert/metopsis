@@ -23,7 +23,9 @@
         "pool": { "type": "string" },
         "retry": { "$ref": "#/$defs/retry" },
         "timeout": { "$ref": "#/$defs/duration" },
-        "labels": { "$ref": "#/$defs/labels" }
+        "labels": { "$ref": "#/$defs/labels" },
+        "startAt": { "$ref": "#/$defs/startAt" },
+        "after": { "$ref": "#/$defs/after" }
       }
     },
     "jobs": {
@@ -33,6 +35,28 @@
     }
   },
   "$defs": {
+    "startAt": {
+      "type": "string",
+      "description": "Not started before: 2026-12-08T02:00:00+01:00, or 2026-12-08T02:00 in the server's time zone"
+    },
+    "after": {
+      "type": "array",
+      "description": "Jobs of earlier batches to wait for; in defaults, the whole batch waits",
+      "items": {
+        "oneOf": [
+          { "type": "string", "description": "A job id" },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["group", "job"],
+            "properties": {
+              "group": { "type": "string", "description": "The batch's group" },
+              "job": { "type": "string", "description": "The job's id in that batch's file" }
+            }
+          }
+        ]
+      }
+    },
     "duration": {
       "description": "500ms, 6s, 1.5s, 10m, 2h, 1h30m, 1d, ISO-8601 (PT6S) or a number of seconds",
       "oneOf": [
@@ -70,6 +94,8 @@
         "retry": { "$ref": "#/$defs/retry" },
         "timeout": { "$ref": "#/$defs/duration" },
         "labels": { "$ref": "#/$defs/labels" },
+        "startAt": { "$ref": "#/$defs/startAt" },
+        "after": { "$ref": "#/$defs/after" },
         "task": {
           "oneOf": [
             { "$ref": "#/$defs/ffmpegTask" },

@@ -136,7 +136,7 @@ class MetopsisClientTest {
   }
 
   static JobView job(String id, JobState state, long version) {
-    return new JobView(id, "g", "clip", state, 0, "default", Map.of("job", "clip"), 1, 3, List.of(), false, T, T, T, T, null, null,
+    return new JobView(id, "g", "clip", state, 0, "default", Map.of("job", "clip"), 1, 3, List.of(), false, T, T, T, T, null, null, null,
         "w1", null, null, new TaskView("ffmpeg", Map.of("arguments", List.of("-i", "a.mp4"))), version);
   }
 

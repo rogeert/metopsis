@@ -17,6 +17,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -74,18 +75,72 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
     jobs = List.copyOf(jobs);
   }
 
-  /** Settings every job inherits unless it overrides them. */
+  /**
+   * Settings every job inherits unless it overrides them.
+   *
+   * @param startAt the batch's scheduled start
+   * @param after jobs of earlier batches the batch waits for: its jobs without a {@code dependsOn}
+   *     in the file wait for them, so the whole batch does
+   */
   public record Defaults(
-      int priority, Optional<String> pool, RetryPolicy retry, Optional<Duration> timeout, Map<String, String> labels) {
+      int priority,
+      Optional<String> pool,
+      RetryPolicy retry,
+      Optional<Duration> timeout,
+      Map<String, String> labels,
+      Optional<Instant> startAt,
+      List<After> after) {
     public Defaults {
       Objects.requireNonNull(pool);
       Objects.requireNonNull(retry);
       Objects.requireNonNull(timeout);
       labels = Map.copyOf(labels);
+      Objects.requireNonNull(startAt);
+      after = List.copyOf(after);
     }
   }
 
-  /** One entry of {@code jobs:}; per-job settings are already merged with the defaults. */
+  /**
+   * A job of an earlier batch (already submitted) to wait for: {@code after: [{ group, job }]}, or
+   * its id. Found when the file is compiled by a server or engine; see {@link JobRefResolver}.
+   */
+  public sealed interface After {
+
+    /** As people write it, for messages. */
+    String describe();
+
+    /** A job by its id, as the API and the UI show it. */
+    record ById(String id) implements After {
+      public ById {
+        Objects.requireNonNull(id);
+      }
+
+      @Override
+      public String describe() {
+        return id;
+      }
+    }
+
+    /** A job of a batch by its id in the batch's file ({@code package}). */
+    record ByKey(String group, String job) implements After {
+      public ByKey {
+        Objects.requireNonNull(group);
+        Objects.requireNonNull(job);
+      }
+
+      @Override
+      public String describe() {
+        return group + " / " + job;
+      }
+    }
+  }
+
+  /**
+   * One entry of {@code jobs:}; per-job settings are already merged with the defaults.
+   *
+   * @param startAt not started before this instant
+   * @param after jobs of earlier batches this one waits for, besides its {@code dependsOn}
+   */
   public record JobDefinition(
       String id,
       String name,
@@ -95,8 +150,12 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
       RetryPolicy retry,
       Optional<Duration> timeout,
       Map<String, String> labels,
-      TaskDefinition task) {
+      TaskDefinition task,
+      Optional<Instant> startAt,
+      List<After> after) {
     public JobDefinition {
+      Objects.requireNonNull(startAt);
+      after = List.copyOf(after);
       Objects.requireNonNull(id);
       Objects.requireNonNull(name);
       dependsOn = List.copyOf(dependsOn);

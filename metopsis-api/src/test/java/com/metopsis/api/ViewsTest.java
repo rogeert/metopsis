@@ -18,7 +18,7 @@ class ViewsTest {
     List<String> deps = new ArrayList<>(List.of("a"));
     JobView view =
         new JobView("id", null, "n", JobState.QUEUED, 50, "default", Map.of(), 0, 1, deps, false, Instant.EPOCH,
-            Instant.EPOCH, null, null, null, null, null, null, null, new TaskView("ffmpeg", Map.of()), 1);
+            Instant.EPOCH, null, null, null, null, null, null, null, null, new TaskView("ffmpeg", Map.of()), 1);
     deps.add("b");
     assertEquals(List.of("a"), view.dependsOn());
     assertThrows(UnsupportedOperationException.class, () -> view.dependsOn().add("c"));
