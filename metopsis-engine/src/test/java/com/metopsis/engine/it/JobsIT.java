@@ -7,15 +7,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.metopsis.core.command.FFmpegCommand;
 import com.metopsis.core.command.Input;
 import com.metopsis.core.command.Output;
-import com.metopsis.engine.EngineConfig;
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobEvent;
 import com.metopsis.engine.JobGraph;
 import com.metopsis.engine.JobSpec;
 import com.metopsis.engine.JobStatus;
-import com.metopsis.engine.media.HlsJobs;
-import com.metopsis.engine.store.InMemoryJobStore;
+import com.metopsis.engine.hls.HlsJobs;
 import com.metopsis.engine.task.FFmpegTask;
 import com.metopsis.engine.task.TaskRegistry;
 import com.metopsis.core.media.EncoderSpeed;
@@ -36,12 +34,13 @@ import org.junit.jupiter.api.Test;
 
 class JobsIT {
 
-  private static EngineConfig config() {
-    return EngineConfig.defaults()
-        .withPool("default", 4)
-        .withPool("cpu", 3)
-        .withPollInterval(Duration.ofMillis(100))
-        .withShutdownGrace(Duration.ofSeconds(1));
+  private static JobEngine engine() {
+    return JobEngine.builder()
+        .tasks(TaskRegistry.withBuiltIns(TestMedia.ffmpeg()))
+        .pool("default", 4)
+        .pool("cpu", 3)
+        .shutdownGrace(Duration.ofSeconds(1))
+        .build();
   }
 
   @Test
@@ -57,15 +56,15 @@ class JobsIT {
     List<String> events = new CopyOnWriteArrayList<>();
 
     try (JobEngine engine =
-        JobEngine.start(config(), new InMemoryJobStore(), TaskRegistry.withBuiltIns(TestMedia.ffmpeg()))) {
-      engine.addListener(e -> events.add(e.type() + " " + e.job().spec().labels().get("step")));
+        engine()) {
+      engine.subscribe(e -> events.add(e.type() + " " + e.job().spec().labels().get("step")));
       List<Job> jobs =
           engine.submit(
               HlsJobs.graph(plan, "sample", HlsJobs.Options.defaults(), TestMedia.binary().capabilities()));
 
       List<Job> done = new java.util.ArrayList<>();
       for (Job j : jobs) {
-        done.add(engine.whenTerminal(j.id()).get(120, TimeUnit.SECONDS));
+        done.add(engine.whenDone(j.id()).get(120, TimeUnit.SECONDS));
       }
       done.forEach(j -> assertEquals(JobStatus.SUCCEEDED, j.status(), j.spec().name() + ": " + j.error()));
 
@@ -92,9 +91,9 @@ class JobsIT {
             .input(Input.lavfi("testsrc2=size=640x360:rate=25").readAtNativeRate())
             .output(Output.to(TestMedia.workDir().resolve("endless-job.mp4")).videoCodec("libx264").option("-preset", "ultrafast"));
     try (JobEngine engine =
-        JobEngine.start(config(), new InMemoryJobStore(), TaskRegistry.withBuiltIns(TestMedia.ffmpeg()))) {
+        engine()) {
       List<JobEvent> progress = new CopyOnWriteArrayList<>();
-      engine.addListener(e -> {
+      engine.subscribe(e -> {
         if (e instanceof JobEvent.Progressed) {
           progress.add(e);
         }
@@ -113,8 +112,8 @@ class JobsIT {
       assertTrue(ffmpegChildren() > 0);
 
       assertEquals(2, engine.cancelGroup("live"));
-      assertEquals(JobStatus.CANCELLED, engine.whenTerminal(jobs.get(0).id()).get(30, TimeUnit.SECONDS).status());
-      assertEquals(JobStatus.CANCELLED, engine.whenTerminal(jobs.get(1).id()).get(30, TimeUnit.SECONDS).status());
+      assertEquals(JobStatus.CANCELLED, engine.whenDone(jobs.get(0).id()).get(30, TimeUnit.SECONDS).status());
+      assertEquals(JobStatus.CANCELLED, engine.whenDone(jobs.get(1).id()).get(30, TimeUnit.SECONDS).status());
       assertEquals(0L, ffmpegChildren(), "no ffmpeg process may survive a cancel");
     }
   }

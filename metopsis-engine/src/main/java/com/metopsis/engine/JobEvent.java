@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * Something happened to a job. Every event carries the job snapshot after the change, so a
- * consumer (UI, SSE stream, audit log) never needs to read the store to render it.
+ * consumer (UI, SSE stream, a database) never needs to ask the engine to render or save it.
  */
 public sealed interface JobEvent {
 
@@ -34,8 +34,8 @@ public sealed interface JobEvent {
   }
 
   /**
-   * The event a store change represents, if any. Lease renewals and cancel requests are internal
-   * bookkeeping and produce none.
+   * The event a change of a job represents, if any: becoming WAITING again cannot happen, and a
+   * change that keeps the status is an event only when the progress moved.
    */
   static Optional<JobEvent> fromChange(Optional<Job> before, Job after) {
     Instant at = after.updatedAt();
@@ -60,30 +60,6 @@ public sealed interface JobEvent {
       case CANCELLED -> Optional.of(new Cancelled(after, at));
       case SKIPPED -> Optional.of(new Skipped(after, at));
     };
-  }
-
-  /**
-   * All events a store change represents, in order. A change with no {@code before} whose job is
-   * already past WAITING/QUEUED (a node that sees a job for the first time after others moved it:
-   * coalesced changes, or it joined late) yields {@code Submitted} followed by the event of the
-   * job's current status, so a consumer never misses that a fast job started or finished.
-   */
-  static java.util.List<JobEvent> eventsFor(Optional<Job> before, Job after) {
-    Optional<JobEvent> first = fromChange(before, after);
-    if (before.isPresent() || after.status() == JobStatus.WAITING || after.status() == JobStatus.QUEUED) {
-      return first.map(java.util.List::of).orElse(java.util.List.of());
-    }
-    Instant at = after.updatedAt();
-    JobEvent current =
-        switch (after.status()) {
-          case RUNNING -> new Started(after, at);
-          case SUCCEEDED -> new Succeeded(after, at);
-          case FAILED -> new Failed(after, at);
-          case CANCELLED -> new Cancelled(after, at);
-          case SKIPPED -> new Skipped(after, at);
-          case WAITING, QUEUED -> throw new IllegalStateException("handled above");
-        };
-    return java.util.List.of(first.orElseThrow(), current);
   }
 
   record Submitted(Job job, Instant at) implements JobEvent {

@@ -1,8 +1,8 @@
 package com.metopsis.engine.task;
 
 /**
- * What a job runs, as data. Implementations are immutable records so they can be stored, sent to
- * another worker and shown in a UI; behaviour lives in the matching {@link TaskHandler}.
+ * What a job runs, as data. Implementations are immutable records so they can be saved, shown in a
+ * UI and resubmitted; behaviour lives in the matching {@link TaskHandler}.
  */
 public interface TaskPayload {
 

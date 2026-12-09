@@ -171,7 +171,7 @@ export function JobDetailPage() {
       <Page.Header crumbs={crumbs}>
         <Page.Actions>
           {!terminal && (
-            <Button variant="outline" size="sm" disabled={busy || job.cancelRequested} onClick={() => void act("cancel")}>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void act("cancel")}>
               <XCircle />
               Cancel
             </Button>
@@ -190,7 +190,6 @@ export function JobDetailPage() {
             <span className="flex flex-wrap items-center gap-3">
               {job.name}
               <JobStatusBadge status={job.status} scheduled={scheduledFor(job)} />
-              {job.cancelRequested && !terminal && <Badge variant="outline">cancelling</Badge>}
             </span>
           }
           description={<span className="font-mono text-xs">{job.id}</span>}
@@ -228,7 +227,6 @@ export function JobDetailPage() {
               <Field label="Finished">{dateTime(job.finishedAt)}</Field>
               <Field label="Run time">{runTime(job.startedAt, job.finishedAt, now) || "—"}</Field>
               {job.notBefore && <Field label="Not before">{dateTime(job.notBefore)}</Field>}
-              {job.worker && <Field label="Worker">{job.worker}</Field>}
               <Field label="Task">{job.task.type}</Field>
               <Field label="Id">
                 <span className="font-mono text-xs">{job.id}</span>

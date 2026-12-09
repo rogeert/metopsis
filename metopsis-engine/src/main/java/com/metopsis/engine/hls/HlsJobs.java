@@ -1,4 +1,4 @@
-package com.metopsis.engine.media;
+package com.metopsis.engine.hls;
 
 import com.metopsis.core.Capabilities;
 import com.metopsis.engine.JobGraph;

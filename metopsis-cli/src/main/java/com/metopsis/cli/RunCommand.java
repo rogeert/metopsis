@@ -1,7 +1,6 @@
 package com.metopsis.cli;
 
 import com.metopsis.core.MetopsisException;
-import com.metopsis.engine.EngineConfig;
 import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
@@ -63,12 +62,8 @@ final class RunCommand implements Callable<Integer> {
       JobFiles.describe(loaded.compilation().get(), out);
       return ExitCodes.OK;
     }
-    EngineConfig config = EngineConfig.defaults();
-    for (Map.Entry<String, Integer> pool : pools.entrySet()) {
-      config = config.withPool(pool.getKey(), pool.getValue());
-    }
     boolean live = !plain && !quiet && System.console() != null && !"dumb".equals(System.getenv("TERM"));
     ProgressView view = new ProgressView(out, live ? ProgressView.Mode.LIVE : quiet ? ProgressView.Mode.QUIET : ProgressView.Mode.LINES);
-    return new BatchRunner(env, config, view, err).run(loaded.compilation().get());
+    return new BatchRunner(env, pools, view, err).run(loaded.compilation().get());
   }
 }

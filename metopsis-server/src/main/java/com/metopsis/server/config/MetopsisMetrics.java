@@ -13,8 +13,7 @@ import io.micrometer.core.instrument.binder.MeterBinder;
  * <ul>
  *   <li>{@code metopsis.pool.capacity} and {@code metopsis.pool.in.use}, tagged {@code pool};
  *   <li>{@code metopsis.job.events}, tagged {@code type} ({@code job-succeeded}, {@code
- *       job-failed}, …). Progress events are not counted. Counts are what this node's engine saw,
- *       which with a shared store is every node's jobs.
+ *       job-failed}, …). Progress events are not counted.
  * </ul>
  */
 public final class MetopsisMetrics implements MeterBinder {
@@ -31,14 +30,14 @@ public final class MetopsisMetrics implements MeterBinder {
       String name = pool.name();
       Gauge.builder("metopsis.pool.capacity", engine, e -> usage(e, name).capacity())
           .tag("pool", name)
-          .description("Permits of the pool on this worker")
+          .description("Permits of the pool")
           .register(registry);
       Gauge.builder("metopsis.pool.in.use", engine, e -> usage(e, name).inUse())
           .tag("pool", name)
-          .description("Permits in use on this worker")
+          .description("Permits in use")
           .register(registry);
     }
-    engine.addListener(event -> {
+    engine.subscribe(event -> {
       if (!"job-progress".equals(event.type())) {
         Counter.builder("metopsis.job.events").tag("type", event.type()).register(registry).increment();
       }

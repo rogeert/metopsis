@@ -11,9 +11,6 @@ spring:
       enabled: true            # RFC 9457 error bodies
   lifecycle:
     timeout-per-shutdown-phase: 45s
-  autoconfigure:
-    exclude:                   # the in-memory default needs no database; profile "postgres" turns this off
-      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 
 server:
   port: 8080
@@ -36,12 +33,8 @@ metopsis:
       cpu: 1
       # nvenc: 2               # GPU jobs (hardware: nvenc) need this pool, or they are rejected at
                                # submit; the number is how many encodes share the GPU at once
-    shutdown-grace: 30s
-  store:
-    type: in-memory
-    # retention:               # finished jobs are deleted after this long, in either store
-    #   finished-jobs: 30d     # 0 keeps them forever
-    #   check-every: 10m
+    shutdown-grace: 30s        # then running jobs are stopped and marked failed
+    max-finished-jobs: 1000    # kept in memory; the oldest finished are forgotten beyond it
   server:
     jobs-directory: .          # base for relative paths in submitted job files
     events:

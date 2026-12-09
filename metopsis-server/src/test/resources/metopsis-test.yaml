@@ -1,8 +1,7 @@
 metopsis:
   engine:
-    worker-id: test-worker
     pools:
       cpu: 3
       nvenc: 2
-    lease-duration: 10s
+    max-finished-jobs: 50
     progress-interval: 100ms

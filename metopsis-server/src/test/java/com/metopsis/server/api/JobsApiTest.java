@@ -72,7 +72,7 @@ class JobsApiTest {
   }
 
   private Job awaitTerminal(String id) throws Exception {
-    return engine.whenTerminal(JobId.parse(id)).get(30, TimeUnit.SECONDS);
+    return engine.whenDone(JobId.parse(id)).get(30, TimeUnit.SECONDS);
   }
 
   private void awaitRunning(String id) throws InterruptedException {

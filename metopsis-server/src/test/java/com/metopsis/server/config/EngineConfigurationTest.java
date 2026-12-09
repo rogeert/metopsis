@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -13,8 +12,6 @@ import com.metopsis.core.MetopsisException;
 import com.metopsis.engine.EngineConfig;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobSpec;
-import com.metopsis.engine.store.InMemoryJobStore;
-import com.metopsis.engine.store.JobStore;
 import com.metopsis.engine.task.WriteFileTask;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -27,21 +24,26 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.validation.BindValidationException;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.health.contributor.Health;
 import org.springframework.boot.health.contributor.Status;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.io.ClassPathResource;
 
-class MetopsisAutoConfigurationTest {
+class EngineConfigurationTest {
+
+  @Configuration(proxyBeanMethods = false)
+  @EnableConfigurationProperties(MetopsisProperties.class)
+  static class Properties {}
 
   private static boolean ffmpegAvailable;
 
   private final ApplicationContextRunner runner =
       new ApplicationContextRunner()
-          .withConfiguration(AutoConfigurations.of(MetopsisAutoConfiguration.class))
+          .withUserConfiguration(Properties.class, EngineConfiguration.class)
           .withPropertyValues("metopsis.engine.shutdown-grace=100ms");
 
   @BeforeAll
@@ -72,14 +74,13 @@ class MetopsisAutoConfigurationTest {
     fromYaml(runner, "metopsis-test.yaml").run(ctx -> {
       assertNull(ctx.getStartupFailure());
       EngineConfig config = ctx.getBean(JobEngine.class).config();
-      assertEquals("test-worker", config.workerId());
       assertEquals(3, config.pools().get("cpu"));
       assertEquals(2, config.pools().get("nvenc"));
-      assertEquals(EngineConfig.defaults().pools().get("default"), config.pools().get("default"));
-      assertEquals(Duration.ofSeconds(10), config.leaseDuration());
+      assertEquals(Math.max(1, Runtime.getRuntime().availableProcessors() / 2), config.pools().get("default"));
+      assertEquals(50, config.maxFinishedJobs());
       assertEquals(Duration.ofMillis(100), config.progressInterval());
-      assertEquals(Duration.ofSeconds(1), config.pollInterval()); // default kept
-      assertInstanceOf(InMemoryJobStore.class, ctx.getBean(JobStore.class));
+      assertEquals(Duration.ofMinutes(1), config.agingStep()); // default kept
+      assertEquals(500, config.logLinesPerJob());
     });
   }
 
@@ -112,13 +113,6 @@ class MetopsisAutoConfigurationTest {
   }
 
   @Test
-  void applicationBeansWin() {
-    assumeTrue(ffmpegAvailable, "needs FFmpeg");
-    InMemoryJobStore own = new InMemoryJobStore();
-    runner.withBean("myStore", JobStore.class, () -> own).run(ctx -> assertSame(own, ctx.getBean(JobStore.class)));
-  }
-
-  @Test
   void healthReportsFfmpegAndPools() {
     assumeTrue(ffmpegAvailable, "needs FFmpeg");
     runner.run(ctx -> {
@@ -141,7 +135,7 @@ class MetopsisAutoConfigurationTest {
 
       Path file = dir.resolve("hello.txt");
       var job = engine.submit(JobSpec.of("write", new WriteFileTask(file, "hello")));
-      engine.whenTerminal(job.id()).get(10, TimeUnit.SECONDS);
+      engine.whenDone(job.id()).get(10, TimeUnit.SECONDS);
       assertEquals("hello", Files.readString(file));
 
       // events reach listeners asynchronously; the terminal future may complete first

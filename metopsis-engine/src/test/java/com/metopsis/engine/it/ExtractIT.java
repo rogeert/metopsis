@@ -10,7 +10,6 @@ import com.metopsis.core.command.Input;
 import com.metopsis.core.command.Output;
 import com.metopsis.core.command.StreamSpecifier;
 import com.metopsis.core.probe.ProbeResult;
-import com.metopsis.engine.EngineConfig;
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobStatus;
@@ -18,7 +17,6 @@ import com.metopsis.engine.jobfile.JobFileCompiler;
 import com.metopsis.engine.jobfile.JobFileException;
 import com.metopsis.engine.jobfile.JobFileParser;
 import com.metopsis.engine.jobfile.Problem;
-import com.metopsis.engine.store.InMemoryJobStore;
 import com.metopsis.engine.task.TaskRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -99,10 +97,10 @@ class ExtractIT {
         List.of("extract"),
         compilation.graph().nodes().stream().map(n -> n.spec().labels().get(JobFileCompiler.TYPE_LABEL)).distinct().toList(),
         "the job file's type, which the payload (an FFmpeg task) does not say");
-    EngineConfig config = EngineConfig.defaults().withPollInterval(Duration.ofMillis(100)).withShutdownGrace(Duration.ofSeconds(1));
-    try (JobEngine engine = JobEngine.start(config, new InMemoryJobStore(), TaskRegistry.withBuiltIns(TestMedia.ffmpeg()))) {
+    try (JobEngine engine =
+        JobEngine.builder().tasks(TaskRegistry.withBuiltIns(TestMedia.ffmpeg())).shutdownGrace(Duration.ofSeconds(1)).build()) {
       for (Job j : engine.submit(compilation.graph())) {
-        Job done = engine.whenTerminal(j.id()).get(120, TimeUnit.SECONDS);
+        Job done = engine.whenDone(j.id()).get(120, TimeUnit.SECONDS);
         assertEquals(JobStatus.SUCCEEDED, done.status(), done.spec().name() + ": " + done.error());
       }
     }

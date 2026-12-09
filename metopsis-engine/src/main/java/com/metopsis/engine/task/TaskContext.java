@@ -9,7 +9,7 @@ import java.util.Optional;
 /**
  * What a running task can see and do.
  *
- * <p>Cancellation, timeouts and worker shutdown interrupt the task's thread. Blocking calls (such
+ * <p>Cancellation, timeouts and engine shutdown interrupt the task's thread. Blocking calls (such
  * as {@code FFmpeg.run}) react by stopping their work and throwing {@link InterruptedException};
  * CPU-bound handlers should check {@link Thread#interrupted()} periodically.
  */
@@ -28,9 +28,8 @@ public interface TaskContext {
   void reportProgress(JobProgress progress);
 
   /**
-   * Adds a line to the job's log ({@code JobEngine.log}); persisted when the engine's log filter
-   * accepts {@code logger} at {@code level}. Cheap and non-blocking: safe to call from
-   * stream-draining threads.
+   * Adds a line to the job's log ({@code JobEngine.log}) and hands it to listeners' {@code onLog}.
+   * Cheap and non-blocking: safe to call from stream-draining threads.
    *
    * @param logger a dotted, logback-style name, e.g. {@code com.metopsis.ffmpeg}
    */

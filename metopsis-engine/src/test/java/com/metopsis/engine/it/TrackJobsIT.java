@@ -13,7 +13,6 @@ import com.metopsis.core.probe.ProbeResult;
 import com.metopsis.core.hls.MasterPlaylist;
 import com.metopsis.core.hls.PlaylistParser;
 import com.metopsis.core.hls.Rendition;
-import com.metopsis.engine.EngineConfig;
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobStatus;
@@ -22,7 +21,6 @@ import com.metopsis.engine.jobfile.JobFileCompiler;
 import com.metopsis.engine.jobfile.JobFileException;
 import com.metopsis.engine.jobfile.JobFileParser;
 import com.metopsis.engine.jobfile.Problem;
-import com.metopsis.engine.store.InMemoryJobStore;
 import com.metopsis.engine.task.TaskRegistry;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,12 +33,13 @@ import org.junit.jupiter.api.Test;
 /** Audio-only packages, and a dub and a subtitle file added to a package, through job files. */
 class TrackJobsIT {
 
-  private static EngineConfig config() {
-    return EngineConfig.defaults()
-        .withPool("default", 4)
-        .withPool("cpu", 2)
-        .withPollInterval(Duration.ofMillis(100))
-        .withShutdownGrace(Duration.ofSeconds(1));
+  private static JobEngine engine() {
+    return JobEngine.builder()
+        .tasks(TaskRegistry.withBuiltIns(TestMedia.ffmpeg()))
+        .pool("default", 4)
+        .pool("cpu", 2)
+        .shutdownGrace(Duration.ofSeconds(1))
+        .build();
   }
 
   /** Compiles a job file in {@code dir} and runs it to the end; every job must succeed. */
@@ -48,10 +47,10 @@ class TrackJobsIT {
     JobFile file = JobFileParser.relativeTo(dir).parse(yaml, "tracks.yaml");
     JobFileCompiler.Compilation compilation =
         JobFileCompiler.using(TestMedia.ffprobe()).checking(TestMedia.binary().capabilities()).compile(file);
-    try (JobEngine engine = JobEngine.start(config(), new InMemoryJobStore(), TaskRegistry.withBuiltIns(TestMedia.ffmpeg()))) {
+    try (JobEngine engine = engine()) {
       List<Job> done = new ArrayList<>();
       for (Job j : engine.submit(compilation.graph())) {
-        done.add(engine.whenTerminal(j.id()).get(120, TimeUnit.SECONDS));
+        done.add(engine.whenDone(j.id()).get(120, TimeUnit.SECONDS));
       }
       done.forEach(j -> assertEquals(JobStatus.SUCCEEDED, j.status(), j.spec().name() + ": " + j.error()));
     }

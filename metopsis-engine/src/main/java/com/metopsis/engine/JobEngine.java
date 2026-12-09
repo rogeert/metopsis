@@ -1,16 +1,15 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.command.LogLevel;
-import com.metopsis.core.execution.FFmpegExecutionException;
-import com.metopsis.engine.store.ClaimRequest;
-import com.metopsis.engine.store.JobStore;
-import com.metopsis.engine.task.TaskContext;
 import com.metopsis.engine.task.TaskRegistry;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -18,111 +17,69 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.Semaphore;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Runs jobs from a {@link JobStore}.
- *
- * <p>Events are a projection of the store's change feed, not of what this engine did: an engine
- * (or a UI node running one with no pools busy) sees every job of the cluster move.
- *
- * <p>One dispatcher thread claims work whenever a pool has a free permit; every job then runs on
- * its own virtual thread, with a heartbeat that renews the lease, enforces the timeout and picks
- * up cancel requests made through the store (by another worker or a UI). All state changes go
- * through compare-and-set on the store, so any number of engines can share one persistent store.
+ * Runs jobs in this process: dependencies, resource pools, priorities, retries, timeouts and
+ * cancellation. Jobs live in memory; to keep a history, save them from a {@link JobListener}.
  *
  * <pre>{@code
- * try (JobEngine engine = JobEngine.start(EngineConfig.defaults().withPool("nvenc", 3),
- *         new InMemoryJobStore(), TaskRegistry.withBuiltIns(ffmpeg))) {
- *   engine.addListener(event -> log.info("{} {}", event.type(), event.job().spec().name()));
+ * try (JobEngine engine = JobEngine.builder()
+ *         .tasks(TaskRegistry.withBuiltIns(ffmpeg))
+ *         .pool("nvenc", 3)
+ *         .build()) {
+ *   engine.subscribe(event -> repository.save(event.job()));
  *   List<Job> jobs = engine.submit(HlsJobs.graph(plan, "title-4335"));
- *   engine.whenTerminal(jobs.getLast().id()).join();
+ *   engine.whenDone(jobs.getLast().id()).join();
  * }
  * }</pre>
+ *
+ * <p>A dispatcher thread takes the best due job of a pool with a free permit from the {@link
+ * ReadyQueue}; every job runs on its own virtual thread ({@link JobRunner}). There is no restore
+ * after a restart: a half-run FFmpeg job cannot be resumed, so {@link #close()} fails what it stops.
  */
 public final class JobEngine implements AutoCloseable {
 
   private static final Logger LOG = LoggerFactory.getLogger(JobEngine.class);
-  private static final String ENGINE_LOGGER = "com.metopsis.engine";
-  private static final int PERSISTED_LOG_LIMIT = 5_000;
-  private static final int PURGE_BATCH = 1_000;
-  private static final int TERMINAL_SEEN = 10_000;
 
-  /** Why a running job's thread was interrupted. */
-  private enum StopReason {
-    CANCEL,
-    TIMEOUT,
-    SHUTDOWN,
-    LOST_LEASE
-  }
+  /** The logger of the engine's own lines in a job's log. */
+  static final String ENGINE_LOGGER = "com.metopsis.engine";
+
+  private static final Duration LISTENER_DRAIN = Duration.ofSeconds(10);
+  private static final Duration STOP_WAIT = Duration.ofSeconds(60);
 
   private final EngineConfig config;
-  private final JobStore store;
   private final TaskRegistry tasks;
-  private final EventBus events = new EventBus(this::completeWaiters);
-  private final JobHistory history;
-  private final JobLogs logs = new JobLogs(JobLogs.DEFAULT_LINES_PER_JOB, JobLogs.DEFAULT_JOBS);
-  private final JobLogWriter logWriter;
-  private final AtomicBoolean purging = new AtomicBoolean();
-  private volatile Thread purger;
-  private Instant lastPurge = Instant.EPOCH;
-  private AutoCloseable storeSubscription;
-  private final Map<String, Pool> pools = new HashMap<>();
-  private final Map<JobId, RunningJob> running = new ConcurrentHashMap<>();
-  private final Map<JobId, List<CompletableFuture<Job>>> terminalWaiters = new ConcurrentHashMap<>();
-  /** Recently finished jobs as the event thread saw them; bounded, oldest evicted first. */
-  private final Map<JobId, Job> terminalSeen =
-      java.util.Collections.synchronizedMap(
-          new java.util.LinkedHashMap<>(16, 0.75f, false) {
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<JobId, Job> eldest) {
-              return size() > TERMINAL_SEEN;
-            }
-          });
-  private final Semaphore wakeup = new Semaphore(0);
+  private final Pools pools;
+  private final EventPublisher events = new EventPublisher();
+  private final LogTails logs;
+  private final JobTable table;
+  private final DependencyTracker dependencies;
+  private final ReadyQueue ready;
+  private final Map<JobId, JobRunner> running = new ConcurrentHashMap<>();
+  /** Starting a job and cancelling one are atomic with respect to each other. */
+  private final Object launchLock = new Object();
   private final AtomicBoolean stopping = new AtomicBoolean();
   private final Thread dispatcher;
-  private Instant lastLeaseCheck = Instant.EPOCH;
 
-  private JobEngine(EngineConfig config, JobStore store, TaskRegistry tasks, JobHistory history) {
+  private JobEngine(EngineConfig config, TaskRegistry tasks) {
     this.config = config;
-    this.store = store;
     this.tasks = tasks;
-    this.history = history;
-    this.logWriter =
-        history.logStore().map(s -> new JobLogWriter(s, history.logFilter(), JobLogWriter.DEFAULT_CAPACITY)).orElse(null);
-    config.pools().forEach((name, permits) -> pools.put(name, new Pool(name, permits)));
-    this.dispatcher = Thread.ofVirtual().name("metopsis-dispatcher").unstarted(this::dispatchLoop);
+    this.pools = new Pools(config.pools());
+    this.logs = new LogTails(config.logLinesPerJob());
+    this.table = new JobTable(config.maxFinishedJobs(), events, logs::remove);
+    this.dependencies = new DependencyTracker(table);
+    this.ready = new ReadyQueue(config.clock(), config.agingStep());
+    this.dispatcher = Thread.ofVirtual().name("metopsis-dispatcher").unstarted(this::dispatch);
   }
 
-  /** Creates an engine and starts dispatching. Close it to stop. */
-  public static JobEngine start(EngineConfig config, JobStore store, TaskRegistry tasks) {
-    return start(config, store, tasks, JobHistory.none());
+  public static Builder builder() {
+    return new Builder();
   }
 
-  /**
-   * Creates an engine that also purges finished jobs and persists job logs as {@code history}
-   * says. Closing the engine flushes queued log lines (it does not close the stores).
-   */
-  public static JobEngine start(EngineConfig config, JobStore store, TaskRegistry tasks, JobHistory history) {
-    JobEngine engine =
-        new JobEngine(Objects.requireNonNull(config), Objects.requireNonNull(store), Objects.requireNonNull(tasks), Objects.requireNonNull(history));
-    engine.events.start();
-    engine.storeSubscription = store.subscribe(engine::onStoreChange);
-    engine.dispatcher.start();
-    LOG.info("Job engine {} started with pools {}", config.workerId(), config.pools());
-    return engine;
-  }
-
-  // ---- public API ------------------------------------------------------------------------------
+  // ---- submitting ------------------------------------------------------------------------------
 
   /**
    * Submits a graph. Jobs without pending dependencies are queued immediately.
@@ -134,21 +91,25 @@ public final class JobEngine implements AutoCloseable {
    */
   public List<Job> submit(JobGraph graph) {
     requireRunning();
+    graph.nodes().forEach(n -> validate(n.spec()));
     Instant now = now();
     Map<String, JobId> ids = new HashMap<>();
     graph.nodes().forEach(n -> ids.put(n.key(), JobId.random()));
     List<Job> jobs = new ArrayList<>();
     for (JobGraph.Node node : graph.nodes()) {
-      validate(node.spec());
-      Set<JobId> deps = new java.util.HashSet<>(node.external());
+      Set<JobId> deps = new HashSet<>(node.external());
       node.dependsOn().forEach(key -> deps.add(ids.get(key)));
       jobs.add(Job.create(ids.get(node.key()), graph.group(), node.spec(), deps, now));
     }
-    store.insertAll(jobs);
+    table.insert(jobs);
+    offerQueued(jobs);
     // dependencies on earlier jobs may already be settled
-    jobs.stream().filter(j -> j.status() == JobStatus.WAITING).forEach(j -> reevaluate(j.id()));
-    wake();
-    return jobs.stream().map(j -> store.find(j.id()).orElse(j)).toList();
+    Map<JobId, Job> resolved = new HashMap<>();
+    dependencies.resolve(jobs.stream().filter(j -> j.status() == JobStatus.WAITING).map(Job::id).toList(), now)
+        .forEach(j -> resolved.put(j.id(), j));
+    offerQueued(resolved.values());
+    // the newest state: a skipped job may already be forgotten (maxFinishedJobs)
+    return jobs.stream().map(j -> table.find(j.id()).orElse(resolved.getOrDefault(j.id(), j))).toList();
   }
 
   public Job submit(JobSpec spec) {
@@ -164,7 +125,7 @@ public final class JobEngine implements AutoCloseable {
    * @throws JobNotFinishedException if the job has not finished yet
    */
   public Job resubmit(JobId id) {
-    Job original = store.find(id).orElseThrow(() -> new UnknownJobException(id));
+    Job original = table.find(id).orElseThrow(() -> new UnknownJobException(id));
     if (!original.status().isTerminal()) {
       throw new JobNotFinishedException(id, original.status());
     }
@@ -175,13 +136,7 @@ public final class JobEngine implements AutoCloseable {
     return submit(graph).getFirst();
   }
 
-  public Optional<Job> find(JobId id) {
-    return store.find(id);
-  }
-
-  public List<Job> query(JobQuery query) {
-    return store.query(query);
-  }
+  // ---- controlling -----------------------------------------------------------------------------
 
   /**
    * Cancels a job. Waiting and queued jobs are cancelled at once; a running job is interrupted
@@ -192,106 +147,65 @@ public final class JobEngine implements AutoCloseable {
    */
   public boolean cancel(JobId id) {
     Instant now = now();
-    Optional<Job> updated =
-        update(id, j -> switch (j.status()) {
-          case WAITING, QUEUED -> Optional.of(j.cancel(now, "cancelled"));
-          case RUNNING -> j.cancelRequested() ? Optional.of(j) : Optional.of(j.requestCancel(now));
-          default -> Optional.empty();
-        });
-    if (updated.isEmpty()) {
-      return false;
-    }
-    Job job = updated.get();
-    if (job.status() == JobStatus.CANCELLED) {
-      reevaluateDependents(job.id());
-    } else {
-      RunningJob local = running.get(id);
-      if (local != null) {
-        local.stop(StopReason.CANCEL);
+    Optional<Job> cancelled;
+    synchronized (launchLock) {
+      JobRunner runner = running.get(id);
+      // a runner settling its outcome is still registered: only a RUNNING job can be stopped
+      if (runner != null && table.find(id).map(j -> j.status() == JobStatus.RUNNING).orElse(false)) {
+        runner.stop(JobRunner.StopReason.CANCEL);
+        return true;
       }
-      // a remote owner is told by the store's change feed, or at its next heartbeat
+      cancelled =
+          table.update(id, j -> j.status() == JobStatus.WAITING || j.status() == JobStatus.QUEUED
+              ? Optional.of(j.cancel(now, "cancelled"))
+              : Optional.empty());
     }
-    return true;
+    cancelled.ifPresent(j -> {
+      ready.remove(id);
+      offerQueued(dependencies.settled(id, now));
+    });
+    return cancelled.isPresent();
   }
 
-  /** Cancels every unfinished job of a group; returns how many were cancelled or flagged. */
+  /**
+   * Cancels every unfinished job of a group; returns how many. Jobs that have not started are
+   * cancelled before running ones are stopped, so they read "cancelled" rather than skipped.
+   */
   public int cancelGroup(String group) {
-    return (int) store.query(JobQuery.active().withGroup(group).withLimit(Integer.MAX_VALUE)).stream()
+    return (int) table.query(JobQuery.active().withGroup(group).withLimit(Integer.MAX_VALUE)).stream()
+        .sorted(Comparator.comparing(j -> j.status() == JobStatus.RUNNING))
         .filter(j -> cancel(j.id()))
         .count();
   }
 
-  /**
-   * The job's log, lines with a sequence greater than {@code after} (0 for all), oldest first: this
-   * worker's bounded tail merged with the persisted lines of the log store (any worker's, filtered
-   * by the history's log filter) when one is configured. A store failure degrades to the tail.
-   */
+  // ---- reading ---------------------------------------------------------------------------------
+
+  public Optional<Job> find(JobId id) {
+    return table.find(id);
+  }
+
+  /** Jobs in memory matching {@code query}, newest first. */
+  public List<Job> query(JobQuery query) {
+    return table.query(query);
+  }
+
+  /** The job's log tail: lines with a sequence greater than {@code after} (0 for all), oldest first. */
   public List<JobLogLine> log(JobId id, long after) {
-    List<JobLogLine> local = logs.after(id, after);
-    if (history.logStore().isEmpty()) {
-      return local;
-    }
-    List<JobLogLine> persisted;
-    try {
-      persisted = history.logStore().get().read(id, after, PERSISTED_LOG_LIMIT);
-    } catch (RuntimeException e) {
-      LOG.warn("Could not read the persisted log of job {}; showing this worker's tail", id, e);
-      return local;
-    }
-    if (persisted.size() >= PERSISTED_LOG_LIMIT) {
-      // a full page: the store has more beyond it. Lines of the tail past the page would make a
-      // client polling with the last sequence skip the gap, so show them on a later page.
-      long last = persisted.getLast().sequence();
-      local = local.stream().filter(l -> l.sequence() <= last).toList();
-    }
-    Map<Long, JobLogLine> bySequence = new java.util.TreeMap<>();
-    persisted.forEach(l -> bySequence.put(l.sequence(), l));
-    local.forEach(l -> bySequence.put(l.sequence(), l));
-    return List.copyOf(bySequence.values());
+    return logs.after(id, after);
   }
 
-  public void addListener(JobEventListener listener) {
-    events.add(listener);
+  /**
+   * Completes with the job once it has finished.
+   *
+   * @return a future failed with {@link UnknownJobException} if the job is not in memory
+   */
+  public CompletableFuture<Job> whenDone(JobId id) {
+    return table.whenDone(id);
   }
 
-  public void removeListener(JobEventListener listener) {
-    events.remove(listener);
-  }
-
-  /** Completes with the job once it reaches a terminal status (on this engine's view). */
-  public CompletableFuture<Job> whenTerminal(JobId id) {
-    CompletableFuture<Job> future = new CompletableFuture<>();
-    terminalWaiters.computeIfAbsent(id, k -> new CopyOnWriteArrayList<>()).add(future);
-    // The event thread records a terminal job in terminalSeen BEFORE it takes the waiter list, so
-    // either it sees this future in the list, or the record is visible here. The store alone is
-    // not enough: a store may publish a change before its own reads show it.
-    Job terminal = terminalSeen.get(id);
-    if (terminal == null) {
-      Optional<Job> current = store.find(id);
-      if (current.isEmpty()) {
-        future.completeExceptionally(new UnknownJobException(id));
-      } else if (current.get().status().isTerminal()) {
-        terminal = current.get();
-      }
-    }
-    if (terminal != null) {
-      future.complete(terminal);
-    }
-    if (future.isDone()) {
-      terminalWaiters.computeIfPresent(id, (k, list) -> {
-        list.remove(future);
-        return list.isEmpty() ? null : list;
-      });
-    }
-    return future;
-  }
-
-  /** Permits in use per pool on this worker. */
+  /** Permits in use per pool. */
   public List<PoolUsage> pools() {
-    return pools.values().stream()
-        .map(p -> new PoolUsage(p.name, p.capacity, p.capacity - p.permits.availablePermits()))
-        .sorted(Comparator.comparing(PoolUsage::name))
-        .toList();
+    return pools.usage();
   }
 
   public EngineConfig config() {
@@ -303,342 +217,140 @@ public final class JobEngine implements AutoCloseable {
     return !stopping.get();
   }
 
+  /** Registers a listener; see {@link JobListener} for its guarantees. */
+  public Subscription subscribe(JobListener listener) {
+    return events.subscribe(Objects.requireNonNull(listener));
+  }
+
+  // ---- stopping --------------------------------------------------------------------------------
+
   /**
-   * Stops claiming, lets running jobs finish for up to {@link EngineConfig#shutdownGrace()}, then
-   * interrupts the rest and hands them back to the queue (they do not lose an attempt).
+   * Stops starting jobs, lets running ones finish for up to {@link EngineConfig#shutdownGrace()},
+   * then stops the rest. Every job still unfinished becomes FAILED ("engine stopped before the job
+   * finished"), and listeners receive those events before this returns.
    */
   @Override
   public void close() {
     if (!stopping.compareAndSet(false, true)) {
       return;
     }
-    wake();
-    join(dispatcher, Duration.ofSeconds(10));
+    ready.close();
+    awaitThread(dispatcher);
     long deadline = System.nanoTime() + config.shutdownGrace().toNanos();
-    for (RunningJob job : List.copyOf(running.values())) {
-      long remaining = deadline - System.nanoTime();
-      if (remaining > 0) {
-        join(job.thread, Duration.ofNanos(remaining));
-      }
+    for (JobRunner runner : List.copyOf(running.values())) {
+      runner.await(Duration.ofNanos(Math.max(0, deadline - System.nanoTime())));
     }
-    List<RunningJob> unfinished = List.copyOf(running.values());
+    List<JobRunner> unfinished = List.copyOf(running.values());
     if (!unfinished.isEmpty()) {
-      LOG.info("Handing {} running job(s) back to the queue", unfinished.size());
-      unfinished.forEach(j -> j.stop(StopReason.SHUTDOWN));
-      unfinished.forEach(j -> join(j.thread, Duration.ofSeconds(60)));
+      LOG.info("Stopping {} running job(s)", unfinished.size());
+      unfinished.forEach(r -> r.stop(JobRunner.StopReason.SHUTDOWN));
+      unfinished.forEach(r -> r.await(STOP_WAIT));
     }
-    try {
-      storeSubscription.close();
-    } catch (Exception e) {
-      LOG.debug("Unsubscribing from the store failed", e);
+    Instant now = now();
+    for (Job job : table.unfinished()) {
+      table.update(job.id(), j -> j.status().isTerminal() ? Optional.empty() : Optional.of(j.abort(now, JobRunner.SHUTDOWN_REASON)));
     }
-    Thread purge = purger;
-    if (purge != null) {
-      join(purge, Duration.ofSeconds(10));
-    }
-    if (logWriter != null) {
-      logWriter.close();
-    }
-    events.close();
-    LOG.info("Job engine {} stopped", config.workerId());
+    events.close(LISTENER_DRAIN);
+    LOG.info("Job engine stopped");
   }
 
   // ---- dispatching -----------------------------------------------------------------------------
 
-  private void dispatchLoop() {
-    while (!stopping.get()) {
-      boolean claimed = false;
-      try {
-        for (Pool pool : pools.values()) {
-          while (!stopping.get() && pool.permits.tryAcquire()) {
-            Optional<Job> job =
-                store.claim(new ClaimRequest(config.workerId(), Set.of(pool.name), now(), config.leaseDuration(), config.agingStep()));
-            if (job.isEmpty()) {
-              pool.permits.release();
-              break;
-            }
-            launch(job.get(), pool);
-            claimed = true;
-          }
-        }
-        recoverExpiredLeases();
-        purgeWhenDue();
-      } catch (RuntimeException e) {
-        LOG.error("Dispatcher error; retrying after the poll interval", e);
-      }
-      if (!claimed) {
-        try {
-          wakeup.tryAcquire(config.pollInterval().toNanos(), TimeUnit.NANOSECONDS);
-          wakeup.drainPermits();
-        } catch (InterruptedException e) {
-          Thread.currentThread().interrupt();
+  private void dispatch() {
+    try {
+      while (true) {
+        Optional<Job> next = ready.take(pools::hasRoom);
+        if (next.isEmpty()) {
           return;
         }
+        launch(next.get().id());
       }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } catch (RuntimeException e) {
+      LOG.error("Job dispatcher died; no further jobs will start", e);
     }
   }
 
-  /** Called by the store for every write, from any worker: only enqueues or signals. */
-  private void onStoreChange(Optional<Job> before, Job after) {
-    events.onChange(before, after);
-    if (after.status() == JobStatus.QUEUED) {
-      wake(); // work another worker (or a retry) made claimable: do not wait for the poll
-    } else if (after.status() == JobStatus.RUNNING && after.cancelRequested()) {
-      RunningJob local = running.get(after.id());
-      if (local != null) {
-        local.stop(StopReason.CANCEL);
+  private void launch(JobId id) {
+    synchronized (launchLock) {
+      Instant now = now();
+      Optional<Job> started = table.update(id, j -> j.isRunnable(now) ? Optional.of(j.start(now)) : Optional.empty());
+      if (started.isEmpty()) {
+        return; // cancelled while queued
       }
+      Job job = started.get();
+      pools.acquire(job.spec().pool());
+      JobRunner runner = new JobRunner(job, tasks, config.progressInterval(), host);
+      running.put(id, runner);
+      LOG.debug("Starting {} '{}' (attempt {})", id, job.spec().name(), job.attempt());
+      runner.start();
     }
   }
 
-  /**
-   * Starts a purge of finished jobs when one is due. Runs on the dispatcher's timed wait, so there
-   * is no scheduler of its own; the deletion itself is on a virtual thread, never the dispatcher.
-   */
-  private void purgeWhenDue() {
-    Optional<Duration> keep = history.keepFinished();
-    Instant now = now();
-    if (keep.isEmpty() || Duration.between(lastPurge, now).compareTo(history.purgeEvery()) < 0 || !purging.compareAndSet(false, true)) {
-      return;
+  private final JobRunner.Host host = new JobRunner.Host() {
+    @Override
+    public void progress(JobId id, JobProgress progress) {
+      Instant now = now();
+      table.update(id, j -> j.status() == JobStatus.RUNNING ? Optional.of(j.withProgress(now, progress)) : Optional.empty());
     }
-    lastPurge = now;
-    Instant cutoff = now.minus(keep.get());
-    purger =
-        Thread.ofVirtual().name("metopsis-purge").start(() -> {
-          try {
-            int total = 0;
-            int deleted;
-            do {
-              deleted = store.deleteFinishedBefore(cutoff, PURGE_BATCH);
-              total += deleted;
-            } while (deleted == PURGE_BATCH && !stopping.get());
-            if (total > 0) {
-              LOG.info("Purged {} finished job(s) older than {}", total, keep.get());
-            }
-          } catch (RuntimeException e) {
-            LOG.warn("Purging finished jobs failed; retrying at the next interval", e);
-          } finally {
-            purging.set(false);
-          }
-        });
-  }
 
-  private void launch(Job job, Pool pool) {
-    RunningJob rj = new RunningJob(job, pool);
-    running.put(job.id(), rj);
-    rj.log(ENGINE_LOGGER, LogLevel.INFO, "attempt " + job.attempt() + " started on " + config.workerId());
-    LOG.debug("Starting {} '{}' (attempt {})", job.id(), job.spec().name(), job.attempt());
-    rj.thread.start();
-  }
+    @Override
+    public void log(Job job, String logger, LogLevel level, String message) {
+      events.publishLog(job.id(), logs.append(job.id(), job.attempt(), now(), level, logger, message));
+    }
 
-  private void execute(RunningJob rj) {
-    Job job = rj.job;
-    Thread heartbeat = Thread.ofVirtual().name("metopsis-heartbeat-" + job.id()).start(() -> heartbeat(rj));
-    Throwable failure = null;
+    @Override
+    public void finished(JobRunner runner, Outcome outcome) {
+      settle(runner, outcome);
+    }
+  };
+
+  /** Records how an attempt ended. The permit is freed first, so a finished job never holds one. */
+  private void settle(JobRunner runner, Outcome outcome) {
+    Job job = runner.job();
+    pools.release(job.spec().pool());
+    ready.signal();
     try {
-      tasks.execute(job.spec().payload(), rj);
-    } catch (Throwable t) {
-      failure = t;
-    } finally {
-      rj.done.set(true);
-      heartbeat.interrupt();
-      Thread.interrupted(); // clear a late interrupt before touching the store
-    }
-    try {
-      complete(rj, failure);
+      host.log(job, ENGINE_LOGGER, outcome.level(), outcome.describe(job));
+      Instant now = now();
+      table.update(job.id(), j -> j.status() == JobStatus.RUNNING ? Optional.of(outcome.applyTo(j, now)) : Optional.empty())
+          .ifPresent(after -> afterAttempt(after, now));
     } catch (RuntimeException e) {
       LOG.error("Could not record the outcome of job {}", job.id(), e);
     } finally {
       running.remove(job.id());
-      rj.pool.permits.release();
-      wake();
     }
   }
 
-  private void heartbeat(RunningJob rj) {
-    Duration interval = config.leaseDuration().dividedBy(3);
-    Optional<Instant> deadline = rj.job.spec().timeout().map(t -> rj.job.startedAt().orElse(now()).plus(t));
-    while (!rj.done.get()) {
-      Duration sleep = interval;
-      if (deadline.isPresent()) {
-        Duration untilDeadline = Duration.between(now(), deadline.get());
-        if (untilDeadline.isNegative() || untilDeadline.isZero()) {
-          rj.stop(StopReason.TIMEOUT);
-          return;
-        }
-        sleep = untilDeadline.compareTo(interval) < 0 ? untilDeadline : interval;
-      }
-      try {
-        Thread.sleep(sleep);
-      } catch (InterruptedException e) {
-        return;
-      }
-      if (rj.done.get()) {
-        return;
-      }
-      Instant now = now();
-      Optional<Job> renewed = updateOwned(rj.job.id(), j -> j.renewLease(now, now.plus(config.leaseDuration())));
-      if (renewed.isEmpty()) {
-        LOG.warn("Lost ownership of job {}; stopping it", rj.job.id());
-        rj.stop(StopReason.LOST_LEASE);
-        return;
-      }
-      if (renewed.get().cancelRequested()) {
-        rj.stop(StopReason.CANCEL);
-      }
+  private void afterAttempt(Job job, Instant now) {
+    if (stopping.get()) {
+      return; // close() fails everything still unfinished; nothing new may start
     }
-  }
-
-  private void complete(RunningJob rj, Throwable failure) {
-    Job job = rj.job;
-    Instant now = now();
-    StopReason reason = rj.reason.get();
-    if (reason == StopReason.LOST_LEASE) {
-      return; // another worker owns the job now
-    }
-    if (reason == StopReason.CANCEL) {
-      rj.log(ENGINE_LOGGER, LogLevel.INFO, "cancelled");
-      updateOwned(job.id(), j -> j.cancel(now, "cancelled")).ifPresent(j -> {
-        reevaluateDependents(j.id());
-      });
-      return;
-    }
-    if (failure == null) {
-      rj.log(ENGINE_LOGGER, LogLevel.INFO, "succeeded");
-      updateOwned(job.id(), j -> j.succeed(now)).ifPresent(j -> {
-        LOG.debug("Job {} '{}' succeeded", j.id(), j.spec().name());
-        reevaluateDependents(j.id());
-      });
-      return;
-    }
-    if (reason == StopReason.SHUTDOWN) {
-      rj.log(ENGINE_LOGGER, LogLevel.INFO, "handed back to the queue: worker shutting down");
-      updateOwned(job.id(), j -> j.release(now));
-      return;
-    }
-    String message =
-        reason == StopReason.TIMEOUT
-            ? "timed out after " + job.spec().timeout().map(Duration::toString).orElse("?")
-            : describe(failure);
-    rj.log(ENGINE_LOGGER, LogLevel.ERROR, "attempt " + job.attempt() + " failed: " + message);
-    recordFailure(job.id(), message, now, true);
-  }
-
-  /** A failed attempt: retry with backoff if attempts remain, otherwise fail and skip dependents. */
-  private void recordFailure(JobId id, String message, Instant now, boolean owned) {
-    Function<Job, Job> change =
-        j -> j.hasAttemptsLeft()
-            ? j.retry(now, message, now.plus(j.spec().retry().backoffBefore(j.attempt() + 1)))
-            : j.fail(now, message);
-    Optional<Job> result = owned ? updateOwned(id, change) : update(id, j -> j.status() == JobStatus.RUNNING ? Optional.of(change.apply(j)) : Optional.empty());
-    result.ifPresent(j -> {
-      if (j.status() == JobStatus.QUEUED) {
-        LOG.info("Job {} '{}' attempt {} failed, retrying at {}: {}", j.id(), j.spec().name(), j.attempt(), j.notBefore().orElse(now), message);
-      } else {
-        LOG.warn("Job {} '{}' failed after {} attempt(s): {}", j.id(), j.spec().name(), j.attempt(), message);
-        reevaluateDependents(j.id());
+    switch (job.status()) {
+      case QUEUED -> {
+        LOG.info("Job {} '{}' attempt {} failed, retrying at {}: {}",
+            job.id(), job.spec().name(), job.attempt(), job.notBefore().orElse(now), job.error().orElse(""));
+        ready.offer(job);
       }
-    });
-  }
-
-  /** Jobs whose worker stopped renewing its lease (crash, network partition) are recovered. */
-  private void recoverExpiredLeases() {
-    Instant now = now();
-    if (Duration.between(lastLeaseCheck, now).compareTo(config.leaseDuration().dividedBy(3)) < 0) {
-      return;
+      case FAILED -> {
+        LOG.warn("Job {} '{}' failed after {} attempt(s): {}", job.id(), job.spec().name(), job.attempt(), job.error().orElse(""));
+        offerQueued(dependencies.settled(job.id(), now));
+      }
+      case SUCCEEDED, CANCELLED, SKIPPED -> offerQueued(dependencies.settled(job.id(), now));
+      case WAITING, RUNNING -> throw new IllegalStateException("not an attempt's end: " + job.status());
     }
-    lastLeaseCheck = now;
-    for (Job job : store.expiredLeases(now)) {
-      if (running.containsKey(job.id())) {
-        continue;
-      }
-      LOG.warn("Lease of job {} held by {} expired; recovering", job.id(), job.worker().orElse("?"));
-      recordFailure(job.id(), "worker " + job.worker().orElse("?") + " stopped responding", now, false);
-    }
-  }
-
-  // ---- dependencies ----------------------------------------------------------------------------
-
-  private void reevaluateDependents(JobId id) {
-    store.dependentsOf(id).forEach(d -> reevaluate(d.id()));
-  }
-
-  /** Queues a waiting job whose dependencies all succeeded, or skips it if one never will. */
-  private void reevaluate(JobId id) {
-    Instant now = now();
-    Optional<Job> changed =
-        update(id, j -> {
-          if (j.status() != JobStatus.WAITING) {
-            return Optional.empty();
-          }
-          Map<JobId, Optional<Job>> deps = new java.util.LinkedHashMap<>();
-          j.dependsOn().forEach(d -> deps.put(d, store.find(d)));
-          Optional<Job> blocker =
-              deps.values().stream()
-                  .flatMap(Optional::stream)
-                  .filter(d -> d.status().isTerminal() && d.status() != JobStatus.SUCCEEDED)
-                  .findFirst();
-          if (blocker.isPresent()) {
-            Job b = blocker.get();
-            return Optional.of(j.skip(now, "dependency '" + b.spec().name() + "' " + b.status().name().toLowerCase(java.util.Locale.ROOT)));
-          }
-          // purged (or never existed): it can never succeed, so waiting would be forever
-          Optional<JobId> missing = deps.entrySet().stream().filter(e -> e.getValue().isEmpty()).map(Map.Entry::getKey).findFirst();
-          if (missing.isPresent()) {
-            return Optional.of(j.skip(now, "dependency " + missing.get() + " no longer exists"));
-          }
-          boolean ready = deps.values().stream().allMatch(d -> d.get().status() == JobStatus.SUCCEEDED);
-          return ready ? Optional.of(j.queue(now)) : Optional.empty();
-        });
-    changed.ifPresent(j -> {
-      if (j.status() == JobStatus.SKIPPED) {
-        reevaluateDependents(j.id());
-      } else {
-        wake();
-      }
-    });
-  }
-
-  // ---- store helpers ---------------------------------------------------------------------------
-
-  /** Read-modify-CAS loop; {@code change} returns empty to leave the job alone. */
-  private Optional<Job> update(JobId id, Function<Job, Optional<Job>> change) {
-    while (true) {
-      Optional<Job> current = store.find(id);
-      if (current.isEmpty()) {
-        return Optional.empty();
-      }
-      Optional<Job> next = change.apply(current.get());
-      if (next.isEmpty()) {
-        return Optional.empty();
-      }
-      if (next.get() == current.get() || store.compareAndSet(current.get(), next.get())) {
-        return next;
-      }
-    }
-  }
-
-  /** Like {@link #update} but only while this worker still owns the running job. */
-  private Optional<Job> updateOwned(JobId id, Function<Job, Job> change) {
-    return update(id, j ->
-        j.status() == JobStatus.RUNNING && j.worker().equals(Optional.of(config.workerId()))
-            ? Optional.of(change.apply(j))
-            : Optional.empty());
   }
 
   // ---- misc ------------------------------------------------------------------------------------
 
-  private void completeWaiters(Job job) {
-    terminalSeen.put(job.id(), job);
-    List<CompletableFuture<Job>> waiters = terminalWaiters.remove(job.id());
-    if (waiters != null) {
-      waiters.forEach(f -> f.complete(job));
-    }
+  private void offerQueued(Collection<Job> jobs) {
+    jobs.stream().filter(j -> j.status() == JobStatus.QUEUED).forEach(ready::offer);
   }
 
   private void validate(JobSpec spec) {
-    if (!pools.containsKey(spec.pool())) {
-      throw new JobRejectedException("Unknown pool '" + spec.pool() + "' for job '" + spec.name() + "'; configured: " + pools.keySet());
+    if (!pools.exists(spec.pool())) {
+      throw new JobRejectedException("Unknown pool '" + spec.pool() + "' for job '" + spec.name() + "'; configured: " + pools.names());
     }
     if (!tasks.supports(spec.payload())) {
       throw new JobRejectedException("No handler registered for task type '" + spec.payload().type() + "'");
@@ -651,113 +363,97 @@ public final class JobEngine implements AutoCloseable {
     }
   }
 
-  private void wake() {
-    wakeup.release();
-  }
-
   private Instant now() {
     return config.clock().instant();
   }
 
-  private static String describe(Throwable t) {
-    if (t instanceof FFmpegExecutionException e) {
-      return e.getMessage();
-    }
-    if (t instanceof InterruptedException) {
-      return "interrupted";
-    }
-    String message = t.getMessage();
-    return t.getClass().getSimpleName() + (message == null ? "" : ": " + message);
-  }
-
-  private static void join(Thread thread, Duration timeout) {
+  private static void awaitThread(Thread thread) {
     try {
-      thread.join(timeout);
+      thread.join(STOP_WAIT);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
   }
 
-  private static final class Pool {
-    final String name;
-    final int capacity;
-    final Semaphore permits;
+  /** Configures and starts a {@link JobEngine}. */
+  public static final class Builder {
 
-    Pool(String name, int capacity) {
-      this.name = name;
-      this.capacity = capacity;
-      this.permits = new Semaphore(capacity);
-    }
-  }
+    private TaskRegistry tasks;
+    private final Map<String, Integer> pools = new HashMap<>();
+    private int maxFinishedJobs = 1_000;
+    private int logLinesPerJob = 500;
+    private Duration agingStep = Duration.ofMinutes(1);
+    private Duration progressInterval = Duration.ofMillis(250);
+    private Duration shutdownGrace = Duration.ofSeconds(30);
+    private Clock clock = Clock.systemUTC();
 
-  /** A job running on this worker; also its {@link TaskContext}. */
-  private final class RunningJob implements TaskContext {
-    final Job job;
-    final Pool pool;
-    final Thread thread;
-    final AtomicReference<StopReason> reason = new AtomicReference<>();
-    final AtomicBoolean done = new AtomicBoolean();
-    final AtomicLong lastProgressNanos = new AtomicLong(Long.MIN_VALUE / 2);
-
-    RunningJob(Job job, Pool pool) {
-      this.job = job;
-      this.pool = pool;
-      this.thread = Thread.ofVirtual().name("metopsis-job-" + job.id()).unstarted(() -> execute(this));
+    private Builder() {
+      int cores = Runtime.getRuntime().availableProcessors();
+      pools.put(JobSpec.DEFAULT_POOL, Math.max(1, cores / 2));
+      pools.put("cpu", 1);
     }
 
-    void stop(StopReason why) {
-      if (reason.compareAndSet(null, why)) {
-        LOG.debug("Stopping job {} ({})", job.id(), why);
-        thread.interrupt();
+    /** The task handlers; required. */
+    public Builder tasks(TaskRegistry value) {
+      this.tasks = Objects.requireNonNull(value);
+      return this;
+    }
+
+    /**
+     * Adds or resizes a pool. Defaults: {@code default} with half the cores and {@code cpu} with one
+     * permit (software video encodes).
+     */
+    public Builder pool(String name, int permits) {
+      pools.put(Objects.requireNonNull(name), permits);
+      return this;
+    }
+
+    /** Finished jobs kept in memory, oldest forgotten first; default 1000. */
+    public Builder maxFinishedJobs(int value) {
+      this.maxFinishedJobs = value;
+      return this;
+    }
+
+    /** Lines kept per job log; default 500. */
+    public Builder logLinesPerJob(int value) {
+      this.logLinesPerJob = value;
+      return this;
+    }
+
+    /** A queued job gains one priority point per step waited; default one minute. */
+    public Builder agingStep(Duration value) {
+      this.agingStep = Objects.requireNonNull(value);
+      return this;
+    }
+
+    /** Minimum interval between progress events per job; default 250 ms. */
+    public Builder progressInterval(Duration value) {
+      this.progressInterval = Objects.requireNonNull(value);
+      return this;
+    }
+
+    /** How long {@link JobEngine#close()} lets running jobs finish; default 30 s. */
+    public Builder shutdownGrace(Duration value) {
+      this.shutdownGrace = Objects.requireNonNull(value);
+      return this;
+    }
+
+    public Builder clock(Clock value) {
+      this.clock = Objects.requireNonNull(value);
+      return this;
+    }
+
+    /** Builds the engine and starts dispatching. Close it to stop. */
+    public JobEngine build() {
+      if (tasks == null) {
+        throw new IllegalStateException("tasks(...) is required");
       }
-    }
-
-    @Override
-    public JobId jobId() {
-      return job.id();
-    }
-
-    @Override
-    public int attempt() {
-      return job.attempt();
-    }
-
-    @Override
-    public Optional<String> group() {
-      return job.group();
-    }
-
-    @Override
-    public Map<String, String> labels() {
-      return job.spec().labels();
-    }
-
-    @Override
-    public void reportProgress(JobProgress progress) {
-      long nowNanos = System.nanoTime();
-      long last = lastProgressNanos.get();
-      boolean complete = progress.percent().isPresent() && progress.percent().getAsDouble() >= 100.0;
-      if (!complete && nowNanos - last < config.progressInterval().toNanos()) {
-        return;
-      }
-      if (!lastProgressNanos.compareAndSet(last, nowNanos)) {
-        return;
-      }
-      Instant now = now();
-      updateOwned(job.id(), j -> j.withProgress(now, progress));
-    }
-
-    @Override
-    public void log(String logger, LogLevel level, String message) {
-      JobLogLine line = logs.append(job.id(), job.attempt(), job.version(), now(), level, logger, message);
-      if (logWriter != null) {
-        logWriter.offer(job.id(), line);
-      }
-    }
-
-    @Override
-    public void log(LogLevel level, String message) {
-      log("com.metopsis.engine.task." + job.spec().payload().type(), level, message);
+      EngineConfig config =
+          new EngineConfig(pools, maxFinishedJobs, logLinesPerJob, agingStep, progressInterval, shutdownGrace, clock);
+      JobEngine engine = new JobEngine(config, tasks);
+      engine.dispatcher.start();
+      LOG.info("Job engine started with pools {}", config.pools());
+      return engine;
     }
   }
 }

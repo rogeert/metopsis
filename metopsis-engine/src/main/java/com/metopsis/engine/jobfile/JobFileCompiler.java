@@ -16,7 +16,7 @@ import com.metopsis.core.hls.Rendition;
 import com.metopsis.engine.JobGraph;
 import com.metopsis.engine.JobId;
 import com.metopsis.engine.JobSpec;
-import com.metopsis.engine.media.HlsJobs;
+import com.metopsis.engine.hls.HlsJobs;
 import com.metopsis.engine.jobfile.JobFile.JobDefinition;
 import com.metopsis.engine.jobfile.JobFile.TaskDefinition;
 import com.metopsis.engine.task.FFmpegTask;

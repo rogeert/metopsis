@@ -13,9 +13,9 @@ import java.util.Optional;
  * are declared on {@link JobGraph}.
  *
  * @param name human-readable name
- * @param payload what to run; resolved to a {@link com.metopsis.engine.task.TaskHandler} by the worker
+ * @param payload what to run; resolved to a {@link com.metopsis.engine.task.TaskHandler} by the engine
  * @param priority higher runs first; waiting jobs gain priority over time (aging)
- * @param pool resource pool whose permits bound how many such jobs run at once per worker
+ * @param pool resource pool whose permits bound how many such jobs run at once
  * @param timeout per-attempt wall-clock limit
  * @param labels free-form metadata for filtering and display (title id, user, ...)
  * @param startAt not run before this instant: a scheduled start. A job with dependencies starts at

@@ -110,7 +110,7 @@ public class JobsController {
     return JobViews.validation(jobFiles.compile(jobFile, pairs(var, "var")));
   }
 
-  /** Waiting and queued jobs are cancelled at once; a running job stops shortly (see {@code cancelRequested}). */
+  /** Waiting and queued jobs are cancelled at once; a running job stops shortly (FFmpeg finalizes its output). */
   @PostMapping("/jobs/{id}/cancel")
   public JobView cancel(@PathVariable String id) {
     Job job = find(id);

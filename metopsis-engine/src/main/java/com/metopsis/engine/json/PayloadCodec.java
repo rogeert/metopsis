@@ -3,8 +3,8 @@ package com.metopsis.engine.json;
 import com.metopsis.engine.task.TaskPayload;
 
 /**
- * Converts task payloads to and from a storable form. Persistent {@link
- * com.metopsis.engine.store.JobStore}s use it; the in-memory store keeps objects as they are.
+ * Converts task payloads to and from a storable form: the REST views use it, and so can a {@link
+ * com.metopsis.engine.JobListener} that saves jobs to a database.
  */
 public interface PayloadCodec {
 

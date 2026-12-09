@@ -16,7 +16,7 @@ public class EventsConfiguration {
   @Bean(destroyMethod = "close")
   public JobEventHub jobEventHub(JobEngine engine, JobViews views, MetopsisServerProperties properties) {
     JobEventHub hub = new JobEventHub(views, properties.events().bufferSize(), properties.events().subscriberQueue());
-    engine.addListener(hub::publish);
+    engine.subscribe(hub::publish);
     return hub;
   }
 

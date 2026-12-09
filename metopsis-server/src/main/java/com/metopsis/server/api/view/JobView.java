@@ -11,14 +11,12 @@ import java.util.Objects;
  * @param group null for jobs submitted outside a group
  * @param attempt the current or last attempt; 0 before the first start
  * @param dependsOn ids of the jobs this one waits for
- * @param cancelRequested a cancel was requested while running; the job stops shortly
  * @param queuedAt null while waiting for dependencies
  * @param startedAt null until the first attempt starts
  * @param finishedAt null until the job is terminal
  * @param notBefore not started before this instant: the scheduled start, once the job is ready,
  *     or a retry's backoff; null when neither is ahead
  * @param startAt the scheduled start, as submitted; null for a job that starts when ready
- * @param worker the worker running (or that last ran) the job; null before the first start
  * @param error the last failure reason; null if none
  * @param progress null until the running task reports progress
  * @param version increases with every change; a newer snapshot always has a higher version
@@ -34,7 +32,6 @@ public record JobView(
     int attempt,
     int maxAttempts,
     List<String> dependsOn,
-    boolean cancelRequested,
     Instant createdAt,
     Instant updatedAt,
     @Nullable Instant queuedAt,
@@ -42,7 +39,6 @@ public record JobView(
     @Nullable Instant finishedAt,
     @Nullable Instant notBefore,
     @Nullable Instant startAt,
-    @Nullable String worker,
     @Nullable String error,
     @Nullable ProgressView progress,
     TaskView task,
