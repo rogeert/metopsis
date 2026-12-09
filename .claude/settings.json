@@ -17,7 +17,12 @@
       "Bash(git branch *)",
       "Bash(npm run *)",
       "Bash(npm ci *)",
-      "Bash(npx tsc *)"
+      "Bash(npx tsc *)",
+      "Bash(npx vitest *)",
+      "Bash(git ls-files *)",
+      "Bash(git rev-parse *)",
+      "Bash(node tools/ui-check/*)",
+      "Bash(curl -s localhost:8091*)"
     ],
     "ask": [
       "Bash(git push *)",
