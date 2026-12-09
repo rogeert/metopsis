@@ -10,6 +10,65 @@
     "description" : "Generated server url"
   } ],
   "paths" : {
+    "/api/playback/links" : {
+      "post" : {
+        "tags" : [ "playback-controller" ],
+        "operationId" : "link",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlaybackLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlaybackLinkView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/playback/checks" : {
+      "post" : {
+        "tags" : [ "playback-controller" ],
+        "operationId" : "check",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlaybackCheckRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PlaybackCheckView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/library:place" : {
       "post" : {
         "tags" : [ "library-controller" ],
@@ -448,6 +507,24 @@
         }
       }
     },
+    "/api/playback" : {
+      "get" : {
+        "tags" : [ "playback-controller" ],
+        "operationId" : "playback",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlaybackView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/library" : {
       "get" : {
         "tags" : [ "library-controller" ],
@@ -560,6 +637,80 @@
   },
   "components" : {
     "schemas" : {
+      "PlaybackLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "type" : "string"
+          },
+          "contentId" : {
+            "type" : [ "string", "null" ]
+          },
+          "ttlSeconds" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "ip" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "contentId", "ip", "path", "ttlSeconds" ]
+      },
+      "PlaybackLinkView" : {
+        "type" : "object",
+        "properties" : {
+          "url" : {
+            "type" : "string"
+          },
+          "prefix" : {
+            "type" : "string"
+          },
+          "contentId" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "ip" : {
+            "type" : [ "string", "null" ]
+          },
+          "encrypted" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "contentId", "encrypted", "expiresAt", "ip", "prefix", "url" ]
+      },
+      "PlaybackCheckRequest" : {
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "path" ]
+      },
+      "PlaybackCheckView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "expected" : {
+            "type" : "string"
+          },
+          "actual" : {
+            "type" : "string"
+          },
+          "passed" : {
+            "type" : "boolean"
+          },
+          "detail" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actual", "detail", "expected", "name", "passed" ]
+      },
       "PlacementRequest" : {
         "type" : "object",
         "properties" : {
@@ -1162,6 +1313,63 @@
           }
         },
         "required" : [ "capacity", "inUse", "name" ]
+      },
+      "PlaybackPackageView" : {
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "prefix" : {
+            "type" : "string"
+          },
+          "contentId" : {
+            "type" : "string"
+          },
+          "encrypted" : {
+            "type" : "boolean"
+          },
+          "modified" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "contentId", "encrypted", "modified", "path", "prefix", "title" ]
+      },
+      "PlaybackView" : {
+        "type" : "object",
+        "properties" : {
+          "configured" : {
+            "type" : "boolean"
+          },
+          "problem" : {
+            "type" : [ "string", "null" ]
+          },
+          "baseUrl" : {
+            "type" : "string"
+          },
+          "defaultTtlSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "maxTtlSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "packages" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlaybackPackageView"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "baseUrl", "configured", "defaultTtlSeconds", "maxTtlSeconds", "packages", "problem", "truncated" ]
       },
       "LayoutTemplatesView" : {
         "type" : "object",

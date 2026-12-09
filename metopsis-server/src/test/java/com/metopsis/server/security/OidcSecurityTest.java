@@ -100,6 +100,12 @@ class OidcSecurityTest {
     // placing a title only reads: allowed (409 here, as this server has no library)
     assertEquals(409, status(as("viewer-token", post("/api/library:place").contentType(MediaType.APPLICATION_JSON)
         .content("{\"title\":{\"kind\":\"MOVIE\",\"title\":\"Arrival\"}}"))));
+    // watching: links and the self-check (409 here, as playback is not configured)
+    assertEquals(200, status(as("viewer-token", get("/api/playback"))));
+    assertEquals(409, status(as("viewer-token", post("/api/playback/links").contentType(MediaType.APPLICATION_JSON)
+        .content("{\"path\":\"movies/a/hls/master.m3u8\"}"))));
+    assertEquals(409, status(as("viewer-token", post("/api/playback/checks").contentType(MediaType.APPLICATION_JSON)
+        .content("{\"path\":\"movies/a/hls/master.m3u8\"}"))));
   }
 
   @Test

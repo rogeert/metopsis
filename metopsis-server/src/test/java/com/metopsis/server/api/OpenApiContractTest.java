@@ -56,12 +56,14 @@ class OpenApiContractTest {
     Map<?, ?> paths = (Map<?, ?>) api.get("paths");
     for (String path : List.of("/api/jobs", "/api/jobs/{id}", "/api/jobs:validate", "/api/jobs/{id}/cancel",
         "/api/jobs/{id}/retry", "/api/jobs/{id}/log", "/api/groups/{group}/cancel", "/api/pools", "/api/events",
-        "/api/library", "/api/library:place", "/api/sources/{root}/entries", "/api/sources/{root}/probe", "/api/sources:probe")) {
+        "/api/library", "/api/library:place", "/api/sources/{root}/entries", "/api/sources/{root}/probe", "/api/sources:probe",
+        "/api/playback", "/api/playback/links", "/api/playback/checks")) {
       assertTrue(paths.containsKey(path), () -> "missing " + path + " in " + paths.keySet());
     }
     Map<?, ?> schemas = (Map<?, ?>) ((Map<?, ?>) api.get("components")).get("schemas");
     for (String schema : List.of("JobView", "JobEventView", "SubmissionView", "ValidationView", "LogLineView", "PoolView",
-        "LibraryView", "PlacementView", "SourceListingView", "SourceView", "StreamView", "TitleView")) {
+        "LibraryView", "PlacementView", "SourceListingView", "SourceView", "StreamView", "TitleView",
+        "PlaybackView", "PlaybackPackageView", "PlaybackLinkView", "PlaybackCheckView")) {
       assertTrue(schemas.containsKey(schema), () -> "missing schema " + schema + " in " + schemas.keySet());
     }
     Map<?, ?> job = (Map<?, ?>) schemas.get("JobView");

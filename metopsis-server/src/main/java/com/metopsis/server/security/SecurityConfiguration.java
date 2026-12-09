@@ -20,7 +20,8 @@ import org.springframework.security.web.SecurityFilterChain;
  * metopsis.server.security.roles-claim}.
  *
  * <ul>
- *   <li>{@code viewer}: GET on the API, the event stream and the OpenAPI document;
+ *   <li>{@code viewer}: GET on the API, the event stream and the OpenAPI document; playback links
+ *       and the playback self-check;
  *   <li>{@code operator}: everything (submit, cancel, retry, actuator);
  *   <li>{@code /actuator/health} stays public (probes); details only for operators;
  *   <li>the UI's page, assets and {@code /api/ui-config} are public: they hold no data, and the
@@ -59,6 +60,8 @@ public class SecurityConfiguration {
             .requestMatchers(HttpMethod.GET, "/api/**", "/v3/api-docs/**").hasAnyRole(VIEWER, OPERATOR)
             // POSTs that only read: where a title would go, what a folder holds
             .requestMatchers(HttpMethod.POST, "/api/library:place", "/api/library:inspect").hasAnyRole(VIEWER, OPERATOR)
+            // watching: a link to a package, and the read-only check of nginx's protection
+            .requestMatchers(HttpMethod.POST, "/api/playback/links", "/api/playback/checks").hasAnyRole(VIEWER, OPERATOR)
             .anyRequest().hasRole(OPERATOR))
         .oauth2ResourceServer(o -> o.jwt(j -> j.jwtAuthenticationConverter(new JwtRolesConverter(properties.security().rolesClaim()))))
         .csrf(AbstractHttpConfigurer::disable)

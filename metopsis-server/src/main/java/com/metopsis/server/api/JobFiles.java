@@ -8,7 +8,9 @@ import com.metopsis.engine.jobfile.JobFileCompiler;
 import com.metopsis.engine.jobfile.JobFileParser;
 import com.metopsis.engine.jobfile.JobRefResolver;
 import com.metopsis.server.MetopsisServerProperties;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
@@ -41,6 +43,12 @@ public final class JobFiles {
     }
     JobFile file = parser.parse(text, "request");
     // after: entries name jobs of earlier batches: this server's
-    return JobFileCompiler.using(ffprobe).checking(binary.capabilities()).resolving(JobRefResolver.of(engine)).compile(file);
+    JobFileCompiler compiler = JobFileCompiler.using(ffprobe).checking(binary.capabilities()).resolving(JobRefResolver.of(engine));
+    // encrypted packages keep their keys here, where nginx serves them from
+    Optional<Path> keyStore = properties.playback().keyStorePath();
+    if (keyStore.isPresent()) {
+      compiler = compiler.keyStore(keyStore.get());
+    }
+    return compiler.compile(file);
   }
 }

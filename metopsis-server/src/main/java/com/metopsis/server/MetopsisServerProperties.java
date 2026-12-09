@@ -23,6 +23,7 @@ import org.springframework.validation.annotation.Validated;
  *     temporary docbase.
  * @param sources the folders the UI may browse and probe sources in; nothing outside them
  * @param library where movies and episodes go, and how their folders are named
+ * @param playback signed links to packages served by the nginx in {@code deploy/hls-nginx}
  */
 @ConfigurationProperties("metopsis.server")
 @Validated
@@ -32,7 +33,8 @@ public record MetopsisServerProperties(
     @Valid @DefaultValue Security security,
     @Valid @DefaultValue Ui ui,
     @Valid @DefaultValue List<Source> sources,
-    @Valid @DefaultValue Library library) {
+    @Valid @DefaultValue Library library,
+    @Valid @DefaultValue Playback playback) {
 
   public MetopsisServerProperties {
     sources = sources == null ? List.of() : List.copyOf(sources);
@@ -98,6 +100,46 @@ public record MetopsisServerProperties(
 
     public Optional<Path> rootPath() {
       return root == null || root.isBlank() ? Optional.empty() : Optional.of(Path.of(root).toAbsolutePath().normalize());
+    }
+  }
+
+  /**
+   * Links to HLS packages for the nginx in {@code deploy/hls-nginx}. The token key is not here: it
+   * comes from the environment variable {@code METOPSIS_PLAYBACK_TOKEN_KEY} (the same 32 bytes,
+   * base64, as nginx's {@code HLS_TOKEN_KEY}), so it is never in a file of the repository.
+   *
+   * @param baseUrl nginx as browsers reach it; the self-check reaches it there too
+   * @param mediaRoot what nginx serves as {@code /media}; unset: the library root
+   * @param keyStore the content keys of encrypted packages (nginx's {@code /keys}); outside the
+   *     media root. Unset: job files asking for {@code encryption: aes-128} are refused
+   * @param defaultTtl how long a link works when the request does not say
+   * @param maxTtl the longest a link may work
+   * @param defaultPrefix the URL prefix of packages that are neither movies nor episodes
+   */
+  public record Playback(
+      @DefaultValue("http://localhost:8088") @NotBlank String baseUrl,
+      String mediaRoot,
+      String keyStore,
+      @DefaultValue("2h") @NotNull Duration defaultTtl,
+      @DefaultValue("24h") @NotNull Duration maxTtl,
+      @DefaultValue("v") @NotBlank @Pattern(regexp = "[a-z][a-z0-9-]{0,15}") String defaultPrefix) {
+
+    public Playback {
+      if (defaultTtl != null && maxTtl != null && (defaultTtl.isNegative() || defaultTtl.isZero() || defaultTtl.compareTo(maxTtl) > 0)) {
+        throw new IllegalArgumentException("metopsis.server.playback.default-ttl must be positive and at most max-ttl, got " + defaultTtl);
+      }
+      if (baseUrl != null && baseUrl.endsWith("/")) {
+        baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
+      }
+    }
+
+    public Optional<Path> keyStorePath() {
+      return keyStore == null || keyStore.isBlank() ? Optional.empty() : Optional.of(Path.of(keyStore).toAbsolutePath().normalize());
+    }
+
+    /** {@link #mediaRoot()}, else {@code library}'s root. */
+    public Optional<Path> mediaRootPath(Library library) {
+      return mediaRoot == null || mediaRoot.isBlank() ? library.rootPath() : Optional.of(Path.of(mediaRoot).toAbsolutePath().normalize());
     }
   }
 

@@ -11,6 +11,7 @@ import com.metopsis.engine.UnknownJobException;
 import com.metopsis.engine.jobfile.JobFileException;
 import com.metopsis.server.library.SourceAccessException;
 import com.metopsis.server.library.PlacementException;
+import com.metopsis.server.playback.PlaybackException;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -100,6 +101,19 @@ public class ApiExceptionHandler {
       detail.setProperty("position", e.position());
     }
     return detail;
+  }
+
+  /** Playback not configured, an unknown package, or a link parameter that is not allowed. */
+  @ExceptionHandler(PlaybackException.class)
+  public ProblemDetail playback(PlaybackException e) {
+    HttpStatus status =
+        switch (e.reason()) {
+          case NOT_CONFIGURED -> HttpStatus.CONFLICT;
+          case NOT_FOUND -> HttpStatus.NOT_FOUND;
+          case INVALID -> HttpStatus.BAD_REQUEST;
+          case UNREADABLE -> HttpStatus.UNPROCESSABLE_CONTENT;
+        };
+    return ProblemDetail.forStatusAndDetail(status, e.getMessage());
   }
 
   @ExceptionHandler(EngineStoppedException.class)

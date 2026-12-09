@@ -1,4 +1,4 @@
-# Secure HLS VOD delivery for Metopsis packages. Copy .env.example to .env, fill it, then:
+# Secure HLS VOD delivery for Metopsis packages. Copy env.example to .env, fill it, then:
 #   docker compose -f deploy/hls-nginx/compose.yaml up -d
 name: metopsis-hls
 
