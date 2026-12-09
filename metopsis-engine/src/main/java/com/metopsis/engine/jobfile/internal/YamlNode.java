@@ -16,24 +16,24 @@ import java.util.TreeSet;
  * A path-aware, strict view of a YAML mapping. Every accessor reports type errors to {@link
  * Problems} with the exact path and returns empty, so parsing continues and reports all problems.
  */
-public final class Obj {
+public final class YamlNode {
 
   private final String path;
   private final Map<String, Object> map;
   private final Problems problems;
 
-  private Obj(String path, Map<String, Object> map, Problems problems) {
+  private YamlNode(String path, Map<String, Object> map, Problems problems) {
     this.path = path;
     this.map = map;
     this.problems = problems;
   }
 
   /** {@code value} as a mapping, or empty (with a problem) if it is something else. */
-  public static Optional<Obj> of(Object value, String path, Problems problems) {
+  public static Optional<YamlNode> of(Object value, String path, Problems problems) {
     if (value instanceof Map<?, ?> m) {
       Map<String, Object> copy = new LinkedHashMap<>();
       m.forEach((k, v) -> copy.put(String.valueOf(k), v));
-      return Optional.of(new Obj(path, copy, problems));
+      return Optional.of(new YamlNode(path, copy, problems));
     }
     problems.add(path, "expected a mapping (key: value), found " + describe(value));
     return Optional.empty();
@@ -52,7 +52,7 @@ public final class Obj {
   }
 
   /** Reports keys outside {@code allowed}, suggesting the closest allowed one. */
-  public Obj allowOnly(String... allowed) {
+  public YamlNode allowOnly(String... allowed) {
     Set<String> keys = new TreeSet<>(Arrays.asList(allowed));
     for (String key : map.keySet()) {
       if (!keys.contains(key)) {
@@ -135,7 +135,7 @@ public final class Obj {
     return d;
   }
 
-  public Optional<Obj> object(String key) {
+  public Optional<YamlNode> object(String key) {
     Object v = map.get(key);
     return v == null ? Optional.empty() : of(v, path(key), problems);
   }
