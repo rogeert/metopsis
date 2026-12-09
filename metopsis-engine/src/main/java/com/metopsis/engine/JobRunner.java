@@ -43,6 +43,8 @@ final class JobRunner implements TaskContext {
   private final Host host;
   private final Thread thread;
   private final AtomicReference<StopReason> stopReason = new AtomicReference<>();
+  /** Guarded by {@code stopReason}: once set, {@link #stop} is refused. */
+  private boolean outcomeDecided;
   private final AtomicLong lastProgressNanos = new AtomicLong(Long.MIN_VALUE / 2);
 
   /** @param job the job as it started this attempt (RUNNING) */
@@ -62,11 +64,20 @@ final class JobRunner implements TaskContext {
     thread.start();
   }
 
-  /** Interrupts the task; the first reason wins. */
-  void stop(StopReason why) {
-    if (stopReason.compareAndSet(null, why)) {
-      thread.interrupt();
+  /**
+   * Interrupts the task; the first reason wins.
+   *
+   * @return false when another reason won, or the attempt has already decided its outcome (a stop
+   *     then changes nothing: the caller must not report it as done)
+   */
+  boolean stop(StopReason why) {
+    synchronized (stopReason) {
+      if (outcomeDecided || !stopReason.compareAndSet(null, why)) {
+        return false;
+      }
     }
+    thread.interrupt();
+    return true;
   }
 
   /** @return whether the thread ended within {@code timeout} */
@@ -97,7 +108,11 @@ final class JobRunner implements TaskContext {
   }
 
   private Outcome outcome(Throwable failure) {
-    StopReason reason = stopReason.get();
+    StopReason reason;
+    synchronized (stopReason) {
+      outcomeDecided = true;
+      reason = stopReason.get();
+    }
     if (reason == StopReason.CANCEL) {
       return new Outcome.Cancelled();
     }

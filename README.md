@@ -8,24 +8,16 @@ and FFmpeg 8.
 
 ## Modules
 
-| Module | Status | What it is |
-|---|---|---|
-| `metopsis-bom` | ✅ | Version alignment for consumers (parentless on purpose) |
-| `metopsis-core` | ✅ | Typed FFmpeg command model, filtergraphs, process supervision, progress, FFprobe. Zero dependencies besides the SLF4J API |
-| `metopsis-hls` | ✅ | HLS playlist model, RFC 8216 writer, strict master parser and merge (tracks added to a package) |
-| `metopsis-media` | ✅ | Ladders, codec levels, hardware profiles (CPU/NVENC/VAAPI/QSV/VideoToolbox), HLS/CMAF packaging plans |
-| `metopsis-examples` | ✅ | Runnable probe / transcode / HLS packaging examples |
-| `metopsis-it` | ✅ | Integration tests against a real FFmpeg; media generated with lavfi |
-| `metopsis-jobs` | ✅ | Job engine: DAGs, resource pools, priority aging, retries, timeouts, cancel, events; store SPI with lease-based claiming (in-memory store included) |
-| `metopsis-jobs-postgres` | ✅ | PostgreSQL job store: `SKIP LOCKED` claims, version CAS, `LISTEN`/`NOTIFY` change feed with resync after a reconnect, persisted job logs. Flyway migrations shipped inside the jar |
-| `metopsis-jobs-spec` | ✅ | YAML job files (`metopsis/v1`): strict parsing with path-precise errors, variables, compilation to job graphs, JSON Schema, JSON payload codec |
-| `metopsis-cli` | ✅ | `metopsis run / validate / probe` locally; `metopsis jobs / pools / config` against a server. One runnable jar |
-| `metopsis-library` | ✅ (layout) | Movies and episodes: identity guessed from file names, output layout templates under a library root, browsing confined to source roots. Scanning and signed URLs are planned |
-| `metopsis-api` | ✅ | Wire records of the REST/SSE API, no dependencies |
-| `metopsis-client` | ✅ | Java client: REST calls and the resumable event stream (`java.net.http` + Jackson 3) |
-| `metopsis-spring-boot-starter` | ✅ | Auto-configuration: FFmpeg, engine, store, pools from `application.yaml`, health, metrics |
-| `metopsis-server` | ✅ | Spring Boot app: REST + SSE (`Last-Event-ID` resume), OpenAPI, optional OIDC (`viewer`/`operator`), serves the UI |
-| `metopsis-ui` | ✅ | React/shadcn dashboard, built by Maven into the server jar: live jobs table, job detail with log and dependency graph, YAML submit with dry run, pools |
+| Module | What it is |
+|---|---|
+| `metopsis-bom` | Version alignment for consumers: core and engine (parentless on purpose) |
+| `metopsis-core` | The FFmpeg toolkit. Packages: `command`/`filter` (typed command model and filtergraphs), `execution` (process supervision, progress), `probe` (FFprobe), `hls` (playlist model, RFC 8216 writer, strict master parser and merge), `media` (ladders, codec levels, hardware profiles CPU/NVENC/VAAPI/QSV/VideoToolbox, HLS/CMAF packaging plans, stream extraction). Zero dependencies besides the SLF4J API |
+| `metopsis-engine` | The job engine, in one process: DAGs, resource pools, priority aging, retries, timeouts, cancel, scheduled starts, events to listeners. Jobs live in memory; integrators persist through listeners. Also YAML job files (`metopsis/v1`: strict parsing with path-precise errors, variables, compilation to job graphs, JSON Schema) and the JSON payload codec |
+| `metopsis-cli` | `metopsis run / validate / probe`, on a local engine. One runnable jar |
+| `metopsis-server` | Spring Boot app: REST + SSE (`Last-Event-ID` resume), OpenAPI, optional OIDC (`viewer`/`operator`), source browsing and library layout, and the React/shadcn UI (`src/main/ui`) built into the jar |
+
+Integration tests (`*IT`, failsafe) live in the module they test and skip themselves without
+FFmpeg; their media is generated with lavfi.
 
 ## Quick look
 
@@ -55,7 +47,7 @@ try (Execution execution = FFmpeg.of(binary).start(command, ExecutionOptions.def
 }
 ```
 
-## Packaging HLS (media)
+## Packaging HLS (core media)
 
 ```java
 HlsPlan plan = HlsPlanner.plan(ffprobe.probe(source),
@@ -67,7 +59,7 @@ HlsPlan plan = HlsPlanner.plan(ffprobe.probe(source),
 
 plan.video();     // renditions actually produced, with bitrates, VBV and codec levels
 plan.warnings();  // e.g. bitmap subtitles skipped
-plan.steps();     // DAG of FFmpeg commands and playlist writes: run here or in metopsis-jobs
+plan.steps();     // DAG of FFmpeg commands and playlist writes: run here or as engine jobs
 HlsPackager.of(ffmpeg).run(plan);
 ```
 
@@ -100,7 +92,7 @@ HlsPackager.of(ffmpeg).run(plan);
   audio playlist (`CODECS="mp4a.40.2"`), every kept language as a rendition; no video work at all.
 - **Adding tracks to an existing package** (`HlsRequest.addTracks(source, package, AUDIO|SUBTITLES)`,
   `MasterMode.MERGE`): a dub or an `.srt` is encoded beside the package's tracks and the master is
-  updated in place. The existing master is read by a strict parser (`metopsis-hls`: tags or
+  updated in place. The existing master is read by a strict parser (`core.hls`: tags or
   attributes it does not model are refused with their line, never dropped), merged under a lock
   (in-JVM and an OS file lock on `.master.m3u8.lock`) and written atomically, so concurrent
   additions keep each other's tracks. A rerun replaces its rendition (same URI) instead of adding a
@@ -110,73 +102,50 @@ HlsPackager.of(ffmpeg).run(plan);
 Not yet: HDR on GPU profiles (planning fails with a clear message; CPU tone-maps via zimg), HDR10
 passthrough, DASH manifests, measured (rather than VBV-derived) `BANDWIDTH`.
 
-## Running jobs (jobs)
+## Running jobs (engine)
 
 ```java
-EngineConfig config = EngineConfig.defaults().withPool("cpu", 1).withPool("nvenc", 3);
-try (JobEngine engine = JobEngine.start(config, new InMemoryJobStore(), TaskRegistry.withBuiltIns(ffmpeg))) {
-  engine.addListener(event -> log.info("{} {}", event.type(), event.job().spec().name()));
+try (JobEngine engine = JobEngine.builder()
+    .tasks(TaskRegistry.withBuiltIns(ffmpeg))     // one TaskHandler per payload type
+    .pool("cpu", 1).pool("nvenc", 3)
+    .maxFinishedJobs(1000)                        // kept in memory; the oldest finished are forgotten
+    .build()) {
+  Subscription saving = engine.subscribe(new JobListener() {
+    @Override public void onEvent(JobEvent event) { jobs.save(event.job()); }        // your table
+    @Override public void onLog(JobId id, JobLogLine line) { logs.append(id, line); }
+  });
   List<Job> jobs = engine.submit(HlsJobs.graph(plan, "title-4335"));   // or any JobGraph you build
-  engine.whenTerminal(jobs.getLast().id()).join();
+  engine.whenDone(jobs.getLast().id()).join();
 }
 ```
 
 - **Jobs are data.** A job carries a `TaskPayload` record (e.g. `FFmpegTask` with the rendered
-  arguments); each worker resolves a `TaskHandler` for it. That is what lets jobs be persisted and
-  picked up by another machine.
+  arguments); a `TaskHandler` runs it. `JsonPayloadCodec` turns payloads into JSON for a listener
+  that stores them.
 - **One owner for state.** `Job` is an immutable snapshot whose transition methods validate the
-  current status and bump `version`; the store only accepts compare-and-set writes. Two workers can
-  never both move a job forward.
-- **Topology-agnostic.** The engine talks only to `JobStore`: atomic `claim` with a lease, CAS
-  updates, a dependents index, expired leases, and a change feed. The in-memory store implements
-  exactly that contract; the PostgreSQL store (`metopsis-jobs-postgres`: `SKIP LOCKED` claim, `version`
-  CAS, LISTEN/NOTIFY feed) is a second one, and any number of engines can share it. Tests run two
-  engines on one store.
-- **Resource pools** are per worker (semaphores): `cpu=1` because one x264 ladder already uses
-  every core, `nvenc=3` for the card's session limit. Video steps go to the pool named after the
-  hardware profile.
+  current status and bump `version`. The engine changes jobs in one place, under one lock, and
+  publishes each change as an event in the same step: listeners see every job's changes in order.
+- **Listeners never hold jobs back.** Each listener has its own queue and virtual thread, so a
+  slow database delays only its own writes. Every event carries the whole job, so a listener can
+  simply upsert it. A listener that throws is logged and keeps receiving.
+- **Memory is bounded.** Finished jobs beyond `maxFinishedJobs` are forgotten, oldest first, never
+  one an unfinished job depends on; each job keeps its last `logLinesPerJob` log lines. Whatever
+  must outlive that is the listeners' to keep.
+- **Resource pools** are semaphores: `cpu=1` because one x264 ladder already uses every core,
+  `nvenc=3` for the card's session limit. Video steps go to the pool named after the hardware
+  profile.
 - **Scheduling:** dependencies (failed/cancelled ⇒ dependents skipped), priority with aging (no
-  starvation), exponential-backoff retries, per-attempt timeouts.
+  starvation), exponential-backoff retries, per-attempt timeouts, `startAt`. Nothing polls: the
+  dispatcher sleeps until a job is ready, a permit is free, or the next scheduled start.
 - **Stopping:** cancel interrupts the job thread, which stops FFmpeg gracefully (`q` → SIGTERM →
-  kill). Cancels requested on another node reach the owner at its next heartbeat. `close()` lets
-  running jobs finish within the grace period, then hands them back to the queue without consuming
-  an attempt. Crashed workers' jobs are recovered when their lease expires (at-least-once: handlers
-  must be idempotent; ours overwrite their outputs).
-- **Events are a projection of the store's change feed**, so a node sees jobs move on every worker
-  (the UI server will stream these over SSE). `whenTerminal` works the same way.
+  kill). `close()` stops accepting jobs, lets running ones finish within `shutdownGrace`, then
+  stops them; every unfinished job (waiting, queued or running) is marked FAILED, "engine stopped
+  before the job finished", and the listeners receive those events before `close()` returns. A
+  half-run FFmpeg job cannot be resumed, so there is no restore: resubmit what you want rerun.
+- **After a crash** (no `close()`), a listener's table may still hold jobs as QUEUED or RUNNING.
+  Mark those failed when your application starts, before it starts a new engine.
 
-### PostgreSQL store and job history (server, starter)
-
-The server runs on the in-memory store by default. The `postgres` profile (`application-postgres.yaml`)
-sets the store to PostgreSQL: set `METOPSIS_DB_URL`, `METOPSIS_DB_USER` and `METOPSIS_DB_PASSWORD`.
-The same keys work for the starter in any application:
-
-```yaml
-metopsis:
-  store:
-    type: postgres                  # in-memory (default) | postgres, through Spring's DataSource
-    postgres:
-      migrate: true                 # Flyway, history table metopsis_schema_history; false: a DBA runs the migrations
-    retention:
-      finished-jobs: 30d            # 0 keeps finished jobs forever; applies to both stores
-      check-every: 10m
-  logs:
-    persist: false                  # keep log lines in the database (postgres store only)
-    levels:                         # logback-style: the longest dotted prefix wins, then root
-      root: info
-      com.metopsis.ffmpeg: warn     # FFmpeg's stderr: warnings and errors only, when persisted
-```
-
-- Finished jobs past `finished-jobs` are deleted with their persisted logs, never while an unfinished
-  job depends on them. `logs.persist: true` with the in-memory store refuses to start.
-- Log lines are dropped and counted when the database cannot keep up; FFmpeg is never held back.
-- Logs are written under `com.metopsis.jobs.engine` (the engine), `com.metopsis.jobs.task.ffmpeg`
-  (the FFmpeg command) and `com.metopsis.ffmpeg` (FFmpeg's own output).
-- Limits: PgBouncer in transaction mode is not supported (it breaks `LISTEN`). Every node needs an
-  NTP-synced clock. Each node holds one pooled connection for its change feed. The health indicator
-  reports `changeFeed`, and it goes DOWN when the feed has been disconnected longer than a lease.
-
-## Job files and the CLI (jobs-spec, cli)
+## Job files and the CLI (engine, cli)
 
 ```bash
 mvn -q -pl metopsis-cli -am package -DskipTests
@@ -223,42 +192,17 @@ waiting jobs are skipped. A reused group name means its newest batch. The builde
   file. In flow style (`{ ... }`, `[ ... ]`) quote values containing `${...}`.
 - **Validation before work**: inputs are probed and every HLS plan is checked against the FFmpeg
   build at `validate`/compile time.
-- **Editor support**: `metopsis-v1.schema.json` (in `metopsis-jobs-spec` resources), referenced from
+- **Editor support**: `metopsis-v1.schema.json` (in the engine's resources), referenced from
   the example via `yaml-language-server`.
 - **Exit codes**: 0 ok, 1 jobs failed, 2 invalid file/arguments, 3 environment, 130 interrupted
   (Ctrl+C cancels running jobs; FFmpeg finalizes outputs).
-- **The PostgreSQL store** serializes payloads with `JsonPayloadCodec` (built-ins registered,
-  applications register theirs).
-
-### Client mode
-
-The same jar drives a server. Contexts (kubectl style) live in `~/.config/metopsis/config.yaml`
-(`$METOPSIS_CONFIG`); tokens are never stored, a context names the environment variable holding one.
-
-```bash
-metopsis config set-context local --server http://localhost:8080 --use
-metopsis config set-context prod --server https://metopsis.example.com --token-env PROD_TOKEN
-
-metopsis jobs submit -f examples/jobs/movie.yaml --wait     # follows the jobs; exit 1 unless all succeed
-metopsis jobs submit -f movie.yaml --dry-run                # plans on the server, submits nothing
-metopsis jobs list --status running,failed --group movies
-metopsis jobs get <id>            metopsis jobs logs <id> -f
-metopsis jobs cancel <id>         metopsis jobs cancel --group movies
-metopsis jobs retry <id> --wait   metopsis pools
-metopsis jobs list -o json        # -o table|json|yaml; json/yaml are the API records unchanged
-```
-
-The server is `--server`, then `--context`, then `$METOPSIS_SERVER`, then the current context; the
-token `--token-env`, then the context's, then `$METOPSIS_TOKEN`. Paths in a submitted job file
-resolve on the server, in its jobs directory. Exit codes are the local ones; 3 also covers an
-unreachable server and rejected credentials.
 
 Raw `ffmpeg` arguments get the same safety net as the command model: `-hide_banner`, a parseable
 log level, and `-n` unless `-y`/`-n` is given. And because FFmpeg ends some refusals with exit
 status 0 after logging at `fatal` (e.g. `-n` with an existing output), any fatal log line makes
 the result `Failed` regardless of the exit code.
 
-## The UI (ui, server)
+## The UI (server)
 
 The server serves the dashboard at `/`. It keeps one live connection (`/api/events`), so the jobs
 table updates as jobs change; nothing polls for job state (the log tail and the pools page poll
@@ -324,10 +268,10 @@ register a client (default id `metopsis-ui`, `METOPSIS_OIDC_UI_CLIENT_ID`) with
 sessionStorage.
 
 UI development: start the server (`java -jar metopsis-server/target/metopsis-server-*-exec.jar`),
-then `cd metopsis-ui && npm ci && npm run dev` (Vite on :5173, `/api` proxied to :8080). The API
-types are generated from the committed `metopsis-ui/src/api/openapi.json`; after an API change,
-refresh it with `mvn -pl metopsis-server -am verify -Dmetopsis.openapi.update=true` (a server test
-fails until you do).
+then `cd metopsis-server/src/main/ui && npm ci && npm run dev` (Vite on :5173, `/api` proxied to
+:8080). The API types are generated from the committed `src/main/ui/src/api/openapi.json`; after
+an API change, refresh it with `mvn -pl metopsis-server -am verify -Dmetopsis.openapi.update=true`
+(a server test fails until you do).
 
 ## Design notes (core)
 
@@ -349,14 +293,15 @@ fails until you do).
 ## Logging
 
 Library modules use the **SLF4J 2 API** only; applications choose the backend (Logback in the
-examples, Spring Boot's default in the server). Loggers:
+CLI, Spring Boot's default in the server). Loggers:
 
 - `com.metopsis.*`: lifecycle (start, stop escalation, exit) at DEBUG/INFO/WARN.
 - `com.metopsis.ffmpeg`: FFmpeg's own stderr, one level below FFmpeg's severity (error → WARN,
   warning → INFO, info → DEBUG). Failures are reported through `ExecutionResult`; FFmpeg logs
   recoverable decode glitches at error level.
-- `com.metopsis.jobs.engine` and `com.metopsis.jobs.task.ffmpeg`: the job engine's lifecycle lines
-  and the FFmpeg command of a job. Job logs can be kept per job (see the PostgreSQL section).
+- `com.metopsis.engine` and `com.metopsis.engine.task.ffmpeg`: the job engine's lifecycle lines
+  and the FFmpeg command of a job. A job's lines also go to its log tail and to listeners'
+  `onLog`.
 
 ## Building
 
@@ -364,13 +309,13 @@ Requires JDK 25+ and Maven 3.9+.
 
 ```bash
 mvn verify                                       # unit + integration tests (needs ffmpeg)
-mvn verify -pl '!metopsis-it'                    # without FFmpeg
+mvn verify -DskipITs                             # without FFmpeg
 mvn verify -Dmetopsis.ffmpeg.home=/opt/ffmpeg-8  # test a specific FFmpeg build
 mvn -Pformat spotless:apply                      # formatting is opt-in, see pom.xml
 ```
 
-The build downloads its own Node and npm into `metopsis-ui/target` (versions pinned in the parent
-POM), so no global Node is needed.
+The build downloads its own Node and npm into `metopsis-server/target` (versions pinned in the
+parent POM), so no global Node is needed.
 
 FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PATH`; `ffmpeg` and
 `ffprobe` must sit in the same directory so both come from one installation.
@@ -379,36 +324,30 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 
 | Library | Where | Why |
 |---|---|---|
-| SLF4J API | all library modules | logging facade |
-| Logback | examples, server, CLI (runtime) | logging backend |
-| commons-io | `metopsis-library` (planned) | polling folder monitor (works on NFS/SMB where `WatchService` misses events); not added until library scanning is |
-| SnakeYAML Engine | `metopsis-jobs-spec` | YAML 1.2 safe loading; also reads JSON (payload codec). Keeps the module free of any Jackson major version |
-| PostgreSQL JDBC driver | `metopsis-jobs-postgres` (server runtime) | the persistent, multi-worker job store: `SELECT ... FOR UPDATE SKIP LOCKED` claiming and `LISTEN`/`NOTIFY` change feed (`PGConnection`). Version pinned to what Spring Boot manages |
-| Spring Boot JDBC (`spring-boot-starter-jdbc`, HikariCP) | starter (optional), server | the `DataSource` the PostgreSQL store runs on, pooled by HikariCP (Boot's default) |
-| Testcontainers (PostgreSQL, JUnit) | `metopsis-jobs-postgres`, starter, `metopsis-it` tests (server too) | runs the store contract, the change feed and the integration tests against a real `postgres:18-alpine`; tests skip when Docker is missing |
-| Flyway (core, PostgreSQL) | starter, server; `metopsis-jobs-postgres` tests | applies the store's migrations (own history table `metopsis_schema_history`); kept out of the JPMS library because it brings Jackson 2 |
+| SLF4J API | core, engine | logging facade |
+| Logback | CLI (runtime), tests | logging backend |
+| SnakeYAML Engine | `metopsis-engine` | YAML 1.2 safe loading for job files; also reads JSON (payload codec). Keeps the engine free of any Jackson major version |
 | picocli | `metopsis-cli` | command-line parsing, help, completion |
-| Jackson 3 (databind) | `metopsis-client` | reads and writes the API records exactly as the server (Spring Boot 4, Jackson 3) does: records and `java.time` built in. Kept out of `metopsis-api`, which stays dependency-free |
-| Spring Boot 4 (web MVC, actuator, validation) | starter, server | the server runtime: virtual-thread MVC (SSE without a reactive stack), configuration binding, health, graceful shutdown |
+| Spring Boot 4 (web MVC, actuator, validation) | server | the server runtime: virtual-thread MVC (SSE without a reactive stack), configuration binding, health, metrics (Micrometer, through Actuator), graceful shutdown |
 | Spring Security OAuth2 resource server | server | optional `oidc` profile: JWT validation against any OIDC issuer (Keycloak) |
 | springdoc-openapi (webmvc-api) | server | OpenAPI document generated from the controllers; source of the UI's TypeScript types. No Swagger UI bundled |
-| Micrometer | starter (optional) | pool and job-event metrics when Actuator is present |
 | jakarta.validation | server | REST DTOs and Spring config properties. Job files use path-precise structural validation instead, which reports better errors than bean validation for nested YAML |
-| frontend-maven-plugin (+ Node, npm) | `metopsis-ui` build | runs the UI build and tests inside `mvn verify` with a pinned, downloaded Node: one command builds everything, the same on every machine |
-| React, react-router | `metopsis-ui` | the UI framework and client-side routing |
-| shadcn/ui (Radix UI, Tailwind CSS, lucide icons, sonner) | `metopsis-ui` | the component kit: accessible primitives, copied into the source rather than a dependency on a component library's release cycle |
-| Zustand | `metopsis-ui` | the one jobs store patched by events (decided with the user); tiny, no providers |
-| @microsoft/fetch-event-source | `metopsis-ui` | SSE over `fetch`, so the bearer token can be sent (`EventSource` cannot set headers; decided with the user) |
-| openapi-typescript, openapi-fetch | `metopsis-ui` | API types generated from the server's OpenAPI document and a typed fetch client: no hand-written DTO types to drift |
-| oidc-client-ts | `metopsis-ui` | OIDC authorization code + PKCE with refresh, for the `oidc` profile |
-| TanStack Table, TanStack Virtual | `metopsis-ui` | the jobs table (selection) with a virtualized body for thousands of rows |
-| react-day-picker | `metopsis-ui` | the calendar of shadcn's Calendar, in the date-and-time picker for scheduled starts |
-| @xyflow/react | `metopsis-ui` | the graphs (builder pipeline, jobs board, dry-run plan, a job's batch); shadcn has none |
-| CodeMirror 6 (view, state, language, lang-yaml, lint, autocomplete, commands, search, @lezer/highlight), codemirror-json-schema | `metopsis-ui` | the YAML editor with completion and lint from the job-file JSON Schema, themed from the shadcn tokens; shadcn has none. The extensions are listed one by one instead of `basicSetup`, so the editor has exactly the keymaps and gutters it shows |
-| Recharts | `metopsis-ui` | charts, through shadcn's chart component |
-| yaml (eemeli/yaml) | `metopsis-ui` | the job builder edits the YAML document in place, keeping comments, order and quoting: forms and text edit one source |
-| zundo | `metopsis-ui` | undo/redo for the builder's Zustand store (the text only) |
-| cmdk, react-resizable-panels | `metopsis-ui` | shadcn's command palette and resizable panes are built on them |
-| Geist, Geist Mono (@fontsource-variable) | `metopsis-ui` | the UI typeface, bundled: no font CDN |
-| Vite, TypeScript, Vitest (jsdom) | `metopsis-ui` build | bundling, type checking, tests |
+| commons-io | server library (planned) | polling folder monitor (works on NFS/SMB where `WatchService` misses events); not added until library scanning is |
+| frontend-maven-plugin (+ Node, npm) | server UI build | runs the UI build and tests inside `mvn verify` with a pinned, downloaded Node: one command builds everything, the same on every machine |
+| React, react-router | server UI | the UI framework and client-side routing |
+| shadcn/ui (Radix UI, Tailwind CSS, lucide icons, sonner) | server UI | the component kit: accessible primitives, copied into the source rather than a dependency on a component library's release cycle |
+| Zustand | server UI | the one jobs store patched by events (decided with the user); tiny, no providers |
+| @microsoft/fetch-event-source | server UI | SSE over `fetch`, so the bearer token can be sent (`EventSource` cannot set headers; decided with the user) |
+| openapi-typescript, openapi-fetch | server UI | API types generated from the server's OpenAPI document and a typed fetch client: no hand-written DTO types to drift |
+| oidc-client-ts | server UI | OIDC authorization code + PKCE with refresh, for the `oidc` profile |
+| TanStack Table, TanStack Virtual | server UI | the jobs table (selection) with a virtualized body for thousands of rows |
+| react-day-picker | server UI | the calendar of shadcn's Calendar, in the date-and-time picker for scheduled starts |
+| @xyflow/react | server UI | the graphs (builder pipeline, jobs board, dry-run plan, a job's batch); shadcn has none |
+| CodeMirror 6 (view, state, language, lang-yaml, lint, autocomplete, commands, search, @lezer/highlight), codemirror-json-schema | server UI | the YAML editor with completion and lint from the job-file JSON Schema, themed from the shadcn tokens; shadcn has none. The extensions are listed one by one instead of `basicSetup`, so the editor has exactly the keymaps and gutters it shows |
+| Recharts | server UI | charts, through shadcn's chart component |
+| yaml (eemeli/yaml) | server UI | the job builder edits the YAML document in place, keeping comments, order and quoting: forms and text edit one source |
+| zundo | server UI | undo/redo for the builder's Zustand store (the text only) |
+| cmdk, react-resizable-panels | server UI | shadcn's command palette and resizable panes are built on them |
+| Geist, Geist Mono (@fontsource-variable) | server UI | the UI typeface, bundled: no font CDN |
+| Vite, TypeScript, Vitest (jsdom) | server UI build | bundling, type checking, tests |
 | Lombok | — | not used: records cover it, and it tracks javac internals, which is fragile on an early-access JDK |

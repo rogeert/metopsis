@@ -15,8 +15,9 @@ argument-hint: "[phase or module name]"
 4. Build it with the `orchestrate` skill (`/orchestrate <the phase>`): the `architect` plans
    the slices, engineers implement and test them, `test-runner`, `metopsis-reviewer`,
    `browser-verifier` and `docs-keeper` follow. Phase specifics to pass on:
-   - new modules get a `pom.xml` (parent `metopsis-parent`), a `module-info.java` for libraries,
-     an entry in the parent `<modules>` and `<dependencyManagement>`, and in `metopsis-bom`;
-   - behaviour involving FFmpeg gets an integration test in `metopsis-it`;
+   - prefer a package in an existing module over a new module (four modules, decided with the
+     user); a new library module needs the parent `<modules>`, `<dependencyManagement>` and
+     `metopsis-bom` entries;
+   - behaviour involving FFmpeg gets an `*IT` integration test in its module;
    - HANDOFF: module table, test counts, new invariants, the roadmap item marked done.
 5. Report: what was built, what was verified and how, what remains unverified, the next step.

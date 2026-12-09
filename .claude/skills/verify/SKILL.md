@@ -11,7 +11,7 @@ If an argument is given, verify only that module: `mvn -q -pl <module> -am verif
 
 1. **Environment**: `java -version` (expect 28), `mvn -v`, `ffmpeg -hide_banner -version | head -1`
    (expect 8.x; `ffprobe` must sit in the same directory). Report deviations, but continue.
-2. **Build without FFmpeg-dependent tests first**: `mvn -B verify -pl '!metopsis-it'`.
+2. **Build without the integration tests first**: `mvn -B verify -DskipITs`.
 3. **Then everything**: `mvn -B verify`.
 4. For each failure, find the root cause before editing:
    - *Resolution errors* (plugin/dependency not found): check the real latest version

@@ -31,6 +31,14 @@ final class TestTasks {
     }
   }
 
+  /** Fails its first execution, then blocks like a {@link Gate} on later ones. */
+  record FailThenGate(String key) implements TaskPayload {
+    @Override
+    public String type() {
+      return "fail-then-gate";
+    }
+  }
+
   /** Blocks until {@link #release(String)}. */
   record Gate(String key) implements TaskPayload {
     @Override
@@ -68,7 +76,14 @@ final class TestTasks {
           }
           finished.add(p.key());
         }))
-        .register(handler(Gate.class, (p, ctx) -> track(p.key(), () -> gate(p.key()).await())));
+        .register(handler(Gate.class, (p, ctx) -> track(p.key(), () -> gate(p.key()).await())))
+        .register(handler(FailThenGate.class, (p, ctx) -> {
+          int n = executions.computeIfAbsent(p.key() + "#runs", k -> new AtomicInteger()).incrementAndGet();
+          if (n == 1) {
+            throw new IllegalStateException("first attempt fails");
+          }
+          track(p.key(), () -> gate(p.key()).await());
+        }));
   }
 
   CountDownLatch gate(String key) {

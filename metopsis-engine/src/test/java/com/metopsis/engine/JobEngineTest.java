@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.metopsis.engine.TestTasks.FailThenGate;
 import com.metopsis.engine.TestTasks.Flaky;
 import com.metopsis.engine.TestTasks.Gate;
 import com.metopsis.engine.TestTasks.Sleep;
@@ -317,6 +318,35 @@ class JobEngineTest {
     }
   }
 
+  /** A zero-backoff retry starts its next attempt before the previous runner has settled. */
+  @RepeatedTest(100)
+  void cancelReachesTheSecondAttemptOfAZeroBackoffRetry() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = engine(t).build()) {
+      Job job =
+          engine.submit(
+              JobSpec.of("retry", new FailThenGate("retry"))
+                  .withRetry(RetryPolicy.attempts(3).withBackoff(Duration.ZERO, Duration.ZERO)));
+      waitFor(() -> t.started.contains("retry"));
+      assertTrue(engine.cancel(job.id()));
+      Job done = await(engine, job);
+      assertEquals(JobStatus.CANCELLED, done.status());
+      assertEquals(2, done.attempt());
+      assertTrue(engine.pools().stream().allMatch(p -> p.inUse() == 0));
+    }
+  }
+
+  @Test
+  void cancelOfAFinishedJobReturnsFalse() throws Exception {
+    TestTasks t = new TestTasks();
+    try (JobEngine engine = engine(t).build()) {
+      Job job = engine.submit(sleep("quick", 1));
+      assertEquals(JobStatus.SUCCEEDED, await(engine, job).status());
+      assertFalse(engine.cancel(job.id()));
+      assertEquals(JobStatus.SUCCEEDED, engine.find(job.id()).orElseThrow().status());
+    }
+  }
+
   // ---- resubmit, waiting, events, logs -----------------------------------------------------------
 
   @Test
@@ -552,5 +582,54 @@ class JobEngineTest {
       waitFor(() -> t.started.contains("short"));
     }
     assertEquals(JobStatus.SUCCEEDED, engine.find(job.id()).orElseThrow().status());
+  }
+
+  @Test
+  void closeFromAnInterruptedThreadStillFailsUnfinishedJobsAndKeepsTheFlag() throws Exception {
+    TestTasks t = new TestTasks();
+    Map<JobId, Job> saved = new java.util.concurrent.ConcurrentHashMap<>();
+    JobEngine engine = engine(t).build();
+    engine.subscribe(e -> saved.merge(e.jobId(), e.job(), (a, b) -> b.version() > a.version() ? b : a));
+    Job running = engine.submit(JobSpec.of("held", new Gate("held")));
+    Job queued = engine.submit(sleep("queued", 10).withStartAt(Instant.now().plusSeconds(3600)));
+    waitFor(() -> t.started.contains("held"));
+    Thread.currentThread().interrupt();
+    try {
+      engine.close();
+      assertTrue(Thread.currentThread().isInterrupted(), "close() must restore the interrupt flag");
+    } finally {
+      Thread.interrupted();
+    }
+    for (Job job : List.of(running, queued)) {
+      assertEquals(JobStatus.FAILED, saved.get(job.id()).status(), job.spec().name());
+    }
+  }
+
+  /** Every submit either throws or returns jobs that close() then finishes: none is left behind. */
+  @RepeatedTest(50)
+  void submitRacingCloseNeverLeavesAnUnfinishedJob() throws Exception {
+    TestTasks t = new TestTasks();
+    JobEngine engine = engine(t).build();
+    List<Job> accepted = new CopyOnWriteArrayList<>();
+    CountDownLatch go = new CountDownLatch(1);
+    Thread submitter =
+        Thread.ofVirtual()
+            .start(
+                () -> {
+                  go.countDown();
+                  for (int i = 0; i < 1_000; i++) {
+                    try {
+                      accepted.add(engine.submit(sleep("s" + i, 5_000)));
+                    } catch (EngineStoppedException stopped) {
+                      return;
+                    }
+                  }
+                });
+    go.await();
+    engine.close();
+    submitter.join(Duration.ofSeconds(10));
+    for (Job job : accepted) {
+      assertTrue(engine.find(job.id()).orElseThrow().status().isTerminal(), job.spec().name());
+    }
   }
 }

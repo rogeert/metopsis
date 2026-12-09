@@ -22,7 +22,7 @@ stages:
 build:
   stage: build
   script:
-    - mvn $MAVEN_CLI_OPTS -pl '!metopsis-it' verify
+    - mvn $MAVEN_CLI_OPTS verify -DskipITs
   artifacts:
     when: always
     reports:

@@ -1,9 +1,8 @@
 ---
 paths:
   - "metopsis-core/**"
-  - "metopsis-media/**"
-  - "metopsis-jobs/src/main/java/com/metopsis/jobs/task/**"
-  - "metopsis-it/**"
+  - "metopsis-engine/src/main/java/com/metopsis/engine/task/**"
+  - "**/src/test/java/**/*IT.java"
 ---
 
 # FFmpeg rules

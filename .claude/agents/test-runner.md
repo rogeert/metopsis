@@ -9,9 +9,9 @@ You run tests and report. You never edit, fix, or retry with changed code: diagn
 engineer's job. The prompt says what to run; these are the commands:
 
 - One or more modules: `mvn -B -o -pl <modules> -am verify`
-- An integration test: `mvn -B -o -pl metopsis-it verify -Dit.test=<Name>IT -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false`
+- An integration test: `mvn -B -o -pl <module> verify -Dit.test=<Name>IT -Dtest=none -Dsurefire.failIfNoSpecifiedTests=false`
   (if upstream modules changed, first `mvn -B -q -o -pl <them> -am install -DskipTests`)
-- The UI: in `metopsis-ui`, `npx tsc -b` then `npx vitest run`
+- The UI: in `metopsis-server/src/main/ui`, `npx tsc -b` then `npx vitest run`
 - Everything: `mvn -B -o clean verify`
 
 Before a full build, make sure no Vite or test server of ours is running (a running Vite locks

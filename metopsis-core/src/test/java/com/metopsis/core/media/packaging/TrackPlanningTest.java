@@ -177,6 +177,17 @@ class TrackPlanningTest {
     assertEquals("The source has 2 audio tracks; track 3 does not exist", missing.getMessage());
   }
 
+  /** {@code name:} goes through the same folder rules as language folders (since 2026-12-09): {@code con} → {@code con_}. */
+  @Test
+  void aTrackNameBecomesASafeFolder() {
+    var source = probe(Duration.ofMinutes(100), audio(0, "ita", true));
+    HlsPlan con =
+        HlsPlanner.plan(source, HlsRequest.addTracks(DUB, PKG, HlsContent.AUDIO).withTrackOptions(TrackOptions.defaults().withName("con")));
+    assertTrue(
+        String.join(" ", ((PackagingStep.Encode) con.steps().getFirst()).command().toArguments()).contains("audio/con_/"),
+        "a Windows device name is never a folder");
+  }
+
   @Test
   void addingSubtitlesFromAFileWithoutTextSubtitlesIsAnError() {
     var pgs = probe(Duration.ofMinutes(100), subtitle(0, "hdmv_pgs_subtitle", "ita", false));

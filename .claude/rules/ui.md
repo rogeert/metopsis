@@ -1,9 +1,9 @@
 ---
 paths:
-  - "metopsis-ui/**"
+  - "metopsis-server/src/main/ui/**"
 ---
 
-# UI rules (metopsis-ui)
+# UI rules (`metopsis-server/src/main/ui`)
 
 - React + Vite + TypeScript + **shadcn/ui**. Use shadcn components for everything they cover
   (data-table, badge, progress, dialog, sheet, tabs, charts, form, toast/sonner, command, …).
@@ -38,6 +38,6 @@ paths:
   numbers to type when the input can be read. Folder names, extensions and language
   folders come from the server (`StreamView.folder`, `.extension`, `PlacementView.tracks`); the browser only adds
   what the planner adds to them (`-forced`, `-2`), and passes the result as an explicit `name:`.
-- Builder checks read values the way the server parser does (`Durations.parse`, `Obj.enumValue`
+- Builder checks read values the way the server parser does (`Durations.parse`, `YamlNode.enumValue`
   aliases, rung names in any case): a browser check must never be stricter than the server. When
   they disagree, a passed dry run of the same text and variables allows the submit.

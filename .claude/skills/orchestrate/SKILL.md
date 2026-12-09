@@ -30,7 +30,7 @@ judgement (`architect`, `metopsis-reviewer`, `ffmpeg-specialist`), sonnet for co
   the agent back with the precise problem (`SendMessage` to the same agent keeps its context).
 
 ## 3. Test
-- Agent `test-runner`: the modules touched (and `metopsis-it` tests for FFmpeg slices, the UI
+- Agent `test-runner`: the modules touched (and their `*IT` tests for FFmpeg slices, the UI
   tests for UI slices).
 - A failure goes back to the slice's owner with the runner's failure lines. At most two rounds;
   then take it over yourself.

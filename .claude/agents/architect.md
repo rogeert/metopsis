@@ -25,10 +25,10 @@ Return exactly this, in Markdown:
    - `owner`: `java-engineer` | `ui-engineer` | `ffmpeg-specialist`
    - `files`: the files it creates or changes (no two slices own one file)
    - `depends on`: slice numbers that must land first (e.g. API views before server before UI;
-     after an API change the server slice refreshes `metopsis-ui/src/api/openapi.json` with
+     after an API change the server slice refreshes `metopsis-server/src/main/ui/src/api/openapi.json` with
      `-Dmetopsis.openapi.update=true`)
    - `what`: the change, naming the existing code to reuse
-   - `tests`: the tests that prove it (unit, `metopsis-it` for FFmpeg behaviour, Vitest for UI)
+   - `tests`: the tests that prove it (unit, `*IT` for FFmpeg behaviour, Vitest for UI)
 4. **Risks** — what could go wrong, and what to verify by hand (browser, real FFmpeg run).
 5. **Docs** — HANDOFF sections and README rows to update.
 

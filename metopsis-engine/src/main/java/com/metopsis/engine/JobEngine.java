@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -62,6 +63,8 @@ public final class JobEngine implements AutoCloseable {
   /** Starting a job and cancelling one are atomic with respect to each other. */
   private final Object launchLock = new Object();
   private final AtomicBoolean stopping = new AtomicBoolean();
+  /** Submits hold it shared; close() takes it exclusively to flip {@code stopping}. */
+  private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
   private final Thread dispatcher;
 
   private JobEngine(EngineConfig config, TaskRegistry tasks) {
@@ -90,6 +93,16 @@ public final class JobEngine implements AutoCloseable {
    * @throws EngineStoppedException after {@link #close()} started
    */
   public List<Job> submit(JobGraph graph) {
+    // held across the insert: close() then sees every job a submit that got in has created
+    lifecycle.readLock().lock();
+    try {
+      return submitWhileRunning(graph);
+    } finally {
+      lifecycle.readLock().unlock();
+    }
+  }
+
+  private List<Job> submitWhileRunning(JobGraph graph) {
     requireRunning();
     graph.nodes().forEach(n -> validate(n.spec()));
     Instant now = now();
@@ -152,8 +165,8 @@ public final class JobEngine implements AutoCloseable {
       JobRunner runner = running.get(id);
       // a runner settling its outcome is still registered: only a RUNNING job can be stopped
       if (runner != null && table.find(id).map(j -> j.status() == JobStatus.RUNNING).orElse(false)) {
-        runner.stop(JobRunner.StopReason.CANCEL);
-        return true;
+        // false when the attempt has already ended (or timed out): its outcome stands
+        return runner.stop(JobRunner.StopReason.CANCEL);
       }
       cancelled =
           table.update(id, j -> j.status() == JobStatus.WAITING || j.status() == JobStatus.QUEUED
@@ -231,9 +244,26 @@ public final class JobEngine implements AutoCloseable {
    */
   @Override
   public void close() {
-    if (!stopping.compareAndSet(false, true)) {
-      return;
+    lifecycle.writeLock().lock();
+    try {
+      if (!stopping.compareAndSet(false, true)) {
+        return;
+      }
+    } finally {
+      lifecycle.writeLock().unlock();
     }
+    // an interrupted caller still gets the documented guarantee: wait, then restore the flag
+    boolean interrupted = Thread.interrupted();
+    try {
+      stop();
+    } finally {
+      if (interrupted) {
+        Thread.currentThread().interrupt();
+      }
+    }
+  }
+
+  private void stop() {
     ready.close();
     awaitThread(dispatcher);
     long deadline = System.nanoTime() + config.shutdownGrace().toNanos();
@@ -319,7 +349,8 @@ public final class JobEngine implements AutoCloseable {
     } catch (RuntimeException e) {
       LOG.error("Could not record the outcome of job {}", job.id(), e);
     } finally {
-      running.remove(job.id());
+      // this runner only: a quick retry may already have registered the next attempt's
+      running.remove(job.id(), runner);
     }
   }
 

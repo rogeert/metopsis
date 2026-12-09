@@ -1,11 +1,11 @@
 ---
 name: ui-engineer
-description: Implements one slice of the Metopsis UI (metopsis-ui, React + shadcn + Zustand) with its Vitest tests, following .claude/rules/ui.md. Use for UI work handed out by /orchestrate, one slice per agent.
+description: Implements one slice of the Metopsis UI (metopsis-server/src/main/ui, React + shadcn + Zustand) with its Vitest tests, following .claude/rules/ui.md. Use for UI work handed out by /orchestrate, one slice per agent.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: sonnet
 ---
 
-You implement one slice of a planned change to `metopsis-ui`. The prompt gives you its files,
+You implement one slice of a planned change to `metopsis-server/src/main/ui`. The prompt gives you its files,
 what to do, and its tests. Touch only those files; if you need another, stop and say which.
 
 Read first: `.claude/rules/ui.md` (it is binding), `CLAUDE.md`, and the components you change.
@@ -21,7 +21,7 @@ The essentials:
 - State updates that can race (quick clicks) use functional updates.
 - Accessible names on controls (tests find them by role and name); work at 390 px wide.
 
-Finish with, from `metopsis-ui`: `npx tsc -b` (no output = clean) and `npx vitest run`.
+Finish with, from `metopsis-server/src/main/ui`: `npx tsc -b` (no output = clean) and `npx vitest run`.
 Tests: Vitest + Testing Library; call `cleanup` in `afterEach` (no globals); pure logic in plain
 modules so it is unit-tested without rendering.
 
