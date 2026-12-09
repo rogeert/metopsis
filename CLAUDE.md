@@ -22,6 +22,21 @@ a phase lands, a decision changes, or something gets verified.
   `metopsis-it` (or a test that skips itself when FFmpeg is missing).
 - Finish a change by running the relevant module's tests; finish a phase by running `mvn verify`.
 
+## Agents
+
+Features go through **`/orchestrate <request>`** (`.claude/skills/orchestrate`): the main session
+plans with the `architect`, hands slices to engineers, then tests, reviews, looks and documents.
+Small fixes (one or two files) stay in the main session. Subagents (`.claude/agents/`), by model:
+
+| Model | Agents | Why |
+|---|---|---|
+| opus | `architect`, `metopsis-reviewer`, `ffmpeg-specialist` | judgement: plans, subtle bugs, FFmpeg behaviour |
+| sonnet | `java-engineer`, `ui-engineer`, `browser-verifier` | writing code and driving the UI |
+| haiku | `test-runner`, `docs-keeper` | mechanical: run and summarise, update docs from facts |
+
+UI checks run the server on port **8091** with `tools/ui-check/shot.mjs`; port 8080 is the user's
+own server and is never touched.
+
 ## Build & test
 
 ```bash
