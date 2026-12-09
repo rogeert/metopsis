@@ -1,12 +1,12 @@
 package com.metopsis.cli;
 
-import com.metopsis.jobs.EngineConfig;
-import com.metopsis.jobs.Job;
-import com.metopsis.jobs.JobEngine;
-import com.metopsis.jobs.JobStatus;
-import com.metopsis.jobs.spec.JobFileCompiler;
-import com.metopsis.jobs.store.InMemoryJobStore;
-import com.metopsis.jobs.task.TaskRegistry;
+import com.metopsis.engine.EngineConfig;
+import com.metopsis.engine.Job;
+import com.metopsis.engine.JobEngine;
+import com.metopsis.engine.JobStatus;
+import com.metopsis.engine.jobfile.JobFileCompiler;
+import com.metopsis.engine.store.InMemoryJobStore;
+import com.metopsis.engine.task.TaskRegistry;
 import java.io.PrintStream;
 import java.time.Duration;
 import java.util.ArrayList;

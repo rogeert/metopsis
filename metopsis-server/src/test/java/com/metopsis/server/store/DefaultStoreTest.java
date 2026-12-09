@@ -3,8 +3,8 @@ package com.metopsis.server.store;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
-import com.metopsis.jobs.store.InMemoryJobStore;
-import com.metopsis.jobs.store.JobStore;
+import com.metopsis.engine.store.InMemoryJobStore;
+import com.metopsis.engine.store.JobStore;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;

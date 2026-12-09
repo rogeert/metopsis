@@ -21,7 +21,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration(proxyBeanMethods = false)
 public class UiConfiguration implements WebMvcConfigurer {
 
-  /** Client-side routes; kept in sync with {@code metopsis-ui/src/App.tsx}. */
+  /** Client-side routes; kept in sync with {@code src/main/ui/src/App.tsx}. */
   public static final List<String> ROUTES = List.of("/", "/jobs", "/jobs/{id}", "/submit", "/sources", "/pools", "/callback");
 
   public UiConfiguration() {}

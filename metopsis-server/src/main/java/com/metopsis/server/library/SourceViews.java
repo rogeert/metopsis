@@ -1,10 +1,10 @@
 package com.metopsis.server.library;
 
-import com.metopsis.api.SourceView;
-import com.metopsis.api.StreamKind;
-import com.metopsis.api.StreamView;
-import com.metopsis.api.TitleKind;
-import com.metopsis.api.TitleView;
+import com.metopsis.server.api.view.SourceView;
+import com.metopsis.server.api.view.StreamKind;
+import com.metopsis.server.api.view.StreamView;
+import com.metopsis.server.api.view.TitleKind;
+import com.metopsis.server.api.view.TitleView;
 import com.metopsis.core.probe.AudioStream;
 import com.metopsis.core.probe.OtherStream;
 import com.metopsis.core.probe.ProbeResult;
@@ -13,9 +13,9 @@ import com.metopsis.core.probe.StreamHeader;
 import com.metopsis.core.probe.StreamInfo;
 import com.metopsis.core.probe.SubtitleStream;
 import com.metopsis.core.probe.VideoStream;
-import com.metopsis.library.MediaIdentity;
-import com.metopsis.media.extract.StreamExtraction;
-import com.metopsis.media.packaging.HlsPlanner;
+import com.metopsis.server.library.MediaIdentity;
+import com.metopsis.core.media.extract.StreamExtraction;
+import com.metopsis.core.media.packaging.HlsPlanner;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;

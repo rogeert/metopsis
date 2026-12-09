@@ -1,6 +1,6 @@
 package com.metopsis.server;
 
-import com.metopsis.library.LibraryLayout;
+import com.metopsis.server.library.LibraryLayout;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;

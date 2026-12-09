@@ -13,56 +13,33 @@
     <artifactId>metopsis-server</artifactId>
     <name>Metopsis :: Server</name>
     <description>
-        Spring Boot server: REST API and server-sent events over the job engine, optional OIDC.
-        Classpath-only (no module-info): Spring Boot does not support the module path.
+        Spring Boot server over the engine: REST, server-sent events, OpenAPI, optional OIDC, and the
+        browser UI (src/main/ui, built into static/).
     </description>
+
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+    </properties>
 
     <dependencies>
         <dependency>
             <groupId>com.metopsis</groupId>
-            <artifactId>metopsis-spring-boot-starter</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.metopsis</groupId>
-            <artifactId>metopsis-api</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.metopsis</groupId>
-            <artifactId>metopsis-library</artifactId>
+            <artifactId>metopsis-engine</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
+        <!-- metopsis.* properties are validated at startup -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
-        <!-- PostgreSQL store, opt-in with the "postgres" profile: the DataSource (Hikari), the store, its
-             schema (Flyway, applied by the starter) and the driver -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-jdbc</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>com.metopsis</groupId>
-            <artifactId>metopsis-jobs-postgres</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-database-postgresql</artifactId>
-        </dependency>
-        <!-- The browser UI: static/** on the classpath, served from / -->
-        <dependency>
-            <groupId>com.metopsis</groupId>
-            <artifactId>metopsis-ui</artifactId>
-            <scope>runtime</scope>
-        </dependency>
-        <!-- Off by default; the "oidc" profile turns this node into an OAuth2 resource server -->
+        <!-- Off by default; the "oidc" profile turns the server into an OAuth2 resource server -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
@@ -72,25 +49,20 @@
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-api</artifactId>
         </dependency>
-
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-postgresql</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>testcontainers-junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.metopsis</groupId>
+            <artifactId>metopsis-core</artifactId>
+            <type>test-jar</type>
             <scope>test</scope>
         </dependency>
     </dependencies>
@@ -101,6 +73,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
+                    <!-- Generates metadata for metopsis.* so IDEs complete and check application.yaml -->
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.springframework.boot</groupId>
@@ -111,6 +84,68 @@
                 </configuration>
             </plugin>
             <plugin>
+                <!-- The UI (src/main/ui): Node is downloaded into target/, Vite writes target/classes/static -->
+                <groupId>com.github.eirslett</groupId>
+                <artifactId>frontend-maven-plugin</artifactId>
+                <configuration>
+                    <workingDirectory>src/main/ui</workingDirectory>
+                    <installDirectory>${project.build.directory}</installDirectory>
+                    <nodeVersion>${node.version}</nodeVersion>
+                    <npmVersion>${npm.version}</npmVersion>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>install-node-and-npm</id>
+                        <goals>
+                            <goal>install-node-and-npm</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>npm-ci</id>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <arguments>ci --no-audit --no-fund</arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <!-- generates the API types from src/api/openapi.json, type-checks, bundles -->
+                        <id>npm-build</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <arguments>run build</arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>npm-test</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>npm</goal>
+                        </goals>
+                        <configuration>
+                            <arguments>test</arguments>
+                            <skip>${skip.npm.tests}</skip>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>integration-test</goal>
+                            <goal>verify</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <executions>
@@ -119,8 +154,7 @@
                             <goal>repackage</goal>
                         </goals>
                         <configuration>
-                            <!-- The executable jar is target/metopsis-server-<v>-exec.jar; the plain jar
-                                 stays the main artifact so metopsis-it can depend on it. -->
+                            <!-- target/metopsis-server-<v>-exec.jar is the runnable jar -->
                             <classifier>exec</classifier>
                         </configuration>
                     </execution>

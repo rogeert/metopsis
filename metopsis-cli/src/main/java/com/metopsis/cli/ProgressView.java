@@ -1,9 +1,9 @@
 package com.metopsis.cli;
 
-import com.metopsis.jobs.Job;
-import com.metopsis.jobs.JobEvent;
-import com.metopsis.jobs.JobStatus;
-import com.metopsis.jobs.spec.JobFileCompiler;
+import com.metopsis.engine.Job;
+import com.metopsis.engine.JobEvent;
+import com.metopsis.engine.JobStatus;
+import com.metopsis.engine.jobfile.JobFileCompiler;
 import java.io.PrintStream;
 import java.time.Duration;
 import java.util.ArrayList;

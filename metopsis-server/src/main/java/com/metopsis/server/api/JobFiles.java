@@ -2,11 +2,11 @@ package com.metopsis.server.api;
 
 import com.metopsis.core.FFmpegBinary;
 import com.metopsis.core.FFprobe;
-import com.metopsis.jobs.JobEngine;
-import com.metopsis.jobs.spec.JobFile;
-import com.metopsis.jobs.spec.JobFileCompiler;
-import com.metopsis.jobs.spec.JobFileParser;
-import com.metopsis.jobs.spec.JobRefResolver;
+import com.metopsis.engine.JobEngine;
+import com.metopsis.engine.jobfile.JobFile;
+import com.metopsis.engine.jobfile.JobFileCompiler;
+import com.metopsis.engine.jobfile.JobFileParser;
+import com.metopsis.engine.jobfile.JobRefResolver;
 import com.metopsis.server.MetopsisServerProperties;
 import java.util.Map;
 import org.springframework.stereotype.Component;

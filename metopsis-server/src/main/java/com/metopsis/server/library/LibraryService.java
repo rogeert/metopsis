@@ -1,29 +1,29 @@
 package com.metopsis.server.library;
 
-import com.metopsis.api.FolderRequest;
-import com.metopsis.api.LayoutTemplatesView;
-import com.metopsis.api.LibraryView;
-import com.metopsis.api.PlacementRequest;
-import com.metopsis.api.PlacementView;
-import com.metopsis.api.SourceEntryKind;
-import com.metopsis.api.SourceEntryView;
-import com.metopsis.api.SourceListingView;
-import com.metopsis.api.SourceRootView;
-import com.metopsis.api.SourceView;
-import com.metopsis.api.TitleKind;
-import com.metopsis.api.TitleView;
+import com.metopsis.server.api.view.FolderRequest;
+import com.metopsis.server.api.view.LayoutTemplatesView;
+import com.metopsis.server.api.view.LibraryView;
+import com.metopsis.server.api.view.PlacementRequest;
+import com.metopsis.server.api.view.PlacementView;
+import com.metopsis.server.api.view.SourceEntryKind;
+import com.metopsis.server.api.view.SourceEntryView;
+import com.metopsis.server.api.view.SourceListingView;
+import com.metopsis.server.api.view.SourceRootView;
+import com.metopsis.server.api.view.SourceView;
+import com.metopsis.server.api.view.TitleKind;
+import com.metopsis.server.api.view.TitleView;
 import com.metopsis.core.FFprobe;
 import com.metopsis.core.probe.ProbeResult;
-import com.metopsis.hls.PlaylistParser;
-import com.metopsis.hls.Rendition;
-import com.metopsis.library.LayoutTemplate;
-import com.metopsis.library.LibraryLayout;
-import com.metopsis.library.MediaIdentity;
-import com.metopsis.library.MediaKind;
-import com.metopsis.library.MediaRoots;
-import com.metopsis.library.NameParser;
-import com.metopsis.library.SourceAccessException;
-import com.metopsis.library.TemplateException;
+import com.metopsis.core.hls.PlaylistParser;
+import com.metopsis.core.hls.Rendition;
+import com.metopsis.server.library.LayoutTemplate;
+import com.metopsis.server.library.LibraryLayout;
+import com.metopsis.server.library.MediaIdentity;
+import com.metopsis.server.library.MediaKind;
+import com.metopsis.server.library.MediaRoots;
+import com.metopsis.server.library.NameParser;
+import com.metopsis.server.library.SourceAccessException;
+import com.metopsis.server.library.TemplateException;
 import com.metopsis.server.MetopsisServerProperties;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -103,7 +103,7 @@ public class LibraryService {
         roots.roots().stream().map(r -> new SourceRootView(r.name(), r.path().toString())).toList());
   }
 
-  /** @throws com.metopsis.library.SourceAccessException for a path the roots do not allow */
+  /** @throws com.metopsis.server.library.SourceAccessException for a path the roots do not allow */
   public SourceListingView list(String root, String path) {
     MediaRoots.Listing listing = roots.list(root, path);
     return new SourceListingView(
@@ -118,7 +118,7 @@ public class LibraryService {
   /**
    * Probes a file of a root.
    *
-   * @throws com.metopsis.library.SourceAccessException for a path the roots do not allow
+   * @throws com.metopsis.server.library.SourceAccessException for a path the roots do not allow
    * @throws com.metopsis.core.probe.ProbeException when FFprobe cannot read it as media
    */
   public SourceView probe(String root, String path) throws InterruptedException {

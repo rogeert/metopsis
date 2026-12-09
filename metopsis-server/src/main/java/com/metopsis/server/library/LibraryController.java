@@ -1,11 +1,11 @@
 package com.metopsis.server.library;
 
-import com.metopsis.api.FolderRequest;
-import com.metopsis.api.LibraryView;
-import com.metopsis.api.PlacementRequest;
-import com.metopsis.api.PlacementView;
-import com.metopsis.api.SourceListingView;
-import com.metopsis.api.SourceView;
+import com.metopsis.server.api.view.FolderRequest;
+import com.metopsis.server.api.view.LibraryView;
+import com.metopsis.server.api.view.PlacementRequest;
+import com.metopsis.server.api.view.PlacementView;
+import com.metopsis.server.api.view.SourceListingView;
+import com.metopsis.server.api.view.SourceView;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;

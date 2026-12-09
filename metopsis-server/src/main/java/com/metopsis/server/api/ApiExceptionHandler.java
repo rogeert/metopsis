@@ -1,15 +1,15 @@
 package com.metopsis.server.api;
 
-import com.metopsis.api.ProblemView;
+import com.metopsis.server.api.view.ProblemView;
 import com.metopsis.core.MetopsisException;
 import com.metopsis.core.probe.ProbeException;
-import com.metopsis.jobs.EngineStoppedException;
-import com.metopsis.jobs.IllegalJobTransitionException;
-import com.metopsis.jobs.JobNotFinishedException;
-import com.metopsis.jobs.JobRejectedException;
-import com.metopsis.jobs.UnknownJobException;
-import com.metopsis.jobs.spec.JobFileException;
-import com.metopsis.library.SourceAccessException;
+import com.metopsis.engine.EngineStoppedException;
+import com.metopsis.engine.IllegalJobTransitionException;
+import com.metopsis.engine.JobNotFinishedException;
+import com.metopsis.engine.JobRejectedException;
+import com.metopsis.engine.UnknownJobException;
+import com.metopsis.engine.jobfile.JobFileException;
+import com.metopsis.server.library.SourceAccessException;
 import com.metopsis.server.library.PlacementException;
 import java.util.List;
 import org.slf4j.Logger;

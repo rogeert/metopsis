@@ -23,52 +23,7 @@
             </dependency>
             <dependency>
                 <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-hls</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-media</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-library</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-jobs</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-jobs-spec</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-jobs-postgres</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-api</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-client</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-ui</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.metopsis</groupId>
-                <artifactId>metopsis-spring-boot-starter</artifactId>
+                <artifactId>metopsis-engine</artifactId>
                 <version>${project.version}</version>
             </dependency>
         </dependencies>

@@ -6,20 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
-import com.metopsis.api.CancellationView;
-import com.metopsis.api.JobState;
-import com.metopsis.api.JobView;
-import com.metopsis.api.LogLineView;
-import com.metopsis.api.PoolView;
-import com.metopsis.api.SubmissionView;
-import com.metopsis.api.ValidationView;
-import com.metopsis.jobs.Job;
-import com.metopsis.jobs.JobEngine;
-import com.metopsis.jobs.JobId;
-import com.metopsis.jobs.JobQuery;
-import com.metopsis.jobs.JobSpec;
-import com.metopsis.jobs.JobStatus;
-import com.metopsis.jobs.task.WriteFileTask;
+import com.metopsis.server.api.view.CancellationView;
+import com.metopsis.server.api.view.JobState;
+import com.metopsis.server.api.view.JobView;
+import com.metopsis.server.api.view.LogLineView;
+import com.metopsis.server.api.view.PoolView;
+import com.metopsis.server.api.view.SubmissionView;
+import com.metopsis.server.api.view.ValidationView;
+import com.metopsis.engine.Job;
+import com.metopsis.engine.JobEngine;
+import com.metopsis.engine.JobId;
+import com.metopsis.engine.JobQuery;
+import com.metopsis.engine.JobSpec;
+import com.metopsis.engine.JobStatus;
+import com.metopsis.engine.task.WriteFileTask;
 import com.metopsis.server.TestSupport;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -107,9 +107,9 @@ class JobsApiTest {
 
     List<LogLineView> log = read(call(get("/api/jobs/{id}/log", id)), new TypeReference<>() {});
     // the engine logs "attempt 1 started" first, then the task logs its command
-    LogLineView command = log.stream().filter(l -> l.logger().equals("com.metopsis.jobs.task.ffmpeg")).findFirst().orElseThrow();
+    LogLineView command = log.stream().filter(l -> l.logger().equals("com.metopsis.engine.task.ffmpeg")).findFirst().orElseThrow();
     assertTrue(command.message().startsWith("ffmpeg -f lavfi -i testsrc2"), command.message());
-    assertEquals("com.metopsis.jobs.engine", log.getFirst().logger());
+    assertEquals("com.metopsis.engine", log.getFirst().logger());
     assertEquals(List.of(), read(call(get("/api/jobs/{id}/log", id).param("after", Long.toString(log.getLast().sequence()))),
         new TypeReference<List<LogLineView>>() {}));
   }

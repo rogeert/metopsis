@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../metopsis-jobs-spec/src/main/resources/com/metopsis/jobs/spec/metopsis-v1.schema.json
+# yaml-language-server: $schema=../../metopsis-engine/src/main/resources/com/metopsis/engine/jobfile/metopsis-v1.schema.json
 #
 # Tracks added to a package that exists: no video is re-encoded. Each job encodes its track beside
 # the others and updates master.m3u8 in place (under a lock, so the two can run at once).

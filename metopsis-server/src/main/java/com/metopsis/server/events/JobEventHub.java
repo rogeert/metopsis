@@ -1,7 +1,7 @@
 package com.metopsis.server.events;
 
-import com.metopsis.api.JobEventView;
-import com.metopsis.jobs.JobEvent;
+import com.metopsis.server.api.view.JobEventView;
+import com.metopsis.engine.JobEvent;
 import com.metopsis.server.api.JobViews;
 import java.time.Duration;
 import java.util.ArrayDeque;

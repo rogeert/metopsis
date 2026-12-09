@@ -13,9 +13,8 @@
     <artifactId>metopsis-cli</artifactId>
     <name>Metopsis :: CLI</name>
     <description>
-        The metopsis command. Local mode today (run, validate, probe); client mode for the server
-        (jobs list/get/cancel/submit/logs) follows with metopsis-server. Built as one runnable jar:
-        java -jar metopsis-cli/target/metopsis.jar --help
+        The metopsis command: runs, validates and probes job files on the engine, in this process.
+        Built as one runnable jar: java -jar metopsis-cli/target/metopsis.jar --help
     </description>
 
     <properties>
@@ -25,12 +24,7 @@
     <dependencies>
         <dependency>
             <groupId>com.metopsis</groupId>
-            <artifactId>metopsis-jobs-spec</artifactId>
-        </dependency>
-        <!-- client mode: metopsis jobs / pools against a server -->
-        <dependency>
-            <groupId>com.metopsis</groupId>
-            <artifactId>metopsis-client</artifactId>
+            <artifactId>metopsis-engine</artifactId>
         </dependency>
         <dependency>
             <groupId>info.picocli</groupId>
@@ -45,6 +39,12 @@
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.metopsis</groupId>
+            <artifactId>metopsis-core</artifactId>
+            <type>test-jar</type>
             <scope>test</scope>
         </dependency>
     </dependencies>

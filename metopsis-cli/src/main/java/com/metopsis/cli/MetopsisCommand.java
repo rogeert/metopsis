@@ -10,7 +10,7 @@ import picocli.CommandLine.Command;
     mixinStandardHelpOptions = true,
     versionProvider = MetopsisCommand.Version.class,
     description = "Media processing with FFmpeg: run job files locally, inspect media, or drive a Metopsis server.",
-    subcommands = {RunCommand.class, ValidateCommand.class, ProbeCommand.class, JobsCommand.class, PoolsCommand.class, ConfigCommand.class},
+    subcommands = {RunCommand.class, ValidateCommand.class, ProbeCommand.class},
     footer = {
       "",
       "Exit codes: 0 ok, 1 jobs failed, 2 invalid input, 3 environment (FFmpeg, files, server, credentials), 130 interrupted.",

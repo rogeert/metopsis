@@ -1,8 +1,8 @@
 package com.metopsis.server.ui;
 
-import com.metopsis.api.UiConfigView;
-import com.metopsis.api.UiOidcView;
-import com.metopsis.jobs.spec.JobFile;
+import com.metopsis.server.api.view.UiConfigView;
+import com.metopsis.server.api.view.UiOidcView;
+import com.metopsis.engine.jobfile.JobFile;
 import com.metopsis.server.MetopsisServerProperties;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;

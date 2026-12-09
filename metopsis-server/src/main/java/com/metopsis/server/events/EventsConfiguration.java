@@ -1,6 +1,6 @@
 package com.metopsis.server.events;
 
-import com.metopsis.jobs.JobEngine;
+import com.metopsis.engine.JobEngine;
 import com.metopsis.server.MetopsisServerProperties;
 import com.metopsis.server.api.JobViews;
 import org.springframework.context.ApplicationListener;

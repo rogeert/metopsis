@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../metopsis-jobs-spec/src/main/resources/com/metopsis/jobs/spec/metopsis-v1.schema.json
+# yaml-language-server: $schema=../../metopsis-engine/src/main/resources/com/metopsis/engine/jobfile/metopsis-v1.schema.json
 #
 # metopsis validate -f examples/jobs/movie.yaml --set in=/media/in --set out=/media/out
 # metopsis run      -f examples/jobs/movie.yaml --set in=/media/in --set out=/media/out --pool nvenc=3

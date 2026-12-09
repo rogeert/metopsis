@@ -4,12 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import com.metopsis.jobs.Job;
-import com.metopsis.jobs.JobEvent;
-import com.metopsis.jobs.JobId;
-import com.metopsis.jobs.JobSpec;
-import com.metopsis.jobs.spec.codec.JsonPayloadCodec;
-import com.metopsis.jobs.task.WriteFileTask;
+import com.metopsis.engine.Job;
+import com.metopsis.engine.JobEvent;
+import com.metopsis.engine.JobId;
+import com.metopsis.engine.JobSpec;
+import com.metopsis.engine.json.JsonPayloadCodec;
+import com.metopsis.engine.task.WriteFileTask;
 import com.metopsis.server.api.JobViews;
 import com.metopsis.server.events.JobEventHub.Item;
 import java.nio.file.Path;

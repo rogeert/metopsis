@@ -1,7 +1,7 @@
 package com.metopsis.server.api;
 
-import com.metopsis.api.JobEventView;
-import com.metopsis.api.Nullable;
+import com.metopsis.server.api.view.JobEventView;
+import com.metopsis.server.api.view.Nullable;
 import io.swagger.v3.core.converter.ModelConverters;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;

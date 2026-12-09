@@ -1,37 +1,37 @@
 package com.metopsis.server.api;
 
-import com.metopsis.api.JobEventView;
-import com.metopsis.api.JobNodeView;
-import com.metopsis.api.JobState;
-import com.metopsis.api.JobView;
-import com.metopsis.api.LogLineView;
-import com.metopsis.api.PlanStepView;
-import com.metopsis.api.PlanView;
-import com.metopsis.api.PoolView;
-import com.metopsis.api.ProgressView;
-import com.metopsis.api.SubmissionView;
-import com.metopsis.api.TaskView;
-import com.metopsis.api.ValidationView;
-import com.metopsis.api.VideoRenditionView;
-import com.metopsis.jobs.Job;
-import com.metopsis.jobs.JobEvent;
-import com.metopsis.jobs.JobGraph;
-import com.metopsis.jobs.JobId;
-import com.metopsis.jobs.JobLogLine;
-import com.metopsis.jobs.JobProgress;
-import com.metopsis.jobs.JobStatus;
-import com.metopsis.jobs.PoolUsage;
-import com.metopsis.jobs.spec.JobFileCompiler;
-import com.metopsis.jobs.spec.codec.EncodedPayload;
-import com.metopsis.jobs.spec.codec.JsonPayloadCodec;
-import com.metopsis.jobs.task.TaskPayload;
-import com.metopsis.media.packaging.AudioRendition;
-import com.metopsis.media.packaging.HlsContent;
-import com.metopsis.media.packaging.HlsPlan;
-import com.metopsis.media.packaging.HlsRequest;
-import com.metopsis.media.packaging.MasterMode;
-import com.metopsis.media.packaging.PackagingStep;
-import com.metopsis.media.packaging.SubtitleRendition;
+import com.metopsis.server.api.view.JobEventView;
+import com.metopsis.server.api.view.JobNodeView;
+import com.metopsis.server.api.view.JobState;
+import com.metopsis.server.api.view.JobView;
+import com.metopsis.server.api.view.LogLineView;
+import com.metopsis.server.api.view.PlanStepView;
+import com.metopsis.server.api.view.PlanView;
+import com.metopsis.server.api.view.PoolView;
+import com.metopsis.server.api.view.ProgressView;
+import com.metopsis.server.api.view.SubmissionView;
+import com.metopsis.server.api.view.TaskView;
+import com.metopsis.server.api.view.ValidationView;
+import com.metopsis.server.api.view.VideoRenditionView;
+import com.metopsis.engine.Job;
+import com.metopsis.engine.JobEvent;
+import com.metopsis.engine.JobGraph;
+import com.metopsis.engine.JobId;
+import com.metopsis.engine.JobLogLine;
+import com.metopsis.engine.JobProgress;
+import com.metopsis.engine.JobStatus;
+import com.metopsis.engine.PoolUsage;
+import com.metopsis.engine.jobfile.JobFileCompiler;
+import com.metopsis.engine.json.EncodedPayload;
+import com.metopsis.engine.json.JsonPayloadCodec;
+import com.metopsis.engine.task.TaskPayload;
+import com.metopsis.core.media.packaging.AudioRendition;
+import com.metopsis.core.media.packaging.HlsContent;
+import com.metopsis.core.media.packaging.HlsPlan;
+import com.metopsis.core.media.packaging.HlsRequest;
+import com.metopsis.core.media.packaging.MasterMode;
+import com.metopsis.core.media.packaging.PackagingStep;
+import com.metopsis.core.media.packaging.SubtitleRendition;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Maps engine objects to the REST contract ({@code com.metopsis.api}). */
+/** Maps engine objects to the REST contract ({@code com.metopsis.server.api.view}). */
 @Component
 public final class JobViews {
 
