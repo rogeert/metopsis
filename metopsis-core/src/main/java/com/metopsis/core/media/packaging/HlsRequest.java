@@ -7,6 +7,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -36,6 +37,8 @@ import java.util.Set;
  * @param master write a new {@code master.m3u8}, or add to the existing one
  * @param tracks how audio-only and subtitles-only requests choose and label their tracks
  * @param picks exactly which tracks a new package takes, by kind (see {@link TrackPicks})
+ * @param encryption AES-128 for the audio and video segments; a merge into an encrypted package
+ *     must use the package's key
  */
 public record HlsRequest(
     Path source,
@@ -50,7 +53,8 @@ public record HlsRequest(
     PackagingStrategy strategy,
     MasterMode master,
     TrackOptions tracks,
-    TrackPicks picks) {
+    TrackPicks picks,
+    Optional<HlsEncryption> encryption) {
 
   public HlsRequest {
     Objects.requireNonNull(source, "source");
@@ -65,6 +69,7 @@ public record HlsRequest(
     Objects.requireNonNull(master, "master");
     Objects.requireNonNull(tracks, "tracks");
     Objects.requireNonNull(picks, "picks");
+    Objects.requireNonNull(encryption, "encryption");
     contents = contents.isEmpty() ? Set.of() : Set.copyOf(EnumSet.copyOf(contents));
     source = source.toAbsolutePath().normalize();
     outputDirectory = outputDirectory.toAbsolutePath().normalize();
@@ -121,7 +126,8 @@ public record HlsRequest(
         PackagingStrategy.SINGLE_PASS,
         MasterMode.WRITE,
         TrackOptions.defaults(),
-        TrackPicks.none());
+        TrackPicks.none(),
+        Optional.empty());
   }
 
   /**
@@ -208,6 +214,11 @@ public record HlsRequest(
     return toBuilder().picks(value).build();
   }
 
+  /** Encrypt the audio and video segments with AES-128. */
+  public HlsRequest withEncryption(HlsEncryption value) {
+    return toBuilder().encryption(Optional.of(value)).build();
+  }
+
   /** A builder holding this request's values, to change several at once. */
   public Builder toBuilder() {
     return new Builder(this);
@@ -228,6 +239,7 @@ public record HlsRequest(
     private MasterMode master;
     private TrackOptions tracks;
     private TrackPicks picks;
+    private Optional<HlsEncryption> encryption;
 
     private Builder(HlsRequest from) {
       this.source = from.source;
@@ -243,6 +255,7 @@ public record HlsRequest(
       this.master = from.master;
       this.tracks = from.tracks;
       this.picks = from.picks;
+      this.encryption = from.encryption;
     }
 
     public Builder source(Path value) {
@@ -310,9 +323,14 @@ public record HlsRequest(
       return this;
     }
 
+    public Builder encryption(Optional<HlsEncryption> value) {
+      this.encryption = value;
+      return this;
+    }
+
     /** @throws IllegalArgumentException when the values do not make a valid HlsRequest */
     public HlsRequest build() {
-      return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
+      return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks, encryption);
     }
   }
 }

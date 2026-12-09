@@ -10,6 +10,9 @@ public final class PlaylistWriter {
     if (playlist.independentSegments()) {
       sb.append("#EXT-X-INDEPENDENT-SEGMENTS\n");
     }
+    for (SessionKey k : playlist.sessionKeys()) {
+      sb.append("#EXT-X-SESSION-KEY:").append(attributes(k)).append('\n');
+    }
     if (!playlist.renditions().isEmpty()) {
       sb.append('\n');
     }
@@ -55,6 +58,12 @@ public final class PlaylistWriter {
     }
     r.channels().ifPresent(c -> a.quoted("CHANNELS", Integer.toString(c)));
     return a.quoted("URI", r.uri());
+  }
+
+  private static AttributeList.Builder attributes(SessionKey k) {
+    AttributeList.Builder a = new AttributeList.Builder().plain("METHOD", k.method()).quoted("URI", k.uri());
+    k.iv().ifPresent(iv -> a.plain("IV", iv));
+    return a.quoted("KEYFORMAT", k.keyFormat());
   }
 
   private static AttributeList.Builder attributes(VariantStream v) {

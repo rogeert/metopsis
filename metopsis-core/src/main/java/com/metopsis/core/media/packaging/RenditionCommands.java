@@ -94,15 +94,24 @@ final class RenditionCommands {
 
   // ---- outputs ---------------------------------------------------------------------------------
 
+  /**
+   * The folder FFmpeg writes a rendition into: its own, or, when the package is encrypted, the
+   * clear folder inside it that {@link SegmentEncryptor} encrypts from (FFmpeg 8 cannot encrypt
+   * fMP4).
+   */
+  Path writeDir(Path renditionDir) {
+    return request.encryption().isPresent() ? renditionDir.resolve(PackageLayout.CLEAR_FOLDER) : renditionDir;
+  }
+
   /** The HLS output of one video rendition, fed by filter label {@code label}. */
   Output videoOutput(VideoRendition v, String label) {
-    Path dir = layout.dir(v);
+    Path dir = writeDir(layout.dir(v));
     return hls(videoEncoding(Output.to(dir.resolve(PackageLayout.MEDIA_PLAYLIST)).mapLabel(label), v), dir);
   }
 
   /** The HLS output of one audio track, taken straight from the input. */
   Output audioOutput(AudioRendition a) {
-    Path dir = layout.dir(a);
+    Path dir = writeDir(layout.dir(a));
     Output output = Output.to(dir.resolve(PackageLayout.MEDIA_PLAYLIST)).map(StreamSpecifier.stream(0, a.streamIndex()));
     AudioSettings audio = request.audio();
     return hls(

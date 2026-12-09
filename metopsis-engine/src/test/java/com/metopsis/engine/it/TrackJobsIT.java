@@ -46,13 +46,64 @@ class TrackJobsIT {
   private static void run(Path dir, String yaml) throws Exception {
     JobFile file = JobFileParser.relativeTo(dir).parse(yaml, "tracks.yaml");
     JobFileCompiler.Compilation compilation =
-        JobFileCompiler.using(TestMedia.ffprobe()).checking(TestMedia.binary().capabilities()).compile(file);
+        JobFileCompiler.using(TestMedia.ffprobe())
+            .checking(TestMedia.binary().capabilities())
+            .keyStore(dir.resolve("keys"))
+            .compile(file);
     try (JobEngine engine = engine()) {
       List<Job> done = new ArrayList<>();
       for (Job j : engine.submit(compilation.graph())) {
         done.add(engine.whenDone(j.id()).get(120, TimeUnit.SECONDS));
       }
       done.forEach(j -> assertEquals(JobStatus.SUCCEEDED, j.status(), j.spec().name() + ": " + j.error()));
+    }
+  }
+
+  @Test
+  void aDubAddedToAnEncryptedPackageIsEncryptedWithTheSameKey() throws Exception {
+    Path dir = Files.createDirectories(TestMedia.workDir().resolve("tracks-encrypted"));
+    TestMedia.ffmpeg()
+        .run(
+            FFmpegCommand.create()
+                .global(g -> g.withOverwrite(true))
+                .input(Input.lavfi("sine=frequency=330:sample_rate=48000:duration=6"))
+                .output(Output.to(dir.resolve("dub.ac3")).audioCodec("ac3").audioChannels(2)))
+        .orThrow();
+    Files.copy(TestMedia.sample(), dir.resolve("movie.mp4"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    run(
+        dir,
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: movie
+            task: { type: hls, input: movie.mp4, output: out, ladder: [360p], hardware: { type: cpu, speed: fast }, segmentDuration: 2s, encryption: aes-128 }
+          - id: dub
+            dependsOn: [movie]
+            task: { type: hls-audio, input: dub.ac3, output: out, language: fra, segmentDuration: 2s }
+        """);
+
+    Path out = dir.resolve("out");
+    MasterPlaylist master = PlaylistParser.parseMaster(Files.readString(out.resolve("master.m3u8")));
+    String keyUri = master.sessionKeys().getFirst().uri();
+    assertTrue(master.renditions().stream().anyMatch(r -> r.uri().equals("audio/fr/playlist.m3u8")), master.toString());
+    Path key = dir.resolve("keys").resolve(keyUri.substring("metopsis-key:".length()) + ".key");
+    assertEquals(16, Files.size(key));
+    for (String rendition : List.of("video/360p", "audio/fr")) {
+      Path folder = out.resolve(rendition);
+      assertFalse(Files.exists(folder.resolve(".clear")), rendition);
+      String playlist = Files.readString(folder.resolve("playlist.m3u8"));
+      assertTrue(playlist.contains("#EXT-X-KEY:METHOD=AES-128,URI=\"" + keyUri + "\""), rendition + ": " + playlist);
+      // decodable with the package's key, given to FFmpeg as a local file
+      Files.copy(key, folder.resolve("local.key"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      Files.writeString(folder.resolve("local.m3u8"), playlist.replace(keyUri, "local.key"));
+      TestMedia.ffmpeg()
+          .run(
+              FFmpegCommand.create()
+                  .global(g -> g.withOverwrite(true))
+                  .input(Input.of(folder.resolve("local.m3u8")).option("-allowed_extensions", "ALL"))
+                  .output(Output.to(Path.of("-")).format("null")))
+          .orThrow();
     }
   }
 

@@ -23,6 +23,8 @@ final class PackageLayout {
   static final String SEGMENT_PATTERN = "segment_%05d.";
   static final String AUDIO_GROUP = "audio";
   static final String SUBTITLE_GROUP = "subs";
+  /** Where FFmpeg writes an encrypted package's rendition in the clear ({@link SegmentEncryptor}). */
+  static final String CLEAR_FOLDER = ".clear";
 
   private final Path root;
 

@@ -51,7 +51,8 @@ public record MasterUpdate(Rendition rendition, List<String> codecs, long bandwi
     Rendition added = joining(master, group);
     List<VariantStream> variants = master.variants().stream().map(v -> referencing(v, group)).toList();
     return new MasterPlaylist(
-        Math.max(master.version(), minVersion), master.independentSegments(), renditionsWith(master, added), variants);
+        Math.max(master.version(), minVersion), master.independentSegments(), renditionsWith(master, added), variants,
+        master.sessionKeys());
   }
 
   /**

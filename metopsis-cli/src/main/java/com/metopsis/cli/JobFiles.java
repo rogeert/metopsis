@@ -27,12 +27,15 @@ final class JobFiles {
 
   private JobFiles() {}
 
-  static Loaded load(Path file, Map<String, String> variables, Environment env, PrintStream err)
+  static Loaded load(Path file, Map<String, String> variables, Optional<Path> keyStore, Environment env, PrintStream err)
       throws InterruptedException {
     try {
       JobFile parsed = JobFileParser.parseFile(file, variables);
-      JobFileCompiler.Compilation compiled =
-          JobFileCompiler.using(env.ffprobe()).checking(env.binary().capabilities()).compile(parsed);
+      JobFileCompiler compiler = JobFileCompiler.using(env.ffprobe()).checking(env.binary().capabilities());
+      if (keyStore.isPresent()) {
+        compiler = compiler.keyStore(keyStore.get());
+      }
+      JobFileCompiler.Compilation compiled = compiler.compile(parsed);
       return new Loaded(Optional.of(compiled), ExitCodes.OK);
     } catch (NoSuchFileException e) {
       err.println("metopsis: no such file: " + file);

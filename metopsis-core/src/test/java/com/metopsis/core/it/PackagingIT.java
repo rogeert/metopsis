@@ -12,6 +12,8 @@ import com.metopsis.core.command.StreamSpecifier;
 import com.metopsis.core.probe.ProbeResult;
 import com.metopsis.core.media.EncoderSpeed;
 import com.metopsis.core.media.hardware.Cpu;
+import com.metopsis.core.execution.ExecutionResult;
+import com.metopsis.core.media.packaging.HlsEncryption;
 import com.metopsis.core.media.packaging.HlsPackager;
 import com.metopsis.core.media.packaging.HlsPlan;
 import com.metopsis.core.media.packaging.HlsPlanner;
@@ -21,6 +23,7 @@ import com.metopsis.core.media.packaging.PackagingStep;
 import com.metopsis.core.media.packaging.PackagingStrategy;
 import com.metopsis.core.media.packaging.SegmentFormat;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -30,6 +33,9 @@ import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.crypto.Cipher;
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 
 class PackagingIT {
@@ -165,6 +171,60 @@ class PackagingIT {
       assertTrue(Files.exists(dir.resolve("segment_00000.ts")), rendition);
       assertFalse(Files.exists(dir.resolve("init.mp4")), rendition);
     }
+  }
+
+  @Test
+  void anEncryptedPackageHasNoClearMediaAndPlaysWithItsKey() throws Exception {
+    Path out = TestMedia.workDir().resolve("hls-encrypted");
+    HlsEncryption encryption = HlsEncryption.aes128(TestMedia.workDir().resolve("keys"));
+    ProbeResult probe = TestMedia.ffprobe().probe(multiTrackSource());
+    HlsPlan plan =
+        HlsPlanner.plan(
+            probe,
+            HlsRequest.of(multiTrackSource(), out)
+                .withHardware(new Cpu(EncoderSpeed.FAST))
+                .withSegmentDuration(Duration.ofSeconds(4))
+                .withEncryption(encryption));
+    HlsPackager.of(TestMedia.ffmpeg()).run(plan);
+
+    String master = Files.readString(out.resolve("master.m3u8"));
+    assertTrue(master.contains("#EXT-X-SESSION-KEY:METHOD=AES-128,URI=\"" + encryption.keyUri() + "\"\n"), master);
+    try (Stream<Path> files = Files.walk(out)) {
+      assertEquals(List.of(), files.map(f -> f.getFileName().toString()).filter(n -> n.startsWith(".") && !n.equals(".master.m3u8.lock")).toList(),
+          "no clear folders or temporary files left");
+    }
+    for (String rendition : List.of("video/720p", "video/360p", "audio/it", "audio/en")) {
+      Path dir = out.resolve(rendition);
+      String playlist = Files.readString(dir.resolve("playlist.m3u8"));
+      assertTrue(playlist.contains("#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"" + encryption.keyUri() + "\"\n"), playlist);
+      assertEquals("ftyp", boxType(Files.readAllBytes(dir.resolve("init.mp4"))), rendition + ": the init segment stays clear");
+      byte[] segment = Files.readAllBytes(dir.resolve("segment_00001.m4s"));
+      assertFalse(Set.of("moof", "styp", "sidx").contains(boxType(segment)), rendition + " is not encrypted");
+      Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+      byte[] iv = new byte[16];
+      iv[15] = 1;
+      cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(Files.readAllBytes(encryption.keyFile()), "AES"), new IvParameterSpec(iv));
+      assertTrue(Set.of("moof", "styp").contains(boxType(cipher.doFinal(segment))), rendition + " decrypts to an fMP4 fragment");
+    }
+    assertFalse(Files.readString(out.resolve("sub/it/playlist.m3u8")).contains("EXT-X-KEY"), "subtitles stay clear");
+
+    // a player that is given the key decodes it: point the key URI at a local copy of the key
+    Path dir = out.resolve("video/360p");
+    Files.copy(encryption.keyFile(), dir.resolve("local.key"));
+    Files.writeString(dir.resolve("local.m3u8"), Files.readString(dir.resolve("playlist.m3u8")).replace(encryption.keyUri(), "local.key"));
+    ExecutionResult decoded =
+        TestMedia.ffmpeg()
+            .run(
+                FFmpegCommand.create()
+                    .global(g -> g.withOverwrite(true))
+                    .input(Input.of(dir.resolve("local.m3u8")).option("-allowed_extensions", "ALL"))
+                    .output(Output.to(Path.of("-")).map(StreamSpecifier.input(0)).format("null")));
+    assertTrue(decoded.isSuccess(), decoded.toString());
+  }
+
+  /** The type of the first ISO BMFF box. */
+  private static String boxType(byte[] data) {
+    return new String(data, 4, 4, StandardCharsets.ISO_8859_1);
   }
 
   /** Every rendition must cut segments at the same timestamps, or ABR switching glitches. */

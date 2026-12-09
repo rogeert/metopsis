@@ -9,6 +9,7 @@ import com.metopsis.core.media.ladder.LadderPlanner;
 import com.metopsis.core.media.ladder.VideoRendition;
 import com.metopsis.core.probe.ProbeResult;
 import com.metopsis.core.probe.VideoStream;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +25,11 @@ import java.util.Optional;
  * the master playlist ({@link MasterMode}, {@link MasterComposer}).
  */
 public final class HlsPlanner {
+
+  /** The id of the {@link PackagingStep.WriteKey} step of an encrypted plan. */
+  public static final String KEY_STEP = "key";
+  /** The id of the {@link PackagingStep.EncryptSegments} step of an encrypted plan. */
+  public static final String ENCRYPT_STEP = "encrypt";
 
   private HlsPlanner() {}
 
@@ -59,7 +65,15 @@ public final class HlsPlanner {
     RenditionCommands commands = new RenditionCommands(request, layout, source, preprocess, duration);
     List<PackagingStep> steps = new ArrayList<>();
     if (renditions.hasMedia()) {
-      steps.addAll(EncodingStrategy.of(request.strategy()).steps(commands, video, audio));
+      List<PackagingStep> encodes = EncodingStrategy.of(request.strategy()).steps(commands, video, audio);
+      if (request.encryption().isPresent()) {
+        steps.add(keyStep(request));
+        encodes = encodes.stream().map(HlsPlanner::afterKey).toList();
+        steps.addAll(encodes);
+        steps.add(encryptStep(request, layout, renditions, encodes));
+      } else {
+        steps.addAll(encodes);
+      }
     }
     subtitles.forEach(s -> steps.addAll(commands.subtitleSteps(s)));
     List<String> everything = steps.stream().map(PackagingStep::id).toList();
@@ -67,6 +81,33 @@ public final class HlsPlanner {
     steps.add(master);
     Optional<MasterPlaylist> written = master instanceof PackagingStep.WriteMaster w ? Optional.of(w.playlist()) : Optional.empty();
     return new HlsPlan(request, source, duration, video, audio, subtitles, written, requirements, steps, warnings);
+  }
+
+  private static PackagingStep keyStep(HlsRequest request) {
+    HlsEncryption encryption = request.encryption().orElseThrow();
+    boolean existing = request.master() == MasterMode.MERGE;
+    String description = (existing ? "Check the package's key " : "Make the content key ") + encryption.kid();
+    return new PackagingStep.WriteKey(KEY_STEP, description, encryption, existing, List.of());
+  }
+
+  private static PackagingStep encryptStep(HlsRequest request, PackageLayout layout, Renditions renditions, List<PackagingStep> encodes) {
+    List<Path> dirs = new ArrayList<>();
+    renditions.video().forEach(v -> dirs.add(layout.dir(v)));
+    renditions.audio().forEach(a -> dirs.add(layout.dir(a)));
+    List<String> after = new ArrayList<>(List.of(KEY_STEP));
+    encodes.forEach(e -> after.add(e.id()));
+    return new PackagingStep.EncryptSegments(
+        ENCRYPT_STEP, "Encrypt " + dirs.size() + (dirs.size() == 1 ? " rendition" : " renditions") + " with AES-128",
+        request.encryption().orElseThrow(), dirs, after);
+  }
+
+  private static PackagingStep afterKey(PackagingStep step) {
+    if (!(step instanceof PackagingStep.Encode e)) {
+      return step;
+    }
+    List<String> after = new ArrayList<>(e.dependsOn());
+    after.add(KEY_STEP);
+    return new PackagingStep.Encode(e.id(), e.description(), e.kind(), e.command(), e.directories(), e.mediaDuration(), after);
   }
 
   /**

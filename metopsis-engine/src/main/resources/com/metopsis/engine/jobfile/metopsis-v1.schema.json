@@ -183,6 +183,7 @@
         "strategy": { "enum": ["single-pass", "per-rendition"] },
         "segmentDuration": { "$ref": "#/$defs/duration" },
         "segmentFormat": { "enum": ["fmp4", "cmaf", "mpeg-ts", "ts"] },
+        "encryption": { "enum": ["aes-128", "none"], "description": "aes-128: encrypt audio and video segments; the key goes to the server's key store, never next to the package. Tracks added later use the same key" },
         "audio": {
           "oneOf": [
             { "type": "boolean", "description": "false: a package without audio" },

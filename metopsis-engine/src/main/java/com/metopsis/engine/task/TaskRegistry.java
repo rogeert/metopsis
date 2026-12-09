@@ -17,13 +17,18 @@ public final class TaskRegistry {
     return new TaskRegistry();
   }
 
-  /** {@link FFmpegTask}, {@link WriteFileTask}, {@link WriteMasterTask} and {@link UpdateMasterTask} handlers. */
+  /**
+   * {@link FFmpegTask}, {@link WriteFileTask}, {@link WriteMasterTask}, {@link UpdateMasterTask},
+   * {@link WriteKeyTask} and {@link EncryptSegmentsTask} handlers.
+   */
   public static TaskRegistry withBuiltIns(FFmpeg ffmpeg) {
     return new TaskRegistry()
         .register(new FFmpegTaskHandler(ffmpeg))
         .register(new WriteFileTaskHandler())
         .register(new WriteMasterTaskHandler())
-        .register(new UpdateMasterTaskHandler());
+        .register(new UpdateMasterTaskHandler())
+        .register(new WriteKeyTaskHandler())
+        .register(new EncryptSegmentsTaskHandler());
   }
 
   public <P extends TaskPayload> TaskRegistry register(TaskHandler<P> handler) {

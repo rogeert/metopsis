@@ -4,12 +4,14 @@ import com.metopsis.core.Capabilities;
 import com.metopsis.core.FFprobe;
 import com.metopsis.core.MetopsisException;
 import com.metopsis.core.media.MediaPlanningException;
+import com.metopsis.core.media.packaging.HlsEncryption;
 import com.metopsis.core.media.packaging.HlsPlan;
 import com.metopsis.core.media.packaging.PackagingStep;
 import com.metopsis.engine.JobGraph;
 import com.metopsis.engine.JobId;
 import com.metopsis.engine.jobfile.JobFile.JobDefinition;
 import com.metopsis.engine.jobfile.JobFile.TaskDefinition;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -47,11 +49,13 @@ public final class JobFileCompiler {
   private final TaskCompiler.Prober prober;
   private final Optional<Capabilities> capabilities;
   private final JobRefResolver resolver;
+  private final Optional<Path> keyStore;
 
-  private JobFileCompiler(TaskCompiler.Prober prober, Optional<Capabilities> capabilities, JobRefResolver resolver) {
+  private JobFileCompiler(TaskCompiler.Prober prober, Optional<Capabilities> capabilities, JobRefResolver resolver, Optional<Path> keyStore) {
     this.prober = Objects.requireNonNull(prober);
     this.capabilities = capabilities;
     this.resolver = Objects.requireNonNull(resolver);
+    this.keyStore = Objects.requireNonNull(keyStore);
   }
 
   public static JobFileCompiler using(FFprobe ffprobe) {
@@ -61,17 +65,25 @@ public final class JobFileCompiler {
 
   /** Probes with {@code prober} (tests). */
   static JobFileCompiler using(TaskCompiler.Prober prober) {
-    return new JobFileCompiler(prober, Optional.empty(), JobRefResolver.none());
+    return new JobFileCompiler(prober, Optional.empty(), JobRefResolver.none(), Optional.empty());
   }
 
   /** Also checks every plan against the FFmpeg build. */
   public JobFileCompiler checking(Capabilities value) {
-    return new JobFileCompiler(prober, Optional.of(value), resolver);
+    return new JobFileCompiler(prober, Optional.of(value), resolver, keyStore);
   }
 
   /** Finds the jobs of earlier batches the file's {@code after:} entries name (an engine's jobs). */
   public JobFileCompiler resolving(JobRefResolver value) {
-    return new JobFileCompiler(prober, capabilities, value);
+    return new JobFileCompiler(prober, capabilities, value, keyStore);
+  }
+
+  /**
+   * Where the content keys of encrypted packages go ({@code encryption: aes-128}). It must not be
+   * inside a folder that is served: the key would be downloadable next to the segments it opens.
+   */
+  public JobFileCompiler keyStore(Path value) {
+    return new JobFileCompiler(prober, capabilities, resolver, Optional.of(value.toAbsolutePath().normalize()));
   }
 
   /**
@@ -92,7 +104,21 @@ public final class JobFileCompiler {
     List<Problem> problems = new ArrayList<>();
     Map<String, HlsPlan> plans = new LinkedHashMap<>();
     GraphAssembly assembly = new GraphAssembly();
-    TaskCompiler.Context context = new TaskCompiler.Context(prober, capabilities);
+    Map<Path, HlsEncryption> packageKeys = new HashMap<>();
+    for (JobDefinition job : file.jobs()) {
+      if (job.task() instanceof TaskDefinition.Hls h && h.encrypted()) {
+        if (keyStore.isEmpty()) {
+          problems.add(new Problem("jobs[" + job.id() + "].task.encryption",
+              "needs a key store, outside the served folder: metopsis.server.playback.key-store on the server, --key-store with the CLI"));
+        } else {
+          packageKeys.put(h.output().toAbsolutePath().normalize(), HlsEncryption.aes128(keyStore.get()));
+        }
+      }
+    }
+    if (!problems.isEmpty()) {
+      throw new JobFileException(problems);
+    }
+    TaskCompiler.Context context = new TaskCompiler.Context(prober, capabilities, keyStore, packageKeys);
     var hls = new TaskCompiler.HlsCompiler(context);
     var hlsTracks = new TaskCompiler.HlsTracksCompiler(context);
     var ffmpeg = new TaskCompiler.FfmpegCompiler();

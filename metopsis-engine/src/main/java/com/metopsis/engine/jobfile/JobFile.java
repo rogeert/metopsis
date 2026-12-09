@@ -200,6 +200,7 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
      * @param contents what the package holds: video (the ladder), audio, subtitles. Without video it
      *     is an audio-only package
      * @param picks the tracks of each kind it takes, when the file names them ({@code tracks: [1, 3]})
+     * @param encrypted AES-128 for the audio and video segments, the key in the compiler's key store
      */
     record Hls(
         Path input,
@@ -212,7 +213,8 @@ public record JobFile(Optional<String> group, Defaults defaults, List<JobDefinit
         SegmentFormat segmentFormat,
         AudioSettings audio,
         Set<HlsContent> contents,
-        TrackPicks picks)
+        TrackPicks picks,
+        boolean encrypted)
         implements TaskDefinition {
       public Hls {
         contents = Set.copyOf(contents);

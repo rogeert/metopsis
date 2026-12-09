@@ -9,12 +9,19 @@ import com.metopsis.core.command.StreamSpecifier;
 import com.metopsis.core.filter.FilterChain;
 import com.metopsis.core.filter.Filters;
 import com.metopsis.core.media.extract.StreamExtraction;
+import com.metopsis.core.hls.MasterPlaylist;
+import com.metopsis.core.hls.PlaylistParser;
+import com.metopsis.core.hls.SessionKey;
+import com.metopsis.core.media.MediaPlanningException;
+import com.metopsis.core.media.packaging.HlsContent;
+import com.metopsis.core.media.packaging.HlsEncryption;
 import com.metopsis.core.media.packaging.HlsPlan;
 import com.metopsis.core.media.packaging.HlsPlanner;
 import com.metopsis.core.media.packaging.HlsRequest;
 import com.metopsis.core.probe.ProbeResult;
 import com.metopsis.engine.jobfile.JobFile.TaskDefinition;
 import com.metopsis.engine.task.FFmpegTask;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Compiles the task of one type (strategy): an HLS task into a plan, expanded later into one job
@@ -56,11 +64,58 @@ sealed interface TaskCompiler<T extends TaskDefinition>
     ProbeResult probe(Path file) throws InterruptedException;
   }
 
-  /** What the compilers share: how to probe, and the FFmpeg build to check plans against. */
-  record Context(Prober prober, Optional<Capabilities> capabilities) {
+  /**
+   * What the compilers share: how to probe, the FFmpeg build to check plans against, and the keys
+   * of encrypted packages.
+   *
+   * @param keyStore where content keys go; encryption is refused without one
+   * @param packageKeys the key of each encrypted package an {@code hls} job of the file makes, by
+   *     output folder, so a track added to it in the same file encrypts with that key
+   */
+  record Context(Prober prober, Optional<Capabilities> capabilities, Optional<Path> keyStore, Map<Path, HlsEncryption> packageKeys) {
     public Context {
       Objects.requireNonNull(prober);
       Objects.requireNonNull(capabilities);
+      Objects.requireNonNull(keyStore);
+      packageKeys = Map.copyOf(packageKeys);
+    }
+
+    Path requireKeyStore() {
+      return keyStore.orElseThrow(
+          () -> new MediaPlanningException(
+              "encryption needs a key store, outside the served folder: metopsis.server.playback.key-store on the server,"
+                  + " --key-store with the CLI"));
+    }
+
+    /**
+     * The key of the package in {@code output}: the one its {@code hls} job in this file makes, else
+     * the one its master on disk names ({@code EXT-X-SESSION-KEY}); none for a clear package.
+     */
+    Optional<HlsEncryption> packageKey(Path output) {
+      Path dir = output.toAbsolutePath().normalize();
+      HlsEncryption planned = packageKeys.get(dir);
+      if (planned != null) {
+        return Optional.of(planned);
+      }
+      Path master = dir.resolve(HlsPlan.MASTER_PLAYLIST);
+      if (!Files.isRegularFile(master)) {
+        return Optional.empty();
+      }
+      MasterPlaylist onDisk;
+      try {
+        onDisk = PlaylistParser.parseMaster(Files.readString(master));
+      } catch (IOException | IllegalArgumentException e) {
+        // the track check reports an unreadable master
+        return Optional.empty();
+      }
+      for (SessionKey key : onDisk.sessionKeys()) {
+        Optional<UUID> kid = HlsEncryption.kidOf(key.uri());
+        if (kid.isPresent()) {
+          return Optional.of(new HlsEncryption(kid.get(), requireKeyStore()));
+        }
+        throw new MediaPlanningException("the package at " + dir + " is encrypted with a key Metopsis does not manage (" + key.uri() + ")");
+      }
+      return Optional.empty();
     }
 
     HlsPlan plan(Path input, HlsRequest request) throws InterruptedException {
@@ -88,6 +143,7 @@ sealed interface TaskCompiler<T extends TaskDefinition>
               .audio(hls.audio())
               .contents(hls.contents())
               .picks(hls.picks())
+              .encryption(hls.encrypted() ? Optional.of(context.packageKeys().get(hls.output().toAbsolutePath().normalize())) : Optional.empty())
               .build();
       return new Compiled.Planned(context.plan(hls.input(), request));
     }
@@ -103,6 +159,8 @@ sealed interface TaskCompiler<T extends TaskDefinition>
               .segmentFormat(tracks.segmentFormat())
               .audio(tracks.audio())
               .tracks(tracks.tracks())
+              // audio joins the package's encryption; subtitles stay clear
+              .encryption(tracks.content() == HlsContent.AUDIO ? context.packageKey(tracks.output()) : Optional.empty())
               .build();
       return new Compiled.Planned(context.plan(tracks.input(), request));
     }

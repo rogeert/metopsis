@@ -35,7 +35,7 @@ sealed interface EncodingStrategy {
       List<Path> dirs = new ArrayList<>();
       for (AudioRendition a : audio) {
         command = command.output(commands.audioOutput(a));
-        dirs.add(commands.layout().dir(a));
+        dirs.add(commands.writeDir(commands.layout().dir(a)));
       }
       return new PackagingStep.Encode(
           "encode", "Encode " + audio.size() + " audio " + (audio.size() == 1 ? "rendition" : "renditions") + " in one pass",
@@ -47,11 +47,11 @@ sealed interface EncodingStrategy {
       List<Path> dirs = new ArrayList<>();
       for (int i = 0; i < video.size(); i++) {
         command = command.output(commands.videoOutput(video.get(i), "v" + i));
-        dirs.add(commands.layout().dir(video.get(i)));
+        dirs.add(commands.writeDir(commands.layout().dir(video.get(i))));
       }
       for (AudioRendition a : audio) {
         command = command.output(commands.audioOutput(a));
-        dirs.add(commands.layout().dir(a));
+        dirs.add(commands.writeDir(commands.layout().dir(a)));
       }
       return new PackagingStep.Encode(
           "encode", "Encode " + video.size() + " video and " + audio.size() + " audio renditions in one pass",
@@ -94,13 +94,13 @@ sealed interface EncodingStrategy {
         steps.add(
             new PackagingStep.Encode(
                 "video-" + v.name(), "Encode video " + v.width() + "x" + v.height() + " @ " + v.bitrateKbps() + " kbps",
-                PackagingStep.Kind.VIDEO, command, List.of(commands.layout().dir(v)), commands.duration(), List.of()));
+                PackagingStep.Kind.VIDEO, command, List.of(commands.writeDir(commands.layout().dir(v))), commands.duration(), List.of()));
       }
       for (AudioRendition a : audio) {
         steps.add(
             new PackagingStep.Encode(
                 "audio-" + a.name(), "Encode audio " + a.displayName(), PackagingStep.Kind.AUDIO,
-                commands.plainCommand().output(commands.audioOutput(a)), List.of(commands.layout().dir(a)), commands.duration(), List.of()));
+                commands.plainCommand().output(commands.audioOutput(a)), List.of(commands.writeDir(commands.layout().dir(a))), commands.duration(), List.of()));
       }
       return steps;
     }

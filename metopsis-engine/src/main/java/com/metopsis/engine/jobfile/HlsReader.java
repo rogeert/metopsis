@@ -28,7 +28,7 @@ final class HlsReader implements TaskReader {
   public Optional<TaskDefinition> read(YamlNode task, FilePaths paths) {
     YamlNode t =
         task.allowOnly("type", "input", "output", "video", "ladder", "codec", "hardware", "strategy",
-            "segmentDuration", "segmentFormat", "audio", "subtitles");
+            "segmentDuration", "segmentFormat", "audio", "subtitles", "encryption");
     Optional<Path> input = t.requiredString("input").map(paths::resolve);
     Optional<Path> output = t.requiredString("output").map(paths::resolve);
     Ladder ladder = HlsValues.ladder(t).orElse(Ladder.standard());
@@ -57,11 +57,25 @@ final class HlsReader implements TaskReader {
     if (format == SegmentFormat.MPEG_TS && codec != VideoCodec.H264 && kinds.contains(HlsContent.VIDEO)) {
       t.problems().add(t.path("segmentFormat"), codec + " in HLS requires fmp4 segments");
     }
+    boolean encrypted = encryption(t);
     if (input.isEmpty() || output.isEmpty() || kinds.isEmpty()) {
       return Optional.empty();
     }
     return Optional.of(new TaskDefinition.Hls(
-        input.get(), output.get(), ladder, codec, hardware, strategy, segment, format, contents.audio, kinds, contents.picks));
+        input.get(), output.get(), ladder, codec, hardware, strategy, segment, format, contents.audio, kinds, contents.picks, encrypted));
+  }
+
+  /** {@code encryption}: {@code aes-128}, or {@code none} (the default). */
+  private static boolean encryption(YamlNode t) {
+    Optional<String> value = t.string("encryption");
+    if (value.isEmpty() || value.get().equals("none")) {
+      return false;
+    }
+    if (!value.get().equals("aes-128")) {
+      t.problems().add(t.path("encryption"), "aes-128 or none");
+      return false;
+    }
+    return true;
   }
 
   /** What the three keys add up to. */

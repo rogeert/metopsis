@@ -5,6 +5,7 @@ import java.io.PrintStream;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -39,6 +40,12 @@ final class RunCommand implements Callable<Integer> {
   @Option(names = {"-q", "--quiet"}, description = "Only print failures and the summary")
   boolean quiet;
 
+  @Option(
+      names = "--key-store",
+      paramLabel = "DIR",
+      description = "Where content keys of encrypted packages (encryption: aes-128) go; keep it outside any served folder")
+  Path keyStore;
+
   @Option(names = {"-v", "--verbose"}, description = "Debug logging")
   boolean verbose;
 
@@ -54,7 +61,7 @@ final class RunCommand implements Callable<Integer> {
       err.println("metopsis: " + e.getMessage());
       return ExitCodes.ENVIRONMENT;
     }
-    JobFiles.Loaded loaded = JobFiles.load(file, variables, env, err);
+    JobFiles.Loaded loaded = JobFiles.load(file, variables, Optional.ofNullable(keyStore), env, err);
     if (loaded.compilation().isEmpty()) {
       return loaded.exitCode();
     }

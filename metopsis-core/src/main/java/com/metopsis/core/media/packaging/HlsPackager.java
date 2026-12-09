@@ -62,6 +62,8 @@ public final class HlsPackager {
             MasterPlaylistFiles.replace(master.id(), master.path(), PlaylistWriter.write(master.playlist()));
         case PackagingStep.WriteFile write -> write(write);
         case PackagingStep.UpdateMaster update -> MasterPlaylistFiles.update(update.id(), update.path(), update.updates());
+        case PackagingStep.WriteKey key -> writeKey(key);
+        case PackagingStep.EncryptSegments encrypt -> encrypt(encrypt);
       }
       done.add(step.id());
       listener.stepFinished(step);
@@ -89,6 +91,26 @@ public final class HlsPackager {
                 .onProgress(progress -> listener.progress(step, progress)));
     if (!result.isSuccess()) {
       throw new PackagingException(step.id(), result);
+    }
+  }
+
+  private static void writeKey(PackagingStep.WriteKey step) {
+    try {
+      if (step.existing()) {
+        ContentKeys.requireExisting(step.encryption());
+      } else {
+        ContentKeys.ensure(step.encryption());
+      }
+    } catch (IOException e) {
+      throw new PackagingException(step.id(), e.getMessage(), e);
+    }
+  }
+
+  private static void encrypt(PackagingStep.EncryptSegments step) {
+    try {
+      SegmentEncryptor.encrypt(step.encryption(), step.directories());
+    } catch (IOException e) {
+      throw new PackagingException(step.id(), e.getMessage(), e);
     }
   }
 

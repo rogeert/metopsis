@@ -16,6 +16,7 @@ final class MasterPlaylistReader {
 
   private static final Set<String> MEDIA_ATTRIBUTES =
       Set.of("TYPE", "GROUP-ID", "NAME", "LANGUAGE", "DEFAULT", "AUTOSELECT", "FORCED", "CHANNELS", "URI");
+  private static final Set<String> SESSION_KEY_ATTRIBUTES = Set.of("METHOD", "URI", "IV", "KEYFORMAT");
   private static final Set<String> VARIANT_ATTRIBUTES =
       Set.of("BANDWIDTH", "AVERAGE-BANDWIDTH", "CODECS", "RESOLUTION", "FRAME-RATE", "AUDIO", "SUBTITLES");
 
@@ -31,6 +32,7 @@ final class MasterPlaylistReader {
           "#EXT-X-INDEPENDENT-SEGMENTS", line -> this.independent = true,
           "#EXT-X-MEDIA", this::media,
           "#EXT-X-STREAM-INF", this::streamInf,
+          "#EXT-X-SESSION-KEY", this::sessionKey,
           "#EXTINF", MasterPlaylistReader::mediaPlaylistTag,
           "#EXT-X-TARGETDURATION", MasterPlaylistReader::mediaPlaylistTag,
           "#EXT-X-MEDIA-SEQUENCE", MasterPlaylistReader::mediaPlaylistTag);
@@ -39,6 +41,7 @@ final class MasterPlaylistReader {
   private boolean independent;
   private final List<Rendition> renditions = new ArrayList<>();
   private final List<VariantStream> variants = new ArrayList<>();
+  private final List<SessionKey> sessionKeys = new ArrayList<>();
   /** An {@code EXT-X-STREAM-INF} waiting for its URI line. */
   private AttributeList pendingVariant;
 
@@ -52,7 +55,7 @@ final class MasterPlaylistReader {
       throw new PlaylistParseException(pendingVariant.line(), "the variant has no URI");
     }
     try {
-      return new MasterPlaylist(version, independent, renditions, variants);
+      return new MasterPlaylist(version, independent, renditions, variants, sessionKeys);
     } catch (IllegalArgumentException e) {
       throw new PlaylistParseException(0, e.getMessage());
     }
@@ -84,6 +87,15 @@ final class MasterPlaylistReader {
 
   private static void mediaPlaylistTag(Line line) {
     throw new PlaylistParseException(line.number(), "this is a media playlist, not a master playlist");
+  }
+
+  private void sessionKey(Line line) {
+    AttributeList a = AttributeList.parse(line.value(), line.number(), SESSION_KEY_ATTRIBUTES);
+    try {
+      sessionKeys.add(new SessionKey(a.required("METHOD"), a.required("URI"), a.optional("IV"), a.optional("KEYFORMAT")));
+    } catch (IllegalArgumentException e) {
+      throw new PlaylistParseException(line.number(), e.getMessage());
+    }
   }
 
   private void streamInf(Line line) {

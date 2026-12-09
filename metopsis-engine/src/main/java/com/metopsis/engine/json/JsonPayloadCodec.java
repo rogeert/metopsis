@@ -2,10 +2,12 @@ package com.metopsis.engine.json;
 
 import com.metopsis.core.hls.MasterUpdate;
 import com.metopsis.core.hls.Rendition;
+import com.metopsis.engine.task.EncryptSegmentsTask;
 import com.metopsis.engine.task.FFmpegTask;
 import com.metopsis.engine.task.TaskPayload;
 import com.metopsis.engine.task.UpdateMasterTask;
 import com.metopsis.engine.task.WriteFileTask;
+import com.metopsis.engine.task.WriteKeyTask;
 import com.metopsis.engine.task.WriteMasterTask;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -15,12 +17,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
  * JSON payload codec. Built-in payloads ({@link FFmpegTask}, {@link WriteFileTask}, {@link
- * WriteMasterTask}, {@link UpdateMasterTask}) are registered;
+ * WriteMasterTask}, {@link UpdateMasterTask}, {@link WriteKeyTask}, {@link EncryptSegmentsTask})
+ * are registered;
  * applications add theirs with {@link #register}:
  *
  * <pre>{@code
@@ -56,7 +60,15 @@ public final class JsonPayloadCodec implements PayloadCodec {
         .register(WriteMasterTask.TYPE, WriteMasterTask.class,
             w -> ordered("master", w.master().toString(), "content", w.content()),
             m -> new WriteMasterTask(Path.of(string(m, "master")), string(m, "content")))
-        .register(UpdateMasterTask.TYPE, UpdateMasterTask.class, JsonPayloadCodec::encodeUpdateMaster, JsonPayloadCodec::decodeUpdateMaster);
+        .register(UpdateMasterTask.TYPE, UpdateMasterTask.class, JsonPayloadCodec::encodeUpdateMaster, JsonPayloadCodec::decodeUpdateMaster)
+        .register(WriteKeyTask.TYPE, WriteKeyTask.class,
+            k -> ordered("kid", k.kid().toString(), "keyStore", k.keyStore().toString(), "existing", k.existing()),
+            m -> new WriteKeyTask(UUID.fromString(string(m, "kid")), Path.of(string(m, "keyStore")), (Boolean) m.get("existing")))
+        .register(EncryptSegmentsTask.TYPE, EncryptSegmentsTask.class,
+            e -> ordered("kid", e.kid().toString(), "keyStore", e.keyStore().toString(),
+                "directories", e.directories().stream().map(Path::toString).toList()),
+            m -> new EncryptSegmentsTask(
+                UUID.fromString(string(m, "kid")), Path.of(string(m, "keyStore")), strings(m, "directories").stream().map(Path::of).toList()));
   }
 
   public <P extends TaskPayload> JsonPayloadCodec register(

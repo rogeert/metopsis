@@ -139,6 +139,8 @@ public final class JobViews {
           case PackagingStep.WriteFile w -> "playlist";
           case PackagingStep.WriteMaster m -> "master";
           case PackagingStep.UpdateMaster u -> "master";
+          case PackagingStep.WriteKey k -> "key";
+          case PackagingStep.EncryptSegments s -> "encrypt";
         };
     return new PlanStepView(step.id(), kind, step.description(), step.dependsOn());
   }

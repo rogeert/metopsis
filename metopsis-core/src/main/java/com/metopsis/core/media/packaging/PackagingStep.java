@@ -89,6 +89,39 @@ public sealed interface PackagingStep {
     }
   }
 
+  /**
+   * Make the package's content key unless the key store has it. The plan carries only the key's id
+   * and folder: the bytes are made when the step runs ({@link ContentKeys}).
+   *
+   * @param existing the key must already exist: a track added to an encrypted package
+   */
+  record WriteKey(String id, String description, HlsEncryption encryption, boolean existing, List<String> dependsOn)
+      implements PackagingStep {
+    public WriteKey {
+      Objects.requireNonNull(id);
+      Objects.requireNonNull(description);
+      Objects.requireNonNull(encryption);
+      dependsOn = List.copyOf(dependsOn);
+    }
+  }
+
+  /**
+   * Encrypt the renditions FFmpeg wrote in the clear and publish them with their playlists ({@link
+   * SegmentEncryptor}). After every encode, before the master.
+   *
+   * @param directories the rendition folders (the clear copies are inside them)
+   */
+  record EncryptSegments(String id, String description, HlsEncryption encryption, List<Path> directories, List<String> dependsOn)
+      implements PackagingStep {
+    public EncryptSegments {
+      Objects.requireNonNull(id);
+      Objects.requireNonNull(description);
+      Objects.requireNonNull(encryption);
+      directories = List.copyOf(directories);
+      dependsOn = List.copyOf(dependsOn);
+    }
+  }
+
   /** Write a small text file (a subtitle playlist) atomically. */
   record WriteFile(String id, String description, Path path, String content, List<String> dependsOn)
       implements PackagingStep {

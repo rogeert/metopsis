@@ -8,6 +8,8 @@ import com.metopsis.engine.task.FFmpegTask;
 import com.metopsis.engine.task.TaskPayload;
 import com.metopsis.engine.task.UpdateMasterTask;
 import com.metopsis.engine.task.WriteFileTask;
+import com.metopsis.engine.task.EncryptSegmentsTask;
+import com.metopsis.engine.task.WriteKeyTask;
 import com.metopsis.engine.task.WriteMasterTask;
 import com.metopsis.core.hls.PlaylistWriter;
 import com.metopsis.core.media.packaging.HlsPlan;
@@ -100,6 +102,9 @@ public final class HlsJobs {
             case PackagingStep.WriteMaster m -> new WriteMasterTask(m.path(), PlaylistWriter.write(m.playlist()));
             case PackagingStep.WriteFile w -> new WriteFileTask(w.path(), w.content());
             case PackagingStep.UpdateMaster u -> new UpdateMasterTask(u.path(), u.updates());
+            case PackagingStep.WriteKey k -> new WriteKeyTask(k.encryption().kid(), k.encryption().keyStore(), k.existing());
+            case PackagingStep.EncryptSegments s ->
+                new EncryptSegmentsTask(s.encryption().kid(), s.encryption().keyStore(), s.directories());
           };
       String pool =
           step instanceof PackagingStep.Encode e && e.kind() == PackagingStep.Kind.VIDEO ? videoPool : JobSpec.DEFAULT_POOL;

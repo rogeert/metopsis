@@ -10,9 +10,14 @@ import java.util.stream.Collectors;
  *
  * @param version {@code EXT-X-VERSION}
  * @param independentSegments whether every segment starts with a key frame
+ * @param sessionKeys {@code EXT-X-SESSION-KEY}s: the keys of an encrypted package
  */
 public record MasterPlaylist(
-    int version, boolean independentSegments, List<Rendition> renditions, List<VariantStream> variants) {
+    int version,
+    boolean independentSegments,
+    List<Rendition> renditions,
+    List<VariantStream> variants,
+    List<SessionKey> sessionKeys) {
 
   public MasterPlaylist {
     if (version < 1) {
@@ -20,10 +25,20 @@ public record MasterPlaylist(
     }
     renditions = List.copyOf(renditions);
     variants = List.copyOf(variants);
+    sessionKeys = List.copyOf(sessionKeys);
     if (variants.isEmpty()) {
       throw new IllegalArgumentException("A master playlist needs at least one variant");
     }
     validateGroups(renditions, variants);
+  }
+
+  /** A playlist of a package that is not encrypted. */
+  public MasterPlaylist(int version, boolean independentSegments, List<Rendition> renditions, List<VariantStream> variants) {
+    this(version, independentSegments, renditions, variants, List.of());
+  }
+
+  public MasterPlaylist withSessionKeys(List<SessionKey> value) {
+    return new MasterPlaylist(version, independentSegments, renditions, variants, value);
   }
 
   private static void validateGroups(List<Rendition> renditions, List<VariantStream> variants) {

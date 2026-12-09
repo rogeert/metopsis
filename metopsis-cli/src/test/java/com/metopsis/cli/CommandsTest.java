@@ -192,6 +192,34 @@ class CommandsTest {
   }
 
   @Test
+  void encryptionNeedsAKeyStore() throws Exception {
+    Path file = Files.writeString(dir.resolve("encrypted.yaml"),
+        """
+        apiVersion: metopsis/v1
+        kind: JobBatch
+        jobs:
+          - id: clip
+            task: { type: hls, input: in/clip.mp4, output: out/encrypted, ladder: [360p], encryption: aes-128 }
+        """);
+    ValidateCommand without = new ValidateCommand();
+    without.file = file;
+    ByteArrayOutputStream err = new ByteArrayOutputStream();
+    without.err = new PrintStream(err, true, StandardCharsets.UTF_8);
+    assertEquals(ExitCodes.INVALID, (int) without.call());
+    assertTrue(err.toString(StandardCharsets.UTF_8).contains("jobs[clip].task.encryption: needs a key store"), err.toString(StandardCharsets.UTF_8));
+
+    ValidateCommand with = new ValidateCommand();
+    with.file = file;
+    with.keyStore = dir.resolve("keys");
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    with.out = new PrintStream(out, true, StandardCharsets.UTF_8);
+    with.err = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+    assertEquals(ExitCodes.OK, (int) with.call());
+    String text = out.toString(StandardCharsets.UTF_8);
+    assertTrue(text.contains("key") && text.contains("encrypt"), text);
+  }
+
+  @Test
   void probePrintsStreams() throws Exception {
     ProbeCommand p = new ProbeCommand();
     p.input = media.toString();

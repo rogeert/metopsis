@@ -76,6 +76,15 @@ class JsonPayloadCodecTest {
     EncodedPayload encodedUpdate = codec.encode(update);
     assertEquals("update-master", encodedUpdate.type());
     assertEquals(update, codec.decode(encodedUpdate));
+
+    var key = new com.metopsis.engine.task.WriteKeyTask(java.util.UUID.randomUUID(), java.nio.file.Path.of("keys").toAbsolutePath(), true);
+    assertEquals("write-key", codec.encode(key).type());
+    assertEquals(key, codec.decode(codec.encode(key)));
+    var encrypt =
+        new com.metopsis.engine.task.EncryptSegmentsTask(
+            key.kid(), key.keyStore(), java.util.List.of(java.nio.file.Path.of("out/video/720p").toAbsolutePath()));
+    assertEquals("encrypt-segments", codec.encode(encrypt).type());
+    assertEquals(encrypt, codec.decode(codec.encode(encrypt)));
   }
 
   @Test

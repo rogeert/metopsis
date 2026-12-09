@@ -3,6 +3,7 @@ package com.metopsis.core.media.packaging;
 import com.metopsis.core.hls.MasterPlaylist;
 import com.metopsis.core.hls.MasterUpdate;
 import com.metopsis.core.hls.Rendition;
+import com.metopsis.core.hls.SessionKey;
 import com.metopsis.core.hls.VariantStream;
 import com.metopsis.core.media.ladder.VideoRendition;
 import java.util.ArrayList;
@@ -47,7 +48,8 @@ final class MasterComposer {
               PackageLayout.uri(PackageLayout.path(main)), audioBps, OptionalLong.of(audioBps), List.of(AAC_CODECS),
               Optional.empty(), OptionalDouble.empty(), audioGroup, subtitleGroup));
     }
-    return new MasterPlaylist(version(), true, renditions, variants);
+    List<SessionKey> keys = request.encryption().map(e -> List.of(SessionKey.aes128(e.keyUri()))).orElse(List.of());
+    return new MasterPlaylist(version(), true, renditions, variants, keys);
   }
 
   /** What a {@link MasterMode#MERGE} plan adds to the package's master. */
