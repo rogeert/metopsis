@@ -12,7 +12,7 @@ import { Bound, useBound, useError } from "../bound";
 import { HlsTracksField, useInputTracks } from "./InputTracks";
 import { deleteIn, setIn } from "../model/yamlDoc";
 import { useBuilder } from "../store";
-import { CODECS, HARDWARE, isObject, LADDER_PRESETS, RUNGS, SEGMENT_FORMATS, SPEEDS, STRATEGIES } from "../model/jobFile";
+import { CODECS, ENCRYPTIONS, HARDWARE, isObject, LADDER_PRESETS, RUNGS, SEGMENT_FORMATS, SPEEDS, STRATEGIES } from "../model/jobFile";
 
 /** An `hls` task: what it packages, source and output, the ladder, codec and hardware, audio, subtitles. */
 export function HlsTaskForm({ pool }: { pool: unknown }) {
@@ -102,9 +102,10 @@ export function HlsTaskForm({ pool }: { pool: unknown }) {
       <FormSection>
         <FormSection.Header title="Packaging" description="Segments, and how the encodes are split into processes." />
         <FormSection.Content>
-          <Disclosure title="Packaging" summary="segments, strategy">
+          <Disclosure title="Packaging" summary="segments, encryption, strategy">
             <Bound.Text name="segmentDuration" label="Segment duration" mono placeholder="6s" doc="Key frames are forced on every boundary so renditions switch cleanly." />
             <Bound.Choice name="segmentFormat" label="Segments" options={SEGMENT_FORMATS} defaultValue="fmp4" />
+            <Bound.Choice name="encryption" label="Encryption" options={ENCRYPTIONS} defaultValue="none" />
             {video && <Bound.Choice name="strategy" label="Strategy" options={STRATEGIES} cards defaultValue="single-pass" />}
           </Disclosure>
         </FormSection.Content>

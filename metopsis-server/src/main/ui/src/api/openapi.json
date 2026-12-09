@@ -1348,6 +1348,9 @@
           "problem" : {
             "type" : [ "string", "null" ]
           },
+          "mediaRoot" : {
+            "type" : [ "string", "null" ]
+          },
           "baseUrl" : {
             "type" : "string"
           },
@@ -1369,7 +1372,7 @@
             "type" : "boolean"
           }
         },
-        "required" : [ "baseUrl", "configured", "defaultTtlSeconds", "maxTtlSeconds", "packages", "problem", "truncated" ]
+        "required" : [ "baseUrl", "configured", "defaultTtlSeconds", "maxTtlSeconds", "mediaRoot", "packages", "problem", "truncated" ]
       },
       "LayoutTemplatesView" : {
         "type" : "object",

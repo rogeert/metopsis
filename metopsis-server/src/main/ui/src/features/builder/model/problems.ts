@@ -167,7 +167,7 @@ function checkRun(where: Json, path: Path, add: Add) {
  */
 export const TASK_KEYS: Record<TaskType, readonly string[]> = {
   ffmpeg: ["type", "args", "createDirectories", "mediaDuration"],
-  hls: ["type", "input", "output", "video", "ladder", "codec", "hardware", "strategy", "segmentDuration", "segmentFormat", "audio", "subtitles"],
+  hls: ["type", "input", "output", "video", "ladder", "codec", "hardware", "strategy", "segmentDuration", "segmentFormat", "audio", "subtitles", "encryption"],
   "hls-audio": ["type", "input", "output", "track", "languages", "language", "name", "title", "default", "replace", "bitrate", "channels", "sampleRate", "segmentDuration", "segmentFormat"],
   "hls-subtitles": ["type", "input", "output", "track", "languages", "language", "name", "title", "default", "forced", "replace"],
   extract: ["type", "input", "output", "stream", "codec", "bitrate"],

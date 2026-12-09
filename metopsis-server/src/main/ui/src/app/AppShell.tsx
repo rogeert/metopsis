@@ -1,4 +1,4 @@
-import { FilePlus2, FolderSearch, LayoutList, Server } from "lucide-react";
+import { FilePlus2, FolderSearch, LayoutList, MonitorPlay, Server } from "lucide-react";
 import { Outlet, useNavigate } from "react-router";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useTheme } from "@/lib/theme";
@@ -15,6 +15,7 @@ function useShellCommands() {
       { id: "jobs", label: "Jobs", icon: LayoutList, run: () => navigate("/jobs") },
       { id: "sources", label: "Sources", icon: FolderSearch, keywords: ["browse", "probe", "extract", "movie", "episode"], run: () => navigate("/sources") },
       { id: "builder", label: "Job builder", icon: FilePlus2, keywords: ["submit", "new", "yaml"], run: () => navigate("/submit") },
+      { id: "playback", label: "Playback", icon: MonitorPlay, keywords: ["play", "stream", "nginx", "link", "hls", "security"], run: () => navigate("/playback") },
       { id: "pools", label: "Pools", icon: Server, run: () => navigate("/pools") },
     ],
   });

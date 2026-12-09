@@ -94,6 +94,7 @@ public class PlaybackService {
     return new PlaybackView(
         problem.isEmpty(),
         problem.orElse(null),
+        packages.map(p -> p.root().toString()).orElse(null),
         settings.baseUrl(),
         settings.defaultTtl().toSeconds(),
         settings.maxTtl().toSeconds(),

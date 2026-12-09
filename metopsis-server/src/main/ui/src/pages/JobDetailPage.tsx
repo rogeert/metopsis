@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { RotateCcw, XCircle } from "lucide-react";
+import { MonitorPlay, RotateCcw, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -160,6 +160,8 @@ export function JobDetailPage() {
   const terminal = isTerminal(job.status);
   const percent = job.progress?.percent;
   const args = job.task.payload["arguments"] as unknown;
+  // the job that writes or updates an HLS package's master playlist: its package can be played
+  const master = job.status === "SUCCEEDED" && (job.task.type === "write-master" || job.task.type === "update-master") ? job.task.payload["master"] : undefined;
 
   const crumbs = [
     { label: "Jobs", to: "/jobs" },
@@ -170,6 +172,12 @@ export function JobDetailPage() {
     <Page>
       <Page.Header crumbs={crumbs}>
         <Page.Actions>
+          {typeof master === "string" && (
+            <Button variant="outline" size="sm" onClick={() => void navigate(`/playback?master=${encodeURIComponent(master)}`)}>
+              <MonitorPlay />
+              Play
+            </Button>
+          )}
           {!terminal && (
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void act("cancel")}>
               <XCircle />

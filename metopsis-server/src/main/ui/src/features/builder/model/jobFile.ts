@@ -100,6 +100,12 @@ export const SEGMENT_FORMATS: readonly Choice[] = [
   { value: "mpeg-ts", label: "MPEG-TS", description: "Old players only; H.264 only" },
 ];
 
+/** `encryption` of an hls task: the server needs a key store (`metopsis.server.playback.key-store`). */
+export const ENCRYPTIONS: readonly Choice[] = [
+  { value: "none", label: "None", description: "Segments in the clear" },
+  { value: "aes-128", label: "AES-128", description: "Segments encrypted; players fetch the key from nginx with a signed link" },
+];
+
 /** Common audio languages (ISO 639-2), offered as one-click additions. */
 export const LANGUAGES = ["ita", "eng", "fra", "deu", "spa", "por", "jpn"] as const;
 

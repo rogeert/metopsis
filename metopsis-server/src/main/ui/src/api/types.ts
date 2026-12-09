@@ -25,6 +25,11 @@ export type TitleView = Schemas["TitleView"];
 export type PlacementRequest = Schemas["PlacementRequest"];
 export type PlacementView = Schemas["PlacementView"];
 export type FolderRequest = Schemas["FolderRequest"];
+export type PlaybackView = Schemas["PlaybackView"];
+export type PlaybackPackageView = Schemas["PlaybackPackageView"];
+export type PlaybackLinkRequest = Schemas["PlaybackLinkRequest"];
+export type PlaybackLinkView = Schemas["PlaybackLinkView"];
+export type PlaybackCheckView = Schemas["PlaybackCheckView"];
 
 export const JOB_STATES: readonly JobState[] = [
   "WAITING",

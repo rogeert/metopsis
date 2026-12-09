@@ -100,6 +100,11 @@ describe("checks mirror the server parser", () => {
     expect(found).toContain("error: forced: not a key of a hls-audio task @ jobs.0.task.forced");
   });
 
+  it("accepts encryption on an hls task, as the server does", () => {
+    const found = messages(`${FILE.trimEnd()}\n      encryption: aes-128\n`);
+    expect(found.filter((m) => m.includes("encryption"))).toEqual([]);
+  });
+
   it("refuses two jobs adding the same named track to one package, or a job not waiting for its package", () => {
     const found = messages(`${HEADER}jobs:
   - id: stream

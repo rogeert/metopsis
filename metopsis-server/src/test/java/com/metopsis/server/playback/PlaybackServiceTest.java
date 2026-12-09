@@ -45,6 +45,7 @@ class PlaybackServiceTest {
 
     assertTrue(view.configured());
     assertEquals(7200, view.defaultTtlSeconds());
+    assertEquals(root.toAbsolutePath().normalize().toString(), view.mediaRoot());
     assertEquals(
         List.of("clips/trailer/master.m3u8", "movies/Heat (1995)/hls/master.m3u8", "shows/Severance/s01/e03/hls/master.m3u8"),
         view.packages().stream().map(PlaybackPackageView::path).toList());
