@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scheduledFor } from "@/api/types";
+import { atTime, presets } from "@/components/date-time-picker";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { jobsStore } from "@/store/jobs";
 import { job } from "@/test/jobs";
@@ -19,6 +20,18 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+describe("the date and time picker", () => {
+  it("offers the next 02:00, tomorrow morning and an hour from now", () => {
+    const now = new Date(2026, 11, 7, 23, 30);
+    const [hour, tonight, tomorrow] = presets(now);
+    expect(hour.at).toEqual(new Date(2026, 11, 8, 0, 30));
+    expect(tonight.at, "02:00 has passed today: the next one").toEqual(new Date(2026, 11, 8, 2, 0));
+    expect(tomorrow.at).toEqual(new Date(2026, 11, 8, 8, 0));
+    expect(presets(new Date(2026, 11, 7, 1, 0))[1].at, "before 02:00: tonight's").toEqual(new Date(2026, 11, 7, 2, 0));
+    expect(atTime(new Date(2026, 0, 31, 13, 45), "06:05")).toEqual(new Date(2026, 0, 31, 6, 5));
+  });
 });
 
 describe("scheduling", () => {
@@ -67,11 +80,14 @@ describe("scheduling", () => {
       </TooltipProvider>,
     );
     act(() => {
-      fireEvent.change(screen.getByLabelText("Start at"), { target: { value: "2026-12-08T02:00" } });
+      fireEvent.click(screen.getByLabelText("Start at"));
     });
-    expect(useBuilder.getState().text).toMatch(/\n {4}startAt: 2026-12-08T02:00:00[+-]\d{2}:\d{2}\n/);
     act(() => {
-      fireEvent.click(screen.getByRole("button", { name: "Start when ready" }));
+      fireEvent.click(screen.getByRole("button", { name: "Tonight, 02:00" }));
+    });
+    expect(useBuilder.getState().text).toMatch(/\n {4}startAt: \d{4}-\d{2}-\d{2}T02:00:00[+-]\d{2}:\d{2}\n/);
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Clear the date" }));
     });
     expect(useBuilder.getState().text).not.toContain("startAt");
   });

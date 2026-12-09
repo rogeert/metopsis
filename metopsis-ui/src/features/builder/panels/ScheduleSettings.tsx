@@ -1,8 +1,8 @@
 import { CalendarClock, Plus, X } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DateTimePicker } from "@/components/date-time-picker";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +53,7 @@ export function ScheduleSettings({ batch }: { batch?: boolean }) {
   const entries = Array.isArray(after) ? after : [];
   const setStart = (local: string) =>
     useBuilder.getState().edit((doc) => (local ? setIn(doc, path, fromLocalInput(local)) : deleteIn(doc, path)));
+  const parsed = typeof start === "string" && toLocalInput(start) ? new Date(Date.parse(start)) : null;
   const removeAfter = (i: number) =>
     useBuilder.getState().edit((doc) => {
       if (entries.length === 1) deleteIn(doc, [...path.slice(0, -1), "after"]);
@@ -63,14 +64,12 @@ export function ScheduleSettings({ batch }: { batch?: boolean }) {
     <>
       <Field>
         <FieldLabel htmlFor={startId}>Start at</FieldLabel>
-        <div className="flex gap-2">
-          <Input id={startId} type="datetime-local" value={toLocalInput(start)} onChange={(e) => setStart(e.target.value)} className="min-w-0" />
-          {typeof start === "string" && (
-            <Button variant="ghost" size="icon" onClick={() => setStart("")} aria-label="Start when ready">
-              <X />
-            </Button>
-          )}
-        </div>
+        <DateTimePicker
+          id={startId}
+          value={parsed}
+          placeholder={batch ? "As soon as possible" : "As soon as it is ready"}
+          onChange={(d) => setStart(d ? toLocalInput(d.toISOString()) : "")}
+        />
         <FieldDescription className="text-xs">
           {typeof start === "string" && !toLocalInput(start)
             ? `"${start}" is not a date and time the server reads.`

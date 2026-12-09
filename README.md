@@ -362,6 +362,7 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | openapi-typescript, openapi-fetch | `metopsis-ui` | API types generated from the server's OpenAPI document and a typed fetch client: no hand-written DTO types to drift |
 | oidc-client-ts | `metopsis-ui` | OIDC authorization code + PKCE with refresh, for the `oidc` profile |
 | TanStack Table, TanStack Virtual | `metopsis-ui` | the jobs table (selection) with a virtualized body for thousands of rows |
+| react-day-picker | `metopsis-ui` | the calendar of shadcn's Calendar, in the date-and-time picker for scheduled starts |
 | @xyflow/react | `metopsis-ui` | the graphs (builder pipeline, jobs board, dry-run plan, a job's batch); shadcn has none |
 | CodeMirror 6 (view, state, language, lang-yaml, lint, autocomplete, commands, search, @lezer/highlight), codemirror-json-schema | `metopsis-ui` | the YAML editor with completion and lint from the job-file JSON Schema, themed from the shadcn tokens; shadcn has none. The extensions are listed one by one instead of `basicSetup`, so the editor has exactly the keymaps and gutters it shows |
 | Recharts | `metopsis-ui` | charts, through shadcn's chart component |
