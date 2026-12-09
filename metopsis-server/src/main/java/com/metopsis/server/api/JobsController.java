@@ -9,6 +9,7 @@ import com.metopsis.api.SubmissionView;
 import com.metopsis.api.ValidationView;
 import com.metopsis.jobs.Job;
 import com.metopsis.jobs.JobEngine;
+import com.metopsis.jobs.JobCursor;
 import com.metopsis.jobs.JobId;
 import com.metopsis.jobs.JobQuery;
 import com.metopsis.jobs.JobStatus;
@@ -56,12 +57,16 @@ public class JobsController {
    * Newest first.
    *
    * @param label {@code key=value}; repeat to require several
+   * @param before a job id: only jobs after it in this listing, to page through the history (pass the
+   *     last id of the previous page). A job that does not exist (any more, e.g. purged) is a 400:
+   *     start again from the newest
    */
   @GetMapping("/jobs")
   public List<JobView> list(
       @RequestParam(required = false) List<JobState> status,
       @RequestParam(required = false) String group,
       @RequestParam(required = false) List<String> label,
+      @RequestParam(required = false) String before,
       @RequestParam(defaultValue = "100") @Min(1) @Max(1000) int limit) {
     JobQuery query = JobQuery.all().withLimit(limit);
     if (status != null && !status.isEmpty()) {
@@ -72,6 +77,9 @@ public class JobsController {
     }
     for (Map.Entry<String, String> l : pairs(label, "label").entrySet()) {
       query = query.withLabel(l.getKey(), l.getValue());
+    }
+    if (before != null) {
+      query = query.withBefore(cursor(before));
     }
     return engine.query(query).stream().map(views::job).toList();
   }
@@ -124,7 +132,9 @@ public class JobsController {
   }
 
   /**
-   * The log tail of the job on this server (its FFmpeg command first).
+   * The job's log: lines persisted by any server (when {@code metopsis.logs.persist} is on, filtered by
+   * {@code metopsis.logs.levels}) and this server's own tail, which keeps everything (its FFmpeg
+   * command first).
    *
    * @param after only lines with a greater sequence; 0 for all
    */
@@ -152,6 +162,17 @@ public class JobsController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a job id: " + id);
     }
     return engine.find(jobId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No job " + id));
+  }
+
+  private JobCursor cursor(String before) {
+    JobId id;
+    try {
+      id = JobId.parse(before);
+    } catch (IllegalArgumentException e) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "before is not a job id: " + before);
+    }
+    return engine.find(id).map(JobCursor::of).orElseThrow(() -> new ResponseStatusException(
+        HttpStatus.BAD_REQUEST, "Unknown job " + before + " (it may have been purged): start again from the newest"));
   }
 
   private static Map<String, String> pairs(List<String> values, String parameter) {

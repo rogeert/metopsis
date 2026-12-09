@@ -22,7 +22,12 @@ import org.springframework.validation.annotation.Validated;
  *     pools: { cpu: 2, nvenc: 3 }
  *     lease-duration: 30s
  *   store:
- *     type: in-memory
+ *     type: in-memory            # or postgres: uses the application's DataSource
+ *     postgres: { migrate: true }
+ *     retention: { finished-jobs: 30d, check-every: 10m }   # 0 keeps finished jobs forever
+ *   logs:
+ *     persist: false             # postgres store only
+ *     levels: { root: info, com.metopsis.ffmpeg: warn }
  * }</pre>
  */
 @ConfigurationProperties("metopsis")
@@ -30,7 +35,8 @@ import org.springframework.validation.annotation.Validated;
 public record MetopsisProperties(
     @Valid @DefaultValue FFmpegProperties ffmpeg,
     @Valid @DefaultValue EngineProperties engine,
-    @Valid @DefaultValue StoreProperties store) {
+    @Valid @DefaultValue StoreProperties store,
+    @Valid @DefaultValue LogsProperties logs) {
 
   /**
    * Where FFmpeg lives.
@@ -66,11 +72,53 @@ public record MetopsisProperties(
     }
   }
 
-  /** Where jobs are kept. Only {@code in-memory} exists for now; JDBC comes next. */
-  public record StoreProperties(@DefaultValue("in-memory") @NotNull StoreType type) {}
+  /**
+   * Where jobs are kept.
+   *
+   * @param type {@code in-memory} (default) or {@code postgres}
+   * @param postgres PostgreSQL specifics
+   * @param retention how long finished jobs are kept, for either store
+   */
+  public record StoreProperties(
+      @DefaultValue("in-memory") @NotNull StoreType type,
+      @Valid @DefaultValue PostgresProperties postgres,
+      @Valid @DefaultValue RetentionProperties retention) {}
+
+  /**
+   * @param migrate apply the store's schema at startup (Flyway, history table {@code
+   *     metopsis_schema_history}); set to false when a DBA runs the migrations
+   */
+  public record PostgresProperties(@DefaultValue("true") boolean migrate) {}
+
+  /**
+   * Finished jobs older than {@code finishedJobs} are deleted, with their persisted logs, unless an
+   * unfinished job still depends on them.
+   *
+   * @param finishedJobs {@code 0} keeps them forever
+   * @param checkEvery how often the purge runs
+   */
+  public record RetentionProperties(
+      @DefaultValue("30d") @NotNull Duration finishedJobs, @DefaultValue("10m") @NotNull Duration checkEvery) {}
+
+  /**
+   * Persisting job log lines beyond the worker that ran the job (postgres store only).
+   *
+   * @param persist keep log lines in the database, filtered by {@code levels}
+   * @param levels logback-style thresholds: {@code root} and dotted logger prefixes, longest prefix
+   *     wins ({@code trace|debug|verbose|info|warn|error|fatal|off}); empty means {@code root: info,
+   *     com.metopsis.ffmpeg: warn}
+   */
+  public record LogsProperties(@DefaultValue("false") boolean persist, Map<String, String> levels) {
+
+    public LogsProperties {
+      levels = levels == null ? Map.of() : Map.copyOf(levels);
+    }
+  }
 
   public enum StoreType {
     /** Jobs live in this JVM and are lost on restart. Single node only. */
-    IN_MEMORY
+    IN_MEMORY,
+    /** Jobs live in PostgreSQL: they survive restarts and any number of nodes share them. */
+    POSTGRES
   }
 }

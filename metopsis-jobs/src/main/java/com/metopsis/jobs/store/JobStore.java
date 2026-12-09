@@ -33,7 +33,7 @@ public interface JobStore {
 
   Optional<Job> find(JobId id);
 
-  /** Matching jobs, newest first, at most {@link JobQuery#limit()}. */
+  /** Matching jobs, newest first (creation time, then id, descending), at most {@link JobQuery#limit()}. */
   List<Job> query(JobQuery query);
 
   /**
@@ -55,6 +55,15 @@ public interface JobStore {
 
   /** RUNNING jobs whose lease ended before {@code now}. */
   List<Job> expiredLeases(Instant now);
+
+  /**
+   * Deletes finished (terminal) jobs whose {@code finishedAt} is before {@code cutoff}, at most
+   * {@code limit}, oldest first. A job is kept while any unfinished job depends on it: deleting it
+   * would leave the dependent WAITING forever. Their persisted logs go with them.
+   *
+   * @return how many jobs were deleted
+   */
+  int deleteFinishedBefore(Instant cutoff, int limit);
 
   /**
    * Registers for every successful write. Close the returned handle to unsubscribe.

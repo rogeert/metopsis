@@ -54,7 +54,7 @@ public record EngineConfig(
   /**
    * {@code default} pool with half the cores, a {@code cpu} pool of one (software video encodes),
    * 1 s polling, 30 s leases, one priority point per minute waited, 4 progress updates per second,
-   * 30 s shutdown grace.
+   * 30 s shutdown grace, a clock ticking in microseconds.
    */
   public static EngineConfig defaults() {
     int cores = Runtime.getRuntime().availableProcessors();
@@ -66,7 +66,8 @@ public record EngineConfig(
         Duration.ofMinutes(1),
         Duration.ofMillis(250),
         Duration.ofSeconds(30),
-        Clock.systemUTC());
+        // microseconds: what timestamptz stores, so a job reads back equal to what was written
+        Clock.tick(Clock.systemUTC(), Duration.ofNanos(1_000)));
   }
 
   public EngineConfig withWorkerId(String value) {

@@ -62,6 +62,30 @@ public sealed interface JobEvent {
     };
   }
 
+  /**
+   * All events a store change represents, in order. A change with no {@code before} whose job is
+   * already past WAITING/QUEUED (a node that sees a job for the first time after others moved it:
+   * coalesced changes, or it joined late) yields {@code Submitted} followed by the event of the
+   * job's current status, so a consumer never misses that a fast job started or finished.
+   */
+  static java.util.List<JobEvent> eventsFor(Optional<Job> before, Job after) {
+    Optional<JobEvent> first = fromChange(before, after);
+    if (before.isPresent() || after.status() == JobStatus.WAITING || after.status() == JobStatus.QUEUED) {
+      return first.map(java.util.List::of).orElse(java.util.List.of());
+    }
+    Instant at = after.updatedAt();
+    JobEvent current =
+        switch (after.status()) {
+          case RUNNING -> new Started(after, at);
+          case SUCCEEDED -> new Succeeded(after, at);
+          case FAILED -> new Failed(after, at);
+          case CANCELLED -> new Cancelled(after, at);
+          case SKIPPED -> new Skipped(after, at);
+          case WAITING, QUEUED -> throw new IllegalStateException("handled above");
+        };
+    return java.util.List.of(first.orElseThrow(), current);
+  }
+
   record Submitted(Job job, Instant at) implements JobEvent {
     public Submitted {
       Objects.requireNonNull(job);

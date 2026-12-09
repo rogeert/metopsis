@@ -99,6 +99,13 @@
             }
           }
         }, {
+          "name" : "before",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
           "name" : "limit",
           "in" : "query",
           "required" : false,
@@ -1231,11 +1238,14 @@
           "level" : {
             "type" : "string"
           },
+          "logger" : {
+            "type" : "string"
+          },
           "message" : {
             "type" : "string"
           }
         },
-        "required" : [ "at", "attempt", "level", "message", "sequence" ]
+        "required" : [ "at", "attempt", "level", "logger", "message", "sequence" ]
       },
       "SseEmitter" : {
         "type" : "object",

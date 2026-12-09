@@ -34,4 +34,29 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <!-- the contract package exists only in tests: JUnit must reach it inside the patched module -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>--add-opens com.metopsis.jobs/com.metopsis.jobs.contract=ALL-UNNAMED</argLine>
+                </configuration>
+            </plugin>
+            <plugin>
+                <!-- the store contract tests are reused by persistent stores (jobs-postgres) -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

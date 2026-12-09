@@ -86,7 +86,7 @@ public final class JobViews {
   }
 
   public static LogLineView logLine(JobLogLine line) {
-    return new LogLineView(line.sequence(), line.at(), line.attempt(), line.level().ffmpegName(), line.message());
+    return new LogLineView(line.sequence(), line.at(), line.attempt(), line.level().ffmpegName(), line.logger(), line.message());
   }
 
   public static PoolView pool(PoolUsage pool) {

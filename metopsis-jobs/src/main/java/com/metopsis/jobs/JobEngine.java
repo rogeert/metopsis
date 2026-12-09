@@ -51,6 +51,10 @@ import org.slf4j.LoggerFactory;
 public final class JobEngine implements AutoCloseable {
 
   private static final Logger LOG = LoggerFactory.getLogger(JobEngine.class);
+  private static final String ENGINE_LOGGER = "com.metopsis.jobs.engine";
+  private static final int PERSISTED_LOG_LIMIT = 5_000;
+  private static final int PURGE_BATCH = 1_000;
+  private static final int TERMINAL_SEEN = 10_000;
 
   /** Why a running job's thread was interrupted. */
   private enum StopReason {
@@ -64,29 +68,55 @@ public final class JobEngine implements AutoCloseable {
   private final JobStore store;
   private final TaskRegistry tasks;
   private final EventBus events = new EventBus(this::completeWaiters);
+  private final JobHistory history;
   private final JobLogs logs = new JobLogs(JobLogs.DEFAULT_LINES_PER_JOB, JobLogs.DEFAULT_JOBS);
+  private final JobLogWriter logWriter;
+  private final AtomicBoolean purging = new AtomicBoolean();
+  private volatile Thread purger;
+  private Instant lastPurge = Instant.EPOCH;
   private AutoCloseable storeSubscription;
   private final Map<String, Pool> pools = new HashMap<>();
   private final Map<JobId, RunningJob> running = new ConcurrentHashMap<>();
   private final Map<JobId, List<CompletableFuture<Job>>> terminalWaiters = new ConcurrentHashMap<>();
+  /** Recently finished jobs as the event thread saw them; bounded, oldest evicted first. */
+  private final Map<JobId, Job> terminalSeen =
+      java.util.Collections.synchronizedMap(
+          new java.util.LinkedHashMap<>(16, 0.75f, false) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<JobId, Job> eldest) {
+              return size() > TERMINAL_SEEN;
+            }
+          });
   private final Semaphore wakeup = new Semaphore(0);
   private final AtomicBoolean stopping = new AtomicBoolean();
   private final Thread dispatcher;
   private Instant lastLeaseCheck = Instant.EPOCH;
 
-  private JobEngine(EngineConfig config, JobStore store, TaskRegistry tasks) {
+  private JobEngine(EngineConfig config, JobStore store, TaskRegistry tasks, JobHistory history) {
     this.config = config;
     this.store = store;
     this.tasks = tasks;
+    this.history = history;
+    this.logWriter =
+        history.logStore().map(s -> new JobLogWriter(s, history.logFilter(), JobLogWriter.DEFAULT_CAPACITY)).orElse(null);
     config.pools().forEach((name, permits) -> pools.put(name, new Pool(name, permits)));
     this.dispatcher = Thread.ofVirtual().name("metopsis-dispatcher").unstarted(this::dispatchLoop);
   }
 
   /** Creates an engine and starts dispatching. Close it to stop. */
   public static JobEngine start(EngineConfig config, JobStore store, TaskRegistry tasks) {
-    JobEngine engine = new JobEngine(Objects.requireNonNull(config), Objects.requireNonNull(store), Objects.requireNonNull(tasks));
+    return start(config, store, tasks, JobHistory.none());
+  }
+
+  /**
+   * Creates an engine that also purges finished jobs and persists job logs as {@code history}
+   * says. Closing the engine flushes queued log lines (it does not close the stores).
+   */
+  public static JobEngine start(EngineConfig config, JobStore store, TaskRegistry tasks, JobHistory history) {
+    JobEngine engine =
+        new JobEngine(Objects.requireNonNull(config), Objects.requireNonNull(store), Objects.requireNonNull(tasks), Objects.requireNonNull(history));
     engine.events.start();
-    engine.storeSubscription = store.subscribe(engine.events::onChange);
+    engine.storeSubscription = store.subscribe(engine::onStoreChange);
     engine.dispatcher.start();
     LOG.info("Job engine {} started with pools {}", config.workerId(), config.pools());
     return engine;
@@ -179,7 +209,7 @@ public final class JobEngine implements AutoCloseable {
       if (local != null) {
         local.stop(StopReason.CANCEL);
       }
-      // a remote owner notices the flag at its next heartbeat
+      // a remote owner is told by the store's change feed, or at its next heartbeat
     }
     return true;
   }
@@ -192,11 +222,32 @@ public final class JobEngine implements AutoCloseable {
   }
 
   /**
-   * The job's log tail on this worker, lines with a sequence greater than {@code after} (0 for
-   * all). Bounded: old lines and old jobs are dropped.
+   * The job's log, lines with a sequence greater than {@code after} (0 for all), oldest first: this
+   * worker's bounded tail merged with the persisted lines of the log store (any worker's, filtered
+   * by the history's log filter) when one is configured. A store failure degrades to the tail.
    */
   public List<JobLogLine> log(JobId id, long after) {
-    return logs.after(id, after);
+    List<JobLogLine> local = logs.after(id, after);
+    if (history.logStore().isEmpty()) {
+      return local;
+    }
+    List<JobLogLine> persisted;
+    try {
+      persisted = history.logStore().get().read(id, after, PERSISTED_LOG_LIMIT);
+    } catch (RuntimeException e) {
+      LOG.warn("Could not read the persisted log of job {}; showing this worker's tail", id, e);
+      return local;
+    }
+    if (persisted.size() >= PERSISTED_LOG_LIMIT) {
+      // a full page: the store has more beyond it. Lines of the tail past the page would make a
+      // client polling with the last sequence skip the gap, so show them on a later page.
+      long last = persisted.getLast().sequence();
+      local = local.stream().filter(l -> l.sequence() <= last).toList();
+    }
+    Map<Long, JobLogLine> bySequence = new java.util.TreeMap<>();
+    persisted.forEach(l -> bySequence.put(l.sequence(), l));
+    local.forEach(l -> bySequence.put(l.sequence(), l));
+    return List.copyOf(bySequence.values());
   }
 
   public void addListener(JobEventListener listener) {
@@ -211,9 +262,26 @@ public final class JobEngine implements AutoCloseable {
   public CompletableFuture<Job> whenTerminal(JobId id) {
     CompletableFuture<Job> future = new CompletableFuture<>();
     terminalWaiters.computeIfAbsent(id, k -> new CopyOnWriteArrayList<>()).add(future);
-    store.find(id).filter(j -> j.status().isTerminal()).ifPresent(j -> completeWaiters(j));
-    if (store.find(id).isEmpty()) {
-      future.completeExceptionally(new UnknownJobException(id));
+    // The event thread records a terminal job in terminalSeen BEFORE it takes the waiter list, so
+    // either it sees this future in the list, or the record is visible here. The store alone is
+    // not enough: a store may publish a change before its own reads show it.
+    Job terminal = terminalSeen.get(id);
+    if (terminal == null) {
+      Optional<Job> current = store.find(id);
+      if (current.isEmpty()) {
+        future.completeExceptionally(new UnknownJobException(id));
+      } else if (current.get().status().isTerminal()) {
+        terminal = current.get();
+      }
+    }
+    if (terminal != null) {
+      future.complete(terminal);
+    }
+    if (future.isDone()) {
+      terminalWaiters.computeIfPresent(id, (k, list) -> {
+        list.remove(future);
+        return list.isEmpty() ? null : list;
+      });
     }
     return future;
   }
@@ -264,6 +332,13 @@ public final class JobEngine implements AutoCloseable {
     } catch (Exception e) {
       LOG.debug("Unsubscribing from the store failed", e);
     }
+    Thread purge = purger;
+    if (purge != null) {
+      join(purge, Duration.ofSeconds(10));
+    }
+    if (logWriter != null) {
+      logWriter.close();
+    }
     events.close();
     LOG.info("Job engine {} stopped", config.workerId());
   }
@@ -287,6 +362,7 @@ public final class JobEngine implements AutoCloseable {
           }
         }
         recoverExpiredLeases();
+        purgeWhenDue();
       } catch (RuntimeException e) {
         LOG.error("Dispatcher error; retrying after the poll interval", e);
       }
@@ -302,9 +378,55 @@ public final class JobEngine implements AutoCloseable {
     }
   }
 
+  /** Called by the store for every write, from any worker: only enqueues or signals. */
+  private void onStoreChange(Optional<Job> before, Job after) {
+    events.onChange(before, after);
+    if (after.status() == JobStatus.QUEUED) {
+      wake(); // work another worker (or a retry) made claimable: do not wait for the poll
+    } else if (after.status() == JobStatus.RUNNING && after.cancelRequested()) {
+      RunningJob local = running.get(after.id());
+      if (local != null) {
+        local.stop(StopReason.CANCEL);
+      }
+    }
+  }
+
+  /**
+   * Starts a purge of finished jobs when one is due. Runs on the dispatcher's timed wait, so there
+   * is no scheduler of its own; the deletion itself is on a virtual thread, never the dispatcher.
+   */
+  private void purgeWhenDue() {
+    Optional<Duration> keep = history.keepFinished();
+    Instant now = now();
+    if (keep.isEmpty() || Duration.between(lastPurge, now).compareTo(history.purgeEvery()) < 0 || !purging.compareAndSet(false, true)) {
+      return;
+    }
+    lastPurge = now;
+    Instant cutoff = now.minus(keep.get());
+    purger =
+        Thread.ofVirtual().name("metopsis-purge").start(() -> {
+          try {
+            int total = 0;
+            int deleted;
+            do {
+              deleted = store.deleteFinishedBefore(cutoff, PURGE_BATCH);
+              total += deleted;
+            } while (deleted == PURGE_BATCH && !stopping.get());
+            if (total > 0) {
+              LOG.info("Purged {} finished job(s) older than {}", total, keep.get());
+            }
+          } catch (RuntimeException e) {
+            LOG.warn("Purging finished jobs failed; retrying at the next interval", e);
+          } finally {
+            purging.set(false);
+          }
+        });
+  }
+
   private void launch(Job job, Pool pool) {
     RunningJob rj = new RunningJob(job, pool);
     running.put(job.id(), rj);
+    rj.log(ENGINE_LOGGER, LogLevel.INFO, "attempt " + job.attempt() + " started on " + config.workerId());
     LOG.debug("Starting {} '{}' (attempt {})", job.id(), job.spec().name(), job.attempt());
     rj.thread.start();
   }
@@ -375,12 +497,14 @@ public final class JobEngine implements AutoCloseable {
       return; // another worker owns the job now
     }
     if (reason == StopReason.CANCEL) {
+      rj.log(ENGINE_LOGGER, LogLevel.INFO, "cancelled");
       updateOwned(job.id(), j -> j.cancel(now, "cancelled")).ifPresent(j -> {
         reevaluateDependents(j.id());
       });
       return;
     }
     if (failure == null) {
+      rj.log(ENGINE_LOGGER, LogLevel.INFO, "succeeded");
       updateOwned(job.id(), j -> j.succeed(now)).ifPresent(j -> {
         LOG.debug("Job {} '{}' succeeded", j.id(), j.spec().name());
         reevaluateDependents(j.id());
@@ -388,6 +512,7 @@ public final class JobEngine implements AutoCloseable {
       return;
     }
     if (reason == StopReason.SHUTDOWN) {
+      rj.log(ENGINE_LOGGER, LogLevel.INFO, "handed back to the queue: worker shutting down");
       updateOwned(job.id(), j -> j.release(now));
       return;
     }
@@ -395,6 +520,7 @@ public final class JobEngine implements AutoCloseable {
         reason == StopReason.TIMEOUT
             ? "timed out after " + job.spec().timeout().map(Duration::toString).orElse("?")
             : describe(failure);
+    rj.log(ENGINE_LOGGER, LogLevel.ERROR, "attempt " + job.attempt() + " failed: " + message);
     recordFailure(job.id(), message, now, true);
   }
 
@@ -445,9 +571,10 @@ public final class JobEngine implements AutoCloseable {
           if (j.status() != JobStatus.WAITING) {
             return Optional.empty();
           }
+          Map<JobId, Optional<Job>> deps = new java.util.LinkedHashMap<>();
+          j.dependsOn().forEach(d -> deps.put(d, store.find(d)));
           Optional<Job> blocker =
-              j.dependsOn().stream()
-                  .map(store::find)
+              deps.values().stream()
                   .flatMap(Optional::stream)
                   .filter(d -> d.status().isTerminal() && d.status() != JobStatus.SUCCEEDED)
                   .findFirst();
@@ -455,8 +582,12 @@ public final class JobEngine implements AutoCloseable {
             Job b = blocker.get();
             return Optional.of(j.skip(now, "dependency '" + b.spec().name() + "' " + b.status().name().toLowerCase(java.util.Locale.ROOT)));
           }
-          boolean ready =
-              j.dependsOn().stream().map(store::find).allMatch(d -> d.map(x -> x.status() == JobStatus.SUCCEEDED).orElse(false));
+          // purged (or never existed): it can never succeed, so waiting would be forever
+          Optional<JobId> missing = deps.entrySet().stream().filter(e -> e.getValue().isEmpty()).map(Map.Entry::getKey).findFirst();
+          if (missing.isPresent()) {
+            return Optional.of(j.skip(now, "dependency " + missing.get() + " no longer exists"));
+          }
+          boolean ready = deps.values().stream().allMatch(d -> d.get().status() == JobStatus.SUCCEEDED);
           return ready ? Optional.of(j.queue(now)) : Optional.empty();
         });
     changed.ifPresent(j -> {
@@ -498,6 +629,7 @@ public final class JobEngine implements AutoCloseable {
   // ---- misc ------------------------------------------------------------------------------------
 
   private void completeWaiters(Job job) {
+    terminalSeen.put(job.id(), job);
     List<CompletableFuture<Job>> waiters = terminalWaiters.remove(job.id());
     if (waiters != null) {
       waiters.forEach(f -> f.complete(job));
@@ -616,8 +748,16 @@ public final class JobEngine implements AutoCloseable {
     }
 
     @Override
+    public void log(String logger, LogLevel level, String message) {
+      JobLogLine line = logs.append(job.id(), job.attempt(), job.version(), now(), level, logger, message);
+      if (logWriter != null) {
+        logWriter.offer(job.id(), line);
+      }
+    }
+
+    @Override
     public void log(LogLevel level, String message) {
-      logs.append(job.id(), job.attempt(), now(), level, message);
+      log("com.metopsis.jobs.task." + job.spec().payload().type(), level, message);
     }
   }
 }

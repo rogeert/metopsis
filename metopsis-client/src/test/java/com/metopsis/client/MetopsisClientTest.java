@@ -159,6 +159,15 @@ class MetopsisClientTest {
   }
 
   @Test
+  void listingSendsTheCursor() throws Exception {
+    answer(200, "application/json", "[]");
+
+    client.jobs(JobFilter.all().withLimit(2).withBefore("j 9"));
+
+    assertEquals("/metopsis/api/jobs?limit=2&before=j+9", request().uri());
+  }
+
+  @Test
   void submittingSendsTheFileAsYamlWithVariables() throws Exception {
     answer(201, "application/json", json(new SubmissionView("g", List.of(job("1", JobState.QUEUED, 1)), List.of("w"))));
 

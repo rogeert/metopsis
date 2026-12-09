@@ -188,7 +188,9 @@ class ServerIT {
     assertEquals("reset", foreign.next().name());
 
     List<LogLineView> log = JSON.readValue(get("/api/jobs/" + jobId + "/log").body(), new TypeReference<>() {});
-    assertTrue(log.getFirst().message().startsWith("ffmpeg -f lavfi"), log.getFirst().message());
+    assertEquals("com.metopsis.jobs.engine", log.getFirst().logger(), log.getFirst().message());
+    assertTrue(log.stream().anyMatch(l -> l.logger().equals("com.metopsis.jobs.task.ffmpeg") && l.message().startsWith("ffmpeg -f lavfi")),
+        log::toString);
   }
 
   @Test

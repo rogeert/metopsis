@@ -18,6 +18,12 @@ import java.util.OptionalDouble;
  */
 public final class FFmpegTaskHandler implements TaskHandler<FFmpegTask> {
 
+  /** The command line: part of the job, not of FFmpeg's own output. */
+  static final String COMMAND_LOGGER = "com.metopsis.jobs.task.ffmpeg";
+
+  /** FFmpeg's stderr. */
+  static final String FFMPEG_LOGGER = "com.metopsis.ffmpeg";
+
   private final FFmpeg ffmpeg;
 
   public FFmpegTaskHandler(FFmpeg ffmpeg) {
@@ -35,11 +41,11 @@ public final class FFmpegTaskHandler implements TaskHandler<FFmpegTask> {
       Files.createDirectories(dir);
     }
     Duration total = task.mediaDuration().orElse(null);
-    context.log(LogLevel.INFO, "ffmpeg " + String.join(" ", task.arguments()));
+    context.log(COMMAND_LOGGER, LogLevel.INFO, "ffmpeg " + String.join(" ", task.arguments()));
     ExecutionOptions options =
         ExecutionOptions.defaults()
             .onProgress(p -> context.reportProgress(toJobProgress(p, total)))
-            .onLog(line -> context.log(line.level(), line.message()));
+            .onLog(line -> context.log(FFMPEG_LOGGER, line.level(), line.message()));
     if (task.workingDirectory().isPresent()) {
       options = options.withWorkingDirectory(task.workingDirectory().get());
     }

@@ -67,12 +67,15 @@ final class JobsCommand implements Callable<Integer> {
     @Option(names = "--limit", paramLabel = "N", description = "At most N jobs, 1 to 1000 (default ${DEFAULT-VALUE})")
     int limit = JobFilter.DEFAULT_LIMIT;
 
+    @Option(names = "--before", paramLabel = "ID", description = "Only jobs older than this job: the last ID of the previous page")
+    String before;
+
     @Override
     int run(MetopsisClient client) throws InterruptedException {
       if (limit < 1 || limit > 1000) {
         throw new CliProblem(ExitCodes.INVALID, "--limit must be between 1 and 1000");
       }
-      JobFilter filter = JobFilter.all().withLimit(limit).withGroup(group);
+      JobFilter filter = JobFilter.all().withLimit(limit).withGroup(group).withBefore(before);
       if (!statuses.isEmpty()) {
         filter = filter.withStatuses(EnumSet.copyOf(statuses));
       }
@@ -272,6 +275,15 @@ final class JobsCommand implements Callable<Integer> {
 
     Duration pollInterval = Duration.ofSeconds(1);
 
+    /** FFmpeg's lines stay as they are; other sources get their short logger name in front. */
+    static String text(LogLineView line) {
+      String logger = line.logger();
+      if (logger.isEmpty() || logger.equals("com.metopsis.ffmpeg")) {
+        return line.message();
+      }
+      return "[" + logger.substring(logger.lastIndexOf('.') + 1) + "] " + line.message();
+    }
+
     @Override
     int run(MetopsisClient client) throws InterruptedException {
       if (follow && structured()) {
@@ -295,7 +307,7 @@ final class JobsCommand implements Callable<Integer> {
             }
             attempt = line.attempt();
           }
-          out.println(line.message());
+          out.println(text(line));
           after = line.sequence();
         }
         if (!follow || job.status().isTerminal()) {

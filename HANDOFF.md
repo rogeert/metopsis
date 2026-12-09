@@ -1,6 +1,6 @@
 # Metopsis — Handoff
 
-Snapshot: 2026-12-06. Phases 0–6 of the plan are implemented. This file is the source of truth for
+Snapshot: 2026-12-09. Phases 0–6 of the plan are implemented, and the PostgreSQL job store is in. This file is the source of truth for
 **status, decisions and next steps**; `CLAUDE.md` holds the working rules. Update both when things
 change.
 
@@ -30,7 +30,8 @@ deliberately **not** ported; see §5 for why.
 | `metopsis-core` | done | FFmpeg/FFprobe wrapper. Only dependency: SLF4J API. JPMS module `com.metopsis.core` |
 | `metopsis-hls` | done | Master/media playlist model, RFC 8216 writer, and a strict master parser + `MasterUpdate` (merging tracks into an existing master). Media playlists are only summed (`mediaDuration`), not modelled |
 | `metopsis-media` | done | Ladders, codec levels, hardware profiles, HLS plans, `HlsPackager`, `StreamExtraction` (one stream to a file) |
-| `metopsis-jobs` | done | Engine, store SPI, in-memory store, FFmpeg/WriteFile tasks, `HlsJobs` bridge |
+| `metopsis-jobs` | done | Engine, store SPI, in-memory store, FFmpeg/WriteFile tasks, `HlsJobs` bridge, job history (`JobHistory`: retention, `JobLogStore` SPI, `JobLogFilter`), `JobCursor` paging |
+| `metopsis-jobs-postgres` | done | `PostgresJobStore` (`SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed with resync), `PostgresJobLogStore`, Flyway migrations (`V1__jobs.sql`, `V2__job_log.sql`). JPMS `com.metopsis.jobs.postgres`; needs the PostgreSQL driver. Verified against a container only (§3) |
 | `metopsis-jobs-spec` | done | YAML job files, compiler, JSON Schema, `JsonPayloadCodec` |
 | `metopsis-cli` | done | Local: `run`, `validate`, `probe`. Client: `jobs list/get/submit/cancel/retry/logs`, `pools`, `config` contexts. Shaded `metopsis.jar` |
 | `metopsis-examples` | done | Probe, transcode, HLS ladder, jobs examples |
@@ -41,14 +42,14 @@ deliberately **not** ported; see §5 for why.
 | `metopsis-spring-boot-starter` | done | Auto-config: FFmpeg (fail-fast), engine, in-memory store, pools from `application.yaml`, health, Micrometer. Classpath only |
 | `metopsis-server` | done | Spring Boot 4.2 app: REST + SSE + OpenAPI, optional `oidc` profile, serves the UI. Classpath only; `-exec` jar |
 | `metopsis-ui` | done | React 19 + Vite + TS + shadcn/ui + Zustand; Maven (`frontend-maven-plugin`, downloaded Node) builds it into the jar's `static/`, which the server depends on |
-| JDBC `JobStore` | **todo** | `SKIP LOCKED` claim, version CAS, LISTEN/NOTIFY change feed, `JsonPayloadCodec` |
 
-Test counts (2026-12-07, after sources and the library; `mvn clean verify` green on JDK 25): core 36
-(4 skipped on Windows, see §3), hls 12, media 47, library 39 (1 skipped on Windows: symbolic links
-need a privilege), jobs 23, jobs-spec 16, api 3, client 16, starter 6, server 33 (real FFmpeg), cli 23
-(real FFmpeg), integration 27 (incl. `ServerIT`, `ClientIT`: the shaded jar as a process against the
-real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`, `ExtractIT`), ui 99
-(Vitest, run by `mvn verify`).
+Test counts (2026-12-09, after the PostgreSQL store; `mvn -B -o clean verify` green on JDK 25 with
+Docker): core 36 (4 skipped on Windows, see §3), hls 12, media 47, library 39 (1 skipped on Windows:
+symbolic links need a privilege), jobs 74, jobs-spec 16, jobs-postgres 45 (Testcontainers, not
+skipped), api 3, client 17, starter 14, server 36 (real FFmpeg), cli 24 (real FFmpeg), integration 28
+(incl. `PostgresServerIT`: three servers on one database; `ServerIT`, `ClientIT`: the shaded jar as a
+process against the real server, `OidcUiIT`, `PackagingIT` for fMP4 and MPEG-TS, `TrackJobsIT`,
+`ExtractIT`), ui 105 (Vitest, run by `mvn verify`).
 
 ---
 
@@ -151,6 +152,28 @@ track), both modes' batches (1 job vs 4), a one-job batch run to the end, and th
 batch filling the page. Not looked at: the board with many batches at once (each scrolls, sized to
 its rows up to 720 px).
 
+**PostgreSQL store verified (2026-12-09):** full `mvn -B -o clean verify` on JDK 25 with Docker 29
+and Testcontainers against `postgres:18-alpine`; the container tests ran, none skipped. Covered:
+the store contract on two and more instances sharing one database, claim parity with
+`Job.effectivePriority` under a fixed clock, the change feed (A's writes reach B; 500 CAS writes
+arrive strictly increasing; `pg_terminate_backend` on B's feed, then writes during the outage, and
+B resyncs with no duplicates), and the engine contract on Postgres. The exactly-once two-engine test
+passed 405 repetitions after the fix for a lost waiter in `whenTerminal`. `PostgresServerIT` runs
+real FFmpeg (lavfi) with three in-process servers on one database: each batch claimed exactly once,
+SSE on one node shows another node's jobs, a restarted server lists the old jobs, the persisted log
+is served with the filter applied, and `?before=` pages.
+
+**PostgreSQL store, still unverified (2026-12-09):**
+- Two real `-exec` jars against a PostgreSQL that is not a container, run by hand.
+- A server killed in the middle of an encode with PostgreSQL behind it: lease recovery is covered by
+  tests only.
+- A database restart in a real run: covered by the `pg_terminate_backend` tests only.
+- NOTIFY volume with hundreds of running jobs (progress writes notify too).
+- PgBouncer in transaction mode: LISTEN does not survive it. Not supported; see README.
+- Clock skew between workers: resync uses the database clock, so skew needs NTP on every node.
+- The Hikari leak-detection warning for the change feed's connection, which is held for the
+  feed's lifetime by design.
+
 **Still unverified:**
 1. **`ProcessExecutionTest` (4 tests) is skipped on Windows**: it needs `/bin/sh`. The `q` → SIGTERM →
    tree-kill escalation with a process that ignores `q` has therefore only run on Linux (in the
@@ -196,6 +219,12 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
 | JPMS + Spring | Libraries (incl. `metopsis-api`) are JPMS modules; **the starter and server run on the classpath** without `module-info` (Spring's reflection and Boot's fat jar fight JPMS for no gain) |
 | Config files | Spring config is **YAML only** (`application.yaml`, `application-<profile>.yaml`); no `.properties` |
 | Version info | The CLI reads its version from the jar manifest (`Implementation-Version`), no filtered resource |
+| Job store | **PostgreSQL only**, decided 2026-12-09 (plan approved by the user, recommended options): the persistent store is `metopsis-jobs-postgres`; no other database. Retention is `JobHistory`, and the starter wires it |
+| Job retention | **30 days by default, in both stores** (decided 2026-12-09, user approved the plan). `metopsis.store.retention.finished-jobs: 0` keeps them forever. A job that an unfinished job depends on is never deleted |
+| Change feed | **Coalescing** (decided 2026-12-09, user approved the plan): a listener may see v3 then v5 of a job, never out of order. A NOTIFY carries only `id:version`, and the row is re-read |
+| Schema migrations | **The starter runs Flyway itself** with its own history table `metopsis_schema_history` (decided 2026-12-09, user approved the plan). `metopsis.store.postgres.migrate: false` leaves them to a DBA. Flyway stays out of the JPMS library (it brings Jackson 2) |
+| Job list order | **`createdAt` descending, then `id` descending** (decided 2026-12-09, user approved the plan). Paging uses `GET /api/jobs?before=<jobId>`; an unknown or purged cursor is a 400 |
+| Job logs | **Persistence off by default**, filtered logback-style by logger prefix and level (`metopsis.logs.levels`). Lines are dropped and counted when the database cannot keep up; FFmpeg's stderr is never blocked (decided 2026-12-09, user approved the plan). `logs.persist: true` with the in-memory store is refused at startup |
 | Track jobs | **Both** (decided 2026-12-06): `hls-audio` / `hls-subtitles` tasks **add** tracks to an existing package (they write `audio/<name>/` or `sub/<name>/` and update `master.m3u8` in place, parsed strictly and merged under a lock), and `hls` takes `video: false` for audio-only packages. Asked for by the user: "create jobs of only adding one source of audio" |
 
 ---
@@ -243,6 +272,26 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in metopsis-
   Execution is **at-least-once**: handlers must be idempotent.
 - Pools are per worker (semaphores). `video` steps go to the pool named after the hardware profile.
 - Shutdown hands running jobs back to the queue **without** consuming an attempt.
+
+**PostgreSQL store and job history** (`metopsis-jobs-postgres`, `JobHistory`):
+- A claim is one transaction: `SELECT … FOR UPDATE SKIP LOCKED`, then a version CAS. Two nodes can
+  never claim the same job. Every other write is a single short statement, because the resync
+  below assumes it. Keep it so.
+- The change feed coalesces (a listener may see v3 then v5), never reorders: `VersionGate` delivers
+  only a higher version per job. After a reconnect the feed re-reads rows whose `changed_at` (set by
+  the database clock) is within 5 s (`resyncMargin`) of the last seen watermark, so a NOTIFY lost in
+  an outage cannot lose a job. Do not compare clocks of different machines for this.
+- A row the node cannot decode (a task type it does not know) is skipped with a warning everywhere.
+  The claim leaves it `QUEUED` for a node that has the type; it is never failed for that reason.
+- Deleting finished jobs never deletes a job an unfinished job depends on; `insertAll` locks the
+  dependencies it names (`FOR SHARE`), so a job cannot reference one being purged. A missing
+  dependency skips its dependent (`dependency <id> no longer exists`) instead of waiting forever.
+- Log sequence = `(claimVersion << 32) + n`, the job's version at claim: a job handed back and run
+  elsewhere never reuses a sequence. Log writes never block the FFmpeg stderr drain: a bounded queue
+  drops and counts lines.
+- Job lists are ordered `createdAt` descending, `id` descending; `JobId` compares unsigned, to match
+  PostgreSQL's `uuid` order. A cursor (`JobCursor`) built from a job's own order keeps paging free
+  of duplicates and gaps when a batch shares one `createdAt`.
 
 **Jobs-spec**
 - Strict keys ("did you mean"), all problems reported at once with exact paths.
@@ -386,7 +435,7 @@ NVENC; m3u8/HMAC/library code inside core; `future.cancel(true)` that never kill
 
 ### 7.1 ~~Phase 6: server~~ — done 2026-12-06 (as specified below, except the Java client)
 - Spring Boot 4.x, Jackson 3 (`tools.jackson`), jakarta.validation on DTOs/config properties.
-- Starter: `metopsis.engine.pools.*`, `metopsis.ffmpeg.home`, store selection (`in-memory` | `jdbc`),
+- Starter: `metopsis.engine.pools.*`, `metopsis.ffmpeg.home`, store selection (`in-memory` | `postgres`),
   binds `JobEngine`, `TaskRegistry`, `FFmpeg`, `FFprobe` beans; health indicator (FFmpeg found and
   version ≥ 8, engine running, pool usage); Micrometer gauges per pool + job counters.
 - REST (`/api`):
@@ -469,7 +518,9 @@ typed fetch client generated from `openapi.json`; no second cache library unless
   **measured** `BANDWIDTH` from real segment sizes remain. Track jobs could later merge without
   re-planning when the package is on another machine (today the master must be reachable at
   compile time for the folder check, else only the file's own jobs are checked).
-- JDBC `JobStore` (PostgreSQL first) + `JsonPayloadCodec`.
+- ~~JDBC `JobStore` (PostgreSQL first)~~ — done 2026-12-09 as `metopsis-jobs-postgres` (§2, §3, §5).
+- **HLS playlist security, done the way big streaming platforms do it** (not planned yet; the user
+  will start it separately).
 - Core I/O adapters: stdin/stdout pipes (`Input.fromStream`, `Output.toStream`), with the progress
   channel moved off stdout when stdout carries media; then NUT frame I/O.
 - HDR on GPU profiles (libplacebo/`tonemap_opencl`), HDR10 passthrough for HEVC/AV1, DASH manifests,
@@ -494,8 +545,11 @@ metopsis-media/…/media/                  VideoCodec, CodecLevel, Requirements
               …/hardware/                HardwareProfile (sealed): Cpu, Nvenc, Vaapi, Qsv, VideoToolbox
               …/ladder/                  Ladder, Rung, LadderPlanner, VideoRendition
               …/packaging/               HlsRequest, HlsPlanner, HlsPlan, PackagingStep, HlsPackager
-metopsis-jobs/…/jobs/                    JobEngine, Job, JobSpec, JobGraph, JobEvent, EngineConfig, RetryPolicy
-              …/store/                   JobStore SPI, InMemoryJobStore, JobChangeListener
+metopsis-jobs/…/jobs/                    JobEngine, Job, JobSpec, JobGraph, JobEvent, EngineConfig, RetryPolicy, JobHistory, JobCursor, JobLogFilter
+              …/store/                   JobStore SPI, InMemoryJobStore, JobChangeListener, JobLogStore SPI
+metopsis-jobs-postgres/…/postgres/       PostgresJobStore, PostgresJobLogStore, PostgresStoreOptions, PostgresSchema (JPMS com.metopsis.jobs.postgres)
+              …/postgres/internal/       JobRows, ChangeFeed, VersionGate (not exported)
+              resources/META-INF/metopsis/postgres/migration/   V1__jobs.sql, V2__job_log.sql (Flyway, history table metopsis_schema_history)
               …/task/                    TaskPayload, TaskHandler, TaskRegistry, FFmpegTask, WriteFileTask
               …/media/                   HlsJobs (plan → graph)
 metopsis-jobs-spec/…/spec/               JobFileParser, JobFileCompiler, JobFile, codec/JsonPayloadCodec

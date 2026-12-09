@@ -20,7 +20,11 @@ public record JobId(UUID value) implements Comparable<JobId> {
 
   @Override
   public int compareTo(JobId other) {
-    return value.compareTo(other.value);
+    // unsigned, like PostgreSQL's uuid ordering (UUID.compareTo is signed)
+    int byMost = Long.compareUnsigned(value.getMostSignificantBits(), other.value.getMostSignificantBits());
+    return byMost != 0
+        ? byMost
+        : Long.compareUnsigned(value.getLeastSignificantBits(), other.value.getLeastSignificantBits());
   }
 
   @Override

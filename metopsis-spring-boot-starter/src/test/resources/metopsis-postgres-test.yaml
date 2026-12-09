@@ -1,0 +1,14 @@
+metopsis:
+  store:
+    type: postgres
+    postgres:
+      migrate: false
+    retention:
+      finished-jobs: 7d
+      check-every: 1m
+  logs:
+    persist: true
+    levels:
+      root: debug
+      com.metopsis.ffmpeg: warn
+      com.metopsis.jobs: info

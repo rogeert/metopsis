@@ -17,10 +17,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
-import org.snakeyaml.engine.v2.api.Load;
-import org.snakeyaml.engine.v2.api.LoadSettings;
-import org.snakeyaml.engine.v2.exceptions.YamlEngineException;
-import org.snakeyaml.engine.v2.schema.JsonSchema;
 
 /**
  * JSON payload codec. Built-in payloads ({@link FFmpegTask}, {@link WriteFileTask}, {@link
@@ -88,17 +84,12 @@ public final class JsonPayloadCodec implements PayloadCodec {
     if (binding == null) {
       throw new IllegalArgumentException("Unknown payload type '" + encoded.type() + "'");
     }
-    Object tree;
+    Map<String, Object> map;
     try {
-      tree = new Load(LoadSettings.builder().setSchema(new JsonSchema()).build()).loadFromString(encoded.json());
-    } catch (YamlEngineException e) {
+      map = JsonReader.readObject(encoded.json());
+    } catch (IllegalArgumentException e) {
       throw new IllegalArgumentException("Malformed payload JSON: " + e.getMessage(), e);
     }
-    if (!(tree instanceof Map<?, ?> raw)) {
-      throw new IllegalArgumentException("Payload JSON must be an object");
-    }
-    Map<String, Object> map = new LinkedHashMap<>();
-    raw.forEach((k, v) -> map.put(String.valueOf(k), v));
     try {
       return binding.decoder().apply(map);
     } catch (ClassCastException | NullPointerException e) {

@@ -153,6 +153,30 @@ class ClientModeTest {
   }
 
   @Test
+  void listingPassesTheCursorAndLogsPrefixOtherLoggers() throws Exception {
+    var seen = new java.util.concurrent.atomic.AtomicReference<String>();
+    var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext("/api/jobs", exchange -> {
+      seen.set(exchange.getRequestURI().getRawQuery());
+      byte[] body = "[]".getBytes(StandardCharsets.UTF_8);
+      exchange.getResponseHeaders().add("Content-Type", "application/json");
+      exchange.sendResponseHeaders(200, body.length);
+      exchange.getResponseBody().write(body);
+      exchange.close();
+    });
+    server.start();
+    try {
+      assertEquals(0, run("jobs", "list", "--server", "http://127.0.0.1:" + server.getAddress().getPort(), "--limit", "3", "--before", "abc"));
+      assertEquals("limit=3&before=abc", seen.get());
+    } finally {
+      server.stop(0);
+    }
+    Instant at = Instant.EPOCH;
+    assertEquals("frame=1", JobsCommand.Logs.text(new com.metopsis.api.LogLineView(1, at, 1, "info", "com.metopsis.ffmpeg", "frame=1")));
+    assertEquals("[JobEngine] retrying", JobsCommand.Logs.text(new com.metopsis.api.LogLineView(2, at, 1, "info", "com.metopsis.jobs.JobEngine", "retrying")));
+  }
+
+  @Test
   void cancelNeedsExactlyOneTarget() {
     assertEquals(2, run("jobs", "cancel", "--server", "http://localhost:1"));
     assertEquals("metopsis: give a job ID or --group GROUP (one of them)\n", err());

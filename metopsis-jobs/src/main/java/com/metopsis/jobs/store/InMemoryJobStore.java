@@ -1,6 +1,7 @@
 package com.metopsis.jobs.store;
 
 import com.metopsis.jobs.Job;
+import com.metopsis.jobs.JobCursor;
 import com.metopsis.jobs.JobId;
 import com.metopsis.jobs.JobQuery;
 import java.time.Instant;
@@ -51,7 +52,7 @@ public final class InMemoryJobStore implements JobStore {
   public List<Job> query(JobQuery query) {
     return jobs.values().stream()
         .filter(query::matches)
-        .sorted(Comparator.comparing(Job::createdAt).reversed().thenComparing(Job::id))
+        .sorted(JobCursor.NEWEST_FIRST)
         .limit(query.limit())
         .toList();
   }
@@ -108,6 +109,29 @@ public final class InMemoryJobStore implements JobStore {
   @Override
   public List<Job> expiredLeases(Instant now) {
     return jobs.values().stream().filter(j -> j.isLeaseExpired(now)).toList();
+  }
+
+  @Override
+  public synchronized int deleteFinishedBefore(Instant cutoff, int limit) {
+    List<Job> candidates =
+        jobs.values().stream()
+            .filter(j -> j.status().isTerminal())
+            .filter(j -> j.finishedAt().map(at -> at.isBefore(cutoff)).orElse(false))
+            .filter(j -> dependents.getOrDefault(j.id(), Set.of()).stream()
+                .map(jobs::get)
+                .noneMatch(d -> d != null && !d.status().isTerminal()))
+            .sorted(Comparator.comparing((Job j) -> j.finishedAt().orElse(Instant.MIN)).thenComparing(Job::id))
+            .limit(limit)
+            .toList();
+    for (Job job : candidates) {
+      jobs.remove(job.id());
+      dependents.remove(job.id());
+      job.dependsOn().forEach(dep -> dependents.computeIfPresent(dep, (k, set) -> {
+        set.remove(job.id());
+        return set.isEmpty() ? null : set;
+      }));
+    }
+    return candidates.size();
   }
 
   @Override

@@ -80,6 +80,9 @@ public final class MetopsisClient implements AutoCloseable {
     }
     filter.labels().forEach((k, v) -> query.add("label=" + encode(k + "=" + v)));
     query.add("limit=" + filter.limit());
+    if (filter.before() != null) {
+      query.add("before=" + encode(filter.before()));
+    }
     return read(send(get("/api/jobs?" + String.join("&", query))), JOBS);
   }
 

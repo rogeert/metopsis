@@ -13,8 +13,9 @@ import java.util.Set;
  * @param group null for any group
  * @param labels every one must match
  * @param limit 1 to 1000
+ * @param before null for the newest page; else the id of the oldest job already seen, to get the next older page
  */
-public record JobFilter(Set<JobState> statuses, String group, Map<String, String> labels, int limit) {
+public record JobFilter(Set<JobState> statuses, String group, Map<String, String> labels, int limit, String before) {
 
   public static final int DEFAULT_LIMIT = 100;
 
@@ -27,24 +28,28 @@ public record JobFilter(Set<JobState> statuses, String group, Map<String, String
   }
 
   public static JobFilter all() {
-    return new JobFilter(Set.of(), null, Map.of(), DEFAULT_LIMIT);
+    return new JobFilter(Set.of(), null, Map.of(), DEFAULT_LIMIT, null);
   }
 
   public JobFilter withStatuses(Set<JobState> statuses) {
-    return new JobFilter(statuses, group, labels, limit);
+    return new JobFilter(statuses, group, labels, limit, before);
   }
 
   public JobFilter withGroup(String group) {
-    return new JobFilter(statuses, group, labels, limit);
+    return new JobFilter(statuses, group, labels, limit, before);
   }
 
   public JobFilter withLabel(String key, String value) {
     Map<String, String> more = new LinkedHashMap<>(labels);
     more.put(key, value);
-    return new JobFilter(statuses, group, more, limit);
+    return new JobFilter(statuses, group, more, limit, before);
   }
 
   public JobFilter withLimit(int limit) {
-    return new JobFilter(statuses, group, labels, limit);
+    return new JobFilter(statuses, group, labels, limit, before);
+  }
+
+  public JobFilter withBefore(String id) {
+    return new JobFilter(statuses, group, labels, limit, id);
   }
 }

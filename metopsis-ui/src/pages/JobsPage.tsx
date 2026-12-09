@@ -40,7 +40,9 @@ import { JobStatusBadge } from "@/components/JobStatusBadge";
 import { isTerminal, JOB_STATES, type JobState, type JobView, scheduledFor } from "@/api/types";
 import { runTime, timeAgo } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
-import { useJobs } from "@/store/jobs";
+import { api, describeError } from "@/api/client";
+import { loadOlderJobs } from "@/live/olderJobs";
+import { jobsStore, useJobs } from "@/store/jobs";
 import { cancelGroup, cancelJobs } from "./jobActions";
 import { JobsBoard } from "./JobsBoard";
 
@@ -165,6 +167,27 @@ export function JobsPage() {
   const loadError = useJobs((s) => s.loadError);
   const filters = useFilters();
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [olderDone, setOlderDone] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
+
+  async function loadOlder() {
+    setOlderBusy(true);
+    setOlderError(null);
+    try {
+      const { done } = await loadOlderJobs(jobsStore, async (before, limit) => {
+        const { data, error, response } = await api.GET("/api/jobs", { params: { query: { before, limit } } });
+        if (!data) throw new Error(describeError(error, response));
+        return data;
+      });
+      setOlderDone(done);
+    } catch (e) {
+      // an unknown or purged cursor is a 400: offer to reload from the newest
+      setOlderError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOlderBusy(false);
+    }
+  }
 
   const all = useMemo(() => Object.values(jobs), [jobs]);
   const groups = useMemo(() => [...new Set(all.map((j) => j.group).filter((g): g is string => !!g))].sort(), [all]);
@@ -387,6 +410,19 @@ export function JobsPage() {
           </TableBody>
         </Table>
       </div>
+      {loaded && !olderDone && all.length > 0 && (
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {olderError && <span className="text-sm text-destructive">{olderError}</span>}
+          {olderError && (
+            <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+              Reload from newest
+            </Button>
+          )}
+          <Button variant="outline" size="sm" disabled={olderBusy} onClick={() => void loadOlder()}>
+            Load older jobs
+          </Button>
+        </div>
+      )}
       </Page.Body>
       )}
     </Page>

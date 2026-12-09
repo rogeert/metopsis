@@ -17,6 +17,7 @@ and FFmpeg 8.
 | `metopsis-examples` | ✅ | Runnable probe / transcode / HLS packaging examples |
 | `metopsis-it` | ✅ | Integration tests against a real FFmpeg; media generated with lavfi |
 | `metopsis-jobs` | ✅ | Job engine: DAGs, resource pools, priority aging, retries, timeouts, cancel, events; store SPI with lease-based claiming (in-memory store included) |
+| `metopsis-jobs-postgres` | ✅ | PostgreSQL job store: `SKIP LOCKED` claims, version CAS, `LISTEN`/`NOTIFY` change feed with resync after a reconnect, persisted job logs. Flyway migrations shipped inside the jar |
 | `metopsis-jobs-spec` | ✅ | YAML job files (`metopsis/v1`): strict parsing with path-precise errors, variables, compilation to job graphs, JSON Schema, JSON payload codec |
 | `metopsis-cli` | ✅ | `metopsis run / validate / probe` locally; `metopsis jobs / pools / config` against a server. One runnable jar |
 | `metopsis-library` | ✅ (layout) | Movies and episodes: identity guessed from file names, output layout templates under a library root, browsing confined to source roots. Scanning and signed URLs are planned |
@@ -128,8 +129,9 @@ try (JobEngine engine = JobEngine.start(config, new InMemoryJobStore(), TaskRegi
   never both move a job forward.
 - **Topology-agnostic.** The engine talks only to `JobStore`: atomic `claim` with a lease, CAS
   updates, a dependents index, expired leases, and a change feed. The in-memory store implements
-  exactly that contract; a JDBC store (`SKIP LOCKED` claim, `version` CAS, LISTEN/NOTIFY feed) plugs
-  in unchanged, and any number of engines can share it. Tests run two engines on one store.
+  exactly that contract; the PostgreSQL store (`metopsis-jobs-postgres`: `SKIP LOCKED` claim, `version`
+  CAS, LISTEN/NOTIFY feed) is a second one, and any number of engines can share it. Tests run two
+  engines on one store.
 - **Resource pools** are per worker (semaphores): `cpu=1` because one x264 ladder already uses
   every core, `nvenc=3` for the card's session limit. Video steps go to the pool named after the
   hardware profile.
@@ -142,6 +144,37 @@ try (JobEngine engine = JobEngine.start(config, new InMemoryJobStore(), TaskRegi
   must be idempotent; ours overwrite their outputs).
 - **Events are a projection of the store's change feed**, so a node sees jobs move on every worker
   (the UI server will stream these over SSE). `whenTerminal` works the same way.
+
+### PostgreSQL store and job history (server, starter)
+
+The server runs on the in-memory store by default. The `postgres` profile (`application-postgres.yaml`)
+sets the store to PostgreSQL: set `METOPSIS_DB_URL`, `METOPSIS_DB_USER` and `METOPSIS_DB_PASSWORD`.
+The same keys work for the starter in any application:
+
+```yaml
+metopsis:
+  store:
+    type: postgres                  # in-memory (default) | postgres, through Spring's DataSource
+    postgres:
+      migrate: true                 # Flyway, history table metopsis_schema_history; false: a DBA runs the migrations
+    retention:
+      finished-jobs: 30d            # 0 keeps finished jobs forever; applies to both stores
+      check-every: 10m
+  logs:
+    persist: false                  # keep log lines in the database (postgres store only)
+    levels:                         # logback-style: the longest dotted prefix wins, then root
+      root: info
+      com.metopsis.ffmpeg: warn     # FFmpeg's stderr: warnings and errors only, when persisted
+```
+
+- Finished jobs past `finished-jobs` are deleted with their persisted logs, never while an unfinished
+  job depends on them. `logs.persist: true` with the in-memory store refuses to start.
+- Log lines are dropped and counted when the database cannot keep up; FFmpeg is never held back.
+- Logs are written under `com.metopsis.jobs.engine` (the engine), `com.metopsis.jobs.task.ffmpeg`
+  (the FFmpeg command) and `com.metopsis.ffmpeg` (FFmpeg's own output).
+- Limits: PgBouncer in transaction mode is not supported (it breaks `LISTEN`). Every node needs an
+  NTP-synced clock. Each node holds one pooled connection for its change feed. The health indicator
+  reports `changeFeed`, and it goes DOWN when the feed has been disconnected longer than a lease.
 
 ## Job files and the CLI (jobs-spec, cli)
 
@@ -194,7 +227,7 @@ waiting jobs are skipped. A reused group name means its newest batch. The builde
   the example via `yaml-language-server`.
 - **Exit codes**: 0 ok, 1 jobs failed, 2 invalid file/arguments, 3 environment, 130 interrupted
   (Ctrl+C cancels running jobs; FFmpeg finalizes outputs).
-- **Persistent stores** will serialize payloads with `JsonPayloadCodec` (built-ins registered,
+- **The PostgreSQL store** serializes payloads with `JsonPayloadCodec` (built-ins registered,
   applications register theirs).
 
 ### Client mode
@@ -232,9 +265,10 @@ table updates as jobs change; nothing polls for job state (the log tail and the 
 while visible: they have no stream).
 
 - **Jobs**: thousands of rows, virtualized; filter by status, group and name; cancel a selection or
-  a whole group. Filters live in the URL, so a view can be shared.
+  a whole group. Filters live in the URL, so a view can be shared. "Load older jobs" pages back
+  from the oldest loaded job, 500 at a time.
 - **Job**: state, progress, error, timings, the FFmpeg command, the log tail, and the batch's
-  dependency graph.
+  dependency graph. Each log line shows its logger in a muted prefix, unless it is FFmpeg's own.
 - **Jobs board** (`/jobs?view=board`): the running batches as live graphs (one batch fills the
   page): each job's state,
   progress and pool on its node, arrows into running jobs animated, a failure visible where it
@@ -321,6 +355,8 @@ examples, Spring Boot's default in the server). Loggers:
 - `com.metopsis.ffmpeg`: FFmpeg's own stderr, one level below FFmpeg's severity (error → WARN,
   warning → INFO, info → DEBUG). Failures are reported through `ExecutionResult`; FFmpeg logs
   recoverable decode glitches at error level.
+- `com.metopsis.jobs.engine` and `com.metopsis.jobs.task.ffmpeg`: the job engine's lifecycle lines
+  and the FFmpeg command of a job. Job logs can be kept per job (see the PostgreSQL section).
 
 ## Building
 
@@ -347,6 +383,10 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | Logback | examples, server, CLI (runtime) | logging backend |
 | commons-io | `metopsis-library` (planned) | polling folder monitor (works on NFS/SMB where `WatchService` misses events); not added until library scanning is |
 | SnakeYAML Engine | `metopsis-jobs-spec` | YAML 1.2 safe loading; also reads JSON (payload codec). Keeps the module free of any Jackson major version |
+| PostgreSQL JDBC driver | `metopsis-jobs-postgres` (server runtime) | the persistent, multi-worker job store: `SELECT ... FOR UPDATE SKIP LOCKED` claiming and `LISTEN`/`NOTIFY` change feed (`PGConnection`). Version pinned to what Spring Boot manages |
+| Spring Boot JDBC (`spring-boot-starter-jdbc`, HikariCP) | starter (optional), server | the `DataSource` the PostgreSQL store runs on, pooled by HikariCP (Boot's default) |
+| Testcontainers (PostgreSQL, JUnit) | `metopsis-jobs-postgres`, starter, `metopsis-it` tests (server too) | runs the store contract, the change feed and the integration tests against a real `postgres:18-alpine`; tests skip when Docker is missing |
+| Flyway (core, PostgreSQL) | starter, server; `metopsis-jobs-postgres` tests | applies the store's migrations (own history table `metopsis_schema_history`); kept out of the JPMS library because it brings Jackson 2 |
 | picocli | `metopsis-cli` | command-line parsing, help, completion |
 | Jackson 3 (databind) | `metopsis-client` | reads and writes the API records exactly as the server (Spring Boot 4, Jackson 3) does: records and `java.time` built in. Kept out of `metopsis-api`, which stays dependency-free |
 | Spring Boot 4 (web MVC, actuator, validation) | starter, server | the server runtime: virtual-thread MVC (SSE without a reactive stack), configuration binding, health, graceful shutdown |

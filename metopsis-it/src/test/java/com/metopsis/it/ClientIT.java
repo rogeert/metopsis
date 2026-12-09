@@ -142,7 +142,8 @@ class ClientIT {
 
     r = cli("jobs", "logs", id);
     assertEquals(0, r.exit(), r::toString);
-    assertTrue(r.out().startsWith("ffmpeg -f lavfi -i testsrc2"), r::toString);
+    assertTrue(r.out().startsWith("[engine] attempt 1 started on "), r::toString);
+    assertTrue(r.out().contains("\n[ffmpeg] ffmpeg -f lavfi -i testsrc2"), r::toString);
 
     r = cli("jobs", "get", id);
     assertEquals(0, r.exit(), r::toString);
@@ -212,7 +213,7 @@ class ClientIT {
     assertTrue(r.err().contains("has already finished"), r::toString);
     Run followed = follow.finish();
     assertEquals(0, followed.exit(), followed::toString);
-    assertTrue(followed.out().startsWith("ffmpeg -re -f lavfi"), followed::toString);
+    assertTrue(followed.out().contains("[ffmpeg] ffmpeg -re -f lavfi"), followed::toString);
 
     r = cli("jobs", "retry", "--server", url, id, "-o", "json");
     assertEquals(0, r.exit(), r::toString);

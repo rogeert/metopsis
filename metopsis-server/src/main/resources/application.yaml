@@ -11,6 +11,9 @@ spring:
       enabled: true            # RFC 9457 error bodies
   lifecycle:
     timeout-per-shutdown-phase: 45s
+  autoconfigure:
+    exclude:                   # the in-memory default needs no database; profile "postgres" turns this off
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 
 server:
   port: 8080
@@ -36,6 +39,9 @@ metopsis:
     shutdown-grace: 30s
   store:
     type: in-memory
+    # retention:               # finished jobs are deleted after this long, in either store
+    #   finished-jobs: 30d     # 0 keeps them forever
+    #   check-every: 10m
   server:
     jobs-directory: .          # base for relative paths in submitted job files
     events:

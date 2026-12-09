@@ -14,6 +14,7 @@ import { JobGraph } from "@/components/graph/JobGraph";
 import { Page } from "@/components/page";
 import { JobStatusBadge } from "@/components/JobStatusBadge";
 import { api, unwrap } from "@/api/client";
+import { LogLine } from "./LogLine";
 import { isTerminal, type JobView, type LogLineView, scheduledFor } from "@/api/types";
 import { dateTime, runTime } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
@@ -76,17 +77,7 @@ function JobLog({ job }: { job: JobView }) {
       <pre className="p-3 font-mono text-xs leading-5">
         {lines.length === 0 && <span className="text-muted-foreground">No log lines yet.</span>}
         {lines.map((line) => (
-          <div
-            key={line.sequence}
-            className={cn(
-              "whitespace-pre-wrap break-all",
-              line.level === "ERROR" && "text-destructive",
-              line.level === "WARN" && "text-warning",
-            )}
-          >
-            <span className="text-muted-foreground select-none">#{line.attempt} </span>
-            {line.message}
-          </div>
+          <LogLine key={line.sequence} line={line} />
         ))}
         <div ref={bottom} />
       </pre>

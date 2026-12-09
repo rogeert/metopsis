@@ -17,7 +17,9 @@ import com.metopsis.jobs.Job;
 import com.metopsis.jobs.JobEngine;
 import com.metopsis.jobs.JobId;
 import com.metopsis.jobs.JobQuery;
+import com.metopsis.jobs.JobSpec;
 import com.metopsis.jobs.JobStatus;
+import com.metopsis.jobs.task.WriteFileTask;
 import com.metopsis.server.TestSupport;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -104,7 +106,10 @@ class JobsApiTest {
     assertTrue(listed.stream().anyMatch(j -> j.id().equals(id)), listed.toString());
 
     List<LogLineView> log = read(call(get("/api/jobs/{id}/log", id)), new TypeReference<>() {});
-    assertTrue(log.getFirst().message().startsWith("ffmpeg -f lavfi -i testsrc2"), log.getFirst().message());
+    // the engine logs "attempt 1 started" first, then the task logs its command
+    LogLineView command = log.stream().filter(l -> l.logger().equals("com.metopsis.jobs.task.ffmpeg")).findFirst().orElseThrow();
+    assertTrue(command.message().startsWith("ffmpeg -f lavfi -i testsrc2"), command.message());
+    assertEquals("com.metopsis.jobs.engine", log.getFirst().logger());
     assertEquals(List.of(), read(call(get("/api/jobs/{id}/log", id).param("after", Long.toString(log.getLast().sequence()))),
         new TypeReference<List<LogLineView>>() {}));
   }
@@ -251,5 +256,33 @@ class JobsApiTest {
     assertEquals(200, health.getStatus());
     Map<String, Object> body = read(health, new TypeReference<>() {});
     assertEquals("UP", ((Map<?, ?>) ((Map<?, ?>) body.get("components")).get("metopsis")).get("status"), body.toString());
+  }
+
+  @Test
+  void pagingWithBeforeWalksTheWholeListingWithoutRepeatsAndRejectsUnknownCursors() throws Exception {
+    for (int i = 0; i < 4; i++) {
+      engine.submit(JobSpec.of("page-" + i, new WriteFileTask(DIR.resolve("page-" + i + ".txt"), "x")));
+    }
+    List<String> everything = ids(call(get("/api/jobs").param("limit", "1000")));
+    assertTrue(everything.size() >= 4, everything.toString());
+
+    List<String> paged = new java.util.ArrayList<>();
+    List<String> page = ids(call(get("/api/jobs").param("limit", "3")));
+    while (!page.isEmpty()) {
+      paged.addAll(page);
+      page = ids(call(get("/api/jobs").param("limit", "3").param("before", page.getLast())));
+    }
+    assertEquals(everything, paged);
+
+    MockHttpServletResponse unknown = call(get("/api/jobs").param("before", JobId.random().toString()));
+    assertEquals(400, unknown.getStatus());
+    assertTrue(unknown.getContentAsString().contains("start again from the newest"), unknown.getContentAsString());
+    assertEquals(400, call(get("/api/jobs").param("before", "nope")).getStatus());
+  }
+
+  private List<String> ids(MockHttpServletResponse response) throws Exception {
+    assertEquals(200, response.getStatus(), response.getContentAsString());
+    List<JobView> jobs = read(response, new TypeReference<>() {});
+    return jobs.stream().map(JobView::id).toList();
   }
 }

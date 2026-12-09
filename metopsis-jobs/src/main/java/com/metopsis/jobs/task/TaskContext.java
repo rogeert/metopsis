@@ -28,8 +28,14 @@ public interface TaskContext {
   void reportProgress(JobProgress progress);
 
   /**
-   * Adds a line to the job's log tail ({@code JobEngine.log}). Cheap and non-blocking: safe to call
-   * from stream-draining threads.
+   * Adds a line to the job's log ({@code JobEngine.log}); persisted when the engine's log filter
+   * accepts {@code logger} at {@code level}. Cheap and non-blocking: safe to call from
+   * stream-draining threads.
+   *
+   * @param logger a dotted, logback-style name, e.g. {@code com.metopsis.ffmpeg}
    */
+  void log(String logger, LogLevel level, String message);
+
+  /** Logs under {@code com.metopsis.jobs.task.<type>} of the job's payload. */
   void log(LogLevel level, String message);
 }

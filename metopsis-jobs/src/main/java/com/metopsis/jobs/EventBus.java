@@ -57,14 +57,11 @@ final class EventBus implements AutoCloseable {
         if (change == POISON) {
           return;
         }
-        Optional<JobEvent> event = JobEvent.fromChange(change.before(), change.after());
-        if (event.isEmpty()) {
-          continue;
-        }
-        if (change.after().status().isTerminal()) {
+        List<JobEvent> events = JobEvent.eventsFor(change.before(), change.after());
+        if (change.after().status().isTerminal() && !events.isEmpty()) {
           terminalHook.accept(change.after());
         }
-        deliver(event.get());
+        events.forEach(this::deliver);
       }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
