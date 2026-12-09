@@ -2,7 +2,7 @@ package com.metopsis.core.filter;
 
 /**
  * Factories for frequently used filters. Anything not here is one {@link Filter#of(String)} away;
- * codec- and ladder-specific filters belong in {@code metopsis-media}.
+ * codec- and ladder-specific filters belong in {@code com.metopsis.core.media}.
  */
 public final class Filters {
 
@@ -26,6 +26,11 @@ public final class Filters {
   /** {@code scale_vaapi} keeps frames on the GPU (requires {@code -hwaccel_output_format vaapi}). */
   public static Filter scaleVaapi(int width, int height) {
     return Filter.of("scale_vaapi").arg("w", width).arg("h", height);
+  }
+
+  /** {@code scale_qsv} keeps frames on the GPU (requires {@code -hwaccel_output_format qsv}). */
+  public static Filter scaleQsv(int width, int height) {
+    return Filter.of("scale_qsv").arg("w", width).arg("h", height);
   }
 
   /** {@code split=n}: duplicate a video stream into {@code n} pads. */

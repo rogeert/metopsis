@@ -6,7 +6,6 @@ import com.metopsis.core.filter.Filters;
 import com.metopsis.core.media.EncoderSpeed;
 import com.metopsis.core.media.Requirements;
 import com.metopsis.core.media.VideoCodec;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,20 +30,23 @@ public record Cpu(EncoderSpeed speed) implements HardwareProfile {
   }
 
   @Override
-  public List<Filter> preprocess(SourceTraits traits) {
-    List<Filter> filters = new ArrayList<>();
-    if (traits.interlaced()) {
-      filters.add(Filter.of("bwdif").arg("mode", "send_frame"));
-    }
-    if (traits.hdr()) {
-      filters.addAll(Tonemap.zimgToSdr());
-    }
-    return filters;
+  public Filter deinterlacer() {
+    return Filter.of("bwdif").arg("mode", "send_frame");
+  }
+
+  @Override
+  public List<Filter> toneMapToSdr() {
+    return Tonemap.zimgToSdr();
   }
 
   @Override
   public List<Filter> scale(int width, int height) {
     return List.of(Filters.scale(width, height), Filters.format("yuv420p"));
+  }
+
+  @Override
+  public Optional<String> hardwareAcceleration() {
+    return Optional.empty();
   }
 
   @Override
@@ -56,6 +58,7 @@ public record Cpu(EncoderSpeed speed) implements HardwareProfile {
     };
   }
 
+  /** The software encoders share no option set: each codec is configured on its own. */
   @Override
   public Output configureEncoder(Output output, VideoCodec codec) {
     Output o = output.videoCodec(encoder(codec));
@@ -87,14 +90,8 @@ public record Cpu(EncoderSpeed speed) implements HardwareProfile {
 
   @Override
   public Requirements requirements(VideoCodec codec, SourceTraits traits) {
-    Requirements r = Requirements.none().withEncoder(encoder(codec)).withFilters("scale", "format", "split", "setsar");
-    if (traits.interlaced()) {
-      r = r.withFilters("bwdif");
-    }
-    if (traits.hdr()) {
-      r = r.withFilters("zscale", "tonemap");
-    }
-    return r;
+    Requirements r = HardwareProfile.super.requirements(codec, traits);
+    return traits.hdr() ? r.withFilters("zscale", "tonemap") : r;
   }
 
   private String x26xPreset() {

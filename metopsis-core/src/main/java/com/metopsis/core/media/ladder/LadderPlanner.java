@@ -4,13 +4,12 @@ import com.metopsis.core.probe.Rational;
 import com.metopsis.core.probe.VideoStream;
 import com.metopsis.core.media.MediaPlanningException;
 import com.metopsis.core.media.VideoCodec;
+import com.metopsis.core.media.internal.RenditionNames;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Fits a source into a ladder.
@@ -51,7 +50,7 @@ public final class LadderPlanner {
     // Smallest boxes first, so the first rendition of a given size keeps the smallest budget.
     List<Rung> ascending = ladder.rungs().stream().sorted(Comparator.comparingLong(Rung::boxPixels)).toList();
     Set<String> sizes = new HashSet<>();
-    Set<String> taken = new HashSet<>();
+    RenditionNames names = new RenditionNames();
     List<VideoRendition> renditions = new ArrayList<>();
     for (Rung rung : ascending) {
       double scale = Math.min(1.0, Math.min(rung.maxWidth() / displayWidth, rung.maxHeight() / displayHeight));
@@ -66,7 +65,7 @@ public final class LadderPlanner {
       int bufferSize = (int) Math.round(maxRate * BUFFER_FACTOR);
       renditions.add(
           new VideoRendition(
-              rendition(rung, width, height, taken),
+              rendition(rung, width, height, names),
               width,
               height,
               bitrate,
@@ -87,9 +86,6 @@ public final class LadderPlanner {
         .orElse((double) source.width());
   }
 
-  /** Device names Windows refuses as file or folder names, whatever the case or extension. */
-  private static final Pattern WINDOWS_RESERVED = Pattern.compile("(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])");
-
   /**
    * The rendition's folder name ({@code video/720p}). A rendition that fills its rung's box in one
    * dimension takes the rung's name: a 2.39:1 film in the 720p rung is 1280x536 but still "720p",
@@ -98,21 +94,13 @@ public final class LadderPlanner {
    * picture, cropped), so names keep the order of quality. Made safe for every file system and
    * unique ignoring case (Windows and macOS would merge "HD" and "hd").
    */
-  private static String rendition(Rung rung, int width, int height, Set<String> taken) {
+  private static String rendition(Rung rung, int width, int height, RenditionNames names) {
     boolean fillsBox = width >= even(rung.maxWidth()) || height >= even(rung.maxHeight());
     String base =
         fillsBox
             ? rung.name()
             : Math.max(height, even((double) width * rung.maxHeight() / rung.maxWidth())) + "p";
-    String safe = base.strip().replaceAll("[^A-Za-z0-9_-]", "_");
-    if (WINDOWS_RESERVED.matcher(safe).matches()) {
-      safe = safe + "_";
-    }
-    String name = safe;
-    for (int n = 2; !taken.add(name.toLowerCase(Locale.ROOT)); n++) {
-      name = safe + "-" + n;
-    }
-    return name;
+    return names.folder(base);
   }
 
   /** Rounds down to an even number, minimum 2. */

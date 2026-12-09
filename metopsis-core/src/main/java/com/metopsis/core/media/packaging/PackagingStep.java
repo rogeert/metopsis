@@ -1,6 +1,7 @@
 package com.metopsis.core.media.packaging;
 
 import com.metopsis.core.command.FFmpegCommand;
+import com.metopsis.core.hls.MasterPlaylist;
 import com.metopsis.core.hls.MasterUpdate;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -10,7 +11,7 @@ import java.util.Optional;
 
 /**
  * One unit of work in a plan. Steps name the steps they depend on, so a plan is a DAG: {@link
- * HlsPackager} runs it in order, metopsis-jobs runs independent steps in parallel.
+ * HlsPackager} runs it in order, the job engine runs independent steps in parallel.
  */
 public sealed interface PackagingStep {
 
@@ -73,7 +74,22 @@ public sealed interface PackagingStep {
     }
   }
 
-  /** Write a small text file (playlists) atomically. */
+  /**
+   * Write the package's {@code master.m3u8} from the plan, atomically and under the master's lock:
+   * a track may be merged into the same package at that moment.
+   */
+  record WriteMaster(String id, String description, Path path, MasterPlaylist playlist, List<String> dependsOn)
+      implements PackagingStep {
+    public WriteMaster {
+      Objects.requireNonNull(id);
+      Objects.requireNonNull(description);
+      Objects.requireNonNull(path);
+      Objects.requireNonNull(playlist);
+      dependsOn = List.copyOf(dependsOn);
+    }
+  }
+
+  /** Write a small text file (a subtitle playlist) atomically. */
   record WriteFile(String id, String description, Path path, String content, List<String> dependsOn)
       implements PackagingStep {
     public WriteFile {

@@ -60,59 +60,116 @@ public record ExecutionOptions(
   }
 
   public ExecutionOptions withTimeout(Duration value) {
-    return new ExecutionOptions(
-        Optional.of(value), gracePeriod, progressListener, logListener, logTailSize,
-        workingDirectory, environment, destroyOnJvmExit);
+    return toBuilder().timeout(Optional.of(value)).build();
   }
 
   public ExecutionOptions withGracePeriod(Duration value) {
-    return new ExecutionOptions(
-        timeout, value, progressListener, logListener, logTailSize, workingDirectory, environment,
-        destroyOnJvmExit);
+    return toBuilder().gracePeriod(value).build();
   }
 
   public ExecutionOptions onProgress(ProgressListener value) {
-    return new ExecutionOptions(
-        timeout, gracePeriod, value, logListener, logTailSize, workingDirectory, environment,
-        destroyOnJvmExit);
+    return toBuilder().progressListener(value).build();
   }
 
   public ExecutionOptions onLog(LogListener value) {
-    return new ExecutionOptions(
-        timeout, gracePeriod, progressListener, value, logTailSize, workingDirectory, environment,
-        destroyOnJvmExit);
+    return toBuilder().logListener(value).build();
   }
 
   public ExecutionOptions withLogTailSize(int value) {
-    return new ExecutionOptions(
-        timeout, gracePeriod, progressListener, logListener, value, workingDirectory, environment,
-        destroyOnJvmExit);
+    return toBuilder().logTailSize(value).build();
   }
 
   public ExecutionOptions withWorkingDirectory(Path value) {
-    return new ExecutionOptions(
-        timeout, gracePeriod, progressListener, logListener, logTailSize, Optional.of(value),
-        environment, destroyOnJvmExit);
+    return toBuilder().workingDirectory(Optional.of(value)).build();
   }
 
   public ExecutionOptions withEnvironment(String name, String value) {
     Map<String, String> env = new HashMap<>(environment);
     env.put(name, value);
-    return new ExecutionOptions(
-        timeout, gracePeriod, progressListener, logListener, logTailSize, workingDirectory, env,
-        destroyOnJvmExit);
+    return toBuilder().environment(env).build();
   }
 
   public ExecutionOptions withDestroyOnJvmExit(boolean value) {
-    return new ExecutionOptions(
-        timeout, gracePeriod, progressListener, logListener, logTailSize, workingDirectory,
-        environment, value);
+    return toBuilder().destroyOnJvmExit(value).build();
   }
 
   private static void requirePositive(Duration d, String name) {
     Objects.requireNonNull(d, name);
     if (d.isNegative() || d.isZero()) {
       throw new IllegalArgumentException(name + " must be positive");
+    }
+  }
+
+  /** A builder holding these options' values, to change several at once. */
+  public Builder toBuilder() {
+    return new Builder(this);
+  }
+
+  /** Collects changes to execution options; {@link #build()} validates them together. */
+  public static final class Builder {
+    private Optional<Duration> timeout;
+    private Duration gracePeriod;
+    private ProgressListener progressListener;
+    private LogListener logListener;
+    private int logTailSize;
+    private Optional<Path> workingDirectory;
+    private Map<String, String> environment;
+    private boolean destroyOnJvmExit;
+
+    private Builder(ExecutionOptions from) {
+      this.timeout = from.timeout;
+      this.gracePeriod = from.gracePeriod;
+      this.progressListener = from.progressListener;
+      this.logListener = from.logListener;
+      this.logTailSize = from.logTailSize;
+      this.workingDirectory = from.workingDirectory;
+      this.environment = from.environment;
+      this.destroyOnJvmExit = from.destroyOnJvmExit;
+    }
+
+    public Builder timeout(Optional<Duration> value) {
+      this.timeout = value;
+      return this;
+    }
+
+    public Builder gracePeriod(Duration value) {
+      this.gracePeriod = value;
+      return this;
+    }
+
+    public Builder progressListener(ProgressListener value) {
+      this.progressListener = value;
+      return this;
+    }
+
+    public Builder logListener(LogListener value) {
+      this.logListener = value;
+      return this;
+    }
+
+    public Builder logTailSize(int value) {
+      this.logTailSize = value;
+      return this;
+    }
+
+    public Builder workingDirectory(Optional<Path> value) {
+      this.workingDirectory = value;
+      return this;
+    }
+
+    public Builder environment(Map<String, String> value) {
+      this.environment = value;
+      return this;
+    }
+
+    public Builder destroyOnJvmExit(boolean value) {
+      this.destroyOnJvmExit = value;
+      return this;
+    }
+
+    /** @throws IllegalArgumentException when the values do not make a valid ExecutionOptions */
+    public ExecutionOptions build() {
+      return new ExecutionOptions(timeout, gracePeriod, progressListener, logListener, logTailSize, workingDirectory, environment, destroyOnJvmExit);
     }
   }
 }

@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -48,61 +48,66 @@ public record MasterUpdate(Rendition rendition, List<String> codecs, long bandwi
     Rendition.Type type = rendition.type();
     requireMergeable(master, type);
     String group = existingGroup(master, type).orElse(rendition.groupId());
-
-    List<Rendition> others =
-        master.renditions().stream().filter(r -> !(r.type() == type && sameUri(r.uri(), rendition.uri()))).toList();
-    Set<String> takenNames =
-        others.stream().filter(r -> r.type() == type && r.groupId().equals(group)).map(Rendition::name).collect(Collectors.toSet());
-    String name = rendition.name();
-    for (int n = 2; takenNames.contains(name); n++) {
-      name = rendition.name() + " " + n;
-    }
-    boolean otherDefault = others.stream().anyMatch(r -> r.type() == type && r.groupId().equals(group) && r.isDefault());
-    // an audio group keeps one default: the new one if asked, or if the group has none. Subtitles
-    // are default only when asked: a default subtitle track is shown to every viewer
-    boolean isDefault = rendition.isDefault() || (type == Rendition.Type.AUDIO && !otherDefault);
-    Rendition added =
-        new Rendition(
-            type, group, name, rendition.language(), isDefault, rendition.autoselect() || isDefault,
-            rendition.forced(), rendition.channels(), rendition.uri());
-
-    List<Rendition> renditions = new ArrayList<>();
-    int replaced = indexOf(master.renditions(), type, rendition.uri());
-    int insertAt = replaced >= 0 ? replaced : lastIndexOf(master.renditions(), type) + 1;
-    for (int i = 0; i < master.renditions().size(); i++) {
-      if (i == insertAt) {
-        renditions.add(added);
-      }
-      Rendition r = master.renditions().get(i);
-      if (i == replaced) {
-        continue;
-      }
-      boolean sameGroup = r.type() == type && r.groupId().equals(group);
-      renditions.add(isDefault && sameGroup && r.isDefault() ? withoutDefault(r) : r);
-    }
-    if (insertAt >= master.renditions().size()) {
-      renditions.add(added);
-    }
-
-    List<VariantStream> variants = master.variants().stream().map(v -> referencing(v, type, group)).toList();
-    return new MasterPlaylist(Math.max(master.version(), minVersion), master.independentSegments(), renditions, variants);
+    Rendition added = joining(master, group);
+    List<VariantStream> variants = master.variants().stream().map(v -> referencing(v, group)).toList();
+    return new MasterPlaylist(
+        Math.max(master.version(), minVersion), master.independentSegments(), renditionsWith(master, added), variants);
   }
 
-  private VariantStream referencing(VariantStream v, Rendition.Type type, String group) {
-    Optional<String> current = type == Rendition.Type.AUDIO ? v.audioGroup() : v.subtitlesGroup();
-    long extra = current.isPresent() ? 0 : bandwidth;
+  /**
+   * The rendition as it joins {@code group}: a name unique in the group, and the default when asked,
+   * or, for audio, when the group has none. Subtitles are default only when asked: a default
+   * subtitle track is shown to every viewer.
+   */
+  private Rendition joining(MasterPlaylist master, String group) {
+    List<Rendition> groupMates =
+        master.renditions().stream()
+            .filter(r -> r.type() == rendition.type() && r.groupId().equals(group) && !replaces(r))
+            .toList();
+    String name = rendition.name();
+    for (int n = 2; isTaken(groupMates, name); n++) {
+      name = rendition.name() + " " + n;
+    }
+    boolean groupHasDefault = groupMates.stream().anyMatch(Rendition::isDefault);
+    boolean isDefault = rendition.isDefault() || (rendition.type() == Rendition.Type.AUDIO && !groupHasDefault);
+    return new Rendition(
+        rendition.type(), group, name, rendition.language(), isDefault, rendition.autoselect() || isDefault,
+        rendition.forced(), rendition.channels(), rendition.uri());
+  }
+
+  /**
+   * The master's renditions with {@code added} in place of the one it replaces, or after the last
+   * of its type; a new default takes the default from the others of its group.
+   */
+  private List<Rendition> renditionsWith(MasterPlaylist master, Rendition added) {
+    List<Rendition> out = new ArrayList<>();
+    for (Rendition r : master.renditions()) {
+      boolean demoted = added.isDefault() && r.isDefault() && r.type() == added.type() && r.groupId().equals(added.groupId());
+      out.add(demoted ? r.withDefault(false) : r);
+    }
+    int replaced = indexOf(out, this::replaces);
+    if (replaced >= 0) {
+      out.set(replaced, added);
+    } else {
+      out.add(insertionPoint(out, added.type()), added);
+    }
+    return out;
+  }
+
+  private boolean replaces(Rendition r) {
+    return r.type() == rendition.type() && sameUri(r.uri(), rendition.uri());
+  }
+
+  private VariantStream referencing(VariantStream v, String group) {
+    Rendition.Type type = rendition.type();
+    long extra = type.groupOf(v).isPresent() ? 0 : bandwidth;
     List<String> allCodecs = new ArrayList<>(v.codecs());
     codecs.stream().filter(c -> !allCodecs.contains(c)).forEach(allCodecs::add);
     OptionalLong average = v.averageBandwidth().isPresent() ? OptionalLong.of(v.averageBandwidth().getAsLong() + extra) : OptionalLong.empty();
-    return new VariantStream(
-        v.uri(),
-        v.bandwidth() + extra,
-        average,
-        allCodecs,
-        v.resolution(),
-        v.frameRate(),
-        type == Rendition.Type.AUDIO ? Optional.of(group) : v.audioGroup(),
-        type == Rendition.Type.SUBTITLES ? Optional.of(group) : v.subtitlesGroup());
+    VariantStream widened =
+        new VariantStream(
+            v.uri(), v.bandwidth() + extra, average, allCodecs, v.resolution(), v.frameRate(), v.audioGroup(), v.subtitlesGroup());
+    return type.withGroup(widened, group);
   }
 
   /**
@@ -112,12 +117,10 @@ public record MasterUpdate(Rendition rendition, List<String> codecs, long bandwi
    * @throws IllegalArgumentException naming the groups, when they do not
    */
   public static void requireMergeable(MasterPlaylist master, Rendition.Type type) {
-    List<Optional<String>> groups =
-        master.variants().stream().map(v -> type == Rendition.Type.AUDIO ? v.audioGroup() : v.subtitlesGroup()).distinct().toList();
+    List<Optional<String>> groups = master.variants().stream().map(type::groupOf).distinct().toList();
     if (groups.size() > 1) {
-      String what = type == Rendition.Type.AUDIO ? "audio" : "subtitles";
       throw new IllegalArgumentException(
-          "its variants use different " + what + " groups ("
+          "its variants use different " + type.label() + " groups ("
               + groups.stream().map(g -> g.map(id -> "\"" + id + "\"").orElse("none")).collect(Collectors.joining(", "))
               + "); a track can be added only when all of them use one");
     }
@@ -127,26 +130,30 @@ public record MasterUpdate(Rendition rendition, List<String> codecs, long bandwi
     return a.toLowerCase(Locale.ROOT).equals(b.toLowerCase(Locale.ROOT));
   }
 
+  private static boolean isTaken(List<Rendition> renditions, String name) {
+    return renditions.stream().anyMatch(r -> r.name().equals(name));
+  }
+
   /** The group the variants reference for a type, else the one its renditions are in. */
   private static Optional<String> existingGroup(MasterPlaylist master, Rendition.Type type) {
     return master.variants().stream()
-        .map(v -> type == Rendition.Type.AUDIO ? v.audioGroup() : v.subtitlesGroup())
+        .map(type::groupOf)
         .flatMap(Optional::stream)
         .findFirst()
         .or(() -> master.renditions().stream().filter(r -> r.type() == type).map(Rendition::groupId).findFirst());
   }
 
-  private static int indexOf(List<Rendition> renditions, Rendition.Type type, String uri) {
+  private static int indexOf(List<Rendition> renditions, Predicate<Rendition> test) {
     for (int i = 0; i < renditions.size(); i++) {
-      if (renditions.get(i).type() == type && sameUri(renditions.get(i).uri(), uri)) {
+      if (test.test(renditions.get(i))) {
         return i;
       }
     }
     return -1;
   }
 
-  /** After the last rendition of the type, or after all audio for the first subtitles. */
-  private static int lastIndexOf(List<Rendition> renditions, Rendition.Type type) {
+  /** After the last rendition of the type; the first subtitles go after all audio. */
+  private static int insertionPoint(List<Rendition> renditions, Rendition.Type type) {
     int last = -1;
     for (int i = 0; i < renditions.size(); i++) {
       Rendition.Type t = renditions.get(i).type();
@@ -154,10 +161,6 @@ public record MasterUpdate(Rendition rendition, List<String> codecs, long bandwi
         last = i;
       }
     }
-    return last;
-  }
-
-  private static Rendition withoutDefault(Rendition r) {
-    return new Rendition(r.type(), r.groupId(), r.name(), r.language(), false, r.autoselect(), r.forced(), r.channels(), r.uri());
+    return last + 1;
   }
 }

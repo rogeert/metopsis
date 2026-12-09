@@ -7,6 +7,7 @@ import com.metopsis.core.filter.Filter;
 import com.metopsis.core.media.EncoderSpeed;
 import com.metopsis.core.media.Requirements;
 import com.metopsis.core.media.VideoCodec;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -58,24 +59,62 @@ public sealed interface HardwareProfile permits Cpu, Nvenc, Vaapi, Qsv, VideoToo
   }
 
   /**
-   * Filters applied once to the decoded source before the ladder split: deinterlacing and tone
+   * Filters applied once to the decoded source before the ladder split: deinterlacing, then tone
    * mapping.
    *
    * @throws com.metopsis.core.media.MediaPlanningException if the profile cannot handle the source
    */
-  List<Filter> preprocess(SourceTraits traits);
+  default List<Filter> preprocess(SourceTraits traits) {
+    List<Filter> filters = new ArrayList<>();
+    if (traits.interlaced()) {
+      filters.add(deinterlacer());
+    }
+    if (traits.hdr()) {
+      filters.addAll(toneMapToSdr());
+    }
+    return filters;
+  }
+
+  /** The deinterlacer that reads this profile's frames, emitting one frame per frame. */
+  Filter deinterlacer();
+
+  /**
+   * HDR to SDR tone mapping.
+   *
+   * @throws com.metopsis.core.media.MediaPlanningException unless the profile implements it
+   */
+  default List<Filter> toneMapToSdr() {
+    throw Tonemap.unsupported(name());
+  }
 
   /** Scaling to {@code width}×{@code height}, ending in a pixel format the encoder accepts. */
   List<Filter> scale(int width, int height);
 
-  /** The encoder for {@code codec}. */
-  String encoder(VideoCodec codec);
+  /** The hardware acceleration ({@code -hwaccel}) the profile decodes with, if any. */
+  Optional<String> hardwareAcceleration();
+
+  /** The encoder for {@code codec}: {@code <codec>_<name>} unless the profile says otherwise. */
+  default String encoder(VideoCodec codec) {
+    return codec.hardwareEncoder(name());
+  }
 
   /**
    * Options common to all renditions: preset, profile, rate-control mode, IDR forcing, codec tag.
    * Per-rendition bitrates are added by the packaging recipe.
    */
-  Output configureEncoder(Output output, VideoCodec codec);
+  default Output configureEncoder(Output output, VideoCodec codec) {
+    Output o = encoderOptions(output.videoCodec(encoder(codec)));
+    return switch (codec) {
+      case H264 -> o.option("-profile:v", "high");
+      case HEVC -> o.option("-profile:v", "main").option("-tag:v", "hvc1");
+      case AV1 -> o;
+    };
+  }
+
+  /** The profile's own encoder options, written before the codec profile and tag. */
+  default Output encoderOptions(Output output) {
+    return output;
+  }
 
   /** Whether {@code -maxrate}/{@code -bufsize} (VBV) are honoured for {@code codec}. */
   default boolean supportsVbv(VideoCodec codec) {
@@ -88,5 +127,14 @@ public sealed interface HardwareProfile permits Cpu, Nvenc, Vaapi, Qsv, VideoToo
   }
 
   /** Encoders, filters and hardware accelerations this profile needs for {@code codec}. */
-  Requirements requirements(VideoCodec codec, SourceTraits traits);
+  default Requirements requirements(VideoCodec codec, SourceTraits traits) {
+    Requirements r = Requirements.none().withEncoder(encoder(codec)).withFilters("split", "setsar");
+    for (Filter f : scale(2, 2)) {
+      r = r.withFilters(f.name());
+    }
+    if (traits.interlaced()) {
+      r = r.withFilters(deinterlacer().name());
+    }
+    return hardwareAcceleration().map(r::withHardwareAcceleration).orElse(r);
+  }
 }

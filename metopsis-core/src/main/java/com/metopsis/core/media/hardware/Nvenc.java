@@ -5,9 +5,7 @@ import com.metopsis.core.command.Output;
 import com.metopsis.core.filter.Filter;
 import com.metopsis.core.filter.Filters;
 import com.metopsis.core.media.EncoderSpeed;
-import com.metopsis.core.media.Requirements;
 import com.metopsis.core.media.VideoCodec;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -21,7 +19,7 @@ import java.util.Optional;
  * but survives sources NVDEC cannot decode.
  *
  * <p>Consumer GPUs limit concurrent NVENC sessions; each rendition is one session. Size the
- * {@code nvenc} resource pool in metopsis-jobs accordingly.
+ * {@code nvenc} engine pool accordingly.
  *
  * @param device CUDA device index
  */
@@ -58,65 +56,37 @@ public record Nvenc(int device, EncoderSpeed speed, boolean zeroCopy) implements
   }
 
   @Override
-  public List<Filter> preprocess(SourceTraits traits) {
-    if (traits.hdr()) {
-      throw Tonemap.unsupported(name());
-    }
-    List<Filter> filters = new ArrayList<>();
-    if (traits.interlaced()) {
-      filters.add(Filter.of(zeroCopy ? "bwdif_cuda" : "bwdif").arg("mode", "send_frame"));
-    }
-    return filters;
+  public Filter deinterlacer() {
+    return Filter.of(zeroCopy ? "bwdif_cuda" : "bwdif").arg("mode", "send_frame");
   }
 
   @Override
   public List<Filter> scale(int width, int height) {
     if (zeroCopy) {
-      return List.of(Filter.of("scale_cuda").arg("w", width).arg("h", height).arg("format", "nv12"));
+      return List.of(Filters.scaleCuda(width, height).arg("format", "nv12"));
     }
     return List.of(Filters.scale(width, height), Filters.format("yuv420p"));
   }
 
   @Override
-  public String encoder(VideoCodec codec) {
-    return switch (codec) {
-      case H264 -> "h264_nvenc";
-      case HEVC -> "hevc_nvenc";
-      case AV1 -> "av1_nvenc";
-    };
+  public Optional<String> hardwareAcceleration() {
+    return Optional.of("cuda");
   }
 
   @Override
-  public Output configureEncoder(Output output, VideoCodec codec) {
-    Output o =
-        output
-            .videoCodec(encoder(codec))
-            .option("-gpu", Integer.toString(device))
-            .option("-preset", preset())
-            .option("-tune", "hq")
-            .option("-rc", "vbr")
-            .option("-spatial-aq", "1")
-            .option("-forced-idr", "1");
-    return switch (codec) {
-      case H264 -> o.option("-profile:v", "high");
-      case HEVC -> o.option("-profile:v", "main").option("-tag:v", "hvc1");
-      case AV1 -> o;
-    };
+  public Output encoderOptions(Output output) {
+    return output
+        .option("-gpu", Integer.toString(device))
+        .option("-preset", preset())
+        .option("-tune", "hq")
+        .option("-rc", "vbr")
+        .option("-spatial-aq", "1")
+        .option("-forced-idr", "1");
   }
 
   @Override
   public Optional<String> levelOption(VideoCodec codec) {
     return codec == VideoCodec.H264 ? Optional.of("-level") : Optional.empty();
-  }
-
-  @Override
-  public Requirements requirements(VideoCodec codec, SourceTraits traits) {
-    Requirements r = Requirements.none().withEncoder(encoder(codec)).withHardwareAcceleration("cuda").withFilters("split", "setsar");
-    r = zeroCopy ? r.withFilters("scale_cuda") : r.withFilters("scale", "format");
-    if (traits.interlaced()) {
-      r = r.withFilters(zeroCopy ? "bwdif_cuda" : "bwdif");
-    }
-    return r;
   }
 
   private String preset() {

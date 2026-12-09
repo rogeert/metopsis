@@ -3,6 +3,7 @@ package com.metopsis.core.media.packaging;
 import com.metopsis.core.FFmpeg;
 import com.metopsis.core.execution.ExecutionOptions;
 import com.metopsis.core.execution.ExecutionResult;
+import com.metopsis.core.hls.PlaylistWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,8 +16,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Runs an {@link HlsPlan} step by step in the calling thread. The simple path for scripts, tests
- * and single-title tools; metopsis-jobs runs the same plan as a DAG with parallelism, retries and
- * persistence.
+ * and single-title tools; the job engine runs the same plan as a DAG with parallelism and retries.
  */
 public final class HlsPackager {
 
@@ -58,6 +58,8 @@ public final class HlsPackager {
       LOG.info("{}: {}", step.id(), step.description());
       switch (step) {
         case PackagingStep.Encode encode -> encode(encode, listener);
+        case PackagingStep.WriteMaster master ->
+            MasterPlaylistFiles.replace(master.id(), master.path(), PlaylistWriter.write(master.playlist()));
         case PackagingStep.WriteFile write -> write(write);
         case PackagingStep.UpdateMaster update -> MasterPlaylistFiles.update(update.id(), update.path(), update.updates());
       }
@@ -92,11 +94,6 @@ public final class HlsPackager {
 
   private static void write(PackagingStep.WriteFile step) {
     Path target = step.path();
-    if (target.getFileName().toString().equals(HlsPlan.MASTER_PLAYLIST)) {
-      // under the master lock: a track may be merged into this package at the same time
-      MasterPlaylistFiles.replace(step.id(), target, step.content());
-      return;
-    }
     try {
       MasterPlaylistFiles.write(target, step.content());
     } catch (IOException e) {

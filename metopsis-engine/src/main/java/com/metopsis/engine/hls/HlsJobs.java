@@ -9,6 +9,7 @@ import com.metopsis.engine.task.TaskPayload;
 import com.metopsis.engine.task.UpdateMasterTask;
 import com.metopsis.engine.task.WriteFileTask;
 import com.metopsis.engine.task.WriteMasterTask;
+import com.metopsis.core.hls.PlaylistWriter;
 import com.metopsis.core.media.packaging.HlsPlan;
 import com.metopsis.core.media.packaging.PackagingStep;
 import java.time.Duration;
@@ -96,8 +97,7 @@ public final class HlsJobs {
               yield task;
             }
             // the master under its lock: a track job may merge into this package at the same time
-            case PackagingStep.WriteFile w when w.path().getFileName().toString().equals(HlsPlan.MASTER_PLAYLIST) ->
-                new WriteMasterTask(w.path(), w.content());
+            case PackagingStep.WriteMaster m -> new WriteMasterTask(m.path(), PlaylistWriter.write(m.playlist()));
             case PackagingStep.WriteFile w -> new WriteFileTask(w.path(), w.content());
             case PackagingStep.UpdateMaster u -> new UpdateMasterTask(u.path(), u.updates());
           };

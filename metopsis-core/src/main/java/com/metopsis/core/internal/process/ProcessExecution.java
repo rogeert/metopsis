@@ -1,19 +1,12 @@
 package com.metopsis.core.internal.process;
 
 import com.metopsis.core.MetopsisException;
-import com.metopsis.core.command.LogLevel;
 import com.metopsis.core.execution.Execution;
 import com.metopsis.core.execution.ExecutionOptions;
 import com.metopsis.core.execution.ExecutionResult;
 import com.metopsis.core.execution.LogLine;
 import com.metopsis.core.execution.Progress;
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.OutputStream;
-import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -21,28 +14,22 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Supervises one external process.
+ * Supervises one external process:
  *
  * <ul>
- *   <li>stdout and stderr are drained continuously on dedicated virtual threads, so the process can
- *       never block on a full pipe;
- *   <li>stopping escalates {@code q} on stdin → SIGTERM → forced kill of the process tree, each step
- *       separated by the grace period;
- *   <li>the result is published only after both streams are fully drained, so the log tail and
- *       last progress are complete.
+ *   <li>stdout and stderr are drained continuously ({@link PipeDrainer}), so the process can never
+ *       block on a full pipe; stdout goes to a {@link StdoutHandler}, stderr to the {@link
+ *       StderrLog};
+ *   <li>stopping is a {@link StopEscalation}: {@code q} on stdin → SIGTERM → forced kill of the
+ *       process tree;
+ *   <li>the result is published only after both pipes are drained, so the log tail and the last
+ *       progress are complete.
  * </ul>
- *
- * <p>FFmpeg's own log lines are forwarded to the SLF4J logger {@code com.metopsis.ffmpeg} one level
- * below FFmpeg's severity (error → WARN, warning → INFO, info → DEBUG, more verbose → TRACE): a
- * failure is reported through the {@link ExecutionResult}, and FFmpeg logs recoverable decoding
- * glitches at error level.
  */
 public final class ProcessExecution implements Execution {
 
@@ -51,7 +38,14 @@ public final class ProcessExecution implements Execution {
     /** FFmpeg {@code -progress pipe:1} key/value blocks. */
     PROGRESS,
     /** Arbitrary text, collected for {@link #capturedStdout()} (FFprobe JSON, {@code -encoders}). */
-    CAPTURE
+    CAPTURE;
+
+    StdoutHandler handler(ExecutionOptions options, ListenerGuard guard) {
+      return switch (this) {
+        case PROGRESS -> new StdoutHandler.ProgressStdout(options.progressListener(), guard);
+        case CAPTURE -> new StdoutHandler.CapturedStdout();
+      };
+    }
   }
 
   private enum StopReason {
@@ -60,45 +54,36 @@ public final class ProcessExecution implements Execution {
   }
 
   private static final Logger LOG = LoggerFactory.getLogger(ProcessExecution.class);
-  private static final Logger FFMPEG_LOG = LoggerFactory.getLogger("com.metopsis.ffmpeg");
-  private static final Duration READER_JOIN_TIMEOUT = Duration.ofSeconds(5);
-  private static final Executor VIRTUAL =
-      task -> Thread.ofVirtual().name("metopsis-process-exit").start(task);
+  private static final Duration PIPE_DRAIN_TIMEOUT = Duration.ofSeconds(5);
+  private static final Executor VIRTUAL = task -> Thread.ofVirtual().name("metopsis-process-exit").start(task);
 
   private final List<String> commandLine;
   private final ExecutionOptions options;
-  private final StdoutMode stdoutMode;
   private final Process process;
-  private final long startNanos;
-  private final LogTail logTail;
-  private final StringBuilder captured = new StringBuilder();
+  private final long startNanos = System.nanoTime();
+  private final StdoutHandler stdout;
+  private final StderrLog stderr;
+  private final PipeDrainer stdoutDrainer;
+  private final PipeDrainer stderrDrainer;
+  private final StopEscalation stopping;
   private final AtomicReference<StopReason> stopReason = new AtomicReference<>();
-  private final AtomicReference<Progress> lastProgress = new AtomicReference<>();
   private final CompletableFuture<ExecutionResult> result = new CompletableFuture<>();
-  private final AtomicBoolean listenerFailureReported = new AtomicBoolean();
-  /** FFmpeg exits 0 on some refusals (e.g. -n with an existing output) after logging at fatal. */
-  private final AtomicBoolean fatalLogged = new AtomicBoolean();
-  private final Thread stdoutReader;
-  private final Thread stderrReader;
 
-  private ProcessExecution(
-      List<String> commandLine, ExecutionOptions options, StdoutMode stdoutMode, Process process) {
+  private ProcessExecution(List<String> commandLine, ExecutionOptions options, StdoutMode mode, Process process) {
     this.commandLine = List.copyOf(commandLine);
     this.options = options;
-    this.stdoutMode = stdoutMode;
     this.process = process;
-    this.startNanos = System.nanoTime();
-    this.logTail = new LogTail(options.logTailSize());
+    ListenerGuard guard = new ListenerGuard(process.pid());
+    this.stdout = mode.handler(options, guard);
+    this.stderr = new StderrLog(process.pid(), options.logTailSize(), options.logListener(), guard);
     String prefix = "metopsis-" + process.pid();
-    this.stdoutReader =
-        Thread.ofVirtual().name(prefix + "-stdout").unstarted(() -> drain(process.getInputStream(), stdoutConsumer()));
-    this.stderrReader =
-        Thread.ofVirtual().name(prefix + "-stderr").unstarted(() -> drain(process.getErrorStream(), this::onStderrLine));
+    this.stdoutDrainer = new PipeDrainer(prefix + "-stdout", process.getInputStream(), stdout::accept);
+    this.stderrDrainer = new PipeDrainer(prefix + "-stderr", process.getErrorStream(), stderr::accept);
+    this.stopping = new StopEscalation(process, options.gracePeriod());
   }
 
   /** Starts {@code commandLine} and begins supervising it. */
-  public static ProcessExecution start(
-      List<String> commandLine, ExecutionOptions options, StdoutMode stdoutMode) {
+  public static ProcessExecution start(List<String> commandLine, ExecutionOptions options, StdoutMode stdoutMode) {
     if (commandLine.isEmpty()) {
       throw new IllegalArgumentException("Empty command line");
     }
@@ -120,12 +105,12 @@ public final class ProcessExecution implements Execution {
     if (options.destroyOnJvmExit()) {
       ProcessReaper.register(process);
     }
-    if (stdoutMode == StdoutMode.CAPTURE) {
-      closeStdin(); // nothing will be sent; give the process EOF right away
+    if (!stdout.keepsStdinOpen()) {
+      stopping.closeStdin();
     }
     LOG.debug("Started pid {}: {}", process.pid(), CommandLines.toDisplayString(commandLine));
-    stdoutReader.start();
-    stderrReader.start();
+    stdoutDrainer.start();
+    stderrDrainer.start();
     options.timeout().ifPresent(this::startWatchdog);
     process.onExit().thenRunAsync(this::complete, VIRTUAL);
   }
@@ -149,7 +134,7 @@ public final class ProcessExecution implements Execution {
 
   @Override
   public Optional<Progress> lastProgress() {
-    return Optional.ofNullable(lastProgress.get());
+    return stdout instanceof StdoutHandler.ProgressStdout progress ? progress.last() : Optional.empty();
   }
 
   @Override
@@ -184,7 +169,7 @@ public final class ProcessExecution implements Execution {
         break;
       } catch (InterruptedException e) {
         interrupted = true;
-        killTree(); // the caller wants out now; skip the grace period
+        stopping.killTree(); // the caller wants out now; skip the grace period
       } catch (ExecutionException e) {
         break;
       }
@@ -196,15 +181,13 @@ public final class ProcessExecution implements Execution {
 
   /** stdout text, available once the process has exited; only for {@link StdoutMode#CAPTURE}. */
   public String capturedStdout() {
-    if (stdoutMode != StdoutMode.CAPTURE) {
+    if (!(stdout instanceof StdoutHandler.CapturedStdout captured)) {
       throw new IllegalStateException("stdout was not captured");
     }
     if (!result.isDone()) {
       throw new IllegalStateException("Process has not exited yet");
     }
-    synchronized (captured) {
-      return captured.toString();
-    }
+    return captured.text();
   }
 
   // ---- stopping --------------------------------------------------------------------------------
@@ -214,181 +197,41 @@ public final class ProcessExecution implements Execution {
       return;
     }
     LOG.debug("Stopping pid {} ({})", process.pid(), reason);
-    Thread.ofVirtual().name("metopsis-" + process.pid() + "-stop").start(this::escalate);
-  }
-
-  private void escalate() {
-    requestQuit();
-    if (waitForExit(options.gracePeriod())) {
-      return;
-    }
-    LOG.warn("pid {} did not stop within {} after 'q'; sending SIGTERM", process.pid(), options.gracePeriod());
-    process.destroy();
-    if (waitForExit(options.gracePeriod())) {
-      return;
-    }
-    LOG.warn("pid {} ignored SIGTERM; killing process tree", process.pid());
-    killTree();
-  }
-
-  /** FFmpeg's interactive quit: stops reading input, flushes encoders, finalizes outputs. */
-  private void requestQuit() {
-    try {
-      OutputStream stdin = process.getOutputStream();
-      stdin.write('q');
-      stdin.flush();
-      stdin.close();
-    } catch (IOException e) {
-      LOG.trace("Could not send 'q' to pid {} (stdin closed)", process.pid());
-    }
-  }
-
-  private void closeStdin() {
-    try {
-      process.getOutputStream().close();
-    } catch (IOException e) {
-      LOG.trace("Could not close stdin of pid {}", process.pid());
-    }
-  }
-
-  private boolean waitForExit(Duration duration) {
-    try {
-      return process.waitFor(duration.toNanos(), TimeUnit.NANOSECONDS);
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-      killTree();
-      return true;
-    }
-  }
-
-  private void killTree() {
-    process.descendants().forEach(ProcessHandle::destroyForcibly);
-    process.destroyForcibly();
+    stopping.start();
   }
 
   private void startWatchdog(Duration timeout) {
-    Thread.ofVirtual()
-        .name("metopsis-" + process.pid() + "-watchdog")
-        .start(
-            () -> {
-              try {
-                if (!process.waitFor(timeout.toNanos(), TimeUnit.NANOSECONDS)) {
-                  LOG.info("pid {} exceeded its timeout of {}", process.pid(), timeout);
-                  stop(StopReason.TIMED_OUT);
-                }
-              } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-              }
-            });
-  }
-
-  // ---- stream draining -------------------------------------------------------------------------
-
-  private Consumer<String> stdoutConsumer() {
-    return switch (stdoutMode) {
-      case PROGRESS -> {
-        ProgressParser parser = new ProgressParser(this::onProgress);
-        yield parser::accept;
-      }
-      case CAPTURE -> line -> {
-        synchronized (captured) {
-          captured.append(line).append('\n');
+    Thread.ofVirtual().name("metopsis-" + process.pid() + "-watchdog").start(() -> {
+      try {
+        if (!process.waitFor(timeout.toNanos(), TimeUnit.NANOSECONDS)) {
+          LOG.info("pid {} exceeded its timeout of {}", process.pid(), timeout);
+          stop(StopReason.TIMED_OUT);
         }
-      };
-    };
-  }
-
-  private void onProgress(Progress progress) {
-    lastProgress.set(progress);
-    try {
-      options.progressListener().onProgress(progress);
-    } catch (RuntimeException e) {
-      reportListenerFailure("Progress", e);
-    }
-  }
-
-  private void onStderrLine(String raw) {
-    LogLine line = LogLineParser.parse(raw);
-    if (line.level() == LogLevel.FATAL || line.level() == LogLevel.PANIC) {
-      fatalLogged.set(true);
-    }
-    logTail.add(line);
-    forwardToSlf4j(line);
-    try {
-      options.logListener().onLog(line);
-    } catch (RuntimeException e) {
-      reportListenerFailure("Log", e);
-    }
-  }
-
-  /** A broken listener must neither stall FFmpeg nor flood the log: warn once, then debug. */
-  private void reportListenerFailure(String kind, RuntimeException e) {
-    if (listenerFailureReported.compareAndSet(false, true)) {
-      LOG.warn("{} listener failed for pid {}; further listener failures are logged at DEBUG", kind, process.pid(), e);
-    } else {
-      LOG.debug("{} listener failed again for pid {}: {}", kind, process.pid(), e.toString());
-    }
-  }
-
-  private void forwardToSlf4j(LogLine line) {
-    long pid = process.pid();
-    switch (line.level()) {
-      case QUIET, PANIC, FATAL, ERROR -> FFMPEG_LOG.warn("[{}] {}", pid, line);
-      case WARNING -> FFMPEG_LOG.info("[{}] {}", pid, line);
-      case INFO -> FFMPEG_LOG.debug("[{}] {}", pid, line);
-      case VERBOSE, DEBUG, TRACE -> FFMPEG_LOG.trace("[{}] {}", pid, line);
-    }
-  }
-
-  private static void drain(InputStream stream, Consumer<String> consumer) {
-    try (BufferedReader reader =
-        new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
-      String line;
-      while ((line = reader.readLine()) != null) {
-        consumer.accept(line);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
       }
-    } catch (IOException e) {
-      // Stream closed because the process died; nothing left to read.
-      LOG.trace("Stream closed: {}", e.getMessage());
-    } catch (UncheckedIOException e) {
-      LOG.trace("Stream closed: {}", e.getMessage());
-    }
+    });
   }
 
   // ---- completion ------------------------------------------------------------------------------
 
   private void complete() {
     try {
-      joinReader(stdoutReader);
-      joinReader(stderrReader);
+      stdoutDrainer.await(PIPE_DRAIN_TIMEOUT, process.pid());
+      stderrDrainer.await(PIPE_DRAIN_TIMEOUT, process.pid());
       ProcessReaper.unregister(process);
-      ExecutionResult outcome = buildResult();
-      LOG.debug(
-          "pid {} finished: {} (exit {}, {})",
-          process.pid(),
-          outcome.getClass().getSimpleName(),
-          process.exitValue(),
-          outcome.elapsed());
+      ExecutionResult outcome = outcome();
+      LOG.debug("pid {} finished: {} (exit {}, {})",
+          process.pid(), outcome.getClass().getSimpleName(), process.exitValue(), outcome.elapsed());
       result.complete(outcome);
     } catch (Throwable t) {
       result.completeExceptionally(t);
     }
   }
 
-  private void joinReader(Thread reader) {
-    try {
-      if (!reader.join(READER_JOIN_TIMEOUT)) {
-        // A grandchild may still hold the pipe open; don't hang the result on it.
-        LOG.warn("{} still open {} after exit of pid {}", reader.getName(), READER_JOIN_TIMEOUT, process.pid());
-      }
-    } catch (InterruptedException e) {
-      Thread.currentThread().interrupt();
-    }
-  }
-
-  private ExecutionResult buildResult() {
+  private ExecutionResult outcome() {
     Duration elapsed = Duration.ofNanos(System.nanoTime() - startNanos);
-    List<LogLine> tail = logTail.snapshot();
+    List<LogLine> tail = stderr.tail();
     Optional<Progress> progress = lastProgress();
     StopReason reason = stopReason.get();
     if (reason == StopReason.CANCELLED) {
@@ -398,7 +241,7 @@ public final class ProcessExecution implements Execution {
       return new ExecutionResult.TimedOut(options.timeout().orElseThrow(), commandLine, elapsed, tail, progress);
     }
     int exitCode = process.exitValue();
-    return exitCode == 0 && !fatalLogged.get()
+    return exitCode == 0 && !stderr.fatalLogged()
         ? new ExecutionResult.Succeeded(commandLine, elapsed, tail, progress)
         : new ExecutionResult.Failed(exitCode, commandLine, elapsed, tail, progress);
   }

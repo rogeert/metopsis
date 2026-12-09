@@ -132,10 +132,7 @@ public record HlsRequest(
     if (content == HlsContent.VIDEO) {
       throw new IllegalArgumentException("Only audio or subtitles can be added to a package");
     }
-    HlsRequest defaults = of(source, packageDirectory);
-    return new HlsRequest(
-        defaults.source, defaults.outputDirectory, defaults.ladder, defaults.codec, defaults.hardware, defaults.audio,
-        Set.of(content), defaults.segmentDuration, defaults.segmentFormat, defaults.strategy, MasterMode.MERGE, defaults.tracks, defaults.picks);
+    return of(source, packageDirectory).toBuilder().contents(Set.of(content)).master(MasterMode.MERGE).build();
   }
 
   public boolean includes(HlsContent content) {
@@ -148,23 +145,23 @@ public record HlsRequest(
   }
 
   public HlsRequest withLadder(Ladder value) {
-    return new HlsRequest(source, outputDirectory, value, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
+    return toBuilder().ladder(value).build();
   }
 
   public HlsRequest withCodec(VideoCodec value) {
-    return new HlsRequest(source, outputDirectory, ladder, value, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
+    return toBuilder().codec(value).build();
   }
 
   public HlsRequest withHardware(HardwareProfile value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, value, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
+    return toBuilder().hardware(value).build();
   }
 
   public HlsRequest withAudio(AudioSettings value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, value, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
+    return toBuilder().audio(value).build();
   }
 
   public HlsRequest withContents(Set<HlsContent> value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, value, segmentDuration, segmentFormat, strategy, master, tracks, picks);
+    return toBuilder().contents(value).build();
   }
 
   /** Adds or removes subtitles from what is packaged. */
@@ -188,26 +185,134 @@ public record HlsRequest(
   }
 
   public HlsRequest withSegmentDuration(Duration value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, value, segmentFormat, strategy, master, tracks, picks);
+    return toBuilder().segmentDuration(value).build();
   }
 
   public HlsRequest withSegmentFormat(SegmentFormat value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, value, strategy, master, tracks, picks);
+    return toBuilder().segmentFormat(value).build();
   }
 
   public HlsRequest withStrategy(PackagingStrategy value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, value, master, tracks, picks);
+    return toBuilder().strategy(value).build();
   }
 
   public HlsRequest withMaster(MasterMode value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, value, tracks, picks);
+    return toBuilder().master(value).build();
   }
 
   public HlsRequest withTrackOptions(TrackOptions value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, value, picks);
+    return toBuilder().tracks(value).build();
   }
 
   public HlsRequest withPicks(TrackPicks value) {
-    return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, value);
+    return toBuilder().picks(value).build();
+  }
+
+  /** A builder holding this request's values, to change several at once. */
+  public Builder toBuilder() {
+    return new Builder(this);
+  }
+
+  /** Collects changes to a request; {@link #build()} validates them together, so values that are only valid in combination can be set in any order. */
+  public static final class Builder {
+    private Path source;
+    private Path outputDirectory;
+    private Ladder ladder;
+    private VideoCodec codec;
+    private HardwareProfile hardware;
+    private AudioSettings audio;
+    private Set<HlsContent> contents;
+    private Duration segmentDuration;
+    private SegmentFormat segmentFormat;
+    private PackagingStrategy strategy;
+    private MasterMode master;
+    private TrackOptions tracks;
+    private TrackPicks picks;
+
+    private Builder(HlsRequest from) {
+      this.source = from.source;
+      this.outputDirectory = from.outputDirectory;
+      this.ladder = from.ladder;
+      this.codec = from.codec;
+      this.hardware = from.hardware;
+      this.audio = from.audio;
+      this.contents = from.contents;
+      this.segmentDuration = from.segmentDuration;
+      this.segmentFormat = from.segmentFormat;
+      this.strategy = from.strategy;
+      this.master = from.master;
+      this.tracks = from.tracks;
+      this.picks = from.picks;
+    }
+
+    public Builder source(Path value) {
+      this.source = value;
+      return this;
+    }
+
+    public Builder outputDirectory(Path value) {
+      this.outputDirectory = value;
+      return this;
+    }
+
+    public Builder ladder(Ladder value) {
+      this.ladder = value;
+      return this;
+    }
+
+    public Builder codec(VideoCodec value) {
+      this.codec = value;
+      return this;
+    }
+
+    public Builder hardware(HardwareProfile value) {
+      this.hardware = value;
+      return this;
+    }
+
+    public Builder audio(AudioSettings value) {
+      this.audio = value;
+      return this;
+    }
+
+    public Builder contents(Set<HlsContent> value) {
+      this.contents = value;
+      return this;
+    }
+
+    public Builder segmentDuration(Duration value) {
+      this.segmentDuration = value;
+      return this;
+    }
+
+    public Builder segmentFormat(SegmentFormat value) {
+      this.segmentFormat = value;
+      return this;
+    }
+
+    public Builder strategy(PackagingStrategy value) {
+      this.strategy = value;
+      return this;
+    }
+
+    public Builder master(MasterMode value) {
+      this.master = value;
+      return this;
+    }
+
+    public Builder tracks(TrackOptions value) {
+      this.tracks = value;
+      return this;
+    }
+
+    public Builder picks(TrackPicks value) {
+      this.picks = value;
+      return this;
+    }
+
+    /** @throws IllegalArgumentException when the values do not make a valid HlsRequest */
+    public HlsRequest build() {
+      return new HlsRequest(source, outputDirectory, ladder, codec, hardware, audio, contents, segmentDuration, segmentFormat, strategy, master, tracks, picks);
+    }
   }
 }

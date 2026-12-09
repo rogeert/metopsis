@@ -4,12 +4,11 @@ import com.metopsis.core.command.GlobalOptions;
 import com.metopsis.core.command.Input;
 import com.metopsis.core.command.Output;
 import com.metopsis.core.filter.Filter;
+import com.metopsis.core.filter.Filters;
 import com.metopsis.core.media.EncoderSpeed;
-import com.metopsis.core.media.Requirements;
-import com.metopsis.core.media.VideoCodec;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * VA-API (Intel/AMD on Linux), zero-copy: decode, {@code scale_vaapi}, encode all on the render
@@ -50,48 +49,22 @@ public record Vaapi(String device, EncoderSpeed speed) implements HardwareProfil
   }
 
   @Override
-  public List<Filter> preprocess(SourceTraits traits) {
-    if (traits.hdr()) {
-      throw Tonemap.unsupported(name());
-    }
-    List<Filter> filters = new ArrayList<>();
-    if (traits.interlaced()) {
-      filters.add(Filter.of("deinterlace_vaapi"));
-    }
-    return filters;
+  public Filter deinterlacer() {
+    return Filter.of("deinterlace_vaapi");
   }
 
   @Override
   public List<Filter> scale(int width, int height) {
-    return List.of(Filter.of("scale_vaapi").arg("w", width).arg("h", height).arg("format", "nv12"));
+    return List.of(Filters.scaleVaapi(width, height).arg("format", "nv12"));
   }
 
   @Override
-  public String encoder(VideoCodec codec) {
-    return switch (codec) {
-      case H264 -> "h264_vaapi";
-      case HEVC -> "hevc_vaapi";
-      case AV1 -> "av1_vaapi";
-    };
+  public Optional<String> hardwareAcceleration() {
+    return Optional.of("vaapi");
   }
 
   @Override
-  public Output configureEncoder(Output output, VideoCodec codec) {
-    Output o = output.videoCodec(encoder(codec)).option("-rc_mode", "VBR");
-    return switch (codec) {
-      case H264 -> o.option("-profile:v", "high");
-      case HEVC -> o.option("-profile:v", "main").option("-tag:v", "hvc1");
-      case AV1 -> o;
-    };
-  }
-
-  @Override
-  public Requirements requirements(VideoCodec codec, SourceTraits traits) {
-    Requirements r =
-        Requirements.none()
-            .withEncoder(encoder(codec))
-            .withHardwareAcceleration("vaapi")
-            .withFilters("scale_vaapi", "split", "setsar");
-    return traits.interlaced() ? r.withFilters("deinterlace_vaapi") : r;
+  public Output encoderOptions(Output output) {
+    return output.option("-rc_mode", "VBR");
   }
 }

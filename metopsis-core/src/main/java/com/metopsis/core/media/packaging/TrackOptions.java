@@ -60,30 +60,96 @@ public record TrackOptions(
   }
 
   public TrackOptions withTrack(int position) {
-    return new TrackOptions(OptionalInt.of(position), languages, language, name, title, makeDefault, forced);
+    return toBuilder().track(OptionalInt.of(position)).build();
   }
 
   public TrackOptions withLanguages(Set<String> value) {
-    return new TrackOptions(track, value, language, name, title, makeDefault, forced);
+    return toBuilder().languages(value).build();
   }
 
   public TrackOptions withLanguage(String value) {
-    return new TrackOptions(track, languages, Optional.of(value), name, title, makeDefault, forced);
+    return toBuilder().language(Optional.of(value)).build();
   }
 
   public TrackOptions withName(String value) {
-    return new TrackOptions(track, languages, language, Optional.of(value), title, makeDefault, forced);
+    return toBuilder().name(Optional.of(value)).build();
   }
 
   public TrackOptions withTitle(String value) {
-    return new TrackOptions(track, languages, language, name, Optional.of(value), makeDefault, forced);
+    return toBuilder().title(Optional.of(value)).build();
   }
 
   public TrackOptions withDefault(boolean value) {
-    return new TrackOptions(track, languages, language, name, title, value, forced);
+    return toBuilder().makeDefault(value).build();
   }
 
   public TrackOptions withForced(boolean value) {
-    return new TrackOptions(track, languages, language, name, title, makeDefault, value);
+    return toBuilder().forced(value).build();
+  }
+
+  /** A builder holding these options' values, to change several at once. */
+  public Builder toBuilder() {
+    return new Builder(this);
+  }
+
+  /** Collects changes to track options; {@link #build()} validates them together. */
+  public static final class Builder {
+    private OptionalInt track;
+    private Set<String> languages;
+    private Optional<String> language;
+    private Optional<String> name;
+    private Optional<String> title;
+    private boolean makeDefault;
+    private boolean forced;
+
+    private Builder(TrackOptions from) {
+      this.track = from.track;
+      this.languages = from.languages;
+      this.language = from.language;
+      this.name = from.name;
+      this.title = from.title;
+      this.makeDefault = from.makeDefault;
+      this.forced = from.forced;
+    }
+
+    public Builder track(OptionalInt value) {
+      this.track = value;
+      return this;
+    }
+
+    public Builder languages(Set<String> value) {
+      this.languages = value;
+      return this;
+    }
+
+    public Builder language(Optional<String> value) {
+      this.language = value;
+      return this;
+    }
+
+    public Builder name(Optional<String> value) {
+      this.name = value;
+      return this;
+    }
+
+    public Builder title(Optional<String> value) {
+      this.title = value;
+      return this;
+    }
+
+    public Builder makeDefault(boolean value) {
+      this.makeDefault = value;
+      return this;
+    }
+
+    public Builder forced(boolean value) {
+      this.forced = value;
+      return this;
+    }
+
+    /** @throws IllegalArgumentException when the values do not make a valid TrackOptions */
+    public TrackOptions build() {
+      return new TrackOptions(track, languages, language, name, title, makeDefault, forced);
+    }
   }
 }

@@ -6,11 +6,10 @@ import com.metopsis.core.filter.Filter;
 import com.metopsis.core.filter.Filters;
 import com.metopsis.core.media.EncoderSpeed;
 import com.metopsis.core.media.MediaPlanningException;
-import com.metopsis.core.media.Requirements;
 import com.metopsis.core.media.VideoCodec;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * macOS VideoToolbox: hardware decode into system memory, CPU scaling, hardware encode. Meant for
@@ -33,15 +32,8 @@ public record VideoToolbox(EncoderSpeed speed) implements HardwareProfile {
   }
 
   @Override
-  public List<Filter> preprocess(SourceTraits traits) {
-    if (traits.hdr()) {
-      throw Tonemap.unsupported(name());
-    }
-    List<Filter> filters = new ArrayList<>();
-    if (traits.interlaced()) {
-      filters.add(Filter.of("bwdif").arg("mode", "send_frame"));
-    }
-    return filters;
+  public Filter deinterlacer() {
+    return Filter.of("bwdif").arg("mode", "send_frame");
   }
 
   @Override
@@ -50,36 +42,25 @@ public record VideoToolbox(EncoderSpeed speed) implements HardwareProfile {
   }
 
   @Override
-  public String encoder(VideoCodec codec) {
-    return switch (codec) {
-      case H264 -> "h264_videotoolbox";
-      case HEVC -> "hevc_videotoolbox";
-      case AV1 -> throw new MediaPlanningException("VideoToolbox has no AV1 encoder");
-    };
+  public Optional<String> hardwareAcceleration() {
+    return Optional.of("videotoolbox");
   }
 
   @Override
-  public Output configureEncoder(Output output, VideoCodec codec) {
-    Output o = output.videoCodec(encoder(codec)).option("-allow_sw", "0");
-    return switch (codec) {
-      case H264 -> o.option("-profile:v", "high");
-      case HEVC -> o.option("-profile:v", "main").option("-tag:v", "hvc1");
-      case AV1 -> throw new MediaPlanningException("VideoToolbox has no AV1 encoder");
-    };
+  public String encoder(VideoCodec codec) {
+    if (codec == VideoCodec.AV1) {
+      throw new MediaPlanningException("VideoToolbox has no AV1 encoder");
+    }
+    return HardwareProfile.super.encoder(codec);
+  }
+
+  @Override
+  public Output encoderOptions(Output output) {
+    return output.option("-allow_sw", "0");
   }
 
   @Override
   public boolean supportsVbv(VideoCodec codec) {
     return false;
-  }
-
-  @Override
-  public Requirements requirements(VideoCodec codec, SourceTraits traits) {
-    Requirements r =
-        Requirements.none()
-            .withEncoder(encoder(codec))
-            .withHardwareAcceleration("videotoolbox")
-            .withFilters("scale", "format", "split", "setsar");
-    return traits.interlaced() ? r.withFilters("bwdif") : r;
   }
 }

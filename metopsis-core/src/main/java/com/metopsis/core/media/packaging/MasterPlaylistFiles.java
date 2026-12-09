@@ -151,7 +151,7 @@ public final class MasterPlaylistFiles {
     }
     for (Rendition r : subtitles) {
       Path media = master.resolveSibling(r.uri()).normalize();
-      String vtt = HlsPlanner.vttName(media.getParent().getFileName().toString());
+      String vtt = PackageLayout.vttName(media.getParent().getFileName().toString());
       write(media, PlaylistWriter.write(MediaPlaylist.singleSegment(vtt, duration)));
     }
   }

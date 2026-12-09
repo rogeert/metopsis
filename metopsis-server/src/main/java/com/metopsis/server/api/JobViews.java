@@ -136,7 +136,8 @@ public final class JobViews {
     String kind =
         switch (step) {
           case PackagingStep.Encode e -> e.kind().name().toLowerCase(Locale.ROOT);
-          case PackagingStep.WriteFile w -> w.path().getFileName().toString().equals(HlsPlan.MASTER_PLAYLIST) ? "master" : "playlist";
+          case PackagingStep.WriteFile w -> "playlist";
+          case PackagingStep.WriteMaster m -> "master";
           case PackagingStep.UpdateMaster u -> "master";
         };
     return new PlanStepView(step.id(), kind, step.description(), step.dependsOn());
