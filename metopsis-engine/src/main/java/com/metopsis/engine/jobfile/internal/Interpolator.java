@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
 
 /**
  * Replaces {@code ${name}} with a variable and {@code ${env:NAME}} with an environment variable in
- * every string of a YAML tree. {@code $${} produces a literal {@code ${}.
+ * every string of a YAML tree. <code>$${</code> produces a literal <code>${</code>.
  */
 public final class Interpolator {
 
