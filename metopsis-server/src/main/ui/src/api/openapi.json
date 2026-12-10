@@ -1,0 +1,1485 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Metopsis API",
+    "description" : "Submit and follow FFmpeg jobs. Live updates: GET /api/events (server-sent events whose data is a JobEventView).",
+    "version" : "dev"
+  },
+  "servers" : [ {
+    "url" : "http://localhost",
+    "description" : "Generated server url"
+  } ],
+  "paths" : {
+    "/api/playback/links" : {
+      "post" : {
+        "tags" : [ "playback-controller" ],
+        "operationId" : "link",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlaybackLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlaybackLinkView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/playback/checks" : {
+      "post" : {
+        "tags" : [ "playback-controller" ],
+        "operationId" : "check",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlaybackCheckRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PlaybackCheckView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library:place" : {
+      "post" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "place",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlacementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlacementView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library:inspect" : {
+      "post" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "inspect",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FolderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlacementView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs" : {
+      "get" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "list",
+        "parameters" : [ {
+          "name" : "status",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "WAITING", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "SKIPPED" ]
+            }
+          }
+        }, {
+          "name" : "group",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "label",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        }, {
+          "name" : "before",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 100,
+            "maximum" : 1000,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/JobView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "submit",
+        "parameters" : [ {
+          "name" : "var",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/yaml" : {
+              "schema" : {
+                "type" : "string"
+              }
+            },
+            "application/json" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubmissionView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs:validate" : {
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "validate",
+        "parameters" : [ {
+          "name" : "var",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/yaml" : {
+              "schema" : {
+                "type" : "string"
+              }
+            },
+            "application/json" : {
+              "schema" : {
+                "type" : "string"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ValidationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}/retry" : {
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "retry",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}/cancel" : {
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/{group}/cancel" : {
+      "post" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "cancelGroup",
+        "parameters" : [ {
+          "name" : "group",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CancellationView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/ui-config" : {
+      "get" : {
+        "tags" : [ "ui-controller" ],
+        "operationId" : "uiConfig",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UiConfigView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources:probe" : {
+      "get" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "probeFile",
+        "parameters" : [ {
+          "name" : "file",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SourceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/{root}/probe" : {
+      "get" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "probe",
+        "parameters" : [ {
+          "name" : "root",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "path",
+          "in" : "query",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SourceView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sources/{root}/entries" : {
+      "get" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "entries",
+        "parameters" : [ {
+          "name" : "root",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "path",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "default" : ""
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SourceListingView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/schema/job-file" : {
+      "get" : {
+        "tags" : [ "ui-controller" ],
+        "operationId" : "jobFileSchema",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/schema+json" : {
+                "schema" : {
+                  "type" : "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/pools" : {
+      "get" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "pools",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/PoolView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/playback" : {
+      "get" : {
+        "tags" : [ "playback-controller" ],
+        "operationId" : "playback",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlaybackView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/library" : {
+      "get" : {
+        "tags" : [ "library-controller" ],
+        "operationId" : "library",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LibraryView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}" : {
+      "get" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "get",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/JobView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{id}/log" : {
+      "get" : {
+        "tags" : [ "jobs-controller" ],
+        "operationId" : "log",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "after",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64",
+            "default" : 0,
+            "minimum" : 0
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "array",
+                  "items" : {
+                    "$ref" : "#/components/schemas/LogLineView"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/events" : {
+      "get" : {
+        "tags" : [ "events-controller" ],
+        "operationId" : "events",
+        "parameters" : [ {
+          "name" : "Last-Event-ID",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "text/event-stream" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SseEmitter"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "PlaybackLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "type" : "string"
+          },
+          "contentId" : {
+            "type" : [ "string", "null" ]
+          },
+          "ttlSeconds" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "ip" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "contentId", "ip", "path", "ttlSeconds" ]
+      },
+      "PlaybackLinkView" : {
+        "type" : "object",
+        "properties" : {
+          "url" : {
+            "type" : "string"
+          },
+          "prefix" : {
+            "type" : "string"
+          },
+          "contentId" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "ip" : {
+            "type" : [ "string", "null" ]
+          },
+          "encrypted" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "contentId", "encrypted", "expiresAt", "ip", "prefix", "url" ]
+      },
+      "PlaybackCheckRequest" : {
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "path" ]
+      },
+      "PlaybackCheckView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "expected" : {
+            "type" : "string"
+          },
+          "actual" : {
+            "type" : "string"
+          },
+          "passed" : {
+            "type" : "boolean"
+          },
+          "detail" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "actual", "detail", "expected", "name", "passed" ]
+      },
+      "PlacementRequest" : {
+        "type" : "object",
+        "properties" : {
+          "title" : {
+            "$ref" : "#/components/schemas/TitleView"
+          },
+          "folderTemplate" : {
+            "type" : [ "string", "null" ]
+          },
+          "fileTemplate" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "fileTemplate", "folderTemplate", "title" ]
+      },
+      "TitleView" : {
+        "type" : "object",
+        "properties" : {
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "MOVIE", "EPISODE" ]
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
+          },
+          "year" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "show" : {
+            "type" : [ "string", "null" ]
+          },
+          "season" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "episode" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          }
+        },
+        "required" : [ "episode", "kind", "season", "show", "title", "year" ]
+      },
+      "PlacementView" : {
+        "type" : "object",
+        "properties" : {
+          "folder" : {
+            "type" : "string"
+          },
+          "relativeFolder" : {
+            "type" : "string"
+          },
+          "packageFolder" : {
+            "type" : "string"
+          },
+          "fileName" : {
+            "type" : "string"
+          },
+          "packageExists" : {
+            "type" : "boolean"
+          },
+          "tracks" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "files" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "fileName", "files", "folder", "packageExists", "packageFolder", "relativeFolder", "tracks" ]
+      },
+      "FolderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "folder" : {
+            "type" : "string"
+          },
+          "fileName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "fileName", "folder" ]
+      },
+      "JobView" : {
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "group" : {
+            "type" : [ "string", "null" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "WAITING", "QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "SKIPPED" ]
+          },
+          "priority" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "pool" : {
+            "type" : "string"
+          },
+          "labels" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "string"
+            }
+          },
+          "attempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxAttempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "dependsOn" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "queuedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "startedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "notBefore" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "startAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "error" : {
+            "type" : [ "string", "null" ]
+          },
+          "progress" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/ProgressView"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "task" : {
+            "$ref" : "#/components/schemas/TaskView"
+          },
+          "version" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "attempt", "createdAt", "dependsOn", "error", "finishedAt", "group", "id", "labels", "maxAttempts", "name", "notBefore", "pool", "priority", "progress", "queuedAt", "startAt", "startedAt", "status", "task", "updatedAt", "version" ]
+      },
+      "ProgressView" : {
+        "properties" : {
+          "percent" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          },
+          "detail" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "detail", "percent" ]
+      },
+      "SubmissionView" : {
+        "type" : "object",
+        "properties" : {
+          "group" : {
+            "type" : [ "string", "null" ]
+          },
+          "jobs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/JobView"
+            }
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "group", "jobs", "warnings" ]
+      },
+      "TaskView" : {
+        "properties" : {
+          "type" : {
+            "type" : "string"
+          },
+          "payload" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "object"
+            }
+          }
+        },
+        "required" : [ "payload", "type" ]
+      },
+      "JobNodeView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "pool" : {
+            "type" : "string"
+          },
+          "dependsOn" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "dependsOn", "key", "name", "pool" ]
+      },
+      "PlanStepView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "dependsOn" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "dependsOn", "description", "id", "kind" ]
+      },
+      "PlanView" : {
+        "type" : "object",
+        "properties" : {
+          "key" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "output" : {
+            "type" : "string"
+          },
+          "master" : {
+            "type" : "string"
+          },
+          "hardware" : {
+            "type" : [ "string", "null" ]
+          },
+          "codec" : {
+            "type" : [ "string", "null" ]
+          },
+          "strategy" : {
+            "type" : "string"
+          },
+          "video" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/VideoRenditionView"
+            }
+          },
+          "audio" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "subtitles" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlanStepView"
+            }
+          },
+          "warnings" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "audio", "codec", "hardware", "key", "master", "output", "source", "steps", "strategy", "subtitles", "type", "video", "warnings" ]
+      },
+      "ValidationView" : {
+        "type" : "object",
+        "properties" : {
+          "group" : {
+            "type" : [ "string", "null" ]
+          },
+          "plans" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlanView"
+            }
+          },
+          "jobs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/JobNodeView"
+            }
+          },
+          "pools" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "group", "jobs", "plans", "pools" ]
+      },
+      "VideoRenditionView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "width" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "height" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "bitrateKbps" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxRateKbps" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "codecs" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "bitrateKbps", "codecs", "height", "maxRateKbps", "name", "width" ]
+      },
+      "CancellationView" : {
+        "type" : "object",
+        "properties" : {
+          "cancelled" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "cancelled" ]
+      },
+      "UiConfigView" : {
+        "type" : "object",
+        "properties" : {
+          "oidc" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/UiOidcView"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "oidc" ]
+      },
+      "UiOidcView" : {
+        "type" : "object",
+        "properties" : {
+          "authority" : {
+            "type" : "string"
+          },
+          "clientId" : {
+            "type" : "string"
+          },
+          "scope" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "authority", "clientId", "scope" ]
+      },
+      "SourceView" : {
+        "type" : "object",
+        "properties" : {
+          "root" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "file" : {
+            "type" : "string"
+          },
+          "container" : {
+            "type" : "string"
+          },
+          "durationMillis" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "sizeBytes" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "bitRate" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "streams" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StreamView"
+            }
+          },
+          "title" : {
+            "oneOf" : [ {
+              "$ref" : "#/components/schemas/TitleView"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "bitRate", "container", "durationMillis", "file", "path", "root", "sizeBytes", "streams", "title" ]
+      },
+      "StreamView" : {
+        "type" : "object",
+        "properties" : {
+          "index" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "VIDEO", "AUDIO", "SUBTITLE", "OTHER" ]
+          },
+          "position" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "codec" : {
+            "type" : "string"
+          },
+          "codecLongName" : {
+            "type" : [ "string", "null" ]
+          },
+          "language" : {
+            "type" : [ "string", "null" ]
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "forced" : {
+            "type" : "boolean"
+          },
+          "channels" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "channelLayout" : {
+            "type" : [ "string", "null" ]
+          },
+          "sampleRate" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "width" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "height" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "frameRate" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          },
+          "hdr" : {
+            "type" : "boolean"
+          },
+          "textBased" : {
+            "type" : "boolean"
+          },
+          "bitRate" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "extension" : {
+            "type" : "string"
+          },
+          "folder" : {
+            "type" : [ "string", "null" ]
+          },
+          "packageable" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "bitRate", "channelLayout", "channels", "codec", "codecLongName", "extension", "folder", "forced", "frameRate", "hdr", "height", "index", "isDefault", "kind", "language", "packageable", "position", "sampleRate", "textBased", "title", "width" ]
+      },
+      "SourceEntryView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [ "DIRECTORY", "VIDEO", "AUDIO", "SUBTITLE", "OTHER" ]
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "modified" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "kind", "modified", "name", "path", "size" ]
+      },
+      "SourceListingView" : {
+        "type" : "object",
+        "properties" : {
+          "root" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          },
+          "entries" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceEntryView"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "entries", "path", "root", "truncated" ]
+      },
+      "PoolView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "capacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "inUse" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "capacity", "inUse", "name" ]
+      },
+      "PlaybackPackageView" : {
+        "type" : "object",
+        "properties" : {
+          "path" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "prefix" : {
+            "type" : "string"
+          },
+          "contentId" : {
+            "type" : "string"
+          },
+          "encrypted" : {
+            "type" : "boolean"
+          },
+          "modified" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "contentId", "encrypted", "modified", "path", "prefix", "title" ]
+      },
+      "PlaybackView" : {
+        "type" : "object",
+        "properties" : {
+          "configured" : {
+            "type" : "boolean"
+          },
+          "problem" : {
+            "type" : [ "string", "null" ]
+          },
+          "mediaRoot" : {
+            "type" : [ "string", "null" ]
+          },
+          "baseUrl" : {
+            "type" : "string"
+          },
+          "defaultTtlSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "maxTtlSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "packages" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlaybackPackageView"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "baseUrl", "configured", "defaultTtlSeconds", "maxTtlSeconds", "mediaRoot", "packages", "problem", "truncated" ]
+      },
+      "LayoutTemplatesView" : {
+        "type" : "object",
+        "properties" : {
+          "movieFolder" : {
+            "type" : "string"
+          },
+          "movieFile" : {
+            "type" : "string"
+          },
+          "episodeFolder" : {
+            "type" : "string"
+          },
+          "episodeFile" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "episodeFile", "episodeFolder", "movieFile", "movieFolder" ]
+      },
+      "LibraryView" : {
+        "type" : "object",
+        "properties" : {
+          "root" : {
+            "type" : [ "string", "null" ]
+          },
+          "packageFolder" : {
+            "type" : "string"
+          },
+          "templates" : {
+            "$ref" : "#/components/schemas/LayoutTemplatesView"
+          },
+          "sources" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SourceRootView"
+            }
+          }
+        },
+        "required" : [ "packageFolder", "root", "sources", "templates" ]
+      },
+      "SourceRootView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "path" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "path" ]
+      },
+      "LogLineView" : {
+        "type" : "object",
+        "properties" : {
+          "sequence" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "attempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "level" : {
+            "type" : "string"
+          },
+          "logger" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "at", "attempt", "level", "logger", "message", "sequence" ]
+      },
+      "SseEmitter" : {
+        "type" : "object",
+        "properties" : {
+          "timeout" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "JobEventView" : {
+        "properties" : {
+          "sequence" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "job" : {
+            "$ref" : "#/components/schemas/JobView"
+          }
+        },
+        "required" : [ "at", "job", "sequence", "type" ]
+      }
+    }
+  }
+}

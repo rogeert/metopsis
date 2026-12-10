@@ -1,0 +1,47 @@
+{
+  "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "vectors": [
+    {
+      "route": {
+        "prefix": "movie",
+        "contentId": "3234",
+        "type": "master"
+      },
+      "claims": {
+        "exp": 1893456000,
+        "ip": "",
+        "path": "movies/Heat (1995)/hls/master.m3u8"
+      },
+      "nonce": "000102030405060708090a0b",
+      "token": "000G40R40M30E209185MCWGDRD2YBBVMZCMF5Y4YM4EGSXZPNW2WJGKAAMBGZ2FP68263GBNEQED5GQJCYGCQNPF5K4ZVJNNSPQP8QMN60FYM"
+    },
+    {
+      "route": {
+        "prefix": "episode",
+        "contentId": "tt0944947-s01e03",
+        "type": "segment"
+      },
+      "claims": {
+        "exp": 4102444800,
+        "ip": "203.0.113.7",
+        "path": "shows/Città/s01/e03/hls/video/720p/segment_00042.m4s"
+      },
+      "nonce": "ffeeddccbbaa998877665544",
+      "token": "ZZQDVK5VNACRGXV6AN2DZCMEBH6ZXMQK7915TRR0NP8GZZ4WXM4MY4128K3NBCBQRJZYM27FBBN3B3K6CXVR883FEKSJB5DRD3SSC3BS22V7Z0Z1ZD1G1WZWZAD1BHP73GBQV8WAJ5WXBAAG17GJC7J088728"
+    },
+    {
+      "route": {
+        "prefix": "v",
+        "contentId": "abc",
+        "type": "key"
+      },
+      "claims": {
+        "exp": 1,
+        "ip": "",
+        "path": "7d0c1f0e-2b8a-4c55-9a0e-1f0f2b3c4d5e"
+      },
+      "nonce": "0f0e0d0c0b0a090807060504",
+      "token": "1W70T30B184GG1R60M2AAC5HBHDDF66AVEY80E88ZYJ362TYFS6ZPEP4A5XQ1KYFAWKR2K1MXKRJ461A9ZN1BM7FVJ66V2430Q182Z2H4J7GFTD1"
+    }
+  ]
+}

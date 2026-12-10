@@ -1,0 +1,7 @@
+metopsis:
+  engine:
+    pools:
+      cpu: 3
+      nvenc: 2
+    max-finished-jobs: 50
+    progress-interval: 100ms

@@ -1,0 +1,79 @@
+# Releases metopsis-core and metopsis-engine (with metopsis-bom and the metopsis-parent POM they
+# need) to this repository's GitHub Packages Maven registry, from the main branch.
+#
+# Run it from Actions → "Release core and engine" → Run workflow, with a version such as 0.2.0.
+# The POM versions are set for the build only (main keeps its -SNAPSHOT); the release is recorded
+# as the tag v<version> on the main commit that was built, with the jars attached.
+name: Release core and engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version, e.g. 0.2.0 (no -SNAPSHOT)"
+        required: true
+        type: string
+
+permissions:
+  contents: write   # the tag and the GitHub release
+  packages: write   # the Maven packages
+
+concurrency:
+  group: release-libraries
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}   # through env, never pasted into a script
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check the version
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || [[ "$VERSION" == *SNAPSHOT* ]]; then
+            echo "::error::'$VERSION' is not a release version (expected e.g. 0.2.0 or 0.2.0-rc.1)"; exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "::error::v$VERSION is already released"; exit 1
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          server-id: github                 # matches -DaltDeploymentRepository below
+          server-username: GITHUB_ACTOR
+          server-password: GH_TOKEN
+
+      - name: Set the version
+        run: >-
+          mvn -B -ntp org.codehaus.mojo:versions-maven-plugin:2.25.3:set
+          -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
+
+      # Unit tests run; the FFmpeg integration tests (*IT) are skipped, as the runner has no FFmpeg 8.
+      - name: Build, test and deploy
+        run: >-
+          mvn -B -ntp -Prelease
+          -pl metopsis-bom,metopsis-core,metopsis-engine -am
+          -DskipITs
+          -DaltDeploymentRepository=github::https://maven.pkg.github.com/${{ github.repository }}
+          deploy
+
+      - name: Create the GitHub release
+        run: |
+          gh release create "v$VERSION" \
+            --target "$(git rev-parse HEAD)" \
+            --title "Metopsis core and engine $VERSION" \
+            --notes "Maven packages \`com.metopsis:metopsis-core\`, \`metopsis-engine\` and \`metopsis-bom\` $VERSION, published to this repository's GitHub Packages." \
+            metopsis-core/target/metopsis-core-"$VERSION".jar \
+            metopsis-core/target/metopsis-core-"$VERSION"-sources.jar \
+            metopsis-engine/target/metopsis-engine-"$VERSION".jar \
+            metopsis-engine/target/metopsis-engine-"$VERSION"-sources.jar

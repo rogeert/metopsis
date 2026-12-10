@@ -1,0 +1,44 @@
+# Metopsis CI
+#
+# JAVA_IMAGE must provide JDK 25+ and Maven 3.9+ (override it as a CI/CD variable).
+# FFMPEG_HOME points to a directory holding ffmpeg 8.x and ffprobe binaries (static build).
+
+variables:
+  JAVA_IMAGE: "maven:3.9-eclipse-temurin-25"
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_CLI_OPTS: "--batch-mode --errors --show-version"
+
+default:
+  image: $JAVA_IMAGE
+  cache:
+    key: maven-$CI_COMMIT_REF_SLUG
+    paths:
+      - .m2/repository
+
+stages:
+  - build
+  - integration
+
+build:
+  stage: build
+  script:
+    - mvn $MAVEN_CLI_OPTS verify -DskipITs
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - "**/target/surefire-reports/TEST-*.xml"
+
+integration:
+  stage: integration
+  needs: [build]
+  variables:
+    METOPSIS_FFMPEG_HOME: "/opt/ffmpeg/bin"
+  script:
+    - "$METOPSIS_FFMPEG_HOME/ffmpeg -hide_banner -version | head -1"
+    - mvn $MAVEN_CLI_OPTS verify
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - "**/target/failsafe-reports/TEST-*.xml"

@@ -1,0 +1,49 @@
+# yaml-language-server: $schema=../../metopsis-engine/src/main/resources/com/metopsis/engine/jobfile/metopsis-v1.schema.json
+#
+# metopsis validate -f examples/jobs/movie.yaml --set in=/media/in --set out=/media/out
+# metopsis run      -f examples/jobs/movie.yaml --set in=/media/in --set out=/media/out --pool nvenc=3
+apiVersion: metopsis/v1
+kind: JobBatch
+group: movie-4335
+
+vars:
+  in: ${env:HOME}/media/in        # override with --set in=...
+  out: ${env:HOME}/media/out
+
+defaults:
+  priority: 50
+  retry: { attempts: 2, backoff: 30s, maxBackoff: 5m }
+  labels: { catalogue: films }
+
+jobs:
+  - id: movie
+    name: The Movie (HLS)
+    timeout: 4h                    # per attempt, per encode step
+    task:
+      type: hls
+      input: ${in}/movie.mkv
+      output: ${out}/movie
+      ladder: standard             # or uhd, or [1080p, 720p, {name: tiny, width: 426, height: 240, bitrate: 300}]
+      codec: h264                  # h264 | hevc | av1
+      hardware: cpu                # cpu | nvenc | vaapi | qsv | videotoolbox, or {type: nvenc, device: 0, speed: quality}
+      strategy: per-rendition      # single-pass decodes once; per-rendition runs renditions as parallel jobs
+      segmentDuration: 6s
+      audio:
+        languages: [ita, eng]
+        bitrate: 128
+      subtitles: true
+
+  - id: thumbnails
+    dependsOn: [movie]
+    task:
+      type: thumbnails
+      input: ${in}/movie.mkv
+      output: ${out}/movie/thumbs
+      every: 10s
+      width: 320
+
+  - id: trailer-remux
+    priority: 80
+    task:
+      type: ffmpeg                 # raw arguments; -n is added unless you pass -y
+      args: [-i, "${in}/trailer.mov", -map, "0", -c, copy, -y, "${out}/trailer.mp4"]

@@ -1,0 +1,28 @@
+/* Metopsis docs: a calm, neutral palette; code reads first. */
+:root {
+  --ifm-color-primary: #2f6fdb;
+  --ifm-color-primary-dark: #2463cf;
+  --ifm-color-primary-darker: #225ec3;
+  --ifm-color-primary-darkest: #1c4da1;
+  --ifm-color-primary-light: #4a82e0;
+  --ifm-color-primary-lighter: #578be2;
+  --ifm-color-primary-lightest: #7ea6e9;
+  --ifm-code-font-size: 92%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] {
+  --ifm-color-primary: #7ea6e9;
+  --ifm-color-primary-dark: #6195e5;
+  --ifm-color-primary-darker: #538ce3;
+  --ifm-color-primary-darkest: #2a70d9;
+  --ifm-color-primary-light: #9bb7ed;
+  --ifm-color-primary-lighter: #a9c0ef;
+  --ifm-color-primary-lightest: #d2e0f6;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+}
+
+.markdown table {
+  display: table;
+  width: 100%;
+}

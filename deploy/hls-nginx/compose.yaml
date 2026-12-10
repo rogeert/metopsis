@@ -1,0 +1,31 @@
+# Secure HLS VOD delivery for Metopsis packages. Copy env.example to .env, fill it, then:
+#   docker compose -f deploy/hls-nginx/compose.yaml up -d
+name: metopsis-hls
+
+services:
+  nginx:
+    image: nginx:1.29.8-alpine
+    ports:
+      - "${HLS_PORT:-8088}:80"
+    environment:
+      HLS_TOKEN_KEY: ${HLS_TOKEN_KEY:?set HLS_TOKEN_KEY in .env (32 random bytes, base64)}
+      HLS_ALLOWED_ORIGINS: ${HLS_ALLOWED_ORIGINS:-http://localhost:8080,http://localhost:8091}
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./hls-cors.conf:/etc/nginx/hls-cors.conf:ro
+      - ./njs:/etc/nginx/njs:ro
+      - ${METOPSIS_MEDIA_ROOT:?set METOPSIS_MEDIA_ROOT in .env}:/media:ro
+      - ${METOPSIS_KEY_STORE:?set METOPSIS_KEY_STORE in .env}:/keys:ro
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /tmp
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
