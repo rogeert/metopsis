@@ -1,3 +1,5 @@
+<p align="center"><img src="metopsis-logo.svg" alt="Metopsis logo" width="140"/></p>
+
 # Metopsis
 
 **Transform your view.** A modern Java toolkit for FFmpeg-based media processing, built for Java 25 (LTS)
@@ -5,6 +7,9 @@ and FFmpeg 8.
 
 > Status, decisions and roadmap: [`HANDOFF.md`](HANDOFF.md). Working rules for Claude Code:
 > [`CLAUDE.md`](CLAUDE.md) and [`.claude/`](.claude).
+>
+> Using core or the engine in your own project: the documentation site in [`website/`](website)
+> (`cd website && npm install && npm start`, then http://localhost:3001).
 
 ## Modules
 
@@ -222,8 +227,8 @@ while visible: they have no stream).
   and quoting survive. Every task type has its form: a package with video, audio or subtitles (or
   audio only), an audio track or subtitles added to a package (the file's packages offered in one
   click), thumbnails, FFmpeg. A job is edited one step at a time (HLS: Task, Source, Encoding,
-  Packaging, Run; other tasks: Task, Settings, Run) under an overview of everything picked so far,
-  each line of it a link to its step. With two jobs or more the pipeline graph sits above: click
+  Packaging, Run; other tasks: Task, Settings, Run) under a row of step cards, each saying what is
+  picked in it and opening it. With two jobs or more the pipeline graph sits above: click
   a job to edit it, drag from one job to another to order them. Sections with error counts in the sidebar,
   templates, undo/redo, problems that jump to the field and the line, completion and lint from
   the job-file schema, folding, open/download, and a dry run that shows the server's plan (every
@@ -385,4 +390,5 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | cmdk, react-resizable-panels | server UI | shadcn's command palette and resizable panes are built on them |
 | Geist, Geist Mono (@fontsource-variable) | server UI | the UI typeface, bundled: no font CDN |
 | Vite, TypeScript, Vitest (jsdom) | server UI build | bundling, type checking, tests |
+| Docusaurus 3 (preset-classic, prism-react-renderer) | `website/` (docs only) | the integrator documentation for core and engine: Markdown pages built into a static site; not part of the Maven build or the jar |
 | Lombok | — | not used: records cover it, and it tracks javac internals, which is fragile on an early-access JDK |

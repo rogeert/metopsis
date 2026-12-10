@@ -43,7 +43,7 @@ Test counts (2026-12-10, after secure HLS and the stepped builder; `mvn -B -o cl
 on JDK 25, FFmpeg 8.0, Docker): core 141 (4 skipped on Windows, see §3) + 15 integration, engine
 505 + 7 integration (`JobsIT`, `TrackJobsIT`, `ExtractIT`), server 97 (1 skipped on Windows:
 symbolic links need a privilege) + 5 integration (`ServerIT`, `OidcUiIT`, `NginxPlaybackIT`),
-cli 10, ui 122 (Vitest, run by `mvn verify`).
+cli 10, ui 130 (Vitest, run by `mvn verify`).
 
 ---
 
@@ -473,11 +473,17 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in the CLI.
   layout of `components/graph/layout.ts` (no layout library). The builder pipeline edits only
   through `actions.ts` (`addDependency` refuses cycles), like the forms.
 - The job editor shows one step at a time (`model/steps.ts`: which steps a task type has, and
-  `stepOf`, the step that owns a field path) under an overview (`model/summary.ts`, pure). A
-  problem opens the step of its field (`revealProblem`), and the stepper counts errors per step,
-  so a hidden step never hides an error. The step is view state in the store, not persisted. The
-  pipeline graph shows only with two jobs or more (asked for by the user on 2026-12-10: the editor
-  was "overwhelming").
+  `stepOf`, the step that owns a field path) under a row of step cards (`StepCards`), each saying
+  what is picked in it (`model/summary.ts`, pure) and opening it. A problem opens the step of its
+  field (`revealProblem`), and each card counts its errors, so a hidden step never hides an
+  error. The step is view state in the store, not persisted. The pipeline graph shows only with
+  two jobs or more (asked for by the user on 2026-12-10: the editor was "overwhelming").
+- Track lists (the source card and the hls Source step) are one component,
+  `features/sources/TrackList.tsx`: a count and All/None per kind; past 6 tracks a filter and a
+  fixed-height scrolling list, so dozens of subtitles never take the page (user, 2026-12-10).
+  While a source is open the builder shows it alone, not the draft's jobs under it. Its buttons
+  say what they do to the draft: "Create N jobs" when the draft is empty or an untouched
+  template, else "Add N jobs to the draft" or "Replace the draft" (Undo brings it back).
 - The YAML editor has no CodeMirror theme: `theme="none"`, explicit extensions (no `basicSetup`),
   colours from `--code-*` and shadcn tokens. Form edits reach it as the smallest text change
   (`lib/minimalChange.ts`), so folds and the cursor survive.
@@ -643,7 +649,12 @@ metopsis-server/…/server/config/         EngineConfiguration, MetopsisProperti
 deploy/hls-nginx/                        compose.yaml, nginx.conf, njs/hls_secure.js, test-vectors.json, test/selftest.js, env.example
 src/main/ui/src/features/playback/      (under metopsis-server) PlaybackPage, Player (hls.js), model.ts
 examples/jobs/movie.yaml                 annotated job file (also add-tracks.yaml)
+website/                                 Docusaurus 3 docs for integrators of core and engine (npm run build / start;
+                                         not part of the Maven build). Examples compile against the current API (2026-12-10)
 .gitlab-ci.yml                           `maven:3.9-eclipse-temurin-25` (JAVA_IMAGE variable) and FFmpeg 8
+.github/workflows/release-libraries.yml  manual: builds main, deploys parent, bom, core, engine (-Prelease: sources, javadoc)
+                                         to GitHub Packages of mviee/metopsis, tags v<version>, GitHub release.
+                                         Verified locally with a file deploy; never run on GitHub yet
 ```
 
 ---
