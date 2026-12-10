@@ -1,0 +1,53 @@
+# Publishes the documentation (website/) to the Cloudflare Worker "metopsis-docs":
+# https://metopsis-docs.rogert-rekaj.workers.dev
+#
+# Manual only: Actions → "Publish docs" → Run workflow. It builds the chosen branch (main by
+# default). Needs two repository secrets: CLOUDFLARE_API_TOKEN (the "Edit Cloudflare Workers"
+# token template) and CLOUDFLARE_ACCOUNT_ID. The Worker's own Git connection in Cloudflare is
+# disconnected, so nothing deploys on push.
+name: Publish docs
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to publish"
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-docs
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Build
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      - name: Deploy to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.168.0 deploy

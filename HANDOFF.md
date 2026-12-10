@@ -650,7 +650,8 @@ deploy/hls-nginx/                        compose.yaml, nginx.conf, njs/hls_secur
 src/main/ui/src/features/playback/      (under metopsis-server) PlaybackPage, Player (hls.js), model.ts
 examples/jobs/movie.yaml                 annotated job file (also add-tracks.yaml)
 website/                                 Docusaurus 3 docs for integrators of core and engine (npm run build / start;
-                                         published by Cloudflare from main: https://metopsis-docs.rogert-rekaj.workers.dev)
+                                         published manually: Actions → Publish docs (wrangler, website/wrangler.jsonc)
+                                         to the Worker metopsis-docs, https://metopsis-docs.rogert-rekaj.workers.dev)
                                          not part of the Maven build). Examples compile against the current API (2026-12-10)
 .gitlab-ci.yml                           `maven:3.9-eclipse-temurin-25` (JAVA_IMAGE variable) and FFmpeg 8
 .github/workflows/release-libraries.yml  manual: builds main, deploys parent, bom, core, engine (-Prelease: sources, javadoc)

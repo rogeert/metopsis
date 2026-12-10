@@ -1,0 +1,12 @@
+// The documentation as a Cloudflare Worker with static assets: no Worker code, only the built
+// site in ./build. Deployed by .github/workflows/publish-docs.yml (manual), never on push.
+{
+  "$schema": "https://unpkg.com/wrangler@4.168.0/config-schema.json",
+  "name": "metopsis-docs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./build",
+    // Docusaurus writes build/404.html
+    "not_found_handling": "404-page"
+  }
+}
