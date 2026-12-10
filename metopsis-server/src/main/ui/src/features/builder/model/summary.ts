@@ -50,11 +50,18 @@ function hlsItems(task: Json): SummaryItem[] {
   const video = task.video !== false;
   const audio = task.audio !== false;
   const subtitles = task.subtitles !== false;
-  const picked = (v: unknown, key: "track" | "tracks") => (isObject(v) ? (key === "track" ? text(v.track) : list(v.tracks)) : null);
+  // counts, not track numbers: "video · 2 audio · all subtitles" reads at a glance
+  const count = (v: unknown, kind: string) => {
+    const tracks = isObject(v) && Array.isArray(v.tracks) ? v.tracks.length : null;
+    if (tracks !== null) return `${tracks} ${kind}`;
+    if (isObject(v) && list(v.languages)) return `${kind} (${list(v.languages)})`;
+    return `all ${kind}`;
+  };
+  const videoTrack = isObject(task.video) ? text(task.video.track) : null;
   const content = [
-    video && `video${picked(task.video, "track") ? ` ${picked(task.video, "track")}` : ""}`,
-    audio && `audio${picked(task.audio, "tracks") ? ` ${picked(task.audio, "tracks")}` : isObject(task.audio) && list(task.audio.languages) ? ` (${list(task.audio.languages)})` : ""}`,
-    subtitles && `subtitles${picked(task.subtitles, "tracks") ? ` ${picked(task.subtitles, "tracks")}` : ""}`,
+    video && (videoTrack ? `video track ${videoTrack}` : "video"),
+    audio && count(task.audio, "audio"),
+    subtitles && count(task.subtitles, "subtitles"),
   ].filter(Boolean);
   const items: SummaryItem[] = [
     { step: "source", label: "Content", value: content.length ? content.join(" · ") : "nothing", unset: content.length === 0 },
@@ -135,12 +142,8 @@ export function summarize(job: Json): SummaryItem[] {
   const task = taskOf(job);
   const id = text(job.id);
   return [
-    {
-      step: "task",
-      label: "Job",
-      value: [JOB_KINDS.find((k) => k.value === kind)?.label ?? "no task type", id].filter(Boolean).join(" · "),
-      unset: !kind,
-    },
+    { step: "task", label: "Job", value: JOB_KINDS.find((k) => k.value === kind)?.label ?? "no task type", unset: !kind },
+    ...(id ? [{ step: "task" as const, label: "Id", value: id }] : []),
     ...(type === "hls" ? hlsItems(task) : otherItems(type, task)),
     runItem(job),
   ];

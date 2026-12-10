@@ -1,25 +1,23 @@
 import { FileVideo, Plus, X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import type { PlacementView, SourceView, StreamView } from "@/api/types";
-import { Segmented } from "@/components/form";
+import { OptionCards } from "@/components/form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@/components/ui/skeleton";
 import { duration } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { type Destination, fileOptions, jobFileOf, join, literal, type Plan, planJobs, type Selection, titleLabel, titleLabels } from "@/features/sources/plan";
 import { useSourceProbe } from "@/features/sources/probe";
-import { codecName, GROUPS, StreamSummary } from "@/features/sources/streams";
+import { codecName } from "@/features/sources/streams";
+import { TrackGroup, VideoPick } from "@/features/sources/TrackList";
 import { jobsOf } from "../model/jobFile";
+import { TEMPLATES } from "../model/templates";
 import { appendIn } from "../model/yamlDoc";
 import { replaceText, useBuilder } from "../store";
 import { checkedOf, useValue } from "../useJobFile";
@@ -27,33 +25,43 @@ import { checkedOf, useValue } from "../useJobFile";
 type Make = "one" | "tracks" | "files";
 
 const MAKES = [
-  { value: "one", label: "One job", description: "One package with the picked tracks: the source is decoded once" },
-  { value: "tracks", label: "A job per track", description: "A package job, then one job per track: each can fail or be retried alone" },
-  { value: "files", label: "Files", description: "Each picked track extracted to a file of its own" },
+  { value: "one", label: "One HLS package", description: "One job packages the picked video, audio and subtitles; the source is read once" },
+  { value: "tracks", label: "A job per track", description: "The package first, then one job per audio or subtitle track; each can fail or be retried alone" },
+  { value: "files", label: "Separate files", description: "Each picked track as a file of its own: audio as it is, subtitles as .srt (PGS as .sup), video as .mkv" },
 ];
 
-const HINTS: Record<Make, string> = {
-  one: "One HLS job with the picked video, audio and subtitles.",
-  tracks: "The video (or the first audio track) makes the package; every other track is added by a job of its own.",
-  files: "Each picked track as a file next to the package: audio as it is, subtitles as .srt (PGS as .sup), the video as .mkv.",
-};
-
 /**
- * Jobs from a source file (opened from the Sources page): its tracks, detected by the server, to
- * pick from, and what to make of them, added to the file being built. Everything after (encoding
- * settings, order, the dry run) is the builder's as usual.
+ * Jobs from a source file (opened from the Sources page): the file as the server reads it, its
+ * tracks to pick from, what to make of them and where. The jobs go into the builder's draft;
+ * everything after (encoding settings, order, the dry run) is the builder's as usual.
  */
 export function SourcePanel({ file, onClose }: { file: string; onClose(): void }) {
   const { source, error } = useSourceProbe(file);
   const name = file.split(/[\\/]/).at(-1) ?? file;
+  const heading = source?.title ? titleLabel(source.title, stem(file)) : stem(file);
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex min-w-0 items-center gap-2">
+    <Card className="gap-0 py-0">
+      <CardHeader className="border-b py-4">
+        <CardTitle className="flex min-w-0 items-center gap-2 text-base">
           <FileVideo className="size-4 shrink-0 text-muted-foreground" />
-          <span className="truncate">{name}</span>
+          <span className="truncate">{heading}</span>
         </CardTitle>
-        <CardDescription>{source ? summary(source) : error ? "Cannot read this file" : "Reading its tracks…"}</CardDescription>
+        <CardDescription className="grid min-w-0 gap-2">
+          <span className="truncate font-mono text-xs" title={file}>
+            {name}
+          </span>
+          {source ? (
+            <span className="flex flex-wrap gap-1.5">
+              {facts(source).map((f) => (
+                <Badge key={f} variant="outline" className="font-normal">
+                  {f}
+                </Badge>
+              ))}
+            </span>
+          ) : (
+            <span>{error ? "Cannot read this file" : "Reading its tracks…"}</span>
+          )}
+        </CardDescription>
         <CardAction>
           <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close the source">
             <X />
@@ -61,7 +69,7 @@ export function SourcePanel({ file, onClose }: { file: string; onClose(): void }
         </CardAction>
       </CardHeader>
       {error && (
-        <CardContent>
+        <CardContent className="py-4">
           <Alert variant="destructive">
             <AlertTitle>The server cannot read the tracks</AlertTitle>
             <AlertDescription className="whitespace-pre-line">{error}</AlertDescription>
@@ -69,7 +77,7 @@ export function SourcePanel({ file, onClose }: { file: string; onClose(): void }
         </CardContent>
       )}
       {!source && !error && (
-        <CardContent className="grid gap-2">
+        <CardContent className="grid gap-2 py-4">
           <Skeleton className="h-8 w-64" />
           <Skeleton className="h-40 w-full" />
         </CardContent>
@@ -80,17 +88,18 @@ export function SourcePanel({ file, onClose }: { file: string; onClose(): void }
   );
 }
 
-function summary(source: SourceView): string {
+/** "H.264 1920×1080", "52m 53s", "2 audio", "36 subtitles": the file at a glance. */
+function facts(source: SourceView): string[] {
   const count = (kind: string) => source.streams.filter((s) => s.kind === kind).length;
   const video = source.streams.find((s) => s.kind === "VIDEO");
+  const audio = count("AUDIO");
+  const subs = count("SUBTITLE");
   return [
     video ? `${codecName(video.codec)} ${video.width ?? "?"}×${video.height ?? "?"}` : "no video",
-    `${count("AUDIO")} audio`,
-    `${count("SUBTITLE")} subtitles`,
     source.durationMillis != null ? duration(source.durationMillis) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+    `${audio} audio`,
+    `${subs} ${subs === 1 ? "subtitle" : "subtitles"}`,
+  ].filter((f): f is string => f !== null);
 }
 
 function stem(file: string): string {
@@ -182,64 +191,39 @@ function Picker({ source, onAdded }: { source: SourceView; onAdded(): void }) {
   const plan = output.destination ? planJobs(source, output.destination, selection) : null;
   const jobs = plan?.jobs ?? [];
   const blocked = !plan || jobs.length === 0 || plan.problems.length > 0;
-  const hasJobs = jobsOf(useValue()).length > 0;
+  const draft = useDraft();
 
-  const toggle = (set: (f: (prev: number[]) => number[]) => void, index: number, on: boolean) =>
-    set((prev) => (on ? [...prev.filter((i) => i !== index), index] : prev.filter((i) => i !== index)));
   // files can be made of image subtitles too (.sup); a package cannot take them
   const usable = (s: StreamView) => make === "files" || s.packageable;
+  const label = jobs.length === 1 ? "1 job" : `${jobs.length} jobs`;
 
   return (
     <>
-      <CardContent className="@container grid gap-5">
-        <div className="grid gap-1.5">
-          <Segmented label="What to make" value={make} options={MAKES} onChange={(v) => setMake(v as Make)} />
-          <p className="text-xs text-muted-foreground">{HINTS[make]}</p>
+      <CardContent className="@container grid gap-6 py-5">
+        <section aria-label="What to make" className="grid gap-1.5">
+          <h3 className="text-sm font-medium">What to make</h3>
+          <OptionCards label="What to make" columns={3} value={make} options={MAKES} onChange={(v) => setMake(v as Make)} />
+        </section>
+
+        <div className="grid gap-5">
+          {videos.length > 0 && (
+            <VideoPick streams={videos} value={video} keyOf={(s) => s.index} onChange={setVideo} none="No video" />
+          )}
+          {of("AUDIO").length > 0 && (
+            <TrackGroup kind="AUDIO" streams={of("AUDIO")} picked={audio} keyOf={(s) => s.index} onChange={setAudio} />
+          )}
+          {of("SUBTITLE").length > 0 && (
+            <TrackGroup
+              kind="SUBTITLE"
+              streams={of("SUBTITLE")}
+              picked={subtitles}
+              keyOf={(s) => s.index}
+              onChange={setSubtitles}
+              usable={usable}
+              unusable={{ label: "image: files only", title: "Image subtitles (PGS, VobSub) would need OCR to become WebVTT: make Separate files of them instead" }}
+            />
+          )}
         </div>
-
-        {videos.length > 0 && (
-          <Group kind="VIDEO" count={videos.length}>
-            <RadioGroup value={video === null ? "none" : String(video)} onValueChange={(v) => setVideo(v === "none" ? null : Number(v))} aria-label="Video track" className="gap-0 divide-y rounded-lg border">
-              {videos.map((s) => (
-                <Row key={s.index} checked={video === s.index}>
-                  <RadioGroupItem value={String(s.index)} aria-label={`Video stream ${s.index}`} />
-                  <StreamSummary stream={s} />
-                </Row>
-              ))}
-              <Row checked={video === null}>
-                <RadioGroupItem value="none" aria-label="No video" />
-                <span className="font-medium">No video</span>
-              </Row>
-            </RadioGroup>
-          </Group>
-        )}
-
-        {(["AUDIO", "SUBTITLE"] as const).map((kind) => {
-          const streams = of(kind);
-          if (!streams.length) return null;
-          const picked = kind === "AUDIO" ? audio : subtitles;
-          const set = kind === "AUDIO" ? setAudio : setSubtitles;
-          return (
-            <Group key={kind} kind={kind} count={streams.length} onAll={() => set(streams.filter(usable).map((s) => s.index))} onNone={() => set([])}>
-              <ul className="divide-y rounded-lg border">
-                {streams.map((s) => (
-                  <li key={s.index} title={usable(s) ? undefined : "Image subtitles (PGS, VobSub) would need OCR to become WebVTT: make Files of them instead"}>
-                    <Row checked={picked.includes(s.index) && usable(s)} disabled={!usable(s)}>
-                      <Checkbox
-                        checked={picked.includes(s.index) && usable(s)}
-                        disabled={!usable(s)}
-                        onCheckedChange={(on) => toggle(set, s.index, on === true)}
-                        aria-label={`${kind === "AUDIO" ? "Audio" : "Subtitle"} stream ${s.index}`}
-                      />
-                      <StreamSummary stream={s} />
-                      {!usable(s) && <span className="ml-auto shrink-0 text-xs text-muted-foreground">image: Files only</span>}
-                    </Row>
-                  </li>
-                ))}
-              </ul>
-            </Group>
-          );
-        })}
 
         <Field>
           <FieldLabel htmlFor={folderId}>Output folder</FieldLabel>
@@ -249,7 +233,7 @@ function Picker({ source, onAdded }: { source: SourceView; onAdded(): void }) {
               <span className="text-destructive">{output.error}</span>
             ) : output.view ? (
               <>
-                <span>The package goes to {output.view.packageFolder}</span>
+                <span className="min-w-0 break-all">The package goes to {output.view.packageFolder}</span>
                 <Badge variant={output.view.packageExists ? "secondary" : "outline"}>
                   {output.view.packageExists ? `package exists · ${output.view.tracks.length} tracks` : "new"}
                 </Badge>
@@ -271,23 +255,53 @@ function Picker({ source, onAdded }: { source: SourceView; onAdded(): void }) {
           </Alert>
         ))}
       </CardContent>
-      <CardFooter className="flex flex-wrap items-center justify-between gap-3">
-        <span className="min-w-0 text-sm text-muted-foreground">{jobs.length ? jobs.map((j) => j.label).join(" · ") : "Pick tracks to make jobs of."}</span>
-        <span className="flex gap-2">
-          {/* a draft with jobs already: start a new batch for this title (Undo brings the draft back), or add to it */}
-          {hasJobs && (
-            <Button variant="outline" onClick={() => addJobs(plan as Plan, source, onAdded, "append")} disabled={blocked}>
-              Add to this file
-            </Button>
+      <CardFooter className="grid gap-3 border-t bg-muted/30 py-4">
+        <p className="text-sm">
+          {jobs.length ? (
+            <>
+              <span className="font-medium">Makes {label}:</span> <span className="text-muted-foreground">{jobs.map((j) => j.label).join(" · ")}</span>
+            </>
+          ) : (
+            <span className="text-muted-foreground">Pick tracks to make jobs of.</span>
           )}
-          <Button onClick={() => addJobs(plan as Plan, source, onAdded, "new")} disabled={blocked}>
-            <Plus />
-            {hasJobs ? "New file" : jobs.length === 1 ? "Add 1 job" : `Add ${jobs.length} jobs`}
-          </Button>
-        </span>
+        </p>
+        {draft.jobs > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-auto text-xs text-muted-foreground">
+              The draft already has {draft.jobs === 1 ? "1 job" : `${draft.jobs} jobs`} ({draft.names}).
+            </span>
+            <Button variant="outline" onClick={() => addJobs(plan as Plan, source, onAdded, "new")} disabled={blocked}
+              title="Start a new draft with only these jobs; Undo brings the old one back">
+              Replace the draft
+            </Button>
+            <Button onClick={() => addJobs(plan as Plan, source, onAdded, "append")} disabled={blocked} title="Keep the draft's jobs and add these after them">
+              <Plus />
+              Add {label} to the draft
+            </Button>
+          </div>
+        ) : (
+          <div className="flex justify-end">
+            <Button onClick={() => addJobs(plan as Plan, source, onAdded, "new")} disabled={blocked}>
+              <Plus />
+              Create {label}
+            </Button>
+          </div>
+        )}
       </CardFooter>
     </>
   );
+}
+
+/**
+ * The jobs the draft holds, for the choice between adding to it and replacing it. A starter
+ * template nobody changed counts as empty: replacing it loses nothing.
+ */
+function useDraft(): { jobs: number; names: string } {
+  const text = useBuilder((s) => s.text);
+  const jobs = jobsOf(useValue());
+  if (jobs.length === 0 || TEMPLATES.some((t) => t.text === text)) return { jobs: 0, names: "" };
+  const ids = jobs.map((j, i) => (typeof j.id === "string" && j.id ? j.id : `job ${i + 1}`));
+  return { jobs: jobs.length, names: ids.length > 3 ? `${ids.slice(0, 3).join(", ")}, …` : ids.join(", ") };
 }
 
 /**
@@ -320,43 +334,4 @@ export function addJobs(plan: Plan, source: SourceView, done: () => void, how: "
   }
   toast.success(`${plan.jobs.length} ${plan.jobs.length === 1 ? "job" : "jobs"} added from ${source.path.split("/").at(-1)}`);
   done();
-}
-
-function Group({ kind, count, onAll, onNone, children }: { kind: StreamView["kind"]; count: number; onAll?(): void; onNone?(): void; children: ReactNode }) {
-  const { title, icon: Icon } = GROUPS.find((g) => g.kind === kind)!;
-  return (
-    <section aria-label={title} className="grid gap-1.5">
-      <h3 className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        <Icon className="size-3.5" />
-        {title}
-        <span className="num">{count}</span>
-        {onAll && (
-          <span className="ml-auto flex gap-1 normal-case">
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onAll} aria-label={`Every ${title.toLowerCase()} track`}>
-              All
-            </Button>
-            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onNone} aria-label={`No ${title.toLowerCase()} track`}>
-              None
-            </Button>
-          </span>
-        )}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
-/** A clickable row: the whole row is the control's label. */
-function Row({ checked, disabled, children }: { checked: boolean; disabled?: boolean; children: ReactNode }) {
-  return (
-    <Label
-      className={cn(
-        "flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2.5 font-normal transition-colors hover:bg-accent/50",
-        checked && "bg-accent/40",
-        disabled && "cursor-default opacity-60 hover:bg-transparent",
-      )}
-    >
-      {children}
-    </Label>
-  );
 }

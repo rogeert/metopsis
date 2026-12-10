@@ -1,16 +1,12 @@
-import type { ReactNode } from "react";
 import { type Document, isMap } from "yaml";
 import type { SourceView, StreamView } from "@/api/types";
 import { FormSection } from "@/components/form";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
 import { isAbsolutePath, type Probed, useSourceProbe } from "@/features/sources/probe";
-import { GROUPS, StreamSummary, streamLine } from "@/features/sources/streams";
+import { streamLine } from "@/features/sources/streams";
+import { TrackGroup, VideoPick } from "@/features/sources/TrackList";
 import { useBound } from "../bound";
 import { isObject } from "../model/jobFile";
 import { deleteIn, nodeAt, setIn } from "../model/yamlDoc";
@@ -47,21 +43,6 @@ function Unavailable({ probed }: { probed: Probed & { file: string | null } }) {
     return <FieldDescription className="col-span-full text-xs">The input's tracks are not shown: {probed.error.split("\n")[0]}</FieldDescription>;
   }
   return null;
-}
-
-function Row({ checked, disabled, title, children }: { checked: boolean; disabled?: boolean; title?: string; children: ReactNode }) {
-  return (
-    <Label
-      title={title}
-      className={cn(
-        "flex min-w-0 cursor-pointer items-center gap-3 px-3 py-2 font-normal transition-colors hover:bg-accent/50",
-        checked && "bg-accent/40",
-        disabled && "cursor-default opacity-60 hover:bg-transparent",
-      )}
-    >
-      {children}
-    </Label>
-  );
 }
 
 const positions = (value: unknown): number[] | null =>
@@ -122,77 +103,27 @@ export function HlsTracksField() {
       if (position === 1) deleteIn(doc, [...path, "video"]);
       else setIn(doc, [...path, "video"], { track: position }, { flow: true });
     });
-  const toggle = (list: number[], position: number, on: boolean) => (on ? [...list.filter((p) => p !== position), position] : list.filter((p) => p !== position));
-
   return (
     <FormSection>
-      <FormSection.Header title="Tracks" description={`What ${source.path.split("/").at(-1)} has, as the server reads it: tick the tracks to package.`} />
+      <FormSection.Header title="Tracks" description="What the input has, as the server reads it: tick the tracks to package." />
       <FormSection.Content className="@xl:grid-cols-1">
         {videos.length > 1 && task.video !== false && (
-          <Kind kind="VIDEO">
-            <RadioGroup value={String(videoPick)} onValueChange={(v) => pickVideo(Number(v))} aria-label="Video track" className="gap-0 divide-y rounded-lg border">
-              {videos.map((s) => (
-                <Row key={s.index} checked={videoPick === s.position}>
-                  <RadioGroupItem value={String(s.position)} aria-label={`Video stream ${s.index}`} />
-                  <StreamSummary stream={s} />
-                </Row>
-              ))}
-            </RadioGroup>
-          </Kind>
+          <VideoPick streams={videos} value={videoPick} keyOf={(s) => s.position} onChange={(p) => p !== null && pickVideo(p)} />
         )}
-        {audio.length > 0 && (
-          <Kind kind="AUDIO">
-            <ul className="divide-y rounded-lg border">
-              {audio.map((s) => (
-                <li key={s.index}>
-                  <Row checked={audioPicks.includes(s.position)}>
-                    <Checkbox checked={audioPicks.includes(s.position)} onCheckedChange={(on) => pickAudio(toggle(audioPicks, s.position, on === true))} aria-label={`Audio stream ${s.index}`} />
-                    <StreamSummary stream={s} />
-                  </Row>
-                </li>
-              ))}
-            </ul>
-          </Kind>
-        )}
+        {audio.length > 0 && <TrackGroup kind="AUDIO" streams={audio} picked={audioPicks} keyOf={(s) => s.position} onChange={pickAudio} />}
         {subtitles.length > 0 && (
-          <Kind kind="SUBTITLE">
-            <ul className="divide-y rounded-lg border">
-              {subtitles.map((s) => (
-                <li key={s.index}>
-                  <Row
-                    checked={s.packageable && subPicks.includes(s.position)}
-                    disabled={!s.packageable}
-                    title={s.packageable ? undefined : "Image subtitles (PGS, VobSub) would need OCR to become WebVTT: extract them instead"}
-                  >
-                    <Checkbox
-                      checked={s.packageable && subPicks.includes(s.position)}
-                      disabled={!s.packageable}
-                      onCheckedChange={(on) => pickSubs(toggle(subPicks, s.position, on === true))}
-                      aria-label={`Subtitle stream ${s.index}`}
-                    />
-                    <StreamSummary stream={s} />
-                    {!s.packageable && <span className="ml-auto shrink-0 text-xs text-muted-foreground">image</span>}
-                  </Row>
-                </li>
-              ))}
-            </ul>
-          </Kind>
+          <TrackGroup
+            kind="SUBTITLE"
+            streams={subtitles}
+            picked={subPicks}
+            keyOf={(s) => s.position}
+            onChange={pickSubs}
+            usable={(s) => s.packageable}
+            unusable={{ label: "image", title: "Image subtitles (PGS, VobSub) would need OCR to become WebVTT: extract them instead" }}
+          />
         )}
       </FormSection.Content>
     </FormSection>
-  );
-}
-
-function Kind({ kind, children }: { kind: StreamView["kind"]; children: ReactNode }) {
-  const { title, icon: Icon } = GROUPS.find((g) => g.kind === kind)!;
-  return (
-    <section aria-label={title} className="grid gap-1.5">
-      <h3 className="flex items-center gap-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        <Icon className="size-3.5" />
-        {title}
-      </h3>
-      {children}
-    </section>
   );
 }
 

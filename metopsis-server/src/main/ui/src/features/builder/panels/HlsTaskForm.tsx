@@ -171,6 +171,8 @@ function ContentField() {
   const { path, value } = useBound([]);
   const task = (value ?? {}) as Record<string, unknown>;
   const error = useError([...path, "video"]);
+  // with the input read, the track lists below show the picks: no need to spell them out
+  const listed = useInputTracks().source !== null;
   const on = { video: task.video !== false, audio: task.audio !== false, subtitles: task.subtitles !== false };
   const toggle = (key: ContentCard["key"], next: boolean) =>
     useBuilder.getState().edit((doc) => {
@@ -204,7 +206,7 @@ function ContentField() {
           ))}
         </div>
         {error && <FieldError className="col-span-full text-xs">{error}</FieldError>}
-        {picks(task) && <FieldDescription className="col-span-full text-xs">Tracks picked: {picks(task)} (1 is the first of its kind in the input).</FieldDescription>}
+        {!listed && picks(task) && <FieldDescription className="col-span-full text-xs">Tracks picked: {picks(task)} (1 is the first of its kind in the input).</FieldDescription>}
         {!on.video && on.audio && (
           <FieldDescription className="col-span-full text-xs">
             Audio only: one stream in the master, on the default language, with every kept language as a choice. Plays in browsers and on phones like any HLS.

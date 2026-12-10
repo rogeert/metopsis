@@ -79,8 +79,9 @@ describe("a job's overview", () => {
   it("says in a line per step what was picked", () => {
     const job = jobsOf(check(FILE).value)[0];
     expect(summarize(job).map((i) => [i.step, i.label, i.value])).toEqual([
-      ["task", "Job", "Video stream (HLS) · movie"],
-      ["source", "Content", "video · audio 1, 3"],
+      ["task", "Job", "Video stream (HLS)"],
+      ["task", "Id", "movie"],
+      ["source", "Content", "video · 2 audio"],
       ["source", "Input", "heat.mkv"],
       ["source", "Output", "/lib/movies/Heat (1995)/hls"],
       ["encoding", "Video", "H.264 on NVIDIA · 1080p, 720p"],
@@ -100,8 +101,8 @@ describe("a job's overview", () => {
 describe("the job editor", () => {
   it("shows the overview and one step at a time, and Next goes to the following step", () => {
     renderPanel();
-    const overview = screen.getByRole("region", { name: "Overview" });
-    expect(within(overview).getByText("heat.mkv")).toBeTruthy();
+    const steps = screen.getByRole("navigation", { name: "Steps" });
+    expect(within(steps).getByText("heat.mkv")).toBeTruthy();
     // the Task step: the task type and the id, not the ladder
     expect(screen.getByText("HLS package")).toBeTruthy();
     expect(screen.queryByText("Ladder")).toBeNull();
@@ -115,10 +116,10 @@ describe("the job editor", () => {
     expect(screen.getByRole("button", { name: /Source/, current: "step" })).toBeTruthy();
   });
 
-  it("an overview line opens the step that changes it", () => {
+  it("a step card says what is picked in it and opens it", () => {
     renderPanel();
     act(() => {
-      fireEvent.click(within(screen.getByRole("region", { name: "Overview" })).getByText("fMP4 of 6s · AES-128"));
+      fireEvent.click(within(screen.getByRole("navigation", { name: "Steps" })).getByText("fMP4 of 6s · AES-128"));
     });
     expect(useBuilder.getState().step).toBe("packaging");
     expect(screen.getByText("Segment duration")).toBeTruthy();

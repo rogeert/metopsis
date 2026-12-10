@@ -31,7 +31,8 @@ paths:
   with a path, so they show at the field, in the sidebar counts and in the YAML. The job editor
   is stepped: a new field goes on one step, and `stepOf` (`model/steps.ts`) must map its path to
   that step (a test per mapping), or a problem on it opens the wrong step. Say what it picks in
-  `summarize` (`model/summary.ts`) when it matters at a glance.
+  `summarize` (`model/summary.ts`) when it matters at a glance: its step card shows it. Tracks
+  are picked with `features/sources/TrackList.tsx` (`TrackGroup`, `VideoPick`), never a new list.
 - A new task type needs: `TaskType`/`TASK_TYPES` and a `JOB_KINDS` entry with an icon
   (`kinds.ts`), its keys in `TASK_KEYS` (the server's `allowOnly` list), its form, `newJob`, and
   its checks; the pipeline graph and the add-job menu pick it up from there.

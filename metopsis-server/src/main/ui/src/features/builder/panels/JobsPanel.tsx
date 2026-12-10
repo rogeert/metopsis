@@ -28,7 +28,7 @@ import { RunSettings } from "./RunSettings";
 import { ScheduleSettings } from "./ScheduleSettings";
 import { SourcePanel } from "./SourcePanel";
 import { TrackTaskForm } from "./TrackTaskForm";
-import { JobOverview, StepFooter, StepNav, useCurrentStep } from "./JobSteps";
+import { StepCards, StepFooter, useCurrentStep } from "./JobSteps";
 import { stepsFor } from "../model/steps";
 
 const GROUPS = [...new Set(JOB_KINDS.map((k) => k.group))];
@@ -126,10 +126,11 @@ export function JobsPanel() {
       </Empty>
     );
   }
+  // one thing at a time: the source's tracks, or the jobs they become (closing it shows the jobs)
+  if (panel) return panel;
   const index = Math.min(selected, jobs.length - 1);
   return (
     <>
-      {panel}
       {/* one job has no pipeline to look at: the graph appears with the second */}
       {jobs.length > 1 && <PipelineGraph />}
       <JobEditor key={index} index={index} />
@@ -198,8 +199,7 @@ function JobEditor({ index }: { index: number }) {
         </div>
       </div>
 
-      <JobOverview index={index} current={step} />
-      <StepNav steps={steps} index={index} current={step} />
+      <StepCards steps={steps} index={index} current={step} />
 
       {step === "task" && (
         <FormSection>
