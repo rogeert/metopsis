@@ -111,6 +111,51 @@ class SegmentEncryptorTest {
   }
 
   @Test
+  void aCrashWhileDeletingTheClearFilesIsFinishedByTheRetry() throws Exception {
+    HlsEncryption enc = encryption();
+    ContentKeys.ensure(enc);
+    Path dir = clearRendition(FMP4, "init.mp4", "segment_00000.m4s", "segment_00001.m4s");
+    SegmentEncryptor.encrypt(enc, List.of(dir));
+    String playlist = Files.readString(dir.resolve("playlist.m3u8"));
+    // what a crash part-way through the delete leaves: the renamed folder, some files gone
+    Path trash = Files.createDirectories(dir.resolve(".clear-deleting"));
+    Files.writeString(trash.resolve("playlist.m3u8"), FMP4);
+    Files.writeString(trash.resolve("init.mp4"), "init");
+
+    SegmentEncryptor.encrypt(enc, List.of(dir));
+
+    assertFalse(Files.exists(trash));
+    assertEquals(playlist, Files.readString(dir.resolve("playlist.m3u8")));
+  }
+
+  @Test
+  void segmentsAfterANonZeroMediaSequenceCountUpFromIt() throws Exception {
+    HlsEncryption enc = encryption();
+    ContentKeys.ensure(enc);
+    Path dir = clearRendition(FMP4.replace("MEDIA-SEQUENCE:0", "MEDIA-SEQUENCE:41"), "init.mp4", "segment_00000.m4s", "segment_00001.m4s");
+    byte[] clear0 = Files.readAllBytes(dir.resolve(".clear/segment_00000.m4s"));
+    byte[] clear1 = Files.readAllBytes(dir.resolve(".clear/segment_00001.m4s"));
+
+    SegmentEncryptor.encrypt(enc, List.of(dir));
+
+    assertArrayEquals(clear0, decrypt(enc, 41, Files.readAllBytes(dir.resolve("segment_00000.m4s"))));
+    assertArrayEquals(clear1, decrypt(enc, 42, Files.readAllBytes(dir.resolve("segment_00001.m4s"))));
+  }
+
+  @Test
+  void byteRangeSegmentsAreRefused() throws Exception {
+    HlsEncryption enc = encryption();
+    ContentKeys.ensure(enc);
+    Path ranged = clearRendition(FMP4.replace("#EXTINF:2.000000,\n", "#EXTINF:2.000000,\n#EXT-X-BYTERANGE:100@0\n"), "init.mp4", "segment_00000.m4s", "segment_00001.m4s");
+    IOException e = assertThrows(IOException.class, () -> SegmentEncryptor.encrypt(enc, List.of(ranged)));
+    assertTrue(e.getMessage().contains("byte-range"), e.getMessage());
+    assertTrue(Files.isDirectory(ranged.resolve(".clear")), "nothing is deleted");
+
+    Files.writeString(ranged.resolve(".clear/playlist.m3u8"), FMP4.replace("URI=\"init.mp4\"", "URI=\"init.mp4\",BYTERANGE=\"720@0\""));
+    assertThrows(IOException.class, () -> SegmentEncryptor.encrypt(enc, List.of(ranged)));
+  }
+
+  @Test
   void nothingToEncryptAndOddUrisAreErrors() throws Exception {
     HlsEncryption enc = encryption();
     ContentKeys.ensure(enc);

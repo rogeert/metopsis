@@ -45,6 +45,7 @@ public final class SegmentEncryptor {
 
   private static final Pattern MAP_URI = Pattern.compile("URI=\"([^\"]+)\"");
   private static final String KEY_TAG = "#EXT-X-KEY:";
+  private static final String TRASH_FOLDER = ".clear-deleting";
 
   private SegmentEncryptor() {}
 
@@ -63,6 +64,10 @@ public final class SegmentEncryptor {
   private static void encrypt(HlsEncryption encryption, byte[] key, Path dir) throws IOException {
     Path clear = dir.resolve(PackageLayout.CLEAR_FOLDER);
     Path playlist = dir.resolve(PackageLayout.MEDIA_PLAYLIST);
+    Path trash = dir.resolve(TRASH_FOLDER);
+    if (Files.isDirectory(trash)) {
+      deleteTree(trash); // a crash while deleting the clear files of an earlier run
+    }
     if (!Files.isDirectory(clear)) {
       if (Files.isRegularFile(playlist) && Files.readString(playlist, StandardCharsets.UTF_8).contains(KEY_TAG)) {
         return;
@@ -78,6 +83,9 @@ public final class SegmentEncryptor {
         sequence = Long.parseLong(line.substring(line.indexOf(':') + 1).strip());
       } else if (line.startsWith(KEY_TAG)) {
         throw new IOException(clear + " is already encrypted");
+      } else if (line.startsWith("#EXT-X-BYTERANGE") || (line.startsWith("#EXT-X-MAP:") && line.contains("BYTERANGE="))) {
+        // whole-file encryption pads every segment, so byte ranges into one file would be wrong
+        throw new IOException("byte-range segments cannot be encrypted: " + clear);
       }
       if (line.startsWith("#EXT-X-MAP:")) {
         copyClear(clear, dir, mapUri(line));
@@ -95,7 +103,10 @@ public final class SegmentEncryptor {
     }
     // split leaves one empty string after the final newline
     MasterPlaylistFiles.write(playlist, out.substring(0, out.length() - 1));
-    deleteTree(clear);
+    // one atomic move first, so a crash while deleting never leaves a half-deleted clear folder
+    // that a retry would try to encrypt again
+    Files.move(clear, trash, StandardCopyOption.ATOMIC_MOVE);
+    deleteTree(trash);
   }
 
   /** The IV of a segment: its media sequence number, big-endian in 16 bytes (RFC 8216 5.2). */

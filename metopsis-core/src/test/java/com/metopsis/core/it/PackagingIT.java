@@ -198,13 +198,18 @@ class PackagingIT {
       String playlist = Files.readString(dir.resolve("playlist.m3u8"));
       assertTrue(playlist.contains("#EXT-X-MAP:URI=\"init.mp4\"\n#EXT-X-KEY:METHOD=AES-128,URI=\"" + encryption.keyUri() + "\"\n"), playlist);
       assertEquals("ftyp", boxType(Files.readAllBytes(dir.resolve("init.mp4"))), rendition + ": the init segment stays clear");
-      byte[] segment = Files.readAllBytes(dir.resolve("segment_00001.m4s"));
-      assertFalse(Set.of("moof", "styp", "sidx").contains(boxType(segment)), rendition + " is not encrypted");
-      Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-      byte[] iv = new byte[16];
-      iv[15] = 1;
-      cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(Files.readAllBytes(encryption.keyFile()), "AES"), new IvParameterSpec(iv));
-      assertTrue(Set.of("moof", "styp").contains(boxType(cipher.doFinal(segment))), rendition + " decrypts to an fMP4 fragment");
+      // every segment, each with its own IV: one wrong key or IV can still decode without an error
+      List<String> segments = playlist.lines().filter(l -> !l.isBlank() && !l.startsWith("#")).toList();
+      assertTrue(segments.size() >= 3, playlist);
+      for (int i = 0; i < segments.size(); i++) {
+        byte[] segment = Files.readAllBytes(dir.resolve(segments.get(i)));
+        assertFalse(Set.of("moof", "styp", "sidx").contains(boxType(segment)), rendition + "/" + segments.get(i) + " is not encrypted");
+        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        byte[] iv = new byte[16];
+        iv[15] = (byte) i;
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(Files.readAllBytes(encryption.keyFile()), "AES"), new IvParameterSpec(iv));
+        assertTrue(Set.of("moof", "styp").contains(boxType(cipher.doFinal(segment))), rendition + "/" + segments.get(i) + " decrypts to an fMP4 fragment");
+      }
     }
     assertFalse(Files.readString(out.resolve("sub/it/playlist.m3u8")).contains("EXT-X-KEY"), "subtitles stay clear");
 
@@ -218,8 +223,12 @@ class PackagingIT {
                 FFmpegCommand.create()
                     .global(g -> g.withOverwrite(true))
                     .input(Input.of(dir.resolve("local.m3u8")).option("-allowed_extensions", "ALL"))
-                    .output(Output.to(Path.of("-")).map(StreamSpecifier.input(0)).format("null")));
+                    .output(Output.to(dir.resolve("frames.crc")).map(StreamSpecifier.input(0)).option("-fps_mode", "passthrough").format("framecrc")));
     assertTrue(decoded.isSuccess(), decoded.toString());
+    // exit code 0 is not enough: a segment under the wrong key decodes as missing frames
+    long frames = Files.readAllLines(dir.resolve("frames.crc")).stream().filter(l -> l.startsWith("0,")).count();
+    // 12 s at 25 fps; the encode itself writes one frame more (clear packages too), so at least 300
+    assertTrue(frames >= 300, "every frame decoded, got " + frames);
   }
 
   /** The type of the first ISO BMFF box. */

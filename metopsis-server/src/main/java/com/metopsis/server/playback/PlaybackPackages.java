@@ -92,6 +92,9 @@ public final class PlaybackPackages {
                 return FileVisitResult.TERMINATE;
               }
               String path = relative(file);
+              if (path.contains("?")) {
+                return FileVisitResult.SKIP_SIBLINGS; // nginx cannot serve it: see resolve
+              }
               found.add(
                   new PlaybackPackageView(
                       path, title(path), prefixOf(path), defaultContentId(path), encrypted(file), attrs.lastModifiedTime().toInstant()));
@@ -117,7 +120,8 @@ public final class PlaybackPackages {
    *     (the same answer for "outside" and "missing": a client learns nothing about the disk)
    */
   public Resolved resolve(String path) {
-    if (path.isBlank() || path.startsWith("/") || path.contains("\\") || !path.endsWith(".m3u8")) {
+    // '?' cannot be served: nginx would split the internal redirect at it
+    if (path.isBlank() || path.startsWith("/") || path.contains("\\") || path.contains("?") || !path.endsWith(".m3u8")) {
       throw notFound(path);
     }
     for (String segment : path.split("/", -1)) {

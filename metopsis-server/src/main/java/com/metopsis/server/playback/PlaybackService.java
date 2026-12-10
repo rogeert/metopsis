@@ -8,6 +8,8 @@ import com.metopsis.server.playback.PlaybackException.Reason;
 import com.metopsis.server.playback.PlaybackTokens.Claims;
 import com.metopsis.server.playback.PlaybackTokens.Route;
 import com.metopsis.server.playback.PlaybackTokens.Type;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,6 +39,7 @@ public class PlaybackService {
   public static final String TOKEN_KEY_VARIABLE = "METOPSIS_PLAYBACK_TOKEN_KEY";
 
   private static final Logger LOG = LoggerFactory.getLogger(PlaybackService.class);
+  private static final Pattern DOTTED_QUAD = Pattern.compile("\\d{1,3}(\\.\\d{1,3}){3}");
   private static final Pattern IP = Pattern.compile("[0-9A-Fa-f:.]{2,45}");
 
   private final MetopsisServerProperties.Playback settings;
@@ -112,14 +115,62 @@ public class PlaybackService {
     if (ttl.isNegative() || ttl.isZero() || ttl.compareTo(settings.maxTtl()) > 0) {
       throw new PlaybackException(Reason.INVALID, "the lifetime must be between 1 second and " + settings.maxTtl().toSeconds() + " seconds");
     }
-    Optional<String> ip = Optional.ofNullable(request.ip()).map(String::strip).filter(s -> !s.isEmpty());
-    if (ip.isPresent() && (!IP.matcher(ip.get()).matches() || !(ip.get().contains(".") || ip.get().contains(":")))) {
-      throw new PlaybackException(Reason.INVALID, "not an IP address: " + ip.get());
-    }
+    Optional<String> ip = Optional.ofNullable(request.ip()).map(String::strip).filter(s -> !s.isEmpty()).map(PlaybackService::canonicalIp);
     Instant expires = clock.instant().truncatedTo(ChronoUnit.SECONDS).plus(ttl);
     String url = url(resolved, contentId, expires, ip);
     LOG.info("Playback link for {}/{} ({}) until {}, from {}", resolved.prefix(), contentId, resolved.path(), expires, ip.orElse("any address"));
     return new PlaybackLinkView(url, resolved.prefix(), contentId, expires, ip.orElse(null), resolved.encrypted());
+  }
+
+  /**
+   * The address as nginx writes {@code $remote_addr}, which the token is compared with byte for
+   * byte: dotted IPv4 (an IPv4-mapped IPv6 address included), or IPv6 in RFC 5952 form
+   * (lowercase, no leading zeros, the longest run of two or more zero groups as {@code ::}).
+   */
+  static String canonicalIp(String text) {
+    if (!IP.matcher(text).matches() || !(text.contains(":") || DOTTED_QUAD.matcher(text).matches())) {
+      throw new PlaybackException(Reason.INVALID, "not an IP address: " + text);
+    }
+    InetAddress address;
+    try {
+      address = InetAddress.ofLiteral(text); // a literal only: never a DNS lookup
+    } catch (IllegalArgumentException e) {
+      throw new PlaybackException(Reason.INVALID, "not an IP address: " + text);
+    }
+    if (address instanceof Inet4Address) {
+      return address.getHostAddress();
+    }
+    byte[] b = address.getAddress();
+    int[] groups = new int[8];
+    for (int i = 0; i < 8; i++) {
+      groups[i] = (b[2 * i] & 0xff) << 8 | (b[2 * i + 1] & 0xff);
+    }
+    int bestStart = -1;
+    int bestLength = 1;
+    for (int i = 0; i < 8; ) {
+      int j = i;
+      while (j < 8 && groups[j] == 0) {
+        j++;
+      }
+      if (j - i > bestLength) {
+        bestStart = i;
+        bestLength = j - i;
+      }
+      i = j == i ? i + 1 : j;
+    }
+    StringBuilder out = new StringBuilder();
+    for (int i = 0; i < 8; i++) {
+      if (i == bestStart) {
+        out.append("::");
+        i += bestLength - 1;
+        continue;
+      }
+      if (!out.isEmpty() && out.charAt(out.length() - 1) != ':') {
+        out.append(':');
+      }
+      out.append(Integer.toHexString(groups[i]));
+    }
+    return out.toString();
   }
 
   /** A master link; nothing is logged (the self-check makes some that must fail). */

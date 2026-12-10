@@ -162,8 +162,8 @@ See [`examples/jobs/movie.yaml`](examples/jobs/movie.yaml) and
 
 | Type | What it does |
 |---|---|
-| `hls` | a new package, expanded into one job per plan step; `video: false` makes it audio only, `audio: false` / `subtitles: false` leave those out; `video: { track: 2 }`, `audio: { tracks: [1, 3] }`, `subtitles: { tracks: [2] }` take exactly those tracks (1 is the first of its kind) |
-| `hls-audio` | adds the audio of a file (a dub, a commentary) to an existing package: `audio/<name>/` plus the master updated in place |
+| `hls` | a new package, expanded into one job per plan step; `video: false` makes it audio only, `audio: false` / `subtitles: false` leave those out; `video: { track: 2 }`, `audio: { tracks: [1, 3] }`, `subtitles: { tracks: [2] }` take exactly those tracks (1 is the first of its kind); `encryption: aes-128` encrypts the segments (needs a key store, see Secure HLS delivery) |
+| `hls-audio` | adds the audio of a file (a dub, a commentary) to an existing package: `audio/<name>/` plus the master updated in place; encrypted with the package's key when the package is encrypted |
 | `hls-subtitles` | adds text subtitles (an `.srt`/`.ass` file, or a file's subtitle tracks) as WebVTT: `sub/<name>/` |
 | `extract` | one stream of a file (`stream:` its index) to a file of its own; the extension picks the format: `.mka`/`.ac3`/`.m4a` audio, `.srt`/`.vtt`/`.ass` text subtitles, `.sup` PGS, `.mkv`/`.mp4` video. Copied, or `codec: aac` |
 | `thumbnails` | one image every few seconds |
@@ -221,14 +221,21 @@ while visible: they have no stream).
   The YAML text is the source of truth: a form edits one key in place, so comments, key order
   and quoting survive. Every task type has its form: a package with video, audio or subtitles (or
   audio only), an audio track or subtitles added to a package (the file's packages offered in one
-  click), thumbnails, FFmpeg. The jobs section opens on the pipeline as a graph: click a job to
-  edit it, drag from one job to another to order them. Sections with error counts in the sidebar,
+  click), thumbnails, FFmpeg. A job is edited one step at a time (HLS: Task, Source, Encoding,
+  Packaging, Run; other tasks: Task, Settings, Run) under an overview of everything picked so far,
+  each line of it a link to its step. With two jobs or more the pipeline graph sits above: click
+  a job to edit it, drag from one job to another to order them. Sections with error counts in the sidebar,
   templates, undo/redo, problems that jump to the field and the line, completion and lint from
   the job-file schema, folding, open/download, and a dry run that shows the server's plan (every
   job it would create as a graph with its pool, the HLS ladder and the output folders) before
   submitting. The draft stays in the browser.
 - **Sources** (`/sources`): browse the server's source folders and pick a file: it opens in the
   job builder.
+- **Playback** (`/playback`, or **Play** on the job that wrote a package's master): pick a
+  package, get a signed link (content id, lifetime, optionally one client address) and play it
+  with hls.js through the nginx of `deploy/hls-nginx`, with an event log (variants, key loads,
+  segments, HTTP errors). **Run checks** has the server ask nginx for the package as a player and
+  as an attacker would (expired, altered, misplaced or plain-path requests) and shows each answer.
 - **From a source, in the builder**: the file's tracks as the server reads them (codec,
   language, channels, resolution, default/forced, text or image subtitles), nothing guessed.
   Tick the video, audio and subtitle tracks, choose **One job** (one package, one pass over the
@@ -272,6 +279,33 @@ then `cd metopsis-server/src/main/ui && npm ci && npm run dev` (Vite on :5173, `
 :8080). The API types are generated from the committed `src/main/ui/src/api/openapi.json`; after
 an API change, refresh it with `mvn -pl metopsis-server -am verify -Dmetopsis.openapi.update=true`
 (a server test fails until you do).
+
+## Secure HLS delivery
+
+Packages can be AES-128 encrypted (`encryption: aes-128` on an `hls` task). FFmpeg 8 cannot
+encrypt fMP4 HLS, so Metopsis does it after the encode: whole segments, AES-128-CBC, the IV the
+media sequence number; the init segment and subtitles stay clear. Each package gets a random key in
+a key store outside the served folder (`metopsis.server.playback.key-store` on the server,
+`--key-store` with the CLI); no key ever appears on a command line, in a job's payload or in a log.
+Audio tracks added later reuse the package's key.
+
+They are served by nginx (`deploy/hls-nginx`, docker compose; see its README) under URLs that show
+no file or folder name: `/movie/3234/master/<token>`, then `playlist`, `init`, `segment` and `key`
+URLs that nginx writes into the playlists it serves. A token is AES-256-GCM over the path, an
+expiry and optionally the client's IP, bound to its prefix, content id and type. Metopsis signs the
+master link (`POST /api/playback/links`); nginx checks every request and signs the rest, so
+Metopsis is never on the streaming path. The server and nginx share the token key through the
+environment (`METOPSIS_PLAYBACK_TOKEN_KEY`, `HLS_TOKEN_KEY`), never a file in the repository.
+
+```yaml
+metopsis:
+  server:
+    playback:
+      base-url: http://localhost:8088     # nginx as browsers reach it
+      media-root: D:/Media/library        # what nginx serves; default: the library root
+      key-store: D:/Media/keys            # outside media-root
+      default-ttl: 2h                     # max-ttl: 24h; default-prefix: v
+```
 
 ## Design notes (core)
 
@@ -344,6 +378,7 @@ FFmpeg is located via `-Dmetopsis.ffmpeg.home`, `METOPSIS_FFMPEG_HOME`, then `PA
 | react-day-picker | server UI | the calendar of shadcn's Calendar, in the date-and-time picker for scheduled starts |
 | @xyflow/react | server UI | the graphs (builder pipeline, jobs board, dry-run plan, a job's batch); shadcn has none |
 | CodeMirror 6 (view, state, language, lang-yaml, lint, autocomplete, commands, search, @lezer/highlight), codemirror-json-schema | server UI | the YAML editor with completion and lint from the job-file JSON Schema, themed from the shadcn tokens; shadcn has none. The extensions are listed one by one instead of `basicSetup`, so the editor has exactly the keymaps and gutters it shows |
+| hls.js | server UI | the Playback page's player: HLS with AES-128 over Media Source Extensions in every browser (only Safari plays HLS natively); pinned, no dependencies of its own |
 | Recharts | server UI | charts, through shadcn's chart component |
 | yaml (eemeli/yaml) | server UI | the job builder edits the YAML document in place, keeping comments, order and quoting: forms and text edit one source |
 | zundo | server UI | undo/redo for the builder's Zustand store (the text only) |

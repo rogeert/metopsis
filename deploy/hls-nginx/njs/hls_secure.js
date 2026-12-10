@@ -167,7 +167,8 @@ function resolve(base, reference) {
 }
 
 function safePath(path) {
-    if (!path || path.startsWith('/') || path.includes('\\') || path.includes('\0')) {
+    // '?' would split the internal redirect into a path and arguments
+    if (!path || path.startsWith('/') || path.includes('\\') || path.includes('\0') || path.includes('?')) {
         return false;
     }
     return path.split('/').every(p => p.length > 0 && !p.startsWith('.'));

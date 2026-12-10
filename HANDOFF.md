@@ -29,20 +29,21 @@ deliberately **not** ported; see §5 for why.
 | Module | Status | Notes |
 |---|---|---|
 | `metopsis-bom` | done | Lists core and engine. Parentless on purpose (no third-party version leakage) |
-| `metopsis-core` | done | Only dependency: SLF4J API. Packages: `command`, `filter`, `execution`, `probe` (the FFmpeg/FFprobe wrapper); `hls` (master/media playlist model, RFC 8216 writer, strict master parser + `MasterUpdate`; media playlists are only summed, not modelled); `media` (ladders, codec levels, hardware profiles, HLS plans, `HlsPackager`, `StreamExtraction`). Test-jar with `TestMedia` and `TestStreams` |
-| `metopsis-engine` | done | `JobEngine` (single process, builder API, listeners), tasks (FFmpeg, write-file, write-master, update-master), `HlsJobs` (plan → graph), job files (`jobfile`: parser, compiler, JSON Schema), `JsonPayloadCodec` (`json`) |
+| `metopsis-core` | done | Only dependency: SLF4J API. Packages: `command`, `filter`, `execution`, `probe` (the FFmpeg/FFprobe wrapper); `hls` (master/media playlist model, RFC 8216 writer, strict master parser + `MasterUpdate`; media playlists are only summed, not modelled); `media` (ladders, codec levels, hardware profiles, HLS plans, `HlsPackager`, `StreamExtraction`; AES-128 segment encryption: `SegmentEncryptor`, `ContentKeys`, `HlsEncryption`). Test-jar with `TestMedia` and `TestStreams` |
+| `metopsis-engine` | done | `JobEngine` (single process, builder API, listeners), tasks (FFmpeg, write-file, write-master, update-master, write-key, encrypt-segments), `HlsJobs` (plan → graph), job files (`jobfile`: parser, compiler, JSON Schema), `JsonPayloadCodec` (`json`) |
 | `metopsis-cli` | done | `run`, `validate`, `probe` on a local engine. Shaded `metopsis.jar` |
-| `metopsis-server` | done | Spring Boot 4.2 app: REST + SSE + OpenAPI, optional `oidc` profile, engine from `metopsis.engine.*`, health and metrics, sources and library layout (`server.library`: `NameParser`, `LayoutTemplate`, `MediaRoots`; scanning and HMAC URLs todo), and the UI (`src/main/ui`: React 19 + Vite + TS + shadcn/ui + Zustand, built by `frontend-maven-plugin` into the jar's `static/`). `-exec` jar |
+| `metopsis-server` | done | Spring Boot 4.2 app: REST + SSE + OpenAPI, optional `oidc` profile, engine from `metopsis.engine.*`, health and metrics, sources and library layout (`server.library`: `NameParser`, `LayoutTemplate`, `MediaRoots`; scanning todo), playback (`server.playback`: signed master links for the nginx of `deploy/hls-nginx`, and a self-check of its protection), and the UI (`src/main/ui`: React 19 + Vite + TS + shadcn/ui + Zustand, built by `frontend-maven-plugin` into the jar's `static/`). `-exec` jar |
 
 Removed on 2026-12-09 (§4): `metopsis-jobs-postgres` (the PostgreSQL store and job history),
 `metopsis-client` and the CLI's client mode, `metopsis-examples`; `metopsis-hls`, `metopsis-media`,
 `metopsis-jobs-spec`, `metopsis-api`, `metopsis-spring-boot-starter`, `metopsis-library`,
 `metopsis-ui` and `metopsis-it` were merged into the four modules.
 
-Test counts (2026-12-09, after the restructure; `mvn -B -o clean verify` green on JDK 25, FFmpeg
-8.0): core 122 (4 skipped on Windows, see §3) + 14 integration, engine 501 + 6 integration
-(`JobsIT`, `TrackJobsIT`, `ExtractIT`), server 81 (1 skipped on Windows: symbolic links need a
-privilege) + 4 integration (`ServerIT`, `OidcUiIT`), cli 9, ui 105 (Vitest, run by `mvn verify`).
+Test counts (2026-12-10, after secure HLS and the stepped builder; `mvn -B -o clean verify` green
+on JDK 25, FFmpeg 8.0, Docker): core 141 (4 skipped on Windows, see §3) + 15 integration, engine
+505 + 7 integration (`JobsIT`, `TrackJobsIT`, `ExtractIT`), server 97 (1 skipped on Windows:
+symbolic links need a privilege) + 5 integration (`ServerIT`, `OidcUiIT`, `NginxPlaybackIT`),
+cli 10, ui 122 (Vitest, run by `mvn verify`).
 
 ---
 
@@ -173,6 +174,28 @@ compiler (a fake prober, no FFmpeg).
 **PostgreSQL store (2026-12-09, removed the same day):** it was verified against a container, then
 removed with the restructure (§4). Its history is in git (`2c2da35`).
 
+**Secure HLS verified (2026-12-10):** FFmpeg 8.0 refuses `-hls_key_info_file` with fMP4
+("Encrypted fmp4 not yet supported"; with MPEG-TS it works but uses one IV for every segment), so
+Metopsis encrypts the segments itself after the encode (§4). `PackagingIT` decrypts an encrypted
+package with `javax.crypto` and decodes it with FFmpeg through a local copy of the key
+(`-allowed_extensions ALL`); no segment of it is plain fMP4. The njs module ran on nginx
+1.29.8-alpine (njs 0.9.6, QuickJS engine) and agrees byte for byte with `PlaybackTokens` on the
+shared vectors (`deploy/hls-nginx/test-vectors.json`, checked by `test/selftest.js` and
+`PlaybackTokensTest`). Against the compose container, by hand with curl: master, media playlist,
+init, segment (with a byte range: 206) and key served (bytes equal to the disk, the key `no-store`);
+a flipped character, another content id, a token used as another type, an expired token, the lock
+file, `..` and plain or internal paths refused (403/404); POST 405; an unknown origin gets no CORS
+header. `NginxPlaybackIT` (skips without Docker) runs the same through the server: it packages an
+encrypted clip through `POST /api/jobs`, passes all 13 rows of `/api/playback/checks`, and FFmpeg
+decodes a link the server made, over HTTP. In Chrome (headless, server on 8091, nginx on 8088):
+hls.js plays the encrypted package (the key is fetched once per media playlist), the network shows
+only `/movie/<id>/<type>/<token>` URLs, all checks pass, and an hls job's **Play** button opens
+its package; light, dark, 390 px.
+FFmpeg as an HLS client refuses the extensionless segment URLs unless given `-extension_picky 0`
+(players do not care). Reading a multi-variant master, FFmpeg logs NAL/packet-corrupt warnings at
+the start: the same happens with a clear package read from disk, so it is FFmpeg's, not the
+encryption's.
+
 **Still unverified:**
 1. **`ProcessExecutionTest` (4 tests) is skipped on Windows**: it needs `/bin/sh`. The `q` → SIGTERM →
    tree-kill escalation with a process that ignores `q` has therefore only run on Linux (in the
@@ -192,6 +215,15 @@ removed with the restructure (§4). Its history is in git (`2c2da35`).
 6. Seen in the restructure's browser check (2026-12-09), older than it, not fixed: at 390 px the
    job-detail title and id are clipped on the left; and a job file whose `vars:` uses
    `${env:HOME}` is refused by the server even when `?var=` overrides that variable.
+7. **Secure HLS in other players**: Safari/AVPlayer (native AES-128 with fMP4), ExoPlayer and smart
+   TVs were not tried (no macOS or devices here); only hls.js in Chrome and FFmpeg. TLS in front of
+   nginx, and a CDN in front of it, were not set up (README: per-session URLs defeat shared CDN
+   caching of segments unless the edge checks the token itself).
+8. **Secure HLS on a Linux host**: keys are `rw-r-----` and nginx reads them through the key
+   store's group (setgid folder, gid 101; `deploy/hls-nginx/README.md`). Only Docker Desktop on
+   Windows was tried, which ignores POSIX modes on bind mounts. Also untried: a library folder
+   whose name has a `?` (impossible on NTFS); such packages are refused on purpose, since nginx
+   splits an internal redirect at `?`.
 
 CLI symbols (`✓ ✗ → …`) fall back to ASCII (`OK FAIL -> ...`) when the output charset cannot
 encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in the CLI.
@@ -231,6 +263,11 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in the CLI.
 | ~~Schema migrations~~ | ~~The starter runs Flyway~~ (superseded 2026-12-09: no database) |
 | Job list order | **`createdAt` descending, then `id` descending** (decided 2026-12-09, user approved the plan). Paging uses `GET /api/jobs?before=<jobId>`; an unknown or purged cursor is a 400 |
 | Job logs | Each job keeps its last `logLinesPerJob` lines (500) in memory; listeners receive every line through `onLog` and may store them (2026-12-09; the persisted, filtered log store went with PostgreSQL) |
+| HLS delivery security | Decided 2026-12-09/10 with the user. **Signed URLs + AES-128**, no DRM. **No file or folder name in any URL**: `/<prefix>/<contentId>/<master\|playlist\|init\|segment\|key>/<token>`; the content id is the caller's (the UI defaults it to a 6-digit hash of the path), the prefix comes from the library kind (`movie`, `episode`, else `metopsis.server.playback.default-prefix`, `v`). Tokens are **opaque**: AES-256-GCM over expiry, optional client IP and the path, bound to the URL by the associated data (chosen over HMAC-signed paths, which would show the path) |
+| HLS delivery server | **nginx validates and rewrites by itself** (njs, stateless; image `nginx:1.29.8-alpine`, `js_engine qjs`), `deploy/hls-nginx` (docker compose). Metopsis signs only the master link and is never on the streaming path; nginx signs everything below it, with the master's expiry and IP. Revocation: short lifetimes or a new token key |
+| fMP4 encryption | **Metopsis encrypts** (user's choice, 2026-12-10), because FFmpeg 8 cannot encrypt fMP4 HLS: encodes write into `.clear/`, an `encrypt-segments` step encrypts whole segments (AES-128-CBC, IV = media sequence number) and writes the playlists; init segments and WebVTT stay clear |
+| Keys and secrets | Content keys: 16 random bytes per package in a **key store outside the media root**, made by a `write-key` step at run time; playlists say `metopsis-key:<kid>`. The key store is given to the job-file compiler (`metopsis.server.playback.key-store`, CLI `--key-store`), not a job-file field. The token key comes **only from the environment** (`METOPSIS_PLAYBACK_TOKEN_KEY` for the server, `HLS_TOKEN_KEY` for nginx: the same 32 bytes) |
+| Player | **hls.js** in the UI (Playback page) |
 | Track jobs | **Both** (decided 2026-12-06): `hls-audio` / `hls-subtitles` tasks **add** tracks to an existing package (they write `audio/<name>/` or `sub/<name>/` and update `master.m3u8` in place, parsed strictly and merged under a lock), and `hls` takes `video: false` for audio-only packages. Asked for by the user: "create jobs of only adding one source of audio" |
 
 ---
@@ -391,6 +428,28 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in the CLI.
   "scheduled". Not done: recurring schedules (cron), and the pipeline graph does not draw
   dependencies on other batches.
 
+**Secure HLS** (core `media.packaging`, engine tasks, `deploy/hls-nginx`, server `playback`):
+- A content key is never on a command line, in a plan, payload, event, view or log line: steps
+  carry the key's id and the key store, the bytes are made and read at run time only.
+- An encrypted package never holds clear media outside `.clear/` work folders, which the
+  encrypt step deletes; it is idempotent (a rerun finds the playlist already keyed, and a crash
+  while deleting is finished by the rerun: `.clear` is first moved to `.clear-deleting` in one
+  atomic move). Byte-range playlists are refused: whole-segment encryption pads every segment.
+- A link bound to an address stores it the way nginx writes `$remote_addr` (dotted IPv4, IPv6 in
+  RFC 5952 form), or it could never match.
+- A track job on an encrypted package encrypts with the package's own key (from the master's
+  `SESSION-KEY`); missing key file → a compile problem. Subtitles are never encrypted.
+- No path in a URL: tokens are encrypted, not just signed, and bound to prefix, content id and
+  type; every token below a master inherits its expiry and IP. nginx serves only paths that
+  resolve inside `/media` (no scheme, no absolute path, no `..` escaping, no hidden segment) with
+  the extension its type allows; anything it cannot rewrite makes the playlist a 403. Media and
+  keys are reached only through `internal` locations.
+- `PlaybackTokens` (Java) and `hls_secure.js` (njs) stay byte-identical: change both and
+  regenerate `test-vectors.json`.
+- The server logs a link's content id, package and expiry, never a token; the self-check's tokens
+  live a minute and are never returned. Package paths from clients resolve inside the media root
+  only, and "outside" answers like "missing" (404).
+
 **UI** (`metopsis-server/src/main/ui`, rules in `.claude/rules/ui.md`):
 - One jobs store (`src/store/jobs.ts`): a job replaces the known one only with a higher `version`.
   `src/live/liveJobs.ts` loads a snapshot (newest 1000 + every unfinished job) on the first
@@ -413,6 +472,12 @@ encode them (legacy Windows code pages, pipes on Windows): `Glyphs` in the CLI.
   colours from the tokens in `index.css`, zoom buttons, wheel scrolls the page) and the layered
   layout of `components/graph/layout.ts` (no layout library). The builder pipeline edits only
   through `actions.ts` (`addDependency` refuses cycles), like the forms.
+- The job editor shows one step at a time (`model/steps.ts`: which steps a task type has, and
+  `stepOf`, the step that owns a field path) under an overview (`model/summary.ts`, pure). A
+  problem opens the step of its field (`revealProblem`), and the stepper counts errors per step,
+  so a hidden step never hides an error. The step is view state in the store, not persisted. The
+  pipeline graph shows only with two jobs or more (asked for by the user on 2026-12-10: the editor
+  was "overwhelming").
 - The YAML editor has no CodeMirror theme: `theme="none"`, explicit extensions (no `basicSetup`),
   colours from `--code-*` and shadcn tokens. Form edits reach it as the smallest text change
   (`lib/minimalChange.ts`), so folds and the cursor survive.
@@ -512,8 +577,8 @@ typed fetch client generated from `openapi.json`; no second cache library unless
 - Pools page: shadcn charts. Built by `frontend-maven-plugin` into the server's static resources.
 
 ### 7.4 Later
-- Server library: layout, identity and source browsing are done; port library scanning +
-  HMAC token URLs from old metopsis (`HmacTokenUtil`, `SecurePlaylistGenerator`),
+- Server library: layout, identity and source browsing are done; port library scanning from old
+  metopsis (its HMAC playlist URLs are replaced by the playback tokens),
   `FileAlterationMonitor` (commons-io) for NFS/SMB. A library page listing titles and their
   packages could build on `LibraryLayout`. Image subtitles (PGS) into a package would need OCR.
   Optional: TMDB lookup for canonical titles (needs a key; sends titles out).
@@ -523,8 +588,10 @@ typed fetch client generated from `openapi.json`; no second cache library unless
   compile time for the folder check, else only the file's own jobs are checked).
 - ~~JDBC `JobStore` (PostgreSQL first)~~ — done 2026-12-09, then removed the same day with the
   restructure (§4): persistence is the integrator's, through listeners.
-- **HLS playlist security, done the way big streaming platforms do it** (not planned yet; the user
-  will start it separately).
+- ~~HLS playlist security~~ — done 2026-12-10: opaque signed URLs, AES-128 packages, nginx in
+  `deploy/hls-nginx`, the Playback page (§4). Next there: key rotation tooling (a new token key
+  invalidates every link at once; no dual-key window yet), per-viewer concurrency limits, DRM
+  (Widevine/FairPlay, needs CBCS packaging and a licence server), a CDN-edge validator.
 - Core I/O adapters: stdin/stdout pipes (`Input.fromStream`, `Output.toStream`), with the progress
   channel moved off stdout when stdout carries media; then NUT frame I/O.
 - HDR on GPU profiles (libplacebo/`tonemap_opencl`), HDR10 passthrough for HEVC/AV1, DASH manifests,
@@ -552,10 +619,12 @@ metopsis-core/…/core/                    FFmpeg, FFprobe, FFmpegBinary, Versio
               …/core/media/packaging/    HlsRequest (+ Builder), HlsPlanner (facade), HlsPlan, PackagingStep, HlsPackager,
                                          PackageLayout, TrackSelector (Audio/Subtitle), EncodingStrategy, MasterComposer
               …/core/media/extract/      StreamExtraction (facade), Container, Extractor (per stream kind)
+              …/core/media/packaging/    (encryption) HlsEncryption, ContentKeys, SegmentEncryptor; core/hls SessionKey
               src/test/…/core/testing/   TestMedia (lavfi fixtures, in the test-jar)
 metopsis-engine/…/engine/                JobEngine (builder), Job, JobSpec, JobGraph, JobEvent, JobListener, EngineConfig, RetryPolicy,
                                          JobTable, ReadyQueue, Pools, JobRunner, Outcome, DependencyTracker, EventPublisher, LogTails
-              …/engine/task/             TaskPayload, TaskHandler, TaskRegistry, FFmpegTask, WriteFileTask, WriteMasterTask, UpdateMasterTask
+              …/engine/task/             TaskPayload, TaskHandler, TaskRegistry, FFmpegTask, WriteFileTask, WriteMasterTask, UpdateMasterTask,
+                                         WriteKeyTask, EncryptSegmentsTask
               …/engine/hls/              HlsJobs (plan → graph)
               …/engine/jobfile/          JobFileParser, JobReader, TaskReader(s), JobFileCompiler, TaskCompiler, GraphAssembly,
                                          TrackFolderCheck, JobFile; resources: metopsis-v1.schema.json
@@ -566,10 +635,13 @@ metopsis-server/…/server/config/         EngineConfiguration, MetopsisProperti
                 …/server/events/         JobEventHub (ring buffer, resume), EventsController (SSE)
                 …/server/library/        NameParser, LayoutTemplate, LibraryLayout, MediaRoots, LibraryService
                 …/server/security/       SecurityConfiguration (oidc profile), JwtRolesConverter
+                …/server/playback/       PlaybackTokens, PlaybackPackages, PlaybackService (links), PlaybackChecks, PlaybackController
                 …/server/ui/             UiConfiguration (SPA routes, cache headers), UiController (ui-config, job-file schema)
                 resources/               application.yaml, application-oidc.yaml
                 src/main/ui/src/api/     openapi.json (committed contract), client.ts (openapi-fetch + token), types.ts
                 src/main/ui/src/…        store/, live/, auth/, app/ (shell), features/builder/, pages/, components/
+deploy/hls-nginx/                        compose.yaml, nginx.conf, njs/hls_secure.js, test-vectors.json, test/selftest.js, env.example
+src/main/ui/src/features/playback/      (under metopsis-server) PlaybackPage, Player (hls.js), model.ts
 examples/jobs/movie.yaml                 annotated job file (also add-tracks.yaml)
 .gitlab-ci.yml                           `maven:3.9-eclipse-temurin-25` (JAVA_IMAGE variable) and FFmpeg 8
 ```

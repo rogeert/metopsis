@@ -47,6 +47,7 @@ check('hidden files are refused', hls.resolve('a/master.m3u8', '.master.m3u8.loc
 check('a segment may be m4s', hls.allowed('segment', 'a/video/720p/segment_00001.m4s'));
 check('a segment may not be a playlist', !hls.allowed('segment', 'a/master.m3u8'));
 check('init is mp4 only', !hls.allowed('init', 'a/video/720p/segment_00001.m4s'));
+check('a ? in a path is refused', !hls.allowed('segment', 'movies/What If?/hls/video/720p/segment_00000.m4s'));
 check('a key is a kid', hls.allowed('key', '7d0c1f0e-2b8a-4c55-9a0e-1f0f2b3c4d5e') && !hls.allowed('key', '../../etc/passwd'));
 
 // rewriting

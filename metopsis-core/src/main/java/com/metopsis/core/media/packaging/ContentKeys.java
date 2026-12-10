@@ -22,7 +22,8 @@ public final class ContentKeys {
   public static final int KEY_BYTES = 16;
 
   private static final SecureRandom RANDOM = new SecureRandom();
-  private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
+  /** Owner and group: nginx reads the keys through the key store's group (deploy/hls-nginx/README). */
+  private static final Set<PosixFilePermission> KEY_MODE = PosixFilePermissions.fromString("rw-r-----");
 
   private ContentKeys() {}
 
@@ -79,7 +80,7 @@ public final class ContentKeys {
 
   private static void restrict(Path file) throws IOException {
     if (file.getFileSystem().supportedFileAttributeViews().contains("posix")) {
-      Files.setPosixFilePermissions(file, OWNER_ONLY);
+      Files.setPosixFilePermissions(file, KEY_MODE);
     }
   }
 }

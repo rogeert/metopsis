@@ -80,6 +80,11 @@ class JsonPayloadCodecTest {
     var key = new com.metopsis.engine.task.WriteKeyTask(java.util.UUID.randomUUID(), java.nio.file.Path.of("keys").toAbsolutePath(), true);
     assertEquals("write-key", codec.encode(key).type());
     assertEquals(key, codec.decode(codec.encode(key)));
+    // stored before the field existed: a new key
+    String withoutExisting = codec.encode(key).json().replaceAll(",?\\s*\"existing\"\\s*:\\s*true", "");
+    assertEquals(
+        new com.metopsis.engine.task.WriteKeyTask(key.kid(), key.keyStore(), false),
+        codec.decode(new EncodedPayload("write-key", withoutExisting)), withoutExisting);
     var encrypt =
         new com.metopsis.engine.task.EncryptSegmentsTask(
             key.kid(), key.keyStore(), java.util.List.of(java.nio.file.Path.of("out/video/720p").toAbsolutePath()));

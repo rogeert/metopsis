@@ -75,6 +75,22 @@ class PlaybackServiceTest {
   }
 
   @Test
+  void boundAddressesAreWrittenTheWayNginxWritesRemoteAddr() {
+    assertEquals("203.0.113.7", PlaybackService.canonicalIp("203.0.113.7"));
+    assertEquals("203.0.113.7", PlaybackService.canonicalIp("::FFFF:203.0.113.7"));
+    assertEquals("2001:db8::1", PlaybackService.canonicalIp("2001:DB8::1"));
+    assertEquals("2001:db8::1", PlaybackService.canonicalIp("2001:0db8:0:0::0001"));
+    assertEquals("2001:db8::1:0:0:1", PlaybackService.canonicalIp("2001:db8:0:0:1:0:0:1"));
+    assertEquals("2001:db8:0:1:1:1:1:1", PlaybackService.canonicalIp("2001:db8:0:1:1:1:1:1"));
+    assertEquals("::1", PlaybackService.canonicalIp("0:0:0:0:0:0:0:1"));
+    assertEquals("::", PlaybackService.canonicalIp("0::0"));
+    assertEquals("fe80::", PlaybackService.canonicalIp("fe80:0:0:0:0:0:0:0"));
+    for (String bad : List.of("1.2.3", "300.1.1.1", "abc", "a.b", "1:2:3", "::1%eth0", "example.com")) {
+      assertThrows(PlaybackException.class, () -> PlaybackService.canonicalIp(bad), bad);
+    }
+  }
+
+  @Test
   void defaultsApplyWhenTheRequestLeavesThemOut() throws Exception {
     master("clips/trailer", "#EXTM3U\n");
 
@@ -97,6 +113,7 @@ class PlaybackServiceTest {
             "movies/Heat (1995)/hls/../hls/master.m3u8",
             "movies\\Heat (1995)\\hls\\master.m3u8",
             "movies/Heat (1995)/hls/missing.m3u8",
+            "movies/What If?/hls/master.m3u8",
             "movies/Heat (1995)/hls",
             "movies/.clear/master.m3u8",
             "")) {

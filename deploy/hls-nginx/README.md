@@ -37,11 +37,23 @@ https://<host>/movie/3234/master/K7Q2…        the link Metopsis hands out (POS
   - `/_media`, `/_keys` and plain paths give 404.
 - **Content keys** live outside the media root (`METOPSIS_KEY_STORE`). The playlists name them
   `metopsis-key:<kid>`, which only this server resolves.
+- **Rotate `HLS_TOKEN_KEY`** at least yearly, and sooner on a busy server. Every playlist request
+  seals one token per segment with a random 96-bit GCM nonce, and one key should not seal more
+  than about 2^32 tokens. Rotating ends every link that is still open.
 
 The token format is shared with the Java side (`PlaybackTokens`); `test-vectors.json` keeps the
 two identical.
 
 ## Run
+
+On Linux the nginx workers run as user `nginx` (uid and gid 101), while Metopsis writes keys as
+`rw-r-----`. Give the key store that group, and make new keys inherit it:
+
+```bash
+sudo chgrp 101 "$METOPSIS_KEY_STORE" && sudo chmod 2750 "$METOPSIS_KEY_STORE"   # setgid: keys get group 101
+```
+
+Docker Desktop (Windows, macOS) ignores these modes on bind mounts.
 
 ```bash
 cp env.example .env           # then fill it in

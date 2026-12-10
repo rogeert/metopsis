@@ -63,7 +63,7 @@ public final class JsonPayloadCodec implements PayloadCodec {
         .register(UpdateMasterTask.TYPE, UpdateMasterTask.class, JsonPayloadCodec::encodeUpdateMaster, JsonPayloadCodec::decodeUpdateMaster)
         .register(WriteKeyTask.TYPE, WriteKeyTask.class,
             k -> ordered("kid", k.kid().toString(), "keyStore", k.keyStore().toString(), "existing", k.existing()),
-            m -> new WriteKeyTask(UUID.fromString(string(m, "kid")), Path.of(string(m, "keyStore")), (Boolean) m.get("existing")))
+            m -> new WriteKeyTask(UUID.fromString(string(m, "kid")), Path.of(string(m, "keyStore")), Boolean.TRUE.equals(m.get("existing"))))
         .register(EncryptSegmentsTask.TYPE, EncryptSegmentsTask.class,
             e -> ordered("kid", e.kid().toString(), "keyStore", e.keyStore().toString(),
                 "directories", e.directories().stream().map(Path::toString).toList()),
