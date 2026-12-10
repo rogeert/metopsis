@@ -38,7 +38,7 @@ authentication even for reading. Use a personal access token with the `read:pack
 <repositories>
   <repository>
     <id>github-metopsis</id>
-    <url>https://maven.pkg.github.com/mviee/metopsis</url>
+    <url>https://maven.pkg.github.com/rogeert/metopsis</url>
   </repository>
 </repositories>
 ```

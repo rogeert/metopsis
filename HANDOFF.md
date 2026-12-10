@@ -650,10 +650,11 @@ deploy/hls-nginx/                        compose.yaml, nginx.conf, njs/hls_secur
 src/main/ui/src/features/playback/      (under metopsis-server) PlaybackPage, Player (hls.js), model.ts
 examples/jobs/movie.yaml                 annotated job file (also add-tracks.yaml)
 website/                                 Docusaurus 3 docs for integrators of core and engine (npm run build / start;
+                                         published by Cloudflare from main: https://metopsis-docs.rogert-rekaj.workers.dev)
                                          not part of the Maven build). Examples compile against the current API (2026-12-10)
 .gitlab-ci.yml                           `maven:3.9-eclipse-temurin-25` (JAVA_IMAGE variable) and FFmpeg 8
 .github/workflows/release-libraries.yml  manual: builds main, deploys parent, bom, core, engine (-Prelease: sources, javadoc)
-                                         to GitHub Packages of mviee/metopsis, tags v<version>, GitHub release.
+                                         to GitHub Packages of rogeert/metopsis, tags v<version>, GitHub release.
                                          Verified locally with a file deploy; never run on GitHub yet
 ```
 

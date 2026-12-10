@@ -8,8 +8,8 @@ and FFmpeg 8.
 > Status, decisions and roadmap: [`HANDOFF.md`](HANDOFF.md). Working rules for Claude Code:
 > [`CLAUDE.md`](CLAUDE.md) and [`.claude/`](.claude).
 >
-> Using core or the engine in your own project: the documentation site in [`website/`](website)
-> (`cd website && npm install && npm start`, then http://localhost:3001).
+> Using core or the engine in your own project: **[the documentation](https://metopsis-docs.rogert-rekaj.workers.dev/)**
+> (source in [`website/`](website); locally `cd website && npm install && npm start`, then http://localhost:3001).
 
 ## Modules
 

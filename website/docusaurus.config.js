@@ -6,7 +6,7 @@ const config = {
   title: "Metopsis",
   tagline: "FFmpeg media processing and a job engine for Java 25",
   favicon: "img/favicon.svg",
-  url: "http://localhost",
+  url: "https://metopsis-docs.rogert-rekaj.workers.dev",
   baseUrl: "/",
   onBrokenLinks: "throw",
   markdown: { hooks: { onBrokenMarkdownLinks: "throw" } },
