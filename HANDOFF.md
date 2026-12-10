@@ -172,7 +172,7 @@ compiler (a fake prober, no FFmpeg).
   formats than before.
 
 **PostgreSQL store (2026-12-09, removed the same day):** it was verified against a container, then
-removed with the restructure (§4). Its history is in git (`2c2da35`).
+removed with the restructure (§4). Its history is in git (`973fc97`).
 
 **Secure HLS verified (2026-12-10):** FFmpeg 8.0 refuses `-hls_key_info_file` with fMP4
 ("Encrypted fmp4 not yet supported"; with MPEG-TS it works but uses one IV for every segment), so
