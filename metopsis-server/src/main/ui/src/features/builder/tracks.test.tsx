@@ -196,7 +196,8 @@ describe("forms", () => {
     render(
       <TooltipProvider>
         <Bound.Scope path={["jobs", 0, "task"]}>
-          <HlsTaskForm pool={undefined} />
+          <HlsTaskForm pool={undefined} step="source" />
+          <HlsTaskForm pool={undefined} step="encoding" />
         </Bound.Scope>
       </TooltipProvider>,
     );

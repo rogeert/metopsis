@@ -1,7 +1,8 @@
 import { toast } from "sonner";
 import { wouldCycle } from "@/components/graph/layout";
-import { dependsOnOf, type JobKind, jobsOf, newJob, packagesOf, taskOf, type TaskType, TRACK_TYPES } from "./model/jobFile";
+import { dependsOnOf, type JobKind, jobsOf, newJob, packagesOf, taskOf, type TaskType, taskTypeOf, TRACK_TYPES } from "./model/jobFile";
 import { jobIndexOf, type Problem, sectionOf } from "./model/problems";
+import { stepOfProblem } from "./model/steps";
 import { EMPTY, TEMPLATES } from "./model/templates";
 import { appendIn, deleteIn, moveItem, nodeAt, parse, setIn } from "./model/yamlDoc";
 import { replaceText, undo, useBuilder } from "./store";
@@ -186,7 +187,8 @@ export function openFile() {
 export function revealProblem(problem: Problem) {
   const s = useBuilder.getState();
   const job = jobIndexOf(problem.path);
-  if (job !== undefined) s.openJob(job);
+  // the field may be on a step the editor is not showing: open that step
+  if (job !== undefined) s.openJob(job, stepOfProblem(problem.path, taskTypeOf(jobsOf(checkedOf(s.text).value)[job] ?? {})));
   else if (problem.path.length > 0) s.setSection(sectionOf(problem.path));
   if (problem.range) s.revealRange(problem.range);
 }

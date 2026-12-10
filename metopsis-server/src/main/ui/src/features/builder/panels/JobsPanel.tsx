@@ -28,6 +28,8 @@ import { RunSettings } from "./RunSettings";
 import { ScheduleSettings } from "./ScheduleSettings";
 import { SourcePanel } from "./SourcePanel";
 import { TrackTaskForm } from "./TrackTaskForm";
+import { JobOverview, StepFooter, StepNav, useCurrentStep } from "./JobSteps";
+import { stepsFor } from "../model/steps";
 
 const GROUPS = [...new Set(JOB_KINDS.map((k) => k.group))];
 
@@ -128,7 +130,8 @@ export function JobsPanel() {
   return (
     <>
       {panel}
-      <PipelineGraph />
+      {/* one job has no pipeline to look at: the graph appears with the second */}
+      {jobs.length > 1 && <PipelineGraph />}
       <JobEditor key={index} index={index} />
     </>
   );
@@ -166,6 +169,8 @@ function JobEditor({ index }: { index: number }) {
   const type = taskTypeOf(job);
   const kind = kindOf(job);
   const ids = jobs.map((j) => (typeof j.id === "string" ? j.id : "")).filter((id, i) => id && i !== index);
+  const steps = stepsFor(type);
+  const step = useCurrentStep(steps);
   return (
     <Bound.Scope path={["jobs", index]}>
       <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/30 p-2">
@@ -193,57 +198,65 @@ function JobEditor({ index }: { index: number }) {
         </div>
       </div>
 
-      <FormSection>
-        <FormSection.Header title="Job" description="Its id names it in the batch (and in dependsOn); the name is what people read." />
-        <FormSection.Content>
-          <Bound.Text name="id" label="Id" mono placeholder="movie" doc="Letters, digits, - _ . ; unique in the file." />
-          <Bound.Text name="name" label="Name" placeholder="Manchester by the Sea (HLS)" />
-          <Bound.Tags
-            name="dependsOn"
-            label="Runs after"
-            placeholder="No dependency: starts at once"
-            suggestions={ids}
-            className="col-span-full"
-            doc="Jobs that must succeed first. If one fails, this one is cancelled."
-          />
-        </FormSection.Content>
-      </FormSection>
+      <JobOverview index={index} current={step} />
+      <StepNav steps={steps} index={index} current={step} />
 
-      <FormSection>
-        <FormSection.Header title="Running" description="Unset fields take the file's defaults." />
-        <FormSection.Content>
-          <RunSettings inherited />
-        </FormSection.Content>
-      </FormSection>
-
-      <FormSection>
-        <FormSection.Header title="When it runs" description="A start time, and jobs of other batches to wait for. Unset: the batch's, then as soon as it is ready." />
-        <FormSection.Content>
-          <ScheduleSettings />
-        </FormSection.Content>
-      </FormSection>
-
-      <Bound.Scope path={["task"]}>
+      {step === "task" && (
         <FormSection>
-          <FormSection.Header title="Task" description="What the job does." />
+          <FormSection.Header title="Task" description="What the job does. Its id names it in the batch (and in Runs after); the name is what people read." />
           <FormSection.Content>
-            <div className="col-span-full">
-              <OptionCards
-                label="Task type"
-                columns={3}
-                value={type ?? null}
-                options={TASK_CARDS}
-                onChange={(v) => v !== type && setTaskType(index, v as TaskType)}
-              />
-            </div>
+            <Bound.Scope path={["task"]}>
+              <div className="col-span-full">
+                <OptionCards
+                  label="Task type"
+                  columns={3}
+                  value={type ?? null}
+                  options={TASK_CARDS}
+                  onChange={(v) => v !== type && setTaskType(index, v as TaskType)}
+                />
+              </div>
+            </Bound.Scope>
+            <Bound.Text name="id" label="Id" mono placeholder="movie" doc="Letters, digits, - _ . ; unique in the file." />
+            <Bound.Text name="name" label="Name" placeholder="Manchester by the Sea (HLS)" />
           </FormSection.Content>
         </FormSection>
-        {type === "hls" && <HlsTaskForm pool={job.pool} />}
-        {(type === "hls-audio" || type === "hls-subtitles") && <TrackTaskForm type={type} index={index} />}
-        {type === "extract" && <ExtractTaskForm />}
-        {type === "thumbnails" && <ThumbnailsTaskForm />}
-        {type === "ffmpeg" && <FfmpegTaskForm />}
-      </Bound.Scope>
+      )}
+
+      {step !== "task" && step !== "run" && (
+        <Bound.Scope path={["task"]}>
+          {type === "hls" && (step === "source" || step === "encoding" || step === "packaging") && <HlsTaskForm pool={job.pool} step={step} />}
+          {step === "settings" && (type === "hls-audio" || type === "hls-subtitles") && <TrackTaskForm type={type} index={index} />}
+          {step === "settings" && type === "extract" && <ExtractTaskForm />}
+          {step === "settings" && type === "thumbnails" && <ThumbnailsTaskForm />}
+          {step === "settings" && type === "ffmpeg" && <FfmpegTaskForm />}
+          {step === "settings" && !type && <p className="text-sm text-muted-foreground">Choose a task type in the Task step first.</p>}
+        </Bound.Scope>
+      )}
+
+      {step === "run" && (
+        <>
+          <FormSection>
+            <FormSection.Header title="Order" description="Jobs of this batch that must succeed first. If one fails, this one is cancelled." />
+            <FormSection.Content>
+              <Bound.Tags name="dependsOn" label="Runs after" placeholder="No dependency: starts at once" suggestions={ids} className="col-span-full" />
+            </FormSection.Content>
+          </FormSection>
+          <FormSection>
+            <FormSection.Header title="Running" description="Unset fields take the file's defaults." />
+            <FormSection.Content>
+              <RunSettings inherited />
+            </FormSection.Content>
+          </FormSection>
+          <FormSection>
+            <FormSection.Header title="When it runs" description="A start time, and jobs of other batches to wait for. Unset: the batch's, then as soon as it is ready." />
+            <FormSection.Content>
+              <ScheduleSettings />
+            </FormSection.Content>
+          </FormSection>
+        </>
+      )}
+
+      <StepFooter steps={steps} current={step} />
     </Bound.Scope>
   );
 }

@@ -28,7 +28,10 @@ paths:
   `useBuilder.getState().edit(doc => …)` (comment-preserving `model/yamlDoc.ts`), never by
   re-serializing an object; a cleared field removes its key so the server's defaults apply.
   New fields are `Bound.*` components under a `Bound.Scope`; new checks go in `model/problems.ts`
-  with a path, so they show at the field, in the sidebar counts and in the YAML.
+  with a path, so they show at the field, in the sidebar counts and in the YAML. The job editor
+  is stepped: a new field goes on one step, and `stepOf` (`model/steps.ts`) must map its path to
+  that step (a test per mapping), or a problem on it opens the wrong step. Say what it picks in
+  `summarize` (`model/summary.ts`) when it matters at a glance.
 - A new task type needs: `TaskType`/`TASK_TYPES` and a `JOB_KINDS` entry with an icon
   (`kinds.ts`), its keys in `TASK_KEYS` (the server's `allowOnly` list), its form, `newJob`, and
   its checks; the pipeline graph and the add-job menu pick it up from there.

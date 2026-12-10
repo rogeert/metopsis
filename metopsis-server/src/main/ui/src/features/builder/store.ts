@@ -4,6 +4,7 @@ import { temporal } from "zundo";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import type { Section } from "./model/problems";
+import type { JobStep } from "./model/steps";
 import { TEMPLATES } from "./model/templates";
 import { edit as editText, YamlSyntaxError } from "./model/yamlDoc";
 
@@ -22,6 +23,8 @@ export interface BuilderState {
   section: Section;
   /** The job open in the jobs section. */
   job: number;
+  /** The step of that job's editor that is shown. */
+  step: JobStep;
   /** Bumped to move the YAML pane to a range of the text. */
   reveal: { from: number; to: number; at: number } | null;
   /** Values for `${name}` given at submit time (`?var=name=value`), over the file's vars. */
@@ -32,7 +35,9 @@ export interface BuilderState {
   edit(change: (doc: Document) => void): boolean;
   setView(view: View): void;
   setSection(section: Section): void;
-  openJob(index: number): void;
+  /** Opens a job at a step (its first, unless given). */
+  openJob(index: number, step?: JobStep): void;
+  setStep(step: JobStep): void;
   revealRange(range: [number, number]): void;
   setOverrides(overrides: BuilderState["overrides"]): void;
 }
@@ -101,6 +106,7 @@ export const useBuilder = create<BuilderState>()(
         view: "split",
         section: "jobs",
         job: 0,
+        step: "task",
         reveal: null,
         overrides: [],
 
@@ -119,7 +125,8 @@ export const useBuilder = create<BuilderState>()(
         },
         setView: (view) => set({ view }),
         setSection: (section) => set({ section }),
-        openJob: (job) => set({ job, section: "jobs" }),
+        openJob: (job, step = "task") => set({ job, step, section: "jobs" }),
+        setStep: (step) => set({ step }),
         revealRange: ([from, to]) => set({ reveal: { from, to, at: Date.now() } }),
         setOverrides: (overrides) => set({ overrides }),
       }),

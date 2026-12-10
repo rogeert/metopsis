@@ -113,7 +113,7 @@ describe("the audio of an hls job whose input is read", () => {
     render(
       <TooltipProvider>
         <Bound.Scope path={["jobs", 0, "task"]}>
-          <HlsTaskForm pool={undefined} />
+          <HlsTaskForm pool={undefined} step="encoding" />
         </Bound.Scope>
       </TooltipProvider>,
     );

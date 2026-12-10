@@ -14,8 +14,11 @@ import { deleteIn, setIn } from "../model/yamlDoc";
 import { useBuilder } from "../store";
 import { CODECS, ENCRYPTIONS, HARDWARE, isObject, LADDER_PRESETS, RUNGS, SEGMENT_FORMATS, SPEEDS, STRATEGIES } from "../model/jobFile";
 
-/** An `hls` task: what it packages, source and output, the ladder, codec and hardware, audio, subtitles. */
-export function HlsTaskForm({ pool }: { pool: unknown }) {
+/**
+ * An `hls` task, one step of the job editor at a time: what it packages and from where (`source`),
+ * the ladder, codec, hardware and audio (`encoding`), segments and encryption (`packaging`).
+ */
+export function HlsTaskForm({ pool, step }: { pool: unknown; step: "source" | "encoding" | "packaging" }) {
   const { path, value } = useBound([]);
   const task = (value ?? {}) as Record<string, unknown>;
   const video = task.video !== false;
@@ -23,7 +26,8 @@ export function HlsTaskForm({ pool }: { pool: unknown }) {
   // the input's tracks, read from the file: then tracks are picked from it, never by language codes
   const known = useInputTracks().source !== null;
   const filter = isObject(task.audio) && Array.isArray(task.audio.languages) && task.audio.languages.length > 0;
-  return (
+  if (step === "source") {
+    return (
     <>
       <ContentField />
       <HlsTracksField />
@@ -50,6 +54,37 @@ export function HlsTaskForm({ pool }: { pool: unknown }) {
           />
         </FormSection.Content>
       </FormSection>
+    </>
+    );
+  }
+  if (step === "packaging") {
+    return (
+      <FormSection>
+        <FormSection.Header title="Packaging" description="Segments, encryption, and how the encodes are split into processes." />
+        <FormSection.Content>
+          <Bound.Text name="segmentDuration" label="Segment duration" mono placeholder="6s" doc="Key frames are forced on every boundary so renditions switch cleanly." />
+          <Bound.Choice name="segmentFormat" label="Segments" options={SEGMENT_FORMATS} defaultValue="fmp4" />
+          <Bound.Choice
+            name="encryption"
+            label="Encryption"
+            options={ENCRYPTIONS}
+            defaultValue="none"
+            cards
+            columns={2}
+            hint="AES-128 needs the server's key store (metopsis.server.playback.key-store); the keys never leave it."
+          />
+          {video && <Bound.Choice name="strategy" label="Strategy" options={STRATEGIES} cards defaultValue="single-pass" className="col-span-full" />}
+        </FormSection.Content>
+      </FormSection>
+    );
+  }
+  return (
+    <>
+      {!video && !audio && (
+        <Alert>
+          <AlertDescription>This package has neither video nor audio: turn one on in the Source step.</AlertDescription>
+        </Alert>
+      )}
       {video && (
         <FormSection>
           <FormSection.Header title="Video" description="The renditions a player switches between, and how they are encoded." />
@@ -99,17 +134,6 @@ export function HlsTaskForm({ pool }: { pool: unknown }) {
         </FormSection.Content>
       </FormSection>
       )}
-      <FormSection>
-        <FormSection.Header title="Packaging" description="Segments, and how the encodes are split into processes." />
-        <FormSection.Content>
-          <Disclosure title="Packaging" summary="segments, encryption, strategy">
-            <Bound.Text name="segmentDuration" label="Segment duration" mono placeholder="6s" doc="Key frames are forced on every boundary so renditions switch cleanly." />
-            <Bound.Choice name="segmentFormat" label="Segments" options={SEGMENT_FORMATS} defaultValue="fmp4" />
-            <Bound.Choice name="encryption" label="Encryption" options={ENCRYPTIONS} defaultValue="none" />
-            {video && <Bound.Choice name="strategy" label="Strategy" options={STRATEGIES} cards defaultValue="single-pass" />}
-          </Disclosure>
-        </FormSection.Content>
-      </FormSection>
     </>
   );
 }
