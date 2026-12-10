@@ -1,0 +1,18 @@
+<svg width="200" height="200" viewBox="0 0 200 200"
+    xmlns="http://www.w3.org/2000/svg">
+    <!-- Top arc -->
+    <path d="M30 100 Q100 20 170 100" fill="none" stroke="#4ADE80" stroke-width="16" stroke-linecap="round"/>
+    <!-- Bottom arc -->
+    <path d="M30 100 Q100 180 170 100" fill="none" stroke="#10B981" stroke-width="16" stroke-linecap="round"/>
+
+    <!-- Left petal (bigger) -->
+    <path d="M100 100 C60 60, 60 140, 100 100 Z" fill="#4ADE80"/>
+    <!-- Right petal (bigger) -->
+    <path d="M100 100 C140 60, 140 140, 100 100 Z" fill="#10B981"/>
+    <!-- Overlap (bigger) -->
+    <path d="M100 100 C80 80, 80 120, 100 100 C120 80, 120 120, 100 100 Z" fill="#059669"/>
+
+    <!-- Outline arcs -->
+    <path d="M30 100 Q100 20 170 100" fill="none" stroke="#1E293B" stroke-width="5" stroke-linecap="round"/>
+    <path d="M30 100 Q100 180 170 100" fill="none" stroke="#1E293B" stroke-width="5" stroke-linecap="round"/>
+</svg>
