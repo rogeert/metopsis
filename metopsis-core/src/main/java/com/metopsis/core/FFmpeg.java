@@ -139,7 +139,10 @@ public final class FFmpeg {
             throw new FFmpegFailedException(e.getMessage(), OptionalInt.empty(), List.of(), commandLine, e);
         }
         try {
-            return FFmpegRun.start(commandLine, listener, new HlsCompletion(new HlsPlaylists(plan), lock));
+            FFmpegRun run =
+                    FFmpegRun.start(commandLine, listener, new HlsCompletion(new HlsPlaylists(plan), lock));
+            lock.isWrittenBy(run.process());
+            return run;
         } catch (RuntimeException e) {
             lock.close();
             throw e;

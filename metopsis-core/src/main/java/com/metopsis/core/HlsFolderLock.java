@@ -1,61 +1,142 @@
 package com.metopsis.core;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
+import java.io.RandomAccessFile;
 import java.nio.channels.OverlappingFileLockException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
+import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Keeps other runs out of the folder of a package, also those of other programs. It is a locked file in the folder. If
- * the program is killed, the system takes back the lock and only the file stays, which locks nobody out.
+ * Keeps other runs out of the folder of a package, also those of other programs. It is a locked file in the folder that
+ * names the FFmpeg that writes there.
+ *
+ * <p>If the program is killed, the system takes back the lock, but its FFmpeg can go on for a while. The file stays, and
+ * whoever comes next looks whether that FFmpeg still runs.
  */
 final class HlsFolderLock implements AutoCloseable {
 
     private static final Logger LOG = LoggerFactory.getLogger(HlsFolderLock.class);
 
-    private final Path file;
-    private final FileChannel channel;
+    private static final String READ_AND_WRITE = "rw";
 
-    private HlsFolderLock(Path file, FileChannel channel) {
+    /** The ID of a process and when it started, because IDs are used again. */
+    private static final Pattern WRITER = Pattern.compile("(\\d{1,18}) (\\S+)");
+    private static final int LONGEST_WRITER = 100;
+
+    private final Path path;
+
+    /** Not used through its channel, which an interrupt would close, and the lock would be gone. */
+    private final RandomAccessFile file;
+
+    private final AtomicBoolean isClosed = new AtomicBoolean();
+
+    private HlsFolderLock(Path path, RandomAccessFile file) {
+        this.path = path;
         this.file = file;
-        this.channel = channel;
     }
 
-    /** Locks a folder; empty if another run has it. */
-    static Optional<HlsFolderLock> take(Path folder) throws IOException {
-        Path file = folder.resolve(HlsLayout.LOCK);
-        FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+    /**
+     * Locks a folder.
+     *
+     * @throws HlsFolder.UnusableException if another run writes there
+     */
+    static HlsFolderLock take(Path folder) throws IOException, HlsFolder.UnusableException {
+        Path path = folder.resolve(HlsLayout.LOCK);
+        RandomAccessFile file = new RandomAccessFile(path.toFile(), READ_AND_WRITE);
         try {
             // The other run may have deleted the file just after it was opened here. Then this lock would mean nothing.
-            if (channel.tryLock() != null && Files.exists(file)) {
-                return Optional.of(new HlsFolderLock(file, channel));
+            if (!isLocked(file) || !Files.exists(path)) {
+                throw new HlsFolder.UnusableException("Another run is writing to the folder \"" + folder
+                        + "\". Wait for it, or choose another folder.", null);
             }
-        } catch (OverlappingFileLockException e) {
-            // Another run of this program.
-        } catch (IOException | RuntimeException e) {
-            channel.close();
+            Optional<ProcessHandle> writer = writerIn(file);
+            if (writer.isPresent()) {
+                throw new HlsFolder.UnusableException("The program that made the folder \"" + folder + "\" was ended,"
+                        + " but its FFmpeg is still writing there: process " + writer.get().pid()
+                        + ". Wait until it is done, or choose another folder.", null);
+            }
+            return new HlsFolderLock(path, file);
+        } catch (IOException | HlsFolder.UnusableException | RuntimeException e) {
+            file.close();
             throw e;
         }
-        channel.close();
-        return Optional.empty();
     }
 
-    /** Lets others in. Can be called twice. */
+    private static boolean isLocked(RandomAccessFile file) throws IOException {
+        try {
+            return file.getChannel().tryLock() != null;
+        } catch (OverlappingFileLockException e) {
+            // Another run of this program has it.
+            return false;
+        }
+    }
+
+    /** The FFmpeg of an earlier run, if it still runs. Only looks. */
+    private static Optional<ProcessHandle> writerIn(RandomAccessFile file) throws IOException {
+        byte[] bytes = new byte[LONGEST_WRITER];
+        int length = Math.max(0, file.read(bytes));
+        Matcher writer = WRITER.matcher(new String(bytes, 0, length, StandardCharsets.UTF_8));
+        return writer.matches()
+                ? ProcessHandle.of(Long.parseLong(writer.group(1)))
+                        .filter(ProcessHandle::isAlive)
+                        .filter(process -> startOf(process).filter(writer.group(2)::equals).isPresent())
+                : Optional.empty();
+    }
+
+    private static Optional<String> startOf(ProcessHandle process) {
+        return process.info().startInstant().map(Instant::toString);
+    }
+
+    /** Notes which FFmpeg writes to the folder. */
+    void isWrittenBy(ProcessHandle process) {
+        startOf(process).ifPresent(start -> {
+            try {
+                file.setLength(0);
+                file.seek(0);
+                file.write((process.pid() + " " + start).getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                // It has ended already, or the disk is full, which FFmpeg will report.
+                LOG.debug("Could not note process {} in {}.", process.pid(), path, e);
+            }
+        });
+    }
+
+    /**
+     * Lets others in. Can be called twice.
+     *
+     * <p>The file of the next run must not be deleted. Where an open file can be deleted, that happens while it is still
+     * locked. Windows refuses that, so there it happens afterwards, and would be refused if the next run had opened it.
+     */
     @Override
     public void close() {
-        if (!channel.isOpen()) {
+        if (isClosed.getAndSet(true)) {
             return;
         }
-        try (channel) {
-            // While it is still locked, so that this never deletes the file of the next run.
-            Files.deleteIfExists(file);
+        boolean isDeleted = isDeleted();
+        try {
+            file.close();
         } catch (IOException e) {
-            LOG.debug("{} stays. It locks nobody out.", file, e);
+            LOG.debug("Could not close {}.", path, e);
+        }
+        if (!isDeleted && !isDeleted()) {
+            LOG.debug("{} stays, but locks nobody out.", path);
+        }
+    }
+
+    private boolean isDeleted() {
+        try {
+            Files.deleteIfExists(path);
+            return true;
+        } catch (IOException e) {
+            return false;
         }
     }
 }

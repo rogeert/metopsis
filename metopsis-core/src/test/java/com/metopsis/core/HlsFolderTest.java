@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -179,6 +180,42 @@ class HlsFolderTest {
         prepare(hls().overwrite());
         assertThat(folder.resolve("video-360p")).isEmptyDirectory();
         assertThat(folder.resolve("metopsis.lock")).doesNotExist();
+    }
+
+    /** This process stands for an FFmpeg that goes on after its program was killed. */
+    @Test
+    void waitsForTheFFmpegOfAProgramThatWasKilled() throws Exception {
+        make("metopsis.lock");
+        ProcessHandle alive = ProcessHandle.current();
+        Path lock = folder.resolve("metopsis.lock");
+        Files.writeString(lock, alive.pid() + " " + alive.info().startInstant().orElseThrow());
+        refuses(hls().overwrite(), "still writing there: process " + alive.pid());
+
+        Files.writeString(lock, alive.pid() + " 2001-01-01T00:00:00Z");
+        prepare(hls().overwrite());
+        assertThat(folder.resolve("video-360p")).isEmptyDirectory();
+    }
+
+    /** An interrupt closes channels, but may not open the lock or leave it locked for ever. */
+    @Test
+    void survivesAnInterrupt() throws Exception {
+        make("metopsis.lock");
+        Files.writeString(folder.resolve("metopsis.lock"), "1 " + "x".repeat(60));
+        Thread.currentThread().interrupt();
+        try (HlsFolderLock lock = HlsFolderLock.take(folder)) {
+            lock.isWrittenBy(ProcessHandle.current());
+            assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> HlsFolderLock.take(folder));
+            assertThat(folder.resolve("metopsis.lock"))
+                    .hasSize((ProcessHandle.current().pid() + " " + started()).length());
+        } finally {
+            assertThat(Thread.interrupted()).isTrue();
+        }
+        assertThat(folder.resolve("metopsis.lock")).doesNotExist();
+        HlsFolderLock.take(folder).close();
+    }
+
+    private static Instant started() {
+        return ProcessHandle.current().info().startInstant().orElseThrow();
     }
 
     @Test

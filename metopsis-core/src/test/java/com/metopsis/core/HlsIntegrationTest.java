@@ -249,6 +249,7 @@ class HlsIntegrationTest {
             assertThatExceptionOfType(FFmpegFailedException.class)
                     .isThrownBy(() -> ffmpeg.start(other))
                     .withMessageContaining("Another run is writing");
+            assertThat(in("metopsis.lock")).isNotEmptyFile();
             run.stop();
             run.await();
         }

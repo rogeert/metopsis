@@ -109,6 +109,11 @@ final class SupervisedProcess {
         return process.pid();
     }
 
+    /** For looking only: stopping goes through {@link #stop(Duration)}. */
+    ProcessHandle handle() {
+        return process.toHandle();
+    }
+
     boolean isRunning() {
         return !gone.isDone();
     }

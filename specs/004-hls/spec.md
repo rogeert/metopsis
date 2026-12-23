@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Decided by the reviewer on 2026-12-23; being built
+**Status**: Implemented
 
 **Input**: The piece after the CLI, started on 2026-12-23 after the owner accepted the CLI. HLS (HTTP Live Streaming) is how websites and phones play video: a folder with the film in several picture sizes, cut into short pieces, and playlists that list them. The player picks the size that fits the connection. This piece adds it to `metopsis-core`; the engine and the CLI then use it.
 
@@ -133,7 +133,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 - With `overwrite()`, the files of an earlier package are deleted first, also those of one that failed. If the folder has anything else in it, the run fails and nothing is deleted. Only names that this library makes count as a package, each at its own level. Links count as something else and are never followed.
 - Everything is checked before anything is deleted, and `master.m3u8` goes first. The old package is gone even if the new run then fails.
 - An input inside the folder is refused, also one that is given as text.
-- Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. If the program is killed, the file stays but locks nobody out.
+- Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. The file names the FFmpeg that writes there. If the program is killed, the file stays, and a new run is refused only as long as that FFmpeg goes on. On Linux and macOS, a run that is refused by another one of the same program may open the lock for other programs; runs of the same program stay out. This isn't tested.
 - A path with `%d` or `%05d` in it is refused, because FFmpeg would replace that.
 - Making and clearing the folder is part of starting. In the engine, other calls wait for that, which can be long for a large package in a network folder.
 

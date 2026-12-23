@@ -48,8 +48,7 @@ final class HlsFolder {
             } else {
                 Files.createDirectory(folder);
             }
-            HlsFolderLock lock = HlsFolderLock.take(folder).orElseThrow(() -> new UnusableException("Another run is"
-                    + " writing to the folder \"" + folder + "\". Wait for it, or choose another folder.", null));
+            HlsFolderLock lock = HlsFolderLock.take(folder);
             try {
                 fill(plan, overwrites);
                 return lock;

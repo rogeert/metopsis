@@ -101,6 +101,11 @@ public final class FFmpegRun implements AutoCloseable {
         }
     }
 
+    /** For looking only. */
+    ProcessHandle process() {
+        return process.handle();
+    }
+
     /** Whether FFmpeg is still running. */
     public boolean isRunning() {
         return process.isRunning();
