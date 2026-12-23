@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Built and reviewed on 2026-12-23; waits for the owner
+**Status**: Accepted by the owner on 2026-12-23
 
 **Input**: The owner accepted the graphics card piece with "Proceed", in answer to: "Once you accept, I suggest making the job list survive a restart of the service, because right now it starts empty every time." This replaces FR-015 of [spec 003](../003-cli-service/spec.md), "The job list starts empty with every service".
 
