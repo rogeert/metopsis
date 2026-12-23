@@ -1,0 +1,62 @@
+# Public API: metopsis-engine
+
+All in `com.metopsis.engine`. `FFmpeg`, `FFmpegCommand` and `Progress` are from core. Null arguments throw `NullPointerException`.
+
+```java
+public final class JobEngine implements AutoCloseable {
+    static JobEngine create(FFmpeg ffmpeg);                          // with EngineSettings.defaults()
+    static JobEngine create(FFmpeg ffmpeg, EngineSettings settings);
+
+    Job submit(String name, FFmpegCommand command);                  // IllegalStateException if closed, IllegalArgumentException for a blank name
+    List<JobSnapshot> snapshots();                                   // in the order of submission
+    Optional<Job> find(JobId id);                                    // empty if unknown or dropped
+    void stopAll();                                                  // does not wait for the end
+    void addListener(JobListener listener);                          // IllegalArgumentException if already added, IllegalStateException if closed
+    void removeListener(JobListener listener);                       // IllegalArgumentException if never added
+    void close();
+}
+
+public final class Job {
+    JobId id();
+    JobSnapshot snapshot();
+    JobSnapshot await() throws InterruptedException;                 // the last snapshot, for every ending
+    void stop();                                                     // does not wait for the end
+}
+
+public record JobId(long value) {                                    // at least 1
+    String toString();                                               // only the number
+}
+
+public enum JobState {
+    QUEUED, RUNNING, STOPPING, COMPLETED, STOPPED, ABORTED, CANCELLED, FAILED;
+    boolean isFinished();
+}
+
+public record JobSnapshot(
+        JobId id,
+        String name,
+        JobState state,
+        Optional<Progress> progress,
+        Instant submittedAt,
+        Optional<Instant> startedAt,
+        Optional<Instant> finishedAt,
+        Optional<JobFailure> failure,
+        List<String> errors) {
+}
+
+public record JobFailure(String message, OptionalInt exitCode) {     // no exit code if FFmpeg never ran or its code is unknown
+}
+
+public record EngineSettings(int maxRunning, int keptFinished) {     // at least 1, at least 0
+    static EngineSettings defaults();                                // 2 and 100
+    EngineSettings withMaxRunning(int maxRunning);
+    EngineSettings withKeptFinished(int keptFinished);
+}
+
+@FunctionalInterface
+public interface JobListener {
+    void changed(JobSnapshot job);
+}
+```
+
+A record checks its own rules: a `JobSnapshot` has a failure exactly when it is `FAILED`, a start time unless it never ran, and an end time exactly when it is finished.
