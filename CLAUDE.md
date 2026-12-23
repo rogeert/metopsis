@@ -1,17 +1,18 @@
 # Metopsis
 
-FFmpeg library for Java 25 that must be easy to add to any project, plus a CLI service. No server, no website.
+FFmpeg library for Java 25 that must be easy to add to any project, plus a CLI service and a Spring Boot starter. No server, no website.
 
 ## Modules
 
-`metopsis-cli` → `metopsis-engine` → `metopsis-core`, with `metopsis-bom` listing core and engine.
+`metopsis-cli` and `metopsis-spring-boot-starter` → `metopsis-engine` → `metopsis-core`, with `metopsis-bom` listing core, engine and the starter.
 
 - core: FFmpeg/ffprobe wrapper. Its only compile dependency may be `slf4j-api`.
 - engine: job engine. Its only compile dependency may be core.
 - cli: background service with a menu. May use third-party libraries once code needs them.
+- spring-boot-starter: auto-configuration for Spring Boot. Its only compile dependencies may be engine and `spring-boot-starter`. Compiled against the oldest supported Spring Boot; test the newest with `-Dspring-boot.version=<version>`.
 - bom: has no parent, so it never leaks third-party versions. Keep its version equal to the parent's.
 
-The build enforces the core and engine rules. Do not add a module or loosen a rule without asking.
+The build enforces the rules of core, engine and the starter. Do not add a module or loosen a rule without asking.
 
 ## Build
 

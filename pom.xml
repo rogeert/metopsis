@@ -17,6 +17,7 @@
     <module>metopsis-core</module>
     <module>metopsis-engine</module>
     <module>metopsis-cli</module>
+    <module>metopsis-spring-boot-starter</module>
   </modules>
 
   <properties>

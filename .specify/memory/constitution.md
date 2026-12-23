@@ -41,8 +41,8 @@ Where a type or a named constant can hold a value, it MUST be used. Callers get 
 ## Technical Constraints
 
 - Java 25 or newer, without preview features.
-- Four modules only: `metopsis-bom`, `metopsis-core`, `metopsis-engine`, `metopsis-cli`. No server and no website.
-- `metopsis-core` may depend only on `slf4j-api` at compile scope, and `metopsis-engine` only on `metopsis-core`.
+- Five modules only: `metopsis-bom`, `metopsis-core`, `metopsis-engine`, `metopsis-cli`, `metopsis-spring-boot-starter`. No server and no website.
+- `metopsis-core` may depend only on `slf4j-api` at compile scope, `metopsis-engine` only on `metopsis-core`, and `metopsis-spring-boot-starter` only on `metopsis-engine` and `spring-boot-starter`.
 - Compiler warnings fail the build.
 
 ## Development Workflow
@@ -56,4 +56,4 @@ Where a type or a named constant can hold a value, it MUST be used. Callers get 
 
 This constitution takes precedence over other project guidance. A change to it needs the owner's approval and a new version number: major for a removed or redefined principle, minor for an added one, patch for wording. Specs, plans and reviews check their work against it.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
+**Version**: 1.2.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-24

@@ -2,7 +2,7 @@
 
 An FFmpeg library that is easy to add to any Java project, plus a command-line service to run and watch jobs.
 
-> **Status:** `metopsis-core` can find FFmpeg, read media files, run FFmpeg with progress and a clean stop, make HLS packages for streaming, and has ready-made recipes for sound, pictures, parts and joined films. `metopsis-engine` runs many commands as jobs. `metopsis-cli` is a menu and commands for scripts, with a service that works in the background.
+> **Status:** `metopsis-core` can find FFmpeg, read media files, run FFmpeg with progress and a clean stop, make HLS packages for streaming, and has ready-made recipes for sound, pictures, parts and joined films. `metopsis-engine` runs many commands as jobs. `metopsis-cli` is a menu and commands for scripts, with a service that works in the background. `metopsis-spring-boot-starter` adds the library to a Spring Boot application.
 
 ## Modules
 
@@ -12,6 +12,7 @@ An FFmpeg library that is easy to add to any Java project, plus a command-line s
 | `metopsis-core` | Typed wrapper for `ffmpeg` and `ffprobe`. |
 | `metopsis-engine` | Job engine on top of core: start, stop and check jobs. |
 | `metopsis-cli` | Background service with a menu, on top of engine. |
+| `metopsis-spring-boot-starter` | FFmpeg and the engine as beans, on top of engine. |
 
 ## Example
 
@@ -101,6 +102,55 @@ try (JobEngine engine = JobEngine.create(FFmpeg.find())) {
 
 `await()` returns for every ending, also for a failure, so look at the state. `engine.snapshots()` lists the jobs, `engine.find(id)` gets one to stop it, and `engine.addListener(...)` reports every change. Closing the engine stops its jobs. Jobs live in memory only.
 
+### In Spring Boot
+
+Add `metopsis-spring-boot-starter`, and inject what you need:
+
+```java
+@Service
+class Films {
+
+    private final FFmpeg ffmpeg;
+    private final JobEngine engine;
+
+    Films(FFmpeg ffmpeg, JobEngine engine) {
+        this.ffmpeg = ffmpeg;
+        this.engine = engine;
+    }
+
+    JobId sound(Path film, Path target) throws InterruptedException {
+        return engine.submit("Sound of " + film.getFileName(), Recipes.audioOnly(ffmpeg.probe(film), target)).id();
+    }
+}
+```
+
+To follow the jobs, declare a bean that is a `JobListener`. It is connected by itself (don't call `addListener` for it), and can use your other beans until the last change:
+
+```java
+@Component
+class JobLog implements JobListener {
+
+    @Override
+    public void changed(JobSnapshot job) {
+        System.out.println(job.name() + ": " + job.state());
+    }
+}
+```
+
+| Property | Default | What it does |
+| --- | --- | --- |
+| `metopsis.enabled` | `true` | `false` adds nothing to the application. |
+| `metopsis.ffmpeg.home` | the `PATH` | The folder of FFmpeg. The environment variable `METOPSIS_FFMPEG_HOME` works too. |
+| `metopsis.engine.max-running` | `2` | How many jobs may run at once. |
+| `metopsis.engine.kept-finished` | `100` | How many finished jobs the engine still lists. |
+
+- Without FFmpeg, the application doesn't start and says what to do. For tests on such a computer, set `metopsis.enabled=false` or replace the `FFmpeg` bean.
+- An `FFmpeg` or `JobEngine` bean of your own replaces that of the starter.
+- When the application ends, jobs are stopped. That usually takes a moment, but can take about 25 seconds; allow for it, for example with `terminationGracePeriodSeconds` in Kubernetes.
+- Listeners hear of jobs that are submitted once the application has started, not of earlier ones, such as from `@PostConstruct`.
+- For Spring events, one line is enough: `@Bean JobListener jobEvents(ApplicationEventPublisher events) { return events::publishEvent; }`
+- Works with Spring Boot 4.0 to 4.2.
+
 ## The menu
 
 ```powershell
@@ -163,7 +213,7 @@ Nothing is published yet. Run `./mvnw install` first, then import the BOM and pi
 <dependencies>
   <dependency>
     <groupId>com.metopsis</groupId>
-    <artifactId>metopsis-engine</artifactId> <!-- or only metopsis-core -->
+    <artifactId>metopsis-engine</artifactId> <!-- or only metopsis-core, or metopsis-spring-boot-starter -->
   </dependency>
 </dependencies>
 ```
