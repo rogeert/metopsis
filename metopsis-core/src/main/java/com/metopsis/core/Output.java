@@ -1,0 +1,362 @@
+package com.metopsis.core;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+
+/**
+ * A file or URL that FFmpeg writes, with the settings that apply to it.
+ *
+ * <p>Outputs are immutable: every method returns a new one. The order of the calls doesn't matter, except for the
+ * maps: they set the order of the streams in the file. Settings that don't fit together are rejected by {@link
+ * FFmpegCommand#of(Input, Output, Output...)}.
+ */
+public final class Output {
+
+    private static final String COPY = "copy";
+    private static final String KILOBITS = "k";
+    private static final int FIRST_INPUT = 0;
+
+    /** Settings that need the video to be encoded, with the names of their methods for error messages. */
+    private static final Map<Flag, String> VIDEO_ENCODING = Map.of(
+            Flag.CRF, "crf",
+            Flag.PRESET, "preset",
+            Flag.VIDEO_BITRATE, "videoKbps",
+            Flag.PIXEL_FORMAT, "pixelFormat");
+
+    /** Settings that need the audio to be encoded, with the names of their methods for error messages. */
+    private static final Map<Flag, String> AUDIO_ENCODING = Map.of(
+            Flag.AUDIO_BITRATE, "audioKbps",
+            Flag.AUDIO_CHANNELS, "audioChannels",
+            Flag.AUDIO_SAMPLE_RATE, "audioSampleRate");
+
+    private final String target;
+    private final List<StreamMap> maps;
+    private final VideoCodec videoCodec;
+    private final AudioCodec audioCodec;
+    private final Map<Flag, String> settings;
+    private final List<String> options;
+
+    private Output(
+            String target,
+            List<StreamMap> maps,
+            VideoCodec videoCodec,
+            AudioCodec audioCodec,
+            Map<Flag, String> settings,
+            List<String> options) {
+        this.target = target;
+        this.maps = maps;
+        this.videoCodec = videoCodec;
+        this.audioCodec = audioCodec;
+        this.settings = settings;
+        this.options = options;
+    }
+
+    /** Writes a file. */
+    public static Output of(Path file) {
+        return to(Arguments.file(file));
+    }
+
+    /** Writes to a URL, or anything else that FFmpeg accepts as an output. For files, use {@link #of(Path)}. */
+    public static Output of(String url) {
+        return to(Arguments.requireText(url, "The output"));
+    }
+
+    private static Output to(String target) {
+        return new Output(target, List.of(), null, null, Map.of(), List.of());
+    }
+
+    /** Encodes the video with this codec. */
+    public Output videoCodec(VideoCodec codec) {
+        return withVideo(codec, codec.encoder());
+    }
+
+    /**
+     * Encodes the video with an encoder that {@link VideoCodec} doesn't have.
+     *
+     * @param ffmpegName its name in {@code ffmpeg -encoders}, such as {@code h264_nvenc}
+     */
+    public Output videoEncoder(String ffmpegName) {
+        return withVideo(null, Arguments.requireText(ffmpegName, "The video encoder"));
+    }
+
+    /** Copies the video as it is: fast, and without loss of quality. */
+    public Output copyVideo() {
+        return withVideo(null, COPY);
+    }
+
+    /**
+     * Sets a constant quality; lower is better and gives larger files. Only for {@link VideoCodec#H264} and {@link
+     * VideoCodec#H265} (0 to 51), and {@link VideoCodec#VP9} and {@link VideoCodec#AV1} (0 to 63).
+     */
+    public Output crf(int quality) {
+        return with(Flag.CRF, Integer.toString(Arguments.requireAtLeast(0, quality, "The quality")));
+    }
+
+    /** Trades encoding time against file size. Only for {@link VideoCodec#H264} and {@link VideoCodec#H265}. */
+    public Output preset(Preset preset) {
+        return with(Flag.PRESET, preset.ffmpegName());
+    }
+
+    /** Sets the average video bitrate. Use this or {@link #crf(int)}, not both. */
+    public Output videoKbps(int kilobitsPerSecond) {
+        return with(Flag.VIDEO_BITRATE, kilobits(kilobitsPerSecond, "The video bitrate"));
+    }
+
+    /** Sets how the pixels are stored. {@link PixelFormat#YUV420P} plays everywhere. */
+    public Output pixelFormat(PixelFormat format) {
+        return with(Flag.PIXEL_FORMAT, format.ffmpegName());
+    }
+
+    /** Encodes the audio with this codec. */
+    public Output audioCodec(AudioCodec codec) {
+        return withAudio(codec, codec.encoder());
+    }
+
+    /**
+     * Encodes the audio with an encoder that {@link AudioCodec} doesn't have.
+     *
+     * @param ffmpegName its name in {@code ffmpeg -encoders}, such as {@code libfdk_aac}
+     */
+    public Output audioEncoder(String ffmpegName) {
+        return withAudio(null, Arguments.requireText(ffmpegName, "The audio encoder"));
+    }
+
+    /** Copies the audio as it is: fast, and without loss of quality. */
+    public Output copyAudio() {
+        return withAudio(null, COPY);
+    }
+
+    /** Sets the audio bitrate. Not for the lossless codecs. */
+    public Output audioKbps(int kilobitsPerSecond) {
+        return with(Flag.AUDIO_BITRATE, kilobits(kilobitsPerSecond, "The audio bitrate"));
+    }
+
+    /** Mixes the audio to this many channels: 1 is mono, 2 is stereo. */
+    public Output audioChannels(int channels) {
+        return with(
+                Flag.AUDIO_CHANNELS,
+                Integer.toString(Arguments.requireAtLeast(1, channels, "The number of channels")));
+    }
+
+    /** Sets the audio sample rate, such as 48000. */
+    public Output audioSampleRate(int hertz) {
+        return with(
+                Flag.AUDIO_SAMPLE_RATE, Integer.toString(Arguments.requireAtLeast(1, hertz, "The sample rate")));
+    }
+
+    /** Converts the subtitles to this format. Subtitles made of pictures can only be copied. */
+    public Output subtitleCodec(SubtitleCodec codec) {
+        String encoder = codec.encoder()
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "FFmpeg can't convert subtitles to " + codec + ". Use copySubtitles() to keep them."));
+        return with(Flag.SUBTITLE_CODEC, encoder);
+    }
+
+    /** Copies the subtitles as they are. */
+    public Output copySubtitles() {
+        return with(Flag.SUBTITLE_CODEC, COPY);
+    }
+
+    /** Takes all streams of this type from the first input. The run fails if there are none. */
+    public Output map(StreamType type) {
+        return map(FIRST_INPUT, type);
+    }
+
+    /**
+     * Takes all streams of this type from one of the inputs. The run fails if there are none.
+     *
+     * @param input the position of the input in the command, counted from 0
+     */
+    public Output map(int input, StreamType type) {
+        return withMap(new StreamMap(input, type.specifier(), false));
+    }
+
+    /** Takes all streams of this type from the first input, if it has any. Needs a {@code map} next to it. */
+    public Output mapIfPresent(StreamType type) {
+        return mapIfPresent(FIRST_INPUT, type);
+    }
+
+    /**
+     * Takes all streams of this type from one of the inputs, if it has any. Needs a {@code map} next to it.
+     *
+     * @param input the position of the input in the command, counted from 0
+     */
+    public Output mapIfPresent(int input, StreamType type) {
+        return withMap(new StreamMap(input, type.specifier(), true));
+    }
+
+    /** Sets the file format. Only needed if the file name doesn't tell. */
+    public Output container(Container container) {
+        return with(Flag.FORMAT, container.ffmpegName());
+    }
+
+    /** Stops writing after this much. */
+    public Output duration(Duration duration) {
+        return with(Flag.DURATION, Arguments.positiveSeconds(duration, "The output duration"));
+    }
+
+    /**
+     * Adds any FFmpeg option for this output. This is the escape hatch for what has no method here.
+     *
+     * @param name the option with its dash, such as {@code -movflags}
+     * @param values its values; none for a switch
+     */
+    public Output option(String name, String... values) {
+        return new Output(
+                target, maps, videoCodec, audioCodec, settings, Arguments.withOption(options, name, values));
+    }
+
+    /**
+     * The arguments, after checking that the settings fit together.
+     *
+     * @param inputCount how many inputs the command has
+     */
+    List<String> arguments(int inputCount) {
+        checkTarget();
+        checkMaps(inputCount);
+        checkVideo();
+        checkAudio();
+
+        List<String> arguments = new ArrayList<>();
+        maps.forEach(map -> arguments.addAll(List.of(Flag.MAP.text(), map.argument())));
+        completeSettings().forEach((flag, value) -> arguments.addAll(List.of(flag.text(), value)));
+        arguments.addAll(options);
+        arguments.add(target);
+        return arguments;
+    }
+
+    /** In the order of {@link Flag}, because an {@link EnumMap} keeps that order. */
+    private Map<Flag, String> completeSettings() {
+        Map<Flag, String> complete = new EnumMap<>(Flag.class);
+        complete.putAll(settings);
+        if (videoCodec != null) {
+            complete.putAll(videoCodec.requiredSettings(settings.containsKey(Flag.CRF)));
+        }
+        return complete;
+    }
+
+    private void checkTarget() {
+        if (target.equals(Arguments.STANDARD_STREAM) && writesNothing()) {
+            return;
+        }
+        if (Arguments.isStandardStream(target)) {
+            throw Arguments.standardStreamRejected(target);
+        }
+        if (target.startsWith(Arguments.OPTION_PREFIX)) {
+            throw new IllegalArgumentException("FFmpeg would read the output \"" + target
+                    + "\" as an option. For a file with that name, use Output.of(Path).");
+        }
+    }
+
+    /** FFmpeg uses the last format it is given. */
+    private boolean writesNothing() {
+        int value = options.lastIndexOf(Flag.FORMAT.text()) + 1;
+        return value > 0 && value < options.size() && options.get(value).equals(Arguments.NULL_FORMAT);
+    }
+
+    private void checkMaps(int inputCount) {
+        maps.stream().filter(map -> map.input() >= inputCount).findFirst().ifPresent(map -> {
+            throw new IllegalArgumentException("A map takes streams from input " + map.input()
+                    + ", but the last input is " + (inputCount - 1) + ". Inputs are counted from 0.");
+        });
+        if (!maps.isEmpty() && maps.stream().allMatch(StreamMap::optional)) {
+            throw new IllegalArgumentException("An output with mapIfPresent also needs a map that must match."
+                    + " Without one, FFmpeg picks streams by itself when nothing is present.");
+        }
+    }
+
+    private void checkVideo() {
+        if (isCopied(Flag.VIDEO_CODEC)) {
+            rejectSettingsOfCopy(VIDEO_ENCODING, "video");
+        }
+        if (settings.containsKey(Flag.CRF)) {
+            requireCodecFor(Flag.CRF, VideoCodec::supportsCrf);
+            checkCrf();
+        }
+        if (settings.containsKey(Flag.PRESET)) {
+            requireCodecFor(Flag.PRESET, VideoCodec::supportsPreset);
+        }
+    }
+
+    private void requireCodecFor(Flag setting, Predicate<VideoCodec> supported) {
+        if (videoCodec == null || !supported.test(videoCodec)) {
+            throw new IllegalArgumentException(VIDEO_ENCODING.get(setting) + " needs videoCodec to be one of "
+                    + VideoCodec.namesWhere(supported) + ", but it is " + describeVideoCodec()
+                    + ". For other encoders, use option(...).");
+        }
+    }
+
+    private String describeVideoCodec() {
+        return videoCodec != null ? videoCodec.name() : settings.getOrDefault(Flag.VIDEO_CODEC, "not set");
+    }
+
+    private void checkCrf() {
+        int crf = Integer.parseInt(settings.get(Flag.CRF));
+        if (crf > videoCodec.highestCrf()) {
+            throw new IllegalArgumentException("crf for " + videoCodec + " goes from 0 to " + videoCodec.highestCrf()
+                    + ", but is " + crf + ".");
+        }
+        if (settings.containsKey(Flag.VIDEO_BITRATE)) {
+            throw new IllegalArgumentException("Use crf or videoKbps, not both: one sets the quality, the other the"
+                    + " size.");
+        }
+    }
+
+    private void checkAudio() {
+        if (isCopied(Flag.AUDIO_CODEC)) {
+            rejectSettingsOfCopy(AUDIO_ENCODING, "audio");
+        }
+        if (audioCodec != null && audioCodec.isLossless() && settings.containsKey(Flag.AUDIO_BITRATE)) {
+            throw new IllegalArgumentException(audioCodec + " is lossless, so audioKbps has no effect. Remove it.");
+        }
+    }
+
+    private boolean isCopied(Flag codec) {
+        return COPY.equals(settings.get(codec));
+    }
+
+    private void rejectSettingsOfCopy(Map<Flag, String> encodingSettings, String what) {
+        Stream.of(Flag.values())
+                .filter(flag -> encodingSettings.containsKey(flag) && settings.containsKey(flag))
+                .findFirst()
+                .ifPresent(flag -> {
+                    throw new IllegalArgumentException("The " + what + " is copied, so " + encodingSettings.get(flag)
+                            + " can't be applied. Choose a codec, or remove that setting.");
+                });
+    }
+
+    private Output withVideo(VideoCodec codec, String encoder) {
+        return new Output(target, maps, codec, audioCodec, extended(Flag.VIDEO_CODEC, encoder), options);
+    }
+
+    private Output withAudio(AudioCodec codec, String encoder) {
+        return new Output(target, maps, videoCodec, codec, extended(Flag.AUDIO_CODEC, encoder), options);
+    }
+
+    private Output with(Flag flag, String value) {
+        return new Output(target, maps, videoCodec, audioCodec, extended(flag, value), options);
+    }
+
+    private Output withMap(StreamMap map) {
+        List<StreamMap> extended = new ArrayList<>(maps);
+        extended.add(map);
+        return new Output(target, List.copyOf(extended), videoCodec, audioCodec, settings, options);
+    }
+
+    private Map<Flag, String> extended(Flag flag, String value) {
+        Map<Flag, String> extended = new EnumMap<>(Flag.class);
+        extended.putAll(settings);
+        extended.put(flag, value);
+        return extended;
+    }
+
+    private static String kilobits(int value, String what) {
+        return Arguments.requireAtLeast(1, value, what) + KILOBITS;
+    }
+}

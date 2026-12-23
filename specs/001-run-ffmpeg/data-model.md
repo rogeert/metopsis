@@ -8,10 +8,12 @@ Field types are in [contracts/public-api.md](contracts/public-api.md). This file
 - `FFmpegCommand` needs at least one input and one output; `raw` needs at least one argument.
 - An option name starts with `-`.
 - Checked at once, in the method that is called: null values, option names, numbers below their minimum, rejected option names, and everything in `raw(...)`. Checked by `FFmpegCommand.of`: everything that depends on another setting, such as the upper limit of `crf`, and the target of an output.
-- Rejected, with a message that names the alternative: `-y`, `-n`, `-progress`, `-loglevel`, `-v`, `-stats`, `-nostats`, `-nostdin`, `-stdin`, and the targets `-`, `pipe:`, `pipe:0`, `pipe:1` and `pipe:2`. A target `-` is allowed for an output with `-f null`, because nothing is written. In `raw(...)` it must follow `-f null` directly.
+- Rejected, with a message that names the alternative: `-y`, `-n`, `-progress`, `-loglevel`, `-v`, `-stats`, `-nostats`, `-nostdin`, `-stdin`, `-i` in `option(...)`, the target `-`, and every target that starts with `pipe:`. Option names are compared up to the first `:`, as FFmpeg does, so `-loglevel:x` is rejected too. A target `-` is allowed for an output whose last `-f` is `null`, because nothing is written. In `raw(...)` it must follow `-f null` directly.
 - In `raw(...)` every argument is compared with that list, because Metopsis can't tell names from values there. In `option(...)` only the name is compared.
 - A name in `option(...)` belongs to the caller: Metopsis checks only the rejected list above.
 - Calling the same setting twice keeps the last value. `videoCodec`, `videoEncoder` and `copyVideo` replace each other, and so do the audio and subtitle ones. Other settings stay, so `crf` followed by `copyVideo` is rejected as a setting for a copied stream.
+- `subtitleCodec` rejects `DVD` and `PGS` at once: use `copySubtitles()`.
+- An output given as text must not start with `-`, or FFmpeg would read it as an option. A `Path` may.
 - Numbers and durations must be above 0. `crf`, `startAt` and an input's number start at 0.
 - Two commands with the same arguments are equal.
 
@@ -52,7 +54,7 @@ Rules, checked by `FFmpegCommand.of`:
 - `crf` and `preset` need a `videoCodec` that supports them, and `crf` must be in its range. With `videoEncoder` or no codec, they are rejected: use `option(...)`.
 - `AV1` always gets `-cpu-used 6`, because libaom's default speed is far below real time.
 - `crf` and `videoKbps` exclude each other. For VP9 and AV1, `crf` also gives `-b:v 0`, which older versions need for constant quality.
-- `DVD` and `PGS` are rejected for `subtitleCodec`: use `copySubtitles()`.
+- A map must use an input that the command has.
 - An output with `mapIfPresent` needs at least one `map` as well.
 - A copied stream takes no quality, bitrate, pixel format, channel or sample rate setting.
 - `audioKbps` is rejected for `FLAC` and `ALAC`, which are lossless.
@@ -73,8 +75,8 @@ In this order, each only when it is set.
 | `map`, `mapIfPresent` | `-map 0:a`, `-map 0:a?`; a probed stream: `-map 0:2` |
 | `videoCodec`, `videoEncoder`, `copyVideo` | `-c:v libx264`, `-c:v h264_nvenc`, `-c:v copy` |
 | `crf` | `-crf 23`; for VP9 and AV1 also `-b:v 0` |
-| `preset` | `-preset slow`; for AV1 `-cpu-used 6`, always |
 | `videoKbps` | `-b:v 2500k` |
+| `preset` | `-preset slow`; for AV1 `-cpu-used 6`, always |
 | `pixelFormat` | `-pix_fmt yuv420p` |
 | `audioCodec`, `audioEncoder`, `copyAudio` | `-c:a aac`, `-c:a libfdk_aac`, `-c:a copy` |
 | `audioKbps` | `-b:a 192k` |

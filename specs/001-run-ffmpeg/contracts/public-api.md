@@ -207,7 +207,7 @@ The raw example gives:
 
 `map(StreamType.SUBTITLE)` gives `-map 0:s`, and the run fails if there are no subtitles. `mapIfPresent(StreamType.SUBTITLE)` gives `-map 0:s?`, which accepts that. An output with only `mapIfPresent` is rejected: if nothing matched, FFmpeg would silently pick streams by itself. `map(stream)` gives the exact stream, such as `-map 0:2`, and fails if it isn't there. The stream must come from the input it is used with; Metopsis can't check that.
 
-`Path` values get the `file:` prefix, so names with `-` or `:` are never read as an option or a protocol. Strings are passed on as they are.
+`Path` values get the `file:` prefix, so names with `-` or `:` are never read as an option or a protocol. Strings are passed on as they are, except that an output must not start with `-`.
 
 Typed settings always come out in the order of the table in [data-model.md](../data-model.md), whatever the order of the calls. Maps keep the order in which they were added, because that is the order of the streams in the output. Options added with `option(...)` follow, then the file.
 
