@@ -78,7 +78,10 @@ class FailureReasonTest {
     /** The card logs the second line for almost every failure. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-        "OpenEncodeSessionEx failed: (21)|The graphics card is busy. Try again later, or on the processor",
+        "OpenEncodeSessionEx failed: incompatible client key (21)|"
+                + "The graphics card is busy. Try again later, or on the processor",
+        "OpenEncodeSessionEx failed: unsupported device (2)|"
+                + "The graphics card can't encode this film. Use the processor",
         "Frame dimensions are less than the minimum supported value.|"
                 + "The picture is too small for the graphics card. Use the processor",
         "Some other reason|The graphics card can't encode this film. Use the processor"

@@ -9,15 +9,20 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -113,8 +118,36 @@ class WireTest {
         for (Answer answer : answers().toList()) {
             digest.update(bytesOf(answer));
         }
+        Set<Class<?>> seen = new LinkedHashSet<>();
+        addTypes(Request.class, seen);
+        addTypes(Answer.class, seen);
+        for (Class<?> type : seen) {
+            digest.update(type.getSimpleName().getBytes(StandardCharsets.UTF_8));
+            digest.update(Arrays.toString(type.getEnumConstants()).getBytes(StandardCharsets.UTF_8));
+        }
+        assertThat(seen).contains(Settings.Options.class, Picture.class, JobRow.class);
         assertThat(Wire.VERSION).endsWith(", protocol 2");
-        assertThat(hex(digest.digest())).isEqualTo("8b4e619a12e560bea42fd5fa43b78370736e973744d3624aef02e906cbcb5917");
+        assertThat(hex(digest.digest())).isEqualTo("294307fef42096643ec94a03af529b0513cb20f7565bf12f9b21ee4fd08dee49");
+    }
+
+    /** All kinds of messages, and what is in them. */
+    private static void addTypes(Class<?> type, Set<Class<?>> seen) {
+        boolean isOurs = type.getName().startsWith("com.metopsis.");
+        if (!isOurs || !seen.add(type)) {
+            return;
+        }
+        if (type.isSealed()) {
+            Arrays.stream(type.getPermittedSubclasses()).forEach(kind -> addTypes(kind, seen));
+        }
+        if (type.isRecord()) {
+            for (RecordComponent component : type.getRecordComponents()) {
+                addTypes(component.getType(), seen);
+                if (component.getGenericType() instanceof ParameterizedType generic
+                        && generic.getActualTypeArguments()[0] instanceof Class<?> content) {
+                    addTypes(content, seen);
+                }
+            }
+        }
     }
 
     @Test

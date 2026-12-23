@@ -92,8 +92,12 @@ class FailureAdviceTest {
 
     @Test
     void explainsATrialThatFailedForAnotherReason() {
-        assertThat(FailureAdvice.messageOfTrial(VideoCodec.H264, cardErrors("OpenEncodeSessionEx failed: (21)")))
+        assertThat(FailureAdvice.messageOfTrial(VideoCodec.H264, cardErrors(
+                        "OpenEncodeSessionEx failed: incompatible client key (21): (no details)")))
                 .contains("takes no more encodes now").doesNotContain("Update the driver");
+        assertThat(FailureAdvice.messageOfTrial(VideoCodec.H264, cardErrors(
+                        "OpenEncodeSessionEx failed: unsupported device (2): (no details)")))
+                .startsWith("No graphics card can encode H264 now.\n  OpenEncodeSessionEx failed: unsupported device");
         assertThat(FailureAdvice.messageOfTrial(VideoCodec.H264, List.of("Unknown encoder 'h264_nvenc'")))
                 .startsWith("This FFmpeg has no encoder called h264_nvenc.");
     }

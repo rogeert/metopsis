@@ -19,8 +19,9 @@ enum FailureAdvice {
             "This FFmpeg has no encoder called %s.",
             "Choose another codec, or install an FFmpeg that was built with it. \"ffmpeg -encoders\" lists what it"
                     + " has."),
+    /** Other reasons, such as "unsupported device", don't pass by waiting. */
     CARD_BUSY(
-            "OpenEncodeSessionEx failed",
+            "OpenEncodeSessionEx failed: (?:incompatible client key|out of memory)",
             "The graphics card takes no more encodes now. Run fewer at once, close programs that record or stream, or"
                     + " encode on the processor with videoCodec(...)."),
     TOO_SMALL_FOR_CARD(

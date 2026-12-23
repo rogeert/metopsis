@@ -3,12 +3,16 @@ package com.metopsis.cli.service;
 import com.metopsis.engine.JobFailure;
 import com.metopsis.engine.JobSnapshot;
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /** Says in one line, for people who don't know FFmpeg, why a job failed. */
 enum FailureReason {
     DISK_FULL("No space left on device", "The disk is full"),
-    CARD_BUSY("OpenEncodeSessionEx failed", "The graphics card is busy. Try again later, or on the processor"),
+    /** Other reasons, such as "unsupported device", don't pass by waiting. */
+    CARD_BUSY(
+            "OpenEncodeSessionEx failed: (?:incompatible client key|out of memory)",
+            "The graphics card is busy. Try again later, or on the processor"),
     TOO_SMALL_FOR_CARD(
             "less than the minimum supported value",
             "The picture is too small for the graphics card. Use the processor"),
@@ -35,16 +39,16 @@ enum FailureReason {
     private static final String UNKNOWN = "FFmpeg gave no reason";
     private static final String NOT_BY_FFMPEG = "It failed for a reason that only the log of the service has";
 
-    private final String sign;
+    private final Pattern sign;
     private final String text;
 
     FailureReason(String sign, String text) {
-        this.sign = sign;
+        this.sign = Pattern.compile(sign);
         this.text = text;
     }
 
     boolean isIn(List<String> errors) {
-        return errors.stream().anyMatch(error -> error.contains(sign));
+        return errors.stream().anyMatch(error -> sign.matcher(error).find());
     }
 
     static String of(JobSnapshot job) {
