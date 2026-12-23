@@ -1,5 +1,13 @@
 {
   "skills": {
+    "api-contract-review": {
+      "commit": "049043449da59b04dc8fa9967466b171be5e49a7",
+      "computedHash": "2d11505762f892ae0f5b2f669c71d2fc26f129d1e397b4fa4ff0841659915101",
+      "installMode": "copy",
+      "skillPath": "skills/api-contract-review/SKILL.md",
+      "source": "decebals/claude-code-java",
+      "sourceType": "github"
+    },
     "architecture-review": {
       "commit": "049043449da59b04dc8fa9967466b171be5e49a7",
       "computedHash": "39fa75f125e468574b75408f0bec905e6601e3118c6b1033bb1200e1e08bb01c",
@@ -144,6 +152,14 @@
       "source": "decebals/claude-code-java",
       "sourceType": "github"
     },
+    "jpa-patterns": {
+      "commit": "049043449da59b04dc8fa9967466b171be5e49a7",
+      "computedHash": "d7c7df442c6ae65ae026c5e5f876f6ba9ba8771fea50ee256c10d941e0d591a8",
+      "installMode": "copy",
+      "skillPath": "skills/jpa-patterns/SKILL.md",
+      "source": "decebals/claude-code-java",
+      "sourceType": "github"
+    },
     "lean-build": {
       "commit": "c5fea1e0b4f1a619f1c92f0ca5faa78d746bff97",
       "computedHash": "aee8fbb86c5e1e5066089293423f71dd6a87ab37486c360cd4488ef2fe96c7a7",
@@ -213,6 +229,14 @@
       "computedHash": "d3a8d809f4060c712f3d53f2d4d48d24b158b582225845ca19ad8d1be7f1838c",
       "installMode": "copy",
       "skillPath": "skills/solid-principles/SKILL.md",
+      "source": "decebals/claude-code-java",
+      "sourceType": "github"
+    },
+    "spring-boot-patterns": {
+      "commit": "049043449da59b04dc8fa9967466b171be5e49a7",
+      "computedHash": "0a2b656567f78823e54f933f68d1e35027a8b50c4c3c52617a563707030dff48",
+      "installMode": "copy",
+      "skillPath": "skills/spring-boot-patterns/SKILL.md",
       "source": "decebals/claude-code-java",
       "sourceType": "github"
     },
