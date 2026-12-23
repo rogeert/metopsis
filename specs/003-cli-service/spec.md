@@ -10,279 +10,204 @@
 
 ## The menu
 
-`metopsis` opens the menu. Everything below is drawn for a terminal of 80 columns. `>` marks the selected line, which is also shown in reverse colours. Up and Down move it, Enter chooses, Esc goes back. Letters in the last line are shortcuts. The menu refreshes every second.
+`metopsis` opens the menu. **[menu-preview.html](menu-preview.html) shows it in colour, moving, and reacting to keys and clicks**: open it in a browser. Its jobs are made up. The pictures below show the same screens without colour, for a terminal of 80 columns.
 
-### 1. Main menu
+The owner asked on 2026-12-23 for colours, more life and easier use. So:
 
-Without jobs:
+- **Three times Enter start a job**: New job, the file, the goal. Everything else has a sensible default and can be changed.
+- **Goals instead of codecs**: "Play everywhere", "Make it smaller". Codecs and FFmpeg options are one step further.
+- **The keys that work right now are always in the last line.** Up, Down, Enter and Esc are enough to start a job and to look at jobs.
+- **Colours have a meaning**: blue to green for running, yellow for waiting or a question, green for done, red for failed, violet for stopped. A symbol and a word always say the same, so nobody needs to see the colours.
+- **It moves while something runs**: a sign beside the name, bars that grow smoothly with a light running along them, and a message when a job has started or ended. When nothing runs, nothing moves.
 
-```text
- Metopsis 0.1.0                                                service running
-
-   No jobs yet.
-
- > Start a job
-   Service
-   Quit
-
- Up/Down move   Enter choose   Q quit
-```
-
-With jobs. The selection moves through the jobs and the actions below them:
+### Main menu
 
 ```text
- Metopsis 0.1.0                                2 running, 1 waiting, 4 finished
+ ⠴ Metopsis                  ● 2 running   ○ 1 waiting   ✓ 2 done   × 1 failed
+ ──────────────────────────────────────────────────────────────────────────────
 
-    3  wedding.mov          completed   14:02, took 6 min
-    4  old-tape.avi         failed      No space left on device
-    5  concert.mkv          stopped     14:31, after 2 min
-    6  podcast.wav          completed   14:40, took 9 s
- >  7  holiday.mkv          running     [#########------]  62 %   4 min left
-    8  drone-4k.mp4         running     [##-------------]  11 %  38 min left
-    9  interview.mov        waiting     next
+   + New job
 
-   Start a job
-   Stop all jobs
-   Service
-   Quit
+   NOW
+▌  7  holiday.mkv           ████████████████▏━━━━━━━━━  62 %  5 min left
+   8  drone-4k.mp4          ██▉━━━━━━━━━━━━━━━━━━━━━━━  11 %  37 min left
 
- Up/Down move   Enter details   N new job   S stop   Q quit (jobs go on)
+   NEXT
+   9  interview.mov         ○ waiting    next
+
+   FINISHED
+   6  podcast.wav           ✓ done       14:40, took 9 s
+   5  concert.mkv           ■ stopped    14:31, after 2 min
+   4  old-tape.avi          × failed     No space left on device
+   3  wedding.mov           ✓ done       14:02, took 6 min
+
+   More ...
+
+ You can quit at any time: the jobs go on.
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move    Enter  details    S  stop    N  new job    Q  quit
 ```
 
-The selection stays on its job when the list moves. If there are more jobs than lines, the list scrolls, and its first or last line says how many are hidden:
+The newest finished jobs come first, as many as fit, and at most five waiting ones. If there are more, the line "All jobs" opens the whole list, which scrolls. The selection stays on its job when the list moves. The first time, there is only "New job" and one sentence about what to do.
+
+### New job, step 1: the file
 
 ```text
-    ... 93 more above
+   Which file?   Pick one, type to search, or drag a file into this window.
+
+   C:\Videos\▏
+
+     ..\                                   folder    one folder up
+   ✓ holiday.mkv                           6.8 GB    today
+   ✓ interview.mov                         2.1 GB    today
+▌    concert.mkv                          11.4 GB    yesterday
+     birthday.mp4                          940 MB    yesterday
+
+ 2 files selected. Each becomes a job.
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move    Enter  next    Tab  select several    Esc  back
 ```
 
-### 2. Start a job
+It shows folders and files with the ending of a media file, newest files first. Enter opens a folder, and `..` goes up; above a drive, the drives are listed. It starts in the folder that was used last; the first time in the current folder, or in the user's folder for videos if the current one has no media files.
 
-Each step replaces the one before; answers stay visible above.
+Typing searches in the names. A whole path or an address such as `https://example.com/live.m3u8` works too, and everything that is pasted or dragged in counts as one piece, with its quotes removed. Tab selects, because names can contain spaces. A file that a job is still writing is marked as such and can't be chosen. A file that FFmpeg can't read is reported here.
+
+### New job, step 2: the goal
 
 ```text
- Start a job                                                          Esc cancel
+   What do you want?
 
- Input file:  C:\Videos\holiday.mkv_
+   holiday.mkv   1 h 24 min, 1920x1080, 2 audio tracks, 6.8 GB
 
- Tab completes a file name. You can also drag a file into this window.
- An address such as https://example.com/live.m3u8 works too.
+▌  Play everywhere           TVs, browsers and phones
+   Make it smaller           usually smaller, slow; needs a newer player
+   For a phone               at most 720 lines, small file
+   Only the sound            drops the picture
+   Change the format only    very fast, no loss of quality
+   Choose myself ...         picture, quality, sound and name
+
+   Makes  C:\Videos\holiday-2.mp4
+          holiday.mp4 exists already and stays as it is.
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move    Enter  start    C  name    X  FFmpeg options    Esc  back
 ```
 
-The input is checked at once. If that fails, the reason appears and the name can be changed:
+Enter starts the job. The new file goes next to the original, or into the current folder if the input is an address or its folder can't be written. If the name is taken, by a file or by a job that hasn't finished, the service adds `-2`, `-3` and so on, in the same step in which it adds the job.
+
+`C` changes only the name; the goal stays. If a file with that name exists, the menu asks, and only Y replaces it:
 
 ```text
- Input file:  C:\Videos\notes.txt_
-              This is not a media file, or it is damaged.
+ holiday.mp4 exists already. Replace it?
+ ──────────────────────────────────────────────────────────────────────────────
+  Y  replace it    N  another name
 ```
 
-Otherwise its content helps to choose:
+Only goals that fit the input are offered. A sound file has "Play everywhere" (`.m4a`, AAC) and "Keep every detail" (`.mka`, FLAC). A film without sound has no "Only the sound". A cover picture doesn't count as a film.
+
+| Goal | File | Picture | Sound |
+| --- | --- | --- | --- |
+| Play everywhere | `.mp4` | H.264, CRF 23, 8 bits, 4:2:0 | AAC |
+| Make it smaller | `.mp4` | H.265, CRF 25, marked `hvc1` for Apple players | AAC |
+| For a phone | `-phone.mp4` | as Play everywhere, the shorter side at most 720, never enlarged | AAC |
+| Only the sound | `.m4a` | none | AAC |
+| Change the format only | `.mkv` | copied | copied |
+
+All audio tracks are kept. Subtitles are not, except with FFmpeg options. Odd picture sizes are made even, because H.264 needs that. For an HDR film, "Play everywhere" and "For a phone" say that its colours can look pale. When a job is done, its details show both sizes, because "smaller" can't be promised.
+
+"Choose myself" changes a value with Left and Right. Enter goes to the next line, and only starts the job on "Start":
 
 ```text
- Start a job                                                          Esc cancel
-
- Input file:  C:\Videos\holiday.mkv
-              1 h 24 min, 1920x1080 MPEG-2, 2 audio tracks, 6.8 GB
- Output file: C:\Videos\holiday.mp4_
-
- The ending decides the format: .mp4, .mkv or .mov, and .m4a for sound only.
- Any other format works with the choice Expert.
+▌  Picture     ◂ H.264, plays everywhere     ▸
+   Quality     ◂ Normal                      ▸
+   Sound       ◂ AAC, plays everywhere       ▸
+   File name     C:\Videos\holiday-2.mp4
+   Start
 ```
+
+Picture: H.264, H.265, copy or none. Quality: high, normal or small, which is CRF 18, 23 or 28 for H.264 and 20, 25 or 30 for H.265. Sound: AAC, Opus, copy or none. Only what fits the ending of the file is offered: `.mp4`, `.mkv`, `.mov`, and `.m4a` for sound. Other formats work with FFmpeg options.
+
+"FFmpeg options" is one line. Spaces separate the options, double quotes keep spaces together, and a backslash is an ordinary character:
 
 ```text
- Start a job                                                          Esc cancel
+   ffmpeg -i ... -c:v libx264 -crf 20 -vf scale=1280:-2 -c:a copy▏
 
- Input file:  C:\Videos\holiday.mkv
-              1 h 24 min, 1920x1080 MPEG-2, 2 audio tracks, 6.8 GB
- Output file: C:\Videos\holiday.mp4
-
- Video
- > H.264          plays everywhere
-   H.265          smaller file, slower, needs a newer player
-   Copy           no change, very fast
-   No video       only the sound
-   Expert         type FFmpeg options yourself
-
- All audio tracks are kept. Subtitles are not; use Expert for them.
+   Makes  C:\Videos\holiday-2.mp4
+   Spaces separate the options. Use full paths for other files.
 ```
+
+### Details
 
 ```text
- Quality                                    Audio
-   High           larger file               > AAC            plays everywhere
- > Normal                                     Opus           smaller, for .mkv
-   Small          smaller file                Copy           no change
-                                              No audio
+   holiday.mkv
+
+   █████████████████████████████████████▎━━━━━━━━━━━━━━━━━━━━━━   62 %
+
+   Time left  about 5 min     52:11 of 1:24:10
+   Speed      7.3 times playing speed   ▄▅▆▆▇▆▇█▇▇▆▇
+   Written    812 MB
+
+   From       C:\Videos\holiday.mkv
+   To         C:\Videos\holiday.mp4
+   Settings   H.264, normal quality; AAC
+ ──────────────────────────────────────────────────────────────────────────────
+  S  stop    Esc  back
 ```
 
-Quality is only asked for H.264 (CRF 18, 23 or 28) and H.265 (CRF 20, 25 or 30). Only choices that fit the ending of the output are offered. Each list comes alone, one after the other; they are side by side here to save space. "Expert" asks for one line instead of all lists:
+The small curve is the speed since the details were opened, calculated from the progress between two answers, because FFmpeg only gives an average. A job that failed shows what FFmpeg said:
 
 ```text
- Start a job                                                          Esc cancel
-
- Input file:  C:\Videos\holiday.mkv
-              1 h 24 min, 1920x1080 MPEG-2, 2 audio tracks, 6.8 GB
- Output file: C:\Videos\holiday.mp4
-
- FFmpeg options: -c:v libx264 -crf 20 -vf scale=1280:-2 -c:a copy_
-
- They go between the input and the output. Use full paths for other files.
+   × It failed at 14:22. FFmpeg says:
+     Error writing trailer of C:\Videos\old-tape.mp4:
+     No space left on device
+ ──────────────────────────────────────────────────────────────────────────────
+  R  run again    Esc  back
 ```
 
-Spaces separate the options. Double quotes keep spaces together: `-metadata title="My film"`. A backslash is an ordinary character, so Windows paths can be typed as they are.
-
-If the output exists, this comes right after its name:
-
-```text
- C:\Videos\holiday.mp4 already exists (1.2 GB, from 21 December 2026).
-
- > Choose another name
-   Replace it when the job starts
-```
-
-At the end:
-
-```text
- Start a job                                                          Esc cancel
-
- Input:   C:\Videos\holiday.mkv
- Output:  C:\Videos\holiday.mp4   (replaces the existing file)
- Video:   H.264, normal quality
- Audio:   AAC
-
- 2 jobs are running, so this one waits for its turn.
-
- > Start
-   Change something
-   Cancel
-```
-
-Then the main menu comes back, with the new job selected.
-
-### 3. Details of a job
-
-A job that is running:
-
-```text
- Job 7: holiday.mkv                                                     Esc back
-
- State:    running since 14:52
- Progress: [########################----------------]  62 %   about 4 min left
-           52:18 of 1:24:10, 7.3 times playing speed, 812 MB written
- Input:    C:\Videos\holiday.mkv
- Output:   C:\Videos\holiday.mp4
- Settings: H.264, normal quality; AAC
-
- > Stop this job
-   Back
-```
-
-A job that failed:
-
-```text
- Job 4: old-tape.avi                                                    Esc back
-
- State:    failed at 14:22, after 3 min
- Reason:   FFmpeg ended with an error (exit code -28). It says:
-           Error writing trailer of D:\Tapes\old-tape.mp4:
-           No space left on device
- Input:    D:\Tapes\old-tape.avi
- Output:   D:\Tapes\old-tape.mp4
- Settings: H.264, high quality; AAC
-
- > Start again with other settings
-   Back
-```
+`R` works for jobs that failed, were stopped or cancelled. It opens the goals with the same file and the old goal or options selected. The old, incomplete file stays, and the new one gets another name.
 
 The other endings:
 
 ```text
- State:    completed at 14:02, after 6 min
- State:    completed at 14:02, after 6 min, but FFmpeg reported errors:
- State:    stopped at 14:31, after 2 min. The file ends early, but plays.
- State:    aborted at 14:31. FFmpeg did not finish the file; it may not play.
- State:    cancelled at 14:31, before it started. Nothing was written.
+   ✓ done         14:02, took 6 min
+   ✓ done         14:02, took 6 min. FFmpeg reported errors:
+   ■ stopped      14:31, after 2 min. The file ends early, but plays.
+   ■ aborted      14:31. FFmpeg did not finish the file; it may not play.
+   ■ cancelled    before it started. Nothing was written.
 ```
 
-The length of some inputs is unknown, such as a live stream, and expert options can change it, such as `-t 60`. Then there is no bar and no time left:
+The length of some inputs is unknown, such as a live stream, and FFmpeg options can change it, such as `-t 60`. Then there is no percentage and no time left; the bar becomes a light that runs from side to side, beside the time done so far.
+
+### Stopping
+
+The question takes the place of the message line, so that the list stays visible:
 
 ```text
- Progress: 52:18 so far, 1.0 times playing speed, 812 MB written
+ Stop holiday.mkv at 62 %? The file stays, but ends there.
+ ──────────────────────────────────────────────────────────────────────────────
+  Y  yes    N  no, keep it
 ```
 
-### 4. Stopping
+Without a known length there is no percentage in it. For a job that waits: `Take interview.mov off the list? It hasn't started, so nothing is lost.` If the job ends while the question is open, the question goes away. Until FFmpeg has finished the file, the job shows `finishing the file ...`.
 
-One job:
+### More
 
 ```text
- Stop job 7, holiday.mkv? It is 62 % done.
- The file stays, but ends there. You can't continue it later.
+▌  Stop all jobs         running ones end early, waiting ones are cancelled
+   Stop the service      stops all jobs and forgets the list
+   Help                  all keys and commands
+   Quit                  the jobs go on
 
- > Keep it running
-   Stop it
+   Service    ● running since today, 09:14, process 18244
+   Version    Metopsis 0.1.0, FFmpeg 9.1
+   At once    2 jobs
+   Log        C:\Users\roger\.metopsis\service.log
 ```
 
-All jobs:
+Both stops ask first. After the user has stopped the service, the menu offers to start it, but doesn't do so by itself.
 
-```text
- Stop all jobs? 2 are running and 1 is waiting.
- The files of running jobs stay, but end early. Waiting jobs are cancelled.
+### When something is wrong
 
- > Keep them
-   Stop all 3
-```
-
-"Keep" is always selected first. A job that is stopping shows this in the list, until FFmpeg has finished the file:
-
-```text
- >  7  holiday.mkv          stopping    finishing the file ...
-```
-
-### 5. The service
-
-```text
- Service                                                                Esc back
-
- State:    running since 23 December, 09:14 (process 18244)
- Version:  0.1.0
- FFmpeg:   9.1-essentials_build-www.gyan.dev
- Jobs:     2 running at once at most; 2 running, 1 waiting, 4 finished
- Log:      C:\Users\roger\.metopsis\service.log
-
- > Stop the service
-   Back
-```
-
-Stopping it while jobs run:
-
-```text
- Stop the service? 2 jobs are running and 1 is waiting.
- All of them are stopped, and the list of jobs is lost.
-
- > Keep it running
-   Stop the jobs and the service
-```
-
-```text
- Stopping. FFmpeg is finishing 2 files ...
-```
-
-```text
- Service                                                                Esc back
-
- State:    not running
-
- > Start the service
-   Back
-```
-
-After the user has stopped the service, the menu doesn't start it again by itself.
-
-### 6. When something is wrong
-
-The service isn't running. The menu starts it by itself; this shows for a moment:
-
-```text
- Starting the service ...
-```
+These screens have the same look, with their keys in the last line. Where a choice stops jobs, Enter asks first and only Y does it. While the service starts, `Starting the service ...` shows for a moment.
 
 It doesn't start:
 
@@ -339,26 +264,12 @@ The service is another version, for example after an update:
    Stop the jobs and restart the service
 ```
 
-### Without cursor control
+### Other terminals
 
-This part is optional: the owner decides whether the first version has it. Without it, `metopsis` says in such a terminal that the menu can't be shown there, and lists the commands.
-
-If the terminal can't move the cursor, or with `metopsis --plain`, the same menu is a dialogue with numbers. It suits screen readers too. Nothing is redrawn; an empty line refreshes.
-
-```text
-Metopsis 0.1.0. The service is running.
-
-Jobs:
-  7  holiday.mkv    running   62 %, 4 min left
-  8  drone-4k.mp4   running   11 %, 38 min left
-  9  interview.mov  waiting   next
-
-1 Start a job   2 Details   3 Stop a job   4 Stop all   5 Service   6 Quit
-Choice (Enter refreshes): 3
-Which job? 7
-Stop job 7, holiday.mkv? It is 62 % done. (y/N): y
-Job 7 is stopping.
-```
+- The menu uses the 16 colours of the terminal's own theme, so it also fits a light one. Only the bars have more, where the terminal can show them.
+- `NO_COLOR` or `--no-color` turns the colours off, and `--calm` the movement.
+- `--ascii` uses only plain signs: `#` and `-` for bars, `*`, `+` and `x` for the states, `>` for the selection. It is the default where the encoding isn't UTF-8 and in the old Windows console, because a program can't find out which symbols a font has.
+- If it can't move the cursor, `metopsis` says so, lists the commands and ends with exit code 2. A second menu with numbers instead of arrow keys is possible, but proposed to be left out at first.
 
 If input or output isn't a terminal at all, `metopsis` alone prints the help and ends with exit code 2, so that a script never waits for a key.
 
@@ -413,7 +324,7 @@ Wait for them, or stop them too: metopsis service stop --stop-jobs
 
 | Command | What it does |
 | --- | --- |
-| `metopsis` | Opens the menu. `--plain`: without cursor control. |
+| `metopsis` | Opens the menu. `--no-color`: without colours. `--calm`: without movement. `--ascii`: with plain signs. |
 | `metopsis start <input> <output>` | Adds a job. `--video h264\|h265\|copy\|none`, `--quality high\|normal\|small`, `--audio aac\|opus\|copy\|none`, `--replace`, `--wait`. FFmpeg options after `--` take the place of the first three. Without any: H.264, normal, AAC. |
 | `metopsis list` | All jobs, in the order in which they were added. |
 | `metopsis status [number]` | The service, or one job. |
@@ -447,8 +358,10 @@ Results go to the normal output, and problems to the error output.
 
 1. **Given** no service, **When** the menu opens, **Then** the service starts and the menu shows no jobs.
 2. **Given** a running job, **When** the menu is closed and opened again, **Then** the job has gone on and is listed.
-3. **Given** a running job, **When** it is stopped and confirmed, **Then** it shows `stopping` and then `stopped`.
-4. **Given** an output that exists, **When** a job is started, **Then** it is only replaced after being asked for.
+3. **Given** a running job, **When** it is stopped and confirmed, **Then** it shows `finishing the file ...` and then `stopped`.
+4. **Given** an output that exists, **When** a job is started from a goal, **Then** the new file gets another name.
+5. **Given** a file in the current folder, **When** Enter is pressed on New job, the file and the goal, **Then** the job is added.
+6. **Given** several selected files, **When** a goal is chosen, **Then** each becomes a job with a file name of its own.
 
 ### User Story 2 - Use it from a script (Priority: P2)
 
@@ -495,10 +408,10 @@ Results go to the normal output, and problems to the error output.
 - **FR-005**: A request MUST be answered within 5 seconds or reported as failed; checking an input may take 30. If adding a job isn't answered, the message MUST say that the job may exist and to look at the list first. One client MUST NOT hold up another.
 - **FR-006**: A damaged, too long or unknown request MUST end only its own connection.
 - **FR-007**: Input and output MUST be made absolute by the client, because the service runs in the Metopsis folder. Text with `://` is an address and stays as it is.
-- **FR-008**: The output MUST NOT be the input, nor the input or output of a job that hasn't finished, also under another spelling or through a link. The service checks this in the same step in which it adds the job.
+- **FR-008**: The output MUST NOT be the input, nor the input or output of a job that hasn't finished, and an unfinished output MUST NOT be an input, also under another spelling or through a link. The service checks this in the same step in which it adds the job.
 - **FR-009**: The percentage MUST come from the length of the input. Without one, or if expert options can change the length, there is none.
-- **FR-010**: Everything that can be done in the menu MUST be possible with plain keyboard input.
-- **FR-011**: Stopping something in the menu MUST be confirmed, with the harmless answer selected first. Commands don't ask.
+- **FR-010**: The last line of the menu MUST show the keys that work at that moment. No meaning may depend on colour or movement alone.
+- **FR-011**: Stopping something in the menu MUST be confirmed, and only the key Y does it; Enter does nothing there. Commands don't ask.
 - **FR-012**: Text from outside, such as file names and FFmpeg's messages, MUST be cleaned of control characters, line breaks and characters that turn the direction of text before it is shown or logged.
 - **FR-013**: The service MUST write a log of at most 3 MB. It holds starts, ends and problems, but no options, addresses or messages of FFmpeg, because they can contain passwords.
 - **FR-014**: A service of another version MUST still be recognised, asked for its state and stopped.

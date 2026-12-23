@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metopsis menu preview</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 12px 40px; background: #1b1d23; color: #c9ccd3; font: 15px/1.5 system-ui, sans-serif; }
+  main { width: fit-content; max-width: 100%; margin: 0 auto; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 2px; color: #fff; }
+  p { margin: 0 0 12px; color: #9ba0ab; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+  nav button { font: inherit; font-size: 13px; color: #c9ccd3; background: #2a2d36; border: 1px solid #3a3e49; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  nav button:hover, nav button:focus-visible { background: #373b47; }
+  #term { background: #0c0e12; color: #d5d8de; border: 1px solid #343842; border-radius: 8px; padding: 1em; outline: none;
+    font-family: "Cascadia Mono", "Cascadia Code", Consolas, "DejaVu Sans Mono", Menlo, monospace; font-variant-ligatures: none;
+    font-size: min(16px, calc((100vw - 28px) / 51)); line-height: 1.3; white-space: pre; width: max-content; }
+  #term div { width: 80ch; height: 1.3em; overflow: hidden; }
+  #term .click { cursor: pointer; }
+  .b { font-weight: 700; } .dim { color: #7d8390; } .white { color: #fff; }
+  .cyan { color: #4fd6e8; } .green { color: #6fdc8c; } .red { color: #ff7b7b; } .yellow { color: #f2c94c; } .mag { color: #d59bff; } .blue { color: #7db4ff; }
+  .key { color: #0c0e12; background: #aeb4c0; } .sel { background: #263449; } .track { color: #343a46; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Metopsis menu preview</h1>
+  <p>Use the arrow keys, Enter, Esc and the letters shown, or click. The jobs are made up, and time runs 10 times faster.</p>
+  <div id="term" tabindex="0" role="application" aria-label="Metopsis terminal menu preview"></div>
+  <nav id="jump" aria-label="Jump to a screen"></nav>
+</main>
+<script>
+"use strict";
+const WIDTH = 80, HEIGHT = 24, SPEEDUP = 10;
+const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+const EIGHTHS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+const SPARKS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
+const RAMP = ["#3fa9f5", "#41b6ee", "#44c3e6", "#48cfdc", "#50d8cb", "#5bdcb4", "#66dd9d", "#6fdc8c"];
+
+const GOALS = [
+  ["Play everywhere", ".mp4", "TVs, browsers and phones", "H.264, normal quality; AAC"],
+  ["Make it smaller", ".mp4", "usually smaller, slow; needs a newer player", "H.265, normal quality; AAC"],
+  ["For a phone", "-phone.mp4", "at most 720 lines, small file", "H.264, 720 lines; AAC"],
+  ["Only the sound", ".m4a", "drops the picture", "no video; AAC"],
+  ["Change the format only", ".mkv", "very fast, no loss of quality", "copy; copy"],
+  ["Choose myself ...", ".mp4", "picture, quality, sound and name", ""],
+];
+const FIELDS = [
+  ["Picture", ["H.264, plays everywhere", "H.265, smaller but slower", "Copy, no change", "No picture"]],
+  ["Quality", ["Normal", "High, larger file", "Small, smaller file"]],
+  ["Sound", ["AAC, plays everywhere", "Copy, no change", "No sound"]],
+];
+const FILES = [
+  ["holiday.mkv", "6.8 GB", "today"], ["interview.mov", "2.1 GB", "today"], ["concert.mkv", "11.4 GB", "yesterday"],
+  ["birthday.mp4", "940 MB", "yesterday"], ["drone-4k.mp4", "18.2 GB", "19 Dec"], ["wedding.mov", "8.3 GB", "14 Dec"],
+  ["podcast.wav", "310 MB", "2 Dec"],
+];
+
+const HERE = "C:\\Videos\\";
+const FOLDERS = {
+  "C:\\": [["Videos\\", "folder", ""], ["Music\\", "folder", ""]],
+  "C:\\Music\\": [["concert-live.wav", "620 MB", "12 Dec"]],
+  [HERE]: FILES,
+};
+const isFolder = f => f[1] === "folder";
+let folder = HERE;
+let jobs, next, screen, at, toast, marked, filter, goalAt, choices, ownName, options, stopping, detail, service, frame = 0, clicks = [];
+
+function reset() {
+  jobs = [
+    job(3, "wedding.mov", "completed", { took: "6 min", when: "14:02" }),
+    job(4, "old-tape.avi", "failed", { why: "No space left on device", when: "14:22" }),
+    job(5, "concert.mkv", "stopped", { took: "2 min", when: "14:31" }),
+    job(6, "podcast.wav", "completed", { took: "9 s", when: "14:40" }),
+    job(7, "holiday.mkv", "running", { pct: 62, total: 5050, speed: 7.3 }),
+    job(8, "drone-4k.mp4", "running", { pct: 11, total: 2700, speed: 1.1 }),
+    job(9, "interview.mov", "waiting", { total: 1900, speed: 6.1 }),
+  ];
+  next = 10; toast = null; marked = new Set(); filter = ""; goalAt = 0; folder = HERE; choices = [0, 0, 0]; ownName = null; options = "-c:v libx264 -crf 20 -vf scale=1280:-2 -c:a copy"; stopping = null; service = true;
+  go("home"); at = 1;
+}
+function job(id, name, state, more) {
+  return { id, name, state, pct: 0, total: 1800, speed: 5, history: [], output: name.replace(/\.\w+$/, ".mp4"), settings: GOALS[0][3], ...more };
+}
+function go(name) { screen = name; at = 0; stopping = null; }
+const inState = (...states) => jobs.filter(j => states.includes(j.state));
+const active = () => inState("running", "stopping");
+const waiting = () => inState("waiting");
+const finished = () => jobs.filter(j => !["running", "stopping", "waiting"].includes(j.state)).reverse();
+
+/* ---- text: a line is a list of [text, classes, colour] ---- */
+const fit = (text, n) => text.length <= n ? text.padEnd(n) : text.slice(0, Math.ceil((n - 3) / 2)) + "..." + text.slice(text.length - Math.floor((n - 3) / 2));
+const left = j => { const s = j.total * (1 - j.pct / 100) / j.speed; return s < 60 ? Math.ceil(s) + " s left" : Math.ceil(s / 60) + " min left"; };
+const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = String(Math.floor(s / 60) % 60).padStart(2, "0"), x = String(s % 60).padStart(2, "0"); return (h ? h + ":" : "") + m + ":" + x; };
+function bar(pct, n) {
+  const eighths = Math.round(pct / 100 * n * 8), full = Math.floor(eighths / 8), part = EIGHTHS[eighths % 8], out = [];
+  for (let i = 0; i < full; i++) {
+    const shine = i === frame % (n + 12);
+    out.push(["█", "", shine ? "#b5f5f0" : RAMP[Math.floor(i / n * RAMP.length)]]);
+  }
+  if (part) out.push([part, "", RAMP[Math.min(RAMP.length - 1, Math.floor(full / n * RAMP.length))]]);
+  out.push(["━".repeat(n - full - (part ? 1 : 0)), "track"]);
+  return out;
+}
+const keys = list => list.flatMap(([k, text]) => [[" " + k + " ", "key"], [" " + text + "   ", "dim", null, k]]);
+
+/* ---- screens ---- */
+function header(right) {
+  const busy = active().length > 0 && service;
+  const title = [[" ", ""], [busy ? SPIN[frame % SPIN.length] : "◆", busy ? "cyan" : "mag"], [" Metopsis", "b white"]];
+  const width = right.reduce((n, s) => n + s[0].length, 0);
+  return [[...title, [" ".repeat(WIDTH - 12 - width - 1), ""], ...right], [[" " + "─".repeat(WIDTH - 2), "track"]]];
+}
+function counts() {
+  return [["● " + active().length + " running", "cyan"], ["   ", ""], ["○ " + waiting().length + " waiting", "yellow"], ["   ", ""], ["✓ " + inState("completed").length + " done", "green"],
+    ...(inState("failed").length ? [["   ", ""], ["× " + inState("failed").length + " failed", "red"]] : [])];
+}
+const MOST_WAITING = 5;
+/** The newest finished jobs that still fit on the screen. */
+function shownFinished() {
+  const lines = n => n ? n + 2 : 0;
+  const used = 4 + lines(active().length) + lines(Math.min(MOST_WAITING, waiting().length)) + 2 + 2;
+  const room = HEIGHT - 3 - used, list = finished();
+  if (list.length <= room && waiting().length <= MOST_WAITING) return list;
+  return list.slice(0, Math.max(0, room - 2));
+}
+const hidden = () => Math.max(0, waiting().length - MOST_WAITING) + finished().length - shownFinished().length;
+function homeItems() { return ["new", ...active(), ...waiting().slice(0, MOST_WAITING), ...shownFinished(), ...(hidden() ? ["all"] : []), "more"]; }
+function row(j) {
+  const name = [" " + String(j.id).padStart(3) + "  ", "dim"], title = [fit(j.name, 20) + "  ", "white"];
+  switch (j.state) {
+    case "running": return [name, title, ...bar(j.pct, 26), [String(Math.floor(j.pct)).padStart(4) + " %", "b white"], ["  " + left(j), "dim"]];
+    case "stopping": return [name, title, [SPIN[frame % SPIN.length] + " finishing the file ...", "yellow"]];
+    case "waiting": return [name, title, ["○ waiting", "yellow"], [waiting()[0] === j ? "    next" : "", "dim"]];
+    case "completed": return [name, title, ["✓ done", "green"], ["       " + j.when + ", took " + j.took, "dim"]];
+    case "failed": return [name, title, ["× failed", "red"], ["     " + fit(j.why, 30), "dim"]];
+    case "stopped": return [name, title, ["■ stopped", "mag"], ["    " + j.when + ", after " + j.took, "dim"]];
+    default: return [name, title, ["■ cancelled", "mag"], ["  before it started", "dim"]];
+  }
+}
+function question(j) {
+  return [[j.state === "waiting" ? " Take " + j.name + " off the list? It hasn't started, so nothing is lost." : " Stop " + j.name + " at " + Math.floor(j.pct) + " %? The file stays, but ends there.", "yellow"]];
+}
+function home() {
+  const items = homeItems(), out = header(counts()); at = Math.min(at, items.length - 1);
+  const add = (item, line) => out.push(pick(line, items.indexOf(item)));
+  out.push([]);
+  add("new", [["   ", ""], ["+ New job", "b green"]]);
+  if (jobs.length === 0) {
+    out.push([], [["   Nothing to do yet. ", "white"], ["Press Enter and pick a film or a sound file.", "dim"]], []);
+  }
+  const group = (title, list) => { if (list.length) { out.push([], [["   " + title, "b blue"]]); list.forEach(j => add(j, row(j))); } };
+  group("NOW", active()); group("NEXT", waiting().slice(0, MOST_WAITING));
+  group("FINISHED", shownFinished());
+  if (hidden()) out.push([]), add("all", [["   ", ""], ["All jobs", ""], ["   " + hidden() + " more than shown here", "dim"]]);
+  out.push([]); add("more", [["   ", ""], ["More ...", ""]]);
+  const j = items[at], hints = [["↑↓", "move"]];
+  if (stopping) return foot(out, question(stopping), [["Y", "yes"], ["N", "no, keep it"]]);
+  if (typeof j === "object") { hints.push(["Enter", "details"]); if (["running", "waiting"].includes(j.state)) hints.push(["S", "stop"]); if (["failed", "stopped", "cancelled"].includes(j.state)) hints.push(["R", "run again"]); }
+  else hints.push(["Enter", "open"]);
+  hints.push(["N", "new job"], ["Q", "quit"]);
+  return foot(out, toast ? toast.line : [[" You can quit at any time: the jobs go on.", "dim"]], hints);
+}
+function files() {
+  const up = folder === "C:\\" ? [] : [["..\\", "folder", "one folder up"]];
+  return [...(filter ? [] : up), ...FOLDERS[folder].filter(f => f[0].toLowerCase().includes(filter.toLowerCase()))];
+}
+function openFolder(name) {
+  folder = name === "..\\" ? "C:\\" : folder + name; filter = "";
+  at = files().findIndex(f => !isFolder(f)); if (at < 0) at = Math.min(1, files().length - 1);
+}
+function toFiles() { go("browse"); openFolder(folder === "C:\\" ? "Videos\\" : ""); }
+function browse() {
+  const list = files(), out = header([["Step 1 of 2", "dim"]]); at = Math.max(0, Math.min(at, list.length - 1));
+  out.push([], [["   Which file?", "b white"], ["   Pick one, type to search, or drag a file into this window.", "dim"]], []);
+  out.push([["   " + folder, "blue"], [filter.slice(-60), "b white"], [frame % 8 < 5 ? "▏" : " ", "cyan"]], []);
+  list.forEach((f, i) => out.push(pick([["   ", ""], [marked.has(f[0]) ? "✓ " : "  ", "green"], [fit(f[0], 34), isFolder(f) ? "blue" : "white"], [f[1].padStart(10), ""], ["    " + f[2], "dim"]], i)));
+  if (!list.length) out.push([["     No media file here has \"" + filter.slice(-30) + "\" in its name.", "yellow"]]);
+  return foot(out, marked.size ? [[" " + marked.size + " files selected. Each becomes a job.", "green"]] : [], [["↑↓", "move"], ["Enter", files()[at] && isFolder(files()[at]) ? "open" : "next"], ["Tab", "select several"], ["Esc", "back"]]);
+}
+function chosen() { return marked.size ? [...marked] : [detail]; }
+const isSound = name => /\.(wav|mp3|flac|m4a)$/.test(name);
+const SOUND_GOALS = [["Play everywhere", ".m4a", "phones, browsers and players", "no picture; AAC"], ["Keep every detail", ".mka", "FLAC, larger file", "no picture; FLAC"], GOALS[5]];
+function goals() { return chosen().every(isSound) ? SOUND_GOALS : GOALS; }
+function target(input = chosen()[0]) {
+  if (ownName !== null) return { name: ownName, taken: null };
+  const ending = goals()[Math.min(goalAt, goals().length - 1)][1], wanted = input.replace(/\.\w+$/, "") + ending;
+  let name = wanted;
+  for (let n = 2; name === input || exists(name); n++) name = wanted.replace(/(\.\w+)$/, "-" + n + "$1");
+  return { name, taken: name === wanted ? null : wanted };
+}
+function goal() {
+  const out = header([["Step 2 of 2", "dim"]]), many = chosen().length > 1; goalAt = at;
+  out.push([], [["   What do you want?", "b white"]], []);
+  out.push([["   " + (many ? chosen().length + " files" : chosen()[0]), "cyan"], [many ? "" : isSound(chosen()[0]) ? "   58 min, stereo, 310 MB" : "   1 h 24 min, 1920x1080, 2 audio tracks, 6.8 GB", "dim"]], []);
+  goals().forEach((g, i) => out.push(pick([["   ", ""], [fit(g[0], 26), i === at ? "b white" : ""], [g[2], "dim"]], i)));
+  const t = target();
+  out.push([], [["   Makes  ", "dim"], [many ? "one file next to each original" : "C:\\Videos\\" + t.name, "green"]]);
+  out.push([[t.taken && !many ? "          " + t.taken + " exists already and stays as it is." : "", "dim"]]);
+  return foot(out, [], [["↑↓", "move"], ["Enter", goals()[at][3] ? "start" : "next"], ...(many ? [] : [["C", "name"]]), ["X", "FFmpeg options"], ["Esc", "back"]]);
+}
+function choose() {
+  const out = header([["Your own settings", "dim"]]);
+  out.push([], [["   " + (chosen().length > 1 ? chosen().length + " files" : chosen()[0]), "cyan"]], []);
+  FIELDS.forEach(([name, values], i) => out.push(pick([["   " + name.padEnd(12), ""], ["◂ ", at === i ? "cyan" : "track"], [values[choices[i]].padEnd(28), "white"], ["▸", at === i ? "cyan" : "track"]], i), []));
+  out.push(pick([["   " + "File name".padEnd(12) + "  ", ""], [chosen().length > 1 ? "one file next to each original" : "C:\\Videos\\" + target().name.slice(-50), "white"], [at === 3 && frame % 8 < 5 ? "▏" : " ", "cyan"]], 3), []);
+  out.push(pick([["   ", ""], ["Start", "b green"]], 4));
+  if (stopping) return foot(out, [[" " + ownName.slice(-40) + " exists already. Replace it?", "yellow"]], [["Y", "replace it"], ["N", "another name"]]);
+  return foot(out, [], [["↑↓", "move"], ["←→", "change"], ["Enter", at === 4 ? "start" : "next"], ["Esc", "back"]]);
+}
+const exists = name => FILES.some(f => f[0] === name) || jobs.some(j => j.output === name);
+function rename() {
+  const out = header([["The name of the new file", "dim"]]);
+  out.push([], [["   " + chosen()[0], "cyan"], ["   " + goals()[goalAt][0], "dim"]], [], [["   C:\\Videos\\", "blue"], [ownName.slice(-50), "b white"], [frame % 8 < 5 ? "▏" : " ", "cyan"]], []);
+  if (stopping) return foot(out, [[" " + ownName.slice(-40) + " exists already. Replace it?", "yellow"]], [["Y", "replace it"], ["N", "another name"]]);
+  return foot(out, [], [["Enter", "start"], ["Esc", "back"]]);
+}
+function all() {
+  const out = header(counts()), list = [...jobs].reverse(), rows = HEIGHT - 9, top = Math.max(0, Math.min(at - Math.floor(rows / 2), list.length - rows));
+  out.push([], [["   All jobs, newest first", "b blue"]], []);
+  list.slice(top, top + rows).forEach((j, i) => out.push(pick(row(j), top + i)));
+  return foot(out, [], [["↑↓", "move"], ["Enter", "details"], ["Esc", "back"]]);
+}
+function expert() {
+  const out = header([["FFmpeg options", "dim"]]);
+  out.push([], [["   " + chosen()[0], "cyan"]], [], [["   ffmpeg -i ... ", "dim"], [options.slice(-58), "b white"], [frame % 8 < 5 ? "▏" : " ", "cyan"]], []);
+  out.push([["   Makes  ", "dim"], ["C:\\Videos\\" + target().name, "green"]], [], [["   Spaces separate the options. Use full paths for other files.", "dim"]]);
+  return foot(out, [], [["Enter", "start"], ["Esc", "back"]]);
+}
+function details() {
+  const j = jobs.find(x => x.id === detail), out = header([["Job " + j.id, "dim"]]);
+  out.push([], [["   " + j.name, "b white"]], []);
+  if (j.state === "running") {
+    out.push([["   ", ""], ...bar(j.pct, 60), [String(Math.floor(j.pct)).padStart(5) + " %", "b white"]], []);
+    out.push([["   Time left  ", "dim"], ["about " + left(j).replace(" left", ""), "white"], ["     " + clock(j.total * j.pct / 100) + " of " + clock(j.total), "dim"]]);
+    out.push([["   Speed      ", "dim"], [j.speed.toFixed(1) + " times playing speed   ", "white"], [j.history.map(v => SPARKS[v]).join(""), "cyan"]], [["   Written    ", "dim"], [Math.round(j.pct * 13.1) + " MB", "white"]]);
+  } else if (j.state === "failed") {
+    out.push([["   × It failed at " + j.when + ". FFmpeg says:", "red"]], [["     Error writing trailer of C:\\Videos\\" + j.output + ":", "white"]], [["     " + j.why, "white"]]);
+  } else {
+    out.push(row(j).slice(2).reduce((l, s) => [...l, s], [["   ", ""]]));
+  }
+  out.push([], [["   From       ", "dim"], ["C:\\Videos\\" + j.name, ""]], [["   To         ", "dim"], ["C:\\Videos\\" + j.output, ""]], [["   Settings   ", "dim"], [j.settings, ""]]);
+  const hints = [["Esc", "back"]];
+  if (stopping) return foot(out, question(j), [["Y", "yes"], ["N", "no, keep it"]]);
+  if (["running", "waiting"].includes(j.state)) hints.unshift(["S", "stop"]);
+  if (["failed", "stopped", "cancelled"].includes(j.state)) hints.unshift(["R", "run again"]);
+  return foot(out, [], hints);
+}
+const MORE = [["Stop all jobs", "running ones end early, waiting ones are cancelled"], ["Stop the service", "stops all jobs and forgets the list"], ["Help", "all keys and commands"], ["Quit", "the jobs go on"]];
+function more() {
+  const out = header([["More", "dim"]]);
+  out.push([]);
+  MORE.forEach((m, i) => out.push(pick([["   ", ""], [fit(m[0], 22), i === at ? "b white" : ""], [m[1], "dim"]], i)));
+  out.push([], [["   Service    ", "dim"], ["● running", "green"], [" since today, 09:14, process 18244", "dim"]], [["   Version    ", "dim"], ["Metopsis 0.1.0, FFmpeg 9.1", ""]], [["   At once    ", "dim"], ["2 jobs", ""]], [["   Log        ", "dim"], ["C:\\Users\\roger\\.metopsis\\service.log", ""]]);
+  if (stopping) return foot(out, [[" " + (stopping === "all" ? "Stop all " + (active().length + waiting().length) + " jobs?" : "Stop the service and all its jobs?"), "yellow"]], [["Y", "stop"], ["N", "keep"]]);
+  return foot(out, [], [["↑↓", "move"], ["Enter", "choose"], ["Esc", "back"]]);
+}
+function help() {
+  const out = header([["Help", "dim"]]);
+  out.push([]);
+  [["Enter", "open, choose or start"], ["Esc", "one step back"], ["N", "new job"], ["S", "stop the selected job"], ["R", "run a job again"], ["Q", "close the menu; the jobs go on"]].forEach(([k, t]) => out.push([["   ", ""], [k.padEnd(8), "b cyan"], [t, ""]]));
+  out.push([], [["   Without the menu, for scripts", "b white"]]);
+  ["metopsis start holiday.mkv holiday.mp4", "metopsis list", "metopsis stop 7"].forEach(c => out.push([["   " + c, "green"]]));
+  return foot(out, [], [["Esc", "back"]]);
+}
+function stopped() {
+  const out = header([["○ service stopped", "yellow"]]);
+  out.push([], [["   The service isn't running, so there are no jobs.", "white"]], [], pick([["   ", ""], ["Start the service", "b green"]], 0), pick([["   ", ""], ["Quit", ""]], 1));
+  return foot(out, [], [["↑↓", "move"], ["Enter", "choose"]]);
+}
+function bye() { return [[], [["   See you. ", "white"], [active().length + " jobs go on in the background.", "dim"]], [], [["   C:\\Videos> ", "dim"], [frame % 8 < 5 ? "█" : " ", ""]], [], [["   (Press any key or click to open the menu again.)", "dim"]]]; }
+
+const SCREENS = { home, browse, goal, choose, rename, all, expert, details, more, help, stopped, bye };
+function pick(line, index) { line.index = index; return line; }
+function foot(out, message, hints) {
+  while (out.length < HEIGHT - 3) out.push([]);
+  if (out.length > HEIGHT - 3) out.length = HEIGHT - 3;
+  return [...out, message, [[" " + "─".repeat(WIDTH - 2), "track"]], [[" ", ""], ...keys(hints)]];
+}
+
+/* ---- drawing ---- */
+const term = document.getElementById("term");
+function draw() {
+  const lines = SCREENS[screen]();
+  while (lines.length < HEIGHT) lines.push([]);
+  term.replaceChildren(...lines.map(line => {
+    const div = document.createElement("div");
+    const selected = line.index === at;
+    let used = 0;
+    const parts = selected ? [["▌", "cyan"], ...line.map((s, i) => i ? s : [s[0].slice(1), s[1], s[2]])] : line;
+    for (const [text, cls, colour, key] of parts) {
+      const span = document.createElement("span");
+      span.textContent = text; span.className = cls || ""; if (colour) span.style.color = colour;
+      if (key) { span.classList.add("click"); span.onclick = e => { e.stopPropagation(); press(key); }; }
+      used += text.length; div.append(span);
+    }
+    if (used > WIDTH) { console.error("too wide", used, screen, line.map(s => s[0]).join("")); }
+    if (line.index !== undefined) { div.classList.add("click"); div.onclick = () => { if (at === line.index) press("Enter"); else { at = line.index; draw(); } }; }
+    if (selected) { div.classList.add("sel"); }
+    return div;
+  }));
+}
+
+/* ---- keys ---- */
+function say(line) { toast = { line, until: frame + 40 }; }
+function stopNow(j) {
+  if (j.state === "waiting") j.state = "cancelled";
+  if (j.state === "running") { j.state = "stopping"; j.when = "15:01"; j.took = "8 min"; j.ends = frame + 20; }
+}
+let ownSettings = null;
+/** Starts at once, or asks first if the typed name belongs to a file. */
+function startOrAsk(settings) { ownSettings = settings; if (ownName !== null && exists(ownName)) stopping = "replace"; else startJobs(settings); }
+function startJobs(settings) {
+  const ids = chosen().map(name => { const j = job(next++, name, "waiting", { output: target(name).name, settings, total: 1500 + 400 * (next % 4), speed: 3 + next % 5 }); jobs.push(j); return j; });
+  marked.clear(); filter = ""; ownName = null; schedule(); go("home"); at = homeItems().indexOf(ids[0]);
+  say([[" ✓ ", "green"], [ids.length > 1 ? ids.length + " jobs added." : ids[0].name + (ids[0].state === "running" ? " has started." : " waits for its turn."), "white"]]);
+}
+function schedule() { while (active().length < 2 && waiting().length) waiting()[0].state = "running"; }
+function again(j) { detail = j.name; marked.clear(); go("goal"); }
+function count() {
+  switch (screen) {
+    case "home": return homeItems().length;
+    case "browse": return files().length;
+    case "goal": return goals().length;
+    case "all": return jobs.length;
+    case "choose": return FIELDS.length + 2;
+    case "more": return MORE.length;
+    case "stopped": return 2;
+    default: return 1;
+  }
+}
+function press(key) {
+  const typing = screen === "expert" || screen === "rename" || screen === "choose" || screen === "browse";
+  const k = key.length === 1 && !typing ? key.toLowerCase() : key;
+  if (screen === "bye") { go("home"); return draw(); }
+  if (stopping && typeof stopping === "object" && !["running", "waiting"].includes(stopping.state)) stopping = null;
+  if (stopping) {
+    if (k.toLowerCase() === "y") {
+      if (stopping === "replace") { stopping = null; startJobs(ownSettings); return draw(); }
+      if (stopping === "service") { jobs = []; service = false; go("stopped"); }
+      else if (stopping === "all") { [...waiting(), ...active()].forEach(stopNow); go("home"); }
+      else { stopNow(stopping); stopping = null; }
+    } else if (k.toLowerCase() === "n" || k === "Escape") stopping = null;
+    return draw();
+  }
+  if (k === "ArrowDown") at = (at + 1) % Math.max(1, count());
+  else if (k === "ArrowUp") at = (at + count() - 1) % Math.max(1, count());
+  else ({ home: homeKey, browse: browseKey, goal: goalKey, choose: chooseKey, expert: expertKey, rename: renameKey, all: allKey, details: detailsKey, more: moreKey, help: backKey, stopped: stoppedKey })[screen](k);
+  draw();
+}
+function homeKey(k) {
+  const item = homeItems()[at], isJob = typeof item === "object";
+  if (k === "n" || (k === "Enter" && item === "new")) { marked.clear(); filter = ""; toFiles(); }
+  else if (k === "Enter" && item === "all") go("all");
+  else if (k === "Enter" && item === "more") go("more");
+  else if (k === "Enter" && isJob) { detail = item.id; go("details"); }
+  else if (k === "s" && isJob && ["running", "waiting"].includes(item.state)) stopping = item;
+  else if (k === "r" && isJob && ["failed", "stopped", "cancelled"].includes(item.state)) again(item);
+  else if (k === "q") go("bye");
+}
+function browseKey(k) {
+  const file = files()[at];
+  if (k === "Escape") go("home");
+  else if (k === "Enter" && file && isFolder(file)) openFolder(file[0]);
+  else if (k === "Enter" && file) { detail = file[0]; go("goal"); }
+  else if (k === "Tab" && file && !isFolder(file)) { marked.has(file[0]) ? marked.delete(file[0]) : marked.add(file[0]); at = Math.min(at + 1, files().length - 1); }
+  else if (k === "Backspace") filter = filter.slice(0, -1);
+  else if (k.length === 1) { filter += k; at = 0; }
+}
+function goalKey(k) {
+  ownName = null;
+  if (k === "Escape") toFiles();
+  else if (k === "Enter" && goals()[at][3]) startJobs(goals()[at][3]);
+  else if (k === "Enter") go("choose");
+  else if (k === "c" && chosen().length === 1) { const n = target().name; go("rename"); ownName = n; }
+  else if (k === "x") go("expert");
+}
+function chooseKey(k) {
+  const step = k === "ArrowRight" ? 1 : k === "ArrowLeft" ? -1 : 0;
+  if (k === "Escape") go("goal");
+  else if (k === "Enter" && at < 4) at++;
+  else if (k === "Enter") startOrAsk(FIELDS.map((f, i) => f[1][choices[i]].split(",")[0]).join("; "));
+  else if (step && at < FIELDS.length) { const n = FIELDS[at][1].length; choices[at] = (choices[at] + step + n) % n; }
+  else if (chosen().length > 1) return;
+  else if (at === 3 && k === "Backspace") ownName = target().name.slice(0, -1);
+  else if (at === 3 && k.length === 1) ownName = target().name + k;
+}
+function renameKey(k) {
+  if (k === "Escape") { ownName = null; go("goal"); at = goalAt; }
+  else if (k === "Enter" && ownName.trim()) startOrAsk(goals()[goalAt][3]);
+  else if (k === "Backspace") ownName = ownName.slice(0, -1);
+  else if (k.length === 1) ownName += k;
+}
+function allKey(k) {
+  if (k === "Escape") go("home");
+  else if (k === "Enter" && jobs.length) { detail = [...jobs].reverse()[at].id; go("details"); }
+}
+function expertKey(k) {
+  if (k === "Escape") go("goal");
+  else if (k === "Enter" && options.trim()) startJobs("FFmpeg options");
+  else if (k === "Backspace") options = options.slice(0, -1);
+  else if (k.length === 1) options += k;
+}
+function detailsKey(k) {
+  const j = jobs.find(x => x.id === detail);
+  if (k === "Escape") { const id = detail; go("home"); at = Math.max(0, homeItems().findIndex(x => x.id === id)); }
+  else if (k === "s" && ["running", "waiting"].includes(j.state)) stopping = j;
+  else if (k === "r" && ["failed", "stopped", "cancelled"].includes(j.state)) again(j);
+}
+function moreKey(k) {
+  if (k === "Escape") go("home");
+  else if (k === "Enter") [() => stopping = "all", () => stopping = "service", () => go("help"), () => go("bye")][at]();
+}
+function backKey(k) { if (k === "Escape" || k === "Enter") go("more"); }
+function stoppedKey(k) { if (k === "Enter") { service = true; go(at === 0 ? "home" : "bye"); } }
+
+/* ---- time ---- */
+function tick() {
+  frame++;
+  const selected = screen === "home" ? homeItems()[at] : null;
+  for (const j of active()) {
+    if (j.state === "stopping") { if (frame >= j.ends) { j.state = "stopped"; } continue; }
+    j.pct += 100 * j.speed * SPEEDUP / 8 / j.total;
+    if (frame % 4 === 0) { j.speed = Math.max(0.6, j.speed * (0.96 + Math.random() * 0.08)); j.history = [...j.history, Math.min(7, Math.floor(Math.random() * 3 + 4))].slice(-24); }
+    if (j.pct >= 100) { j.state = "completed"; j.when = "15:01"; j.took = "11 min"; say([[" ✓ ", "green"], [j.name + " is done.", "b white"], ["  " + j.output, "dim"]]); }
+  }
+  schedule();
+  if (selected) { const i = homeItems().indexOf(selected); if (i >= 0) at = i; }
+  if (stopping && typeof stopping === "object" && !["running", "waiting"].includes(stopping.state)) stopping = null;
+  if (toast && frame > toast.until) toast = null;
+}
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || (e.key === "Tab" && screen !== "browse") || e.key === "Shift" || e.target.closest("nav")) return;
+  e.preventDefault(); press(e.key);
+});
+const JUMPS = {
+  "Main menu": () => reset(), "First time": () => { reset(); jobs = []; at = 0; }, "Pick a file": () => { reset(); toFiles(); },
+  "Pick a goal": () => { reset(); detail = "holiday.mkv"; go("goal"); }, "Own settings": () => { reset(); detail = "holiday.mkv"; goalAt = 5; go("choose"); },
+  "FFmpeg options": () => { reset(); detail = "holiday.mkv"; go("expert"); },
+  "Change the name": () => { reset(); detail = "holiday.mkv"; go("rename"); ownName = "holiday.mp4"; ownSettings = GOALS[0][3]; stopping = "replace"; },
+  "A sound file": () => { reset(); detail = "podcast.wav"; go("goal"); },
+  "Details": () => { reset(); detail = 7; jobs[4].history = [3, 4, 5, 5, 6, 5, 6, 7, 6, 6, 5, 6]; go("details"); }, "A failed job": () => { reset(); detail = 4; go("details"); },
+  "Many jobs": () => { reset(); for (let i = 0; i < 9; i++) jobs.push(job(next++, "episode-" + (i + 1) + ".mkv", "waiting", {})); },
+  "Stop a job": () => { reset(); stopping = jobs[4]; }, "More": () => { reset(); go("more"); },
+};
+for (const [name, open] of Object.entries(JUMPS)) {
+  const button = document.createElement("button"); button.textContent = name;
+  button.onclick = () => { open(); draw(); term.focus(); }; document.getElementById("jump").append(button);
+}
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const wanted = decodeURIComponent(location.hash.slice(1));
+reset(); (JUMPS[wanted] || (() => {}))(); frame = 7; draw();
+setInterval(() => { tick(); draw(); }, calm ? 1000 : 125);
+</script>
+</body>
+</html>

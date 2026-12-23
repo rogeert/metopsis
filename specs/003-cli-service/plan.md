@@ -40,8 +40,8 @@ The reviewer ruled on these on 2026-12-23. The owner can overrule each one.
 1. **Unix domain socket**, not TCP on 127.0.0.1 with a secret. The system itself decides who may connect, and there is no port or secret to leak. Before anything is built on it, a second Windows account must have tried to connect.
 2. **`.metopsis` in the home folder on every system**, or the folder in `METOPSIS_HOME`. The usual places differ, and `XDG_RUNTIME_DIR` is missing in cron and some SSH sessions, which would give two services. The variable helps with homes on a network and paths over 100 characters.
 3. **Java's `DataOutputStream` with our own records**, not JSON. There are few messages, and it needs no library. Text is sent as a length and UTF-8, because `writeUTF` fails above 65,535 bytes.
-4. **The menu asks once a second.** That costs 0.3 ms; pushing changes would only add state.
-5. **The client sends typed choices, and the service builds the command.** Either codecs or expert options, as a sealed type. Expert jobs go through `FFmpegCommand.raw`, which also rejects options that Metopsis sets itself.
+4. **The menu asks once a second.** That costs 0.3 ms; pushing changes would only add state. Between two answers the menu draws 8 times a second, with the bars moving on from the last answer towards the newest one.
+5. **The client sends typed choices, and the service builds the command.** Either codecs or expert options, as a sealed type. The codecs come with an optional limit for the picture size. Expert jobs go through `FFmpegCommand.raw`, which also rejects options that Metopsis sets itself.
 6. **The service reads the input's length**, in a request of its own that may take 30 seconds. A client may not find FFmpeg although the service was told where it is.
 7. **Full paths in expert options.** A working folder in core isn't worth it for this one case.
 8. **`service stop` refuses while jobs aren't finished**, unless `--stop-jobs` is given. Checking and closing are one step, so that no job slips in between.
