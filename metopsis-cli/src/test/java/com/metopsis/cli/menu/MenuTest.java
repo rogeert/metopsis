@@ -1,0 +1,449 @@
+package com.metopsis.cli.menu;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.metopsis.cli.FakeService;
+import com.metopsis.cli.client.Problem;
+import com.metopsis.cli.client.ServiceException;
+import com.metopsis.cli.protocol.IfTaken;
+import com.metopsis.cli.protocol.MediaSummary;
+import com.metopsis.cli.protocol.NewJob;
+import com.metopsis.cli.protocol.Picture;
+import com.metopsis.cli.protocol.PictureSize;
+import com.metopsis.cli.protocol.Quality;
+import com.metopsis.cli.protocol.Refusal;
+import com.metopsis.cli.protocol.Request;
+import com.metopsis.cli.protocol.Settings;
+import com.metopsis.cli.protocol.Sound;
+import com.metopsis.engine.JobState;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.Random;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class MenuTest {
+
+    private static final Key ENTER = Key.Special.ENTER;
+    private static final Key ESCAPE = Key.Special.ESCAPE;
+    private static final Key UP = Key.Special.UP;
+    private static final Key DOWN = Key.Special.DOWN;
+    private static final Key TAB = Key.Special.TAB;
+
+    @TempDir
+    private Path folder;
+
+    private Path film;
+    private MenuDriver driver;
+    private FakeService service;
+
+    @BeforeEach
+    void openMenu() throws IOException {
+        Path home = Files.createDirectory(folder.resolve("home"));
+        Path films = Files.createDirectory(folder.resolve("films"));
+        film = Files.writeString(films.resolve("holiday.mkv"), "");
+        Files.writeString(films.resolve("concert.mkv"), "");
+        Files.writeString(films.resolve("notes.txt"), "");
+        driver = new MenuDriver(home);
+        service = driver.service;
+    }
+
+    private MenuDriver openFilms() {
+        driver.start().type("n").press(new Key.Pasted(film.getParent().toString()));
+        return driver;
+    }
+
+    private List<NewJob> added() {
+        return service.requests(Request.Submit.class).stream().map(Request.Submit::job).toList();
+    }
+
+    private String output(String name) {
+        return film.resolveSibling(name).toString();
+    }
+
+    @Test
+    void addsAJobWithThreeKeysAndASearch() {
+        openFilms().type("hol").press(ENTER, ENTER);
+
+        assertThat(added()).containsExactly(new NewJob(
+                film.toString(), output("holiday.mp4"), IfTaken.NUMBER, Goal.EVERYWHERE.settings(),
+                service.media.length()));
+        assertThat(driver.screen()).contains("holiday.mkv", "New job");
+    }
+
+    @Test
+    void showsMediaFilesOnlyAndFindsThem() {
+        assertThat(openFilms().screen()).contains("holiday.mkv", "concert.mkv").doesNotContain("notes.txt");
+        assertThat(driver.type("CON").screen()).contains("concert.mkv").doesNotContain("holiday.mkv");
+        assertThat(driver.type("xyz").screen()).contains("Nothing here has \"CONxyz\" in its name.");
+        assertThat(driver.press(ESCAPE).screen()).contains("holiday.mkv");
+        assertThat(driver.press(ESCAPE).screen()).contains("+ New job");
+    }
+
+    @Test
+    void addsOneJobForEachSelectedFile() {
+        openFilms().press(TAB, TAB);
+        assertThat(driver.screen()).contains("2 files selected");
+
+        driver.press(ENTER, DOWN, DOWN, DOWN, ENTER);
+
+        assertThat(added()).extracting(NewJob::output)
+                .containsExactlyInAnyOrder(output("holiday.m4a"), output("concert.m4a"));
+    }
+
+    @Test
+    void takesAFileThatIsDraggedIn() {
+        driver.start().type("n").press(new Key.Pasted('"' + film.toString() + '"'));
+
+        assertThat(driver.screen()).contains("What do you want?", "holiday.mkv");
+    }
+
+    @Test
+    void keepsTextThatIsPastedInParts() {
+        openFilms();
+        driver.holdAnswers = true;
+        driver.press(new Key.Pasted("https://example.com/"), new Key.Pasted("live/film")).type(".m3u8");
+        driver.holdAnswers = false;
+        assertThat(driver.pass().screen()).contains("https://example.com/live/film.m3u8");
+    }
+
+    @Test
+    void findsAPathThatIsPastedInParts() {
+        openFilms();
+        driver.holdAnswers = true;
+        String path = film.toString();
+        driver.press(new Key.Pasted(path.substring(0, 6)), new Key.Pasted(path.substring(6)));
+        driver.holdAnswers = false;
+        assertThat(driver.pass().screen()).contains("What do you want?", "holiday.mkv");
+    }
+
+    @Test
+    void leavesOutFoldersAmongDraggedFiles() {
+        openFilms().press(new Key.Pasted('"' + folder.toString() + "\" \"" + film + '"'));
+        assertThat(driver.screen()).contains("Folders can't be selected together with files.");
+        assertThat(driver.pass(Duration.ofSeconds(6)).screen()).contains("1 file selected");
+    }
+
+    @Test
+    void runsAJobWithoutEndingAgainWithTheUsualOne() {
+        service.output = "/films/result";
+        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.start().press(DOWN).type("r").press(DOWN, DOWN, DOWN, DOWN, DOWN, DOWN);
+
+        assertThat(driver.screen()).doesNotContain("holidayresult");
+        assertThat(Before.of(service.settings, service.output).ending()).isEmpty();
+    }
+
+    @Test
+    void aSlowDiskIsNotTakenForAServiceThatHangs() {
+        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.start().press(DOWN);
+        service.lateDetails = Optional.of(new ServiceException(Problem.TOO_SLOW, "This takes very long."));
+
+        assertThat(driver.type("r").screen()).contains("This takes very long.", "holiday.mkv");
+        assertThat(driver.pass().screen()).contains("holiday.mkv");
+    }
+
+    @Test
+    void aServiceThatHangsWhileItEndsIsReported() {
+        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        service.isSlowToEnd = true;
+        driver.start().press(UP, ENTER, DOWN, ENTER).type("y");
+        service.problem = Optional.of(new ServiceException(
+                Problem.NO_ANSWER, "The service doesn't answer.", service.service(), null));
+
+        assertThat(driver.pass(Duration.ofSeconds(30)).screen()).contains("Stopping the job");
+        assertThat(driver.pass(Duration.ofSeconds(11)).screen()).contains("doesn't answer", "process 4711");
+    }
+
+    @Test
+    void findsDraggedFilesInText() throws IOException {
+        Path space = Files.writeString(folder.resolve("a b.mkv"), "");
+
+        assertThat(DraggedText.filesIn(space.toString())).containsExactly(space);
+        assertThat(DraggedText.filesIn("\"" + space + "\" " + film)).containsExactly(space, film);
+        assertThat(DraggedText.filesIn(film + " nothing")).isEmpty();
+        assertThat(DraggedText.filesIn("holiday.mkv")).isEmpty();
+    }
+
+    @Test
+    void understandsHowTerminalsWriteNames() {
+        assertThat(DraggedText.split("/a/my\\ film.mkv '/b/it'\\''s.mkv' \"/c d\"", true))
+                .containsExactly("/a/my film.mkv", "/b/it's.mkv", "/c d");
+        assertThat(DraggedText.split("C:\\a.mkv \"C:\\b c.mkv\" C:\\Bob's.mkv", false))
+                .containsExactly("C:\\a.mkv", "C:\\b c.mkv", "C:\\Bob's.mkv");
+    }
+
+    @Test
+    void refusesAFileWithoutPictureAndSound() {
+        service.media = new MediaSummary(Optional.empty(), Optional.empty(), 0, Optional.empty());
+
+        assertThat(openFilms().type("hol").press(ENTER).screen())
+                .contains("Which file?", "holiday.mkv: It has neither a picture nor sound.");
+    }
+
+    @Test
+    void offersOnlyWhatFitsTheFile() {
+        service.media = new MediaSummary(Optional.empty(), Optional.empty(), 1, Optional.empty());
+
+        openFilms().press(ENTER);
+
+        assertThat(driver.screen()).doesNotContain("For a phone", "Make it smaller").contains("sound");
+    }
+
+    @Test
+    void ownSettingsKeepSoundAndNameInStep() {
+        openFilms().type("hol").press(ENTER, UP, ENTER);
+        assertThat(driver.screen()).contains("H.264", "holiday-2.mp4");
+
+        driver.press(Key.Special.LEFT);
+        assertThat(driver.screen()).contains("No picture", "holiday-2.m4a", "only for H.264");
+        driver.press(DOWN, DOWN, DOWN, DOWN, ENTER);
+
+        assertThat(added()).singleElement().satisfies(job -> {
+            assertThat(job.output()).isEqualTo(output("holiday.m4a"));
+            assertThat(job.settings()).isInstanceOfSatisfying(Settings.Codecs.class, codecs -> {
+                assertThat(codecs.picture()).isEqualTo(Picture.NONE);
+                assertThat(codecs.sound()).isEqualTo(Sound.AAC);
+            });
+        });
+    }
+
+    @Test
+    void asksBeforeItReplacesAFile() {
+        openFilms().type("hol").press(ENTER).type("c");
+        service.refusal = Optional.of(Refusal.OUTPUT_EXISTS);
+        driver.press(ENTER);
+        assertThat(driver.screen()).contains("exists already. Replace it?");
+
+        driver.type("n");
+        assertThat(added()).extracting(NewJob::ifTaken).containsExactly(IfTaken.REFUSE);
+        service.refusal = Optional.of(Refusal.OUTPUT_EXISTS);
+        driver.press(ENTER).type("y");
+
+        assertThat(added()).extracting(NewJob::ifTaken)
+                .containsExactly(IfTaken.REFUSE, IfTaken.REFUSE, IfTaken.REPLACE);
+    }
+
+    @Test
+    void passesOwnOptionsOn() {
+        openFilms().type("hol").press(ENTER).type("x");
+        driver.type("-vf \"scale=1280:-2, fps=30\" -an").press(ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::settings)
+                .isEqualTo(new Settings.Options(List.of("-vf", "scale=1280:-2, fps=30", "-an")));
+    }
+
+    @Test
+    void stopsOnlyAfterYes() {
+        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        driver.start().press(DOWN).type("s").press(ENTER).type("n");
+        assertThat(service.requests(Request.StopJob.class)).isEmpty();
+
+        driver.type("sy");
+
+        assertThat(service.requests(Request.StopJob.class)).containsExactly(new Request.StopJob(FakeService.RUN, 1));
+    }
+
+    @Test
+    void theQuestionGoesWhenTheJobEndsByItself() {
+        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        driver.start().press(DOWN).type("s");
+
+        driver.change(0, JobState.COMPLETED);
+        driver.pass();
+
+        assertThat(driver.screen()).doesNotContain("Stop holiday.mkv").contains("holiday.mkv is done");
+    }
+
+    @Test
+    void theSelectionStaysOnItsJob() {
+        driver.addJob(JobState.RUNNING, "first.mkv", 0.5);
+        driver.addJob(JobState.RUNNING, "second.mkv", 0.5);
+        driver.start().press(DOWN);
+
+        driver.change(0, JobState.COMPLETED);
+        driver.pass().type("r");
+
+        assertThat(driver.screen()).containsPattern("▌ +1 +first.mkv");
+    }
+
+    @Test
+    void runsAFailedJobAgainAfterTheGoalIsConfirmed() {
+        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.start().press(DOWN).type("r");
+
+        assertThat(driver.screen()).contains("What do you want?");
+        assertThat(added()).isEmpty();
+    }
+
+    @Test
+    void runsAJobAgainWithItsOwnOptions() {
+        service.settings = new Settings.Options(List.of("-an"));
+        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.start().press(DOWN).type("r");
+        assertThat(driver.screen()).contains("FFmpeg options", "-an");
+
+        driver.press(ENTER);
+        assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(service.settings);
+    }
+
+    @Test
+    void runsAJobAgainWithItsSoundAndEnding() {
+        service.output = "/films/holiday.mkv";
+        service.settings = new Settings.Codecs(Picture.H264, Quality.HIGH, PictureSize.ORIGINAL, Sound.FLAC);
+        driver.addJob(JobState.STOPPED, "holiday.mkv", 0.5);
+        driver.start().press(DOWN).type("r").press(ENTER);
+        assertThat(driver.screen()).contains("FLAC", "High", "holiday-2.mkv");
+
+        driver.press(DOWN, DOWN, DOWN, DOWN, ENTER);
+        assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(service.settings);
+        assertThat(added().getFirst().output()).endsWith("holiday.mkv");
+    }
+
+    @Test
+    void aLateAnswerDoesNotTakeOverTheScreen() {
+        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.start().press(DOWN);
+        driver.holdAnswers = true;
+        driver.type("r");
+        assertThat(driver.screen()).contains("Looking at it ...");
+        driver.press(ESCAPE).type("n");
+        driver.holdAnswers = false;
+
+        assertThat(driver.pass().screen()).contains("Which file?");
+    }
+
+    @Test
+    void addsAnEndingOnlyToNamesWithoutOne() {
+        openFilms().type("hol").press(ENTER).type("c");
+        for (int i = 0; i < 20; i++) {
+            driver.press(Key.Special.BACKSPACE);
+        }
+        driver.type("Trip 2.5").press(ENTER);
+        assertThat(added().getLast().output()).endsWith("Trip 2.5.mp4");
+    }
+
+    @Test
+    void reportsACrashOnlyOnce() {
+        driver.start();
+        service.isRunning = false;
+        service.hasCrashed = true;
+        driver.pass();
+
+        assertThat(driver.press(ENTER).screen()).contains("Nothing to do yet");
+    }
+
+    @Test
+    void waitsUntilTheServiceHasFinishedItsFiles() {
+        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        service.isSlowToEnd = true;
+        driver.start().press(UP, ENTER, DOWN, ENTER).type("y");
+        assertThat(driver.pass().screen()).contains("Stopping the job and finishing its file");
+
+        service.isRunning = false;
+        assertThat(driver.pass().screen()).contains("The service isn't running");
+    }
+
+    @Test
+    void restartsAnotherVersionEvenIfItHasEndedMeanwhile() {
+        driver.start();
+        service.problem = Optional.of(new ServiceException(Problem.OTHER_VERSION, "another"));
+        driver.pass();
+        service.problem = Optional.empty();
+        service.isRunning = false;
+
+        assertThat(driver.press(DOWN, ENTER).type("y").screen()).contains("Nothing to do yet");
+    }
+
+    @Test
+    void stopsTheServiceAndDoesNotStartItAgain() {
+        driver.start().press(UP, ENTER, DOWN, ENTER).type("y");
+
+        assertThat(service.requests(Request.StopService.class)).containsExactly(new Request.StopService(true));
+        assertThat(driver.pass(Duration.ofMinutes(1)).screen()).contains("The service isn't running");
+        assertThat(service.isRunning).isFalse();
+    }
+
+    @Test
+    void asksOncePerSecond() {
+        driver.start();
+        int before = service.requests(Request.Jobs.class).size();
+        for (int i = 0; i < 40; i++) {
+            driver.pass(Duration.ofMillis(125));
+        }
+        assertThat(service.requests(Request.Jobs.class)).hasSize(before + 5);
+    }
+
+    @Test
+    void standsStillIfNothingMovesOrMovementIsOff() {
+        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        String before = driver.start().screen();
+
+        assertThat(driver.pass(Duration.ofMillis(125)).screen()).isEqualTo(before);
+    }
+
+    @Test
+    void countsJobsThatGoOnWhenItCloses() {
+        driver.addJob(JobState.RUNNING, "a.mkv", 0.5);
+        driver.addJob(JobState.QUEUED, "b.mkv", 0);
+        driver.start().type("q");
+
+        assertThat(driver.menu.isClosed()).isTrue();
+        assertThat(driver.menu.unfinishedJobs()).isEqualTo(2);
+    }
+
+    @Test
+    void ctrlCClosesTheMenuEverywhere() {
+        openFilms().press(Key.Special.INTERRUPT);
+
+        assertThat(driver.menu.isClosed()).isTrue();
+    }
+
+    @Test
+    void namesCannotSendCommandsToTheTerminal() {
+        driver.addJob(JobState.RUNNING, "evil\u001b[2J\u202Egnp.mkv", 0.5);
+
+        assertThat(driver.start().screen()).doesNotContain("\u001b", "\u202E").contains("evil");
+    }
+
+    /** Whatever is pressed, nothing breaks. Descriptions may only be cut off in a narrow window. */
+    @Test
+    void survivesAnyKeys() {
+        Random random = new Random(42);
+        List<Key> keys = List.of(
+                UP, DOWN, ENTER, ENTER, ENTER, ESCAPE, TAB, Key.Special.LEFT, Key.Special.RIGHT, Key.Special.PAGE_UP,
+                Key.Special.PAGE_DOWN, Key.Special.BACKSPACE, new Key.Typed("n"), new Key.Typed("s"),
+                new Key.Typed("y"), new Key.Typed("r"), new Key.Typed("c"), new Key.Typed("x"), new Key.Typed("你"),
+                new Key.Typed("\""), new Key.Pasted(film.toString()), new Key.Pasted("/none and this"));
+        driver.addOneOfEach();
+        openFilms();
+        for (int i = 0; i < 6_000; i++) {
+            if (i % 500 == 0) {
+                driver.resize(50 + random.nextInt(80), 14 + random.nextInt(30));
+            }
+            if (random.nextInt(50) == 0) {
+                service.refusal = Optional.of(Refusal.values()[random.nextInt(Refusal.values().length)]);
+            }
+            if (random.nextInt(50) == 0) {
+                service.media = new MediaSummary(
+                        service.media.length(),
+                        Optional.of(new MediaSummary.Frame(1920, 1080, true)).filter(_ -> random.nextBoolean()),
+                        random.nextInt(3), Optional.empty());
+            }
+            driver.press(keys.get(random.nextInt(keys.size())));
+            if (random.nextInt(5) == 0) {
+                driver.pass();
+            }
+            List<Line> lines = driver.menu.draw();
+            if (driver.menu.width() >= 80) {
+                assertThat(lines.stream().filter(line -> line.width() > driver.menu.width()).map(Line::text)).isEmpty();
+            }
+        }
+    }
+}

@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                     ○ other version
+ ──────────────────────────────────────────────────────────────────────────────
+
+   The service is version 2, but this is 1. Restart the service.
+   1 job is running, and 1 waiting.
+
+▌  Quit and let the jobs finish
+   Stop the jobs and restart the service
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  choose

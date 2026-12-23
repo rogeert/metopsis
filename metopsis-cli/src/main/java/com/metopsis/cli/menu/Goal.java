@@ -1,0 +1,79 @@
+package com.metopsis.cli.menu;
+
+import com.metopsis.cli.protocol.Picture;
+import com.metopsis.cli.protocol.PictureSize;
+import com.metopsis.cli.protocol.Quality;
+import com.metopsis.cli.protocol.Settings;
+import com.metopsis.cli.protocol.Sound;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.Predicate;
+
+/** What people want from a conversion, without knowing codecs. */
+enum Goal {
+    EVERYWHERE(
+            "Play everywhere", "TVs, browsers and phones", ".mp4",
+            codecs(Picture.H264, PictureSize.ORIGINAL, Sound.AAC), Picked::isFilm),
+    SMALLER(
+            "Make it smaller", "usually smaller, slow; needs a newer player", ".mp4",
+            codecs(Picture.H265, PictureSize.ORIGINAL, Sound.AAC), Picked::isFilm),
+    PHONE(
+            "For a phone", "at most 720 lines, small file", "-phone.mp4",
+            codecs(Picture.H264, PictureSize.PHONE, Sound.AAC), Picked::isFilm),
+    SOUND_OF_FILM(
+            "Only the sound", "drops the picture", ".m4a",
+            codecs(Picture.NONE, PictureSize.ORIGINAL, Sound.AAC), input -> input.isFilm() && input.hasSound()),
+    FORMAT(
+            "Change the format only", "very fast, no loss of quality", ".mkv",
+            codecs(Picture.COPY, PictureSize.ORIGINAL, Sound.COPY), Picked::isFilm),
+    SOUND_EVERYWHERE(
+            "Play everywhere", "phones, browsers and players", ".m4a",
+            codecs(Picture.NONE, PictureSize.ORIGINAL, Sound.AAC), input -> !input.isFilm() && input.hasSound()),
+    SOUND_LOSSLESS(
+            "Keep every detail", "FLAC, larger file", ".mka",
+            codecs(Picture.NONE, PictureSize.ORIGINAL, Sound.FLAC), input -> !input.isFilm() && input.hasSound());
+
+    private final String title;
+    private final String description;
+    private final String ending;
+    private final Settings.Codecs settings;
+    private final Predicate<Picked> fits;
+
+    Goal(String title, String description, String ending, Settings.Codecs settings, Predicate<Picked> fits) {
+        this.title = title;
+        this.description = description;
+        this.ending = ending;
+        this.settings = settings;
+        this.fits = fits;
+    }
+
+    private static Settings.Codecs codecs(Picture picture, PictureSize size, Sound sound) {
+        return new Settings.Codecs(picture, Quality.NORMAL, size, sound);
+    }
+
+    /** The goals that make sense for all of these inputs. */
+    static List<Goal> fitting(List<Picked> inputs) {
+        return Arrays.stream(values()).filter(goal -> inputs.stream().allMatch(goal.fits)).toList();
+    }
+
+    String title() {
+        return title;
+    }
+
+    String description() {
+        return description;
+    }
+
+    String ending() {
+        return ending;
+    }
+
+    Settings.Codecs settings() {
+        return settings;
+    }
+
+    /** Whether HDR colours are lost, because the result has fewer bits. */
+    boolean losesHdr() {
+        return settings.picture() == Picture.H264;
+    }
+}

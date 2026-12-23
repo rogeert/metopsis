@@ -1,0 +1,24 @@
+ ⠋ Metopsis                   ● 2 running   ○ 1 waiting   ✓ 1 done   × 1 failed
+ ──────────────────────────────────────────────────────────────────────────────
+
+   + New job
+
+   NOW
+▌  6  holiday.mkv           ██████████▉━━━━━━━━━━━━━━━  42 %  2 min left
+   7  concert.mkv           ⠋ finishing the file ...
+
+   NEXT
+   8  interview.wav         ○ waiting    next
+
+   FINISHED
+   5  never.mkv             ■ cancelled  before it started
+   4  hung.mkv              ■ aborted    11:59
+   3  too long.mkv          ■ stopped    11:59, after 2 min
+   2  broken.avi            × failed     The input is damag...r not a media file
+   1  intro.mov             ✓ done       11:59, took 2 min
+
+   More ...
+
+ You can quit at any time: the jobs go on.
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  details   S  stop   N  new job   Q  quit

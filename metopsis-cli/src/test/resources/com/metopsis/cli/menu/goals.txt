@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                         Step 2 of 2
+ ──────────────────────────────────────────────────────────────────────────────
+
+   What do you want?
+
+   holiday.mkv   20:34, 1920x1080, 1 audio track, 700 MB
+
+▌  Play everywhere           TVs, browsers and phones
+   Make it smaller           usually smaller, slow; needs a newer player
+   For a phone               at most 720 lines, small file
+   Only the sound            drops the picture
+   Change the format only    very fast, no loss of quality
+   Choose myself ...         picture, quality, sound and name
+
+   Makes  /films/holiday-2.mp4
+          holiday.mp4 exists already and stays as it is.
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  start   C  name   X  FFmpeg options   Esc  back

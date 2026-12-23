@@ -1,0 +1,14 @@
+ ⠋ Metopsis ● 2 running   ○ 1 waiting   ✓ 1 done
+ ────────────────────────────────────────────────
+
+▌  + New job
+
+   NOW
+   6  holiday.mkv   ██▌━━━  42 %  2 min left
+
+   All jobs   7 more than shown here
+
+   More ...
+ You can quit at any time: the jobs go on.
+ ────────────────────────────────────────────────
+  ↑↓  move   Enter  open   N  new job   Q  quit

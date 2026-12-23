@@ -1,0 +1,200 @@
+package com.metopsis.cli.menu;
+
+import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.Locations;
+import com.metopsis.cli.protocol.Refusal;
+import com.metopsis.cli.protocol.Request;
+import com.metopsis.engine.JobState;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.OptionalLong;
+
+/** Everything about one job. */
+final class DetailsScreen implements Screen {
+
+    private static final int LABEL_WIDTH = 11;
+
+    /** The gap before the bar, and the percentage behind it. */
+    private static final int BESIDE_BAR = 20;
+    private static final int MOST_ERRORS = 5;
+
+    private final Menu menu;
+    private final JobLines jobLines;
+    private final long number;
+    private final Screen previous;
+    private final SpeedCurve speeds = new SpeedCurve();
+    private Optional<Answer.JobDetails> details = Optional.empty();
+    private OptionalLong inputSize = OptionalLong.empty();
+    private OptionalLong outputSize = OptionalLong.empty();
+    private boolean hasAskedForSizes;
+    private boolean isGone;
+
+    DetailsScreen(Menu menu, long number, Screen previous) {
+        this.menu = menu;
+        this.jobLines = new JobLines(menu);
+        this.number = number;
+        this.previous = previous;
+        load();
+    }
+
+    private void load() {
+        menu.ask(new Request.Details(menu.run(), number), this::onDetails, problem -> {
+            isGone = problem.isFor(Refusal.UNKNOWN_JOB);
+            if (!isGone) {
+                menu.sayProblem(problem.getMessage());
+            }
+        });
+    }
+
+    private void onDetails(Answer.JobDetails news) {
+        details = Optional.of(news);
+        JobRow job = news.row();
+        if (job.state() == JobState.RUNNING) {
+            job.time().ifPresent(time -> speeds.add(menu.now().toInstant(), time));
+        }
+        if (job.state() == JobState.COMPLETED && !hasAskedForSizes) {
+            hasAskedForSizes = true;
+            menu.run(
+                    () -> Locations.isAddress(news.input()) ? OptionalLong.empty() : sizeOf(news.input()),
+                    size -> inputSize = size,
+                    problem -> menu.sayProblem(problem.getMessage()));
+            menu.run(
+                    () -> sizeOf(news.output()),
+                    size -> outputSize = size,
+                    problem -> menu.sayProblem(problem.getMessage()));
+        }
+    }
+
+    private static OptionalLong sizeOf(String file) {
+        try {
+            return OptionalLong.of(Files.size(Path.of(file)));
+        } catch (IOException e) {
+            return OptionalLong.empty();
+        }
+    }
+
+    @Override
+    public void onJobs() {
+        load();
+    }
+
+    @Override
+    public Page draw() {
+        List<Line> body = new ArrayList<>();
+        body.add(Line.empty());
+        if (isGone) {
+            body.add(Line.of(Ink.STRONG, "   This job isn't in the list any more: many newer ones have ended."));
+        } else {
+            details.ifPresent(known -> addTo(body, known));
+        }
+        return new Page(Line.of(Ink.DIM, "Job " + number), body, Line.empty(), hints());
+    }
+
+    private Optional<JobRow> job() {
+        return isGone ? Optional.empty() : details.map(Answer.JobDetails::row);
+    }
+
+    private void addTo(List<Line> body, Answer.JobDetails known) {
+        JobRow job = known.row();
+        int room = menu.width() - LABEL_WIDTH - 4;
+        body.add(Line.of(Ink.STRONG, "   " + Texts.shorten(job.name(), menu.width() - 4)));
+        body.add(Line.empty());
+        switch (job.state()) {
+            case RUNNING -> addProgress(body, job);
+            case FAILED -> addErrors(body, "It failed at " + when(job) + ". FFmpeg says:", known.errors());
+            case COMPLETED -> addCompleted(body, job, known.errors());
+            default -> body.add(Line.of(Ink.PLAIN, "   ").addAll(jobLines.state(job)).add(Ink.DIM, ended(job)));
+        }
+        body.add(Line.empty());
+        body.add(fact("From", Texts.shorten(known.input(), room)));
+        body.add(fact("To", Texts.shorten(known.output(), room)));
+        body.add(fact("Settings", Texts.shorten(Choices.describe(known.settings()), room)));
+    }
+
+    private String when(JobRow job) {
+        return job.finishedAt().map(jobLines::when).orElse("");
+    }
+
+    private String ended(JobRow job) {
+        return switch (job.state()) {
+            case QUEUED -> "It starts when a running job has ended.";
+            case STOPPED -> when(job) + ", after " + jobLines.took(job) + ". The file ends early, but plays.";
+            case ABORTED -> when(job) + ". FFmpeg did not finish the file; it may not play.";
+            case CANCELLED -> "before it started. Nothing was written.";
+            default -> "";
+        };
+    }
+
+    private void addProgress(List<Line> body, JobRow job) {
+        body.add(Line.of(Ink.PLAIN, "   ").addAll(jobLines.progress(withoutTimeLeft(job), menu.width() - BESIDE_BAR)));
+        body.add(Line.empty());
+        String position = Texts.position(job.time().orElse(Duration.ZERO));
+        job.length().ifPresent(length -> body.add(
+                fact("Time left", job.timeLeft().map(left -> "about " + Texts.duration(left)).orElse("not known yet"))
+                        .add(Ink.DIM, "     " + position + " of " + Texts.position(length))));
+        String speed = job.speed().map(value -> String.format(Locale.ROOT, "%.1f times playing speed", value))
+                .orElse("not known yet");
+        body.add(fact("Speed", speed).add(Ink.RUNNING, "   " + speeds.draw(menu.look().symbols())));
+        job.sizeBytes().ifPresent(size -> body.add(fact("Written", Texts.size(size))));
+    }
+
+    /** It has a line of its own here. */
+    private static JobRow withoutTimeLeft(JobRow job) {
+        return new JobRow(
+                job.number(), job.name(), job.state(), job.length(), job.time(), Optional.empty(), job.sizeBytes(),
+                job.startedAt(), job.finishedAt(), job.reason());
+    }
+
+    private void addCompleted(List<Line> body, JobRow job, List<String> errors) {
+        String ending = when(job) + ", took " + jobLines.took(job) + (errors.isEmpty() ? "" : ". FFmpeg reported:");
+        body.add(Line.of(Ink.PLAIN, "   ").addAll(jobLines.state(job)).add(Ink.DIM, ending));
+        addMessages(body, errors);
+        if (outputSize.isPresent()) {
+            String before = inputSize.isPresent() ? Texts.size(inputSize.getAsLong()) + " before, " : "";
+            body.add(Line.empty());
+            body.add(fact("Size", before + Texts.size(outputSize.getAsLong()) + (before.isEmpty() ? "" : " now")));
+        }
+    }
+
+    private void addErrors(List<Line> body, String title, List<String> errors) {
+        body.add(Line.of(Ink.FAILED, "   " + menu.look().symbols().failed() + " " + title));
+        addMessages(body, errors.isEmpty() ? List.of(job().flatMap(JobRow::reason).orElse("")) : errors);
+    }
+
+    /** The last ones tell the most. */
+    private void addMessages(List<Line> body, List<String> errors) {
+        errors.stream()
+                .skip(Math.max(0, errors.size() - MOST_ERRORS))
+                .forEach(error -> body.add(Line.of(Ink.PLAIN, "     " + Texts.shorten(error, menu.width() - 6))));
+    }
+
+    private static Line fact(String label, String value) {
+        return Line.of(Ink.DIM, "   " + Texts.fit(label, LABEL_WIDTH)).add(Ink.PLAIN, value);
+    }
+
+    private List<Hint> hints() {
+        List<Hint> hints = new ArrayList<>();
+        job().filter(JobLines::canStop).ifPresent(_ -> hints.add(new Hint("S", "stop")));
+        job().filter(JobLines::canRunAgain).ifPresent(_ -> hints.add(new Hint("R", "run again")));
+        hints.add(Hint.BACK);
+        return hints;
+    }
+
+    @Override
+    public void onKey(Key key) {
+        if (key == Key.Special.ESCAPE) {
+            menu.show(previous);
+        } else if (key.isLetter('s')) {
+            job().filter(JobLines::canStop).ifPresent(jobLines::askToStop);
+        } else if (key.isLetter('r')) {
+            job().filter(JobLines::canRunAgain).ifPresent(_ -> new NewJobs(menu).again(number));
+        }
+    }
+}

@@ -1,0 +1,24 @@
+ ⠋ Metopsis                                                               Job 1
+ ──────────────────────────────────────────────────────────────────────────────
+
+   holiday.mkv
+
+   █████████████████████████▎━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  42 %
+
+   Time left  about 2 min     4:12 of 10:00
+   Speed      4.0 times playing speed
+   Written    12.3 MB
+
+   From       /films/holiday.mkv
+   To         /films/holiday.mp4
+   Settings   H.264, normal quality; AAC
+
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  S  stop   Esc  back

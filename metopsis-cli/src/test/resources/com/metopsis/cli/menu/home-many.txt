@@ -1,0 +1,24 @@
+ ◆ Metopsis                               ● 0 running   ○ 0 waiting   ✓ 40 done
+ ──────────────────────────────────────────────────────────────────────────────
+
+▌  + New job
+
+   FINISHED
+  40  film 40.mkv           ✓ done       11:59, took 2 min
+  39  film 39.mkv           ✓ done       11:59, took 2 min
+  38  film 38.mkv           ✓ done       11:59, took 2 min
+  37  film 37.mkv           ✓ done       11:59, took 2 min
+  36  film 36.mkv           ✓ done       11:59, took 2 min
+  35  film 35.mkv           ✓ done       11:59, took 2 min
+  34  film 34.mkv           ✓ done       11:59, took 2 min
+  33  film 33.mkv           ✓ done       11:59, took 2 min
+  32  film 32.mkv           ✓ done       11:59, took 2 min
+  31  film 31.mkv           ✓ done       11:59, took 2 min
+  30  film 30.mkv           ✓ done       11:59, took 2 min
+
+   All jobs   29 more than shown here
+
+   More ...
+ You can quit at any time: the jobs go on.
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  open   N  new job   Q  quit

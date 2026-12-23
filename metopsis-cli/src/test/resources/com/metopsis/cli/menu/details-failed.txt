@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                               Job 1
+ ──────────────────────────────────────────────────────────────────────────────
+
+   holiday.mkv
+
+   × It failed at 11:59. FFmpeg says:
+     [in#0] Error opening input: Invalid data found when processing input
+     Error opening input files: Invalid data found when processing input
+
+   From       /films/holiday.mkv
+   To         /films/holiday.mp4
+   Settings   H.264, normal quality; AAC
+
+
+
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  R  run again   Esc  back

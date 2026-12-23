@@ -1,0 +1,24 @@
+ ⠋ Metopsis                                ● 1 running   ○ 0 waiting   ✓ 0 done
+ ──────────────────────────────────────────────────────────────────────────────
+
+   + New job
+
+   NOW
+▌  1  holiday.mkv           ██████████▉━━━━━━━━━━━━━━━  42 %  2 min left
+
+   More ...
+
+
+
+
+
+
+
+
+
+
+
+
+ Stop holiday.mkv at 42 %? The file stays, but ends there.
+ ──────────────────────────────────────────────────────────────────────────────
+  Y  yes   N  no, keep it

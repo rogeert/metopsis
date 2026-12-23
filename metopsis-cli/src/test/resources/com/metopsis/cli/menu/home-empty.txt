@@ -1,0 +1,24 @@
+ ◆ Metopsis                                ● 0 running   ○ 0 waiting   ✓ 0 done
+ ──────────────────────────────────────────────────────────────────────────────
+
+▌  + New job
+
+   Nothing to do yet. Press Enter and pick a film or a sound file.
+
+   More ...
+
+
+
+
+
+
+
+
+
+
+
+
+
+ You can quit at any time: the jobs go on.
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  open   N  new job   Q  quit

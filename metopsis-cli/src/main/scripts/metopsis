@@ -1,0 +1,12 @@
+#!/bin/sh
+# Starts Metopsis. Needs Java 25 or later, from JAVA_HOME or the PATH.
+file=$0
+while [ -L "$file" ]; do
+  target=$(readlink "$file")
+  case $target in
+    /*) file=$target ;;
+    *) file=$(dirname "$file")/$target ;;
+  esac
+done
+folder=$(cd "$(dirname "$file")" && pwd) || exit 1
+exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" --enable-native-access=ALL-UNNAMED -cp "$folder/lib/*" com.metopsis.cli.Main "$@"

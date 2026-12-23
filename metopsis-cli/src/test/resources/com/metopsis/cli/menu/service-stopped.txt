@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                   ○ service stopped
+ ──────────────────────────────────────────────────────────────────────────────
+
+   The service isn't running, so there are no jobs.
+
+▌  Start the service
+   Quit
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  choose

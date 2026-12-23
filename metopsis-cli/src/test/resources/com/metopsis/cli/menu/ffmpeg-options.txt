@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                      FFmpeg options
+ ──────────────────────────────────────────────────────────────────────────────
+
+   holiday.mkv   20:34, 1920x1080, 1 audio track, 700 MB
+
+▌  ffmpeg -i ... -metadata "title=My film"▏
+
+   File name     like the input, with .mp4
+
+   For example: -c:v libx264 -crf 20 -vf scale=1280:-2 -c:a copy
+   Spaces separate the options. Use full paths for other files.
+
+
+
+
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  start   Esc  back

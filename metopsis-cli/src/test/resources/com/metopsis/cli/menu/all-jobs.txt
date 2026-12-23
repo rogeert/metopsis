@@ -1,0 +1,24 @@
+ ◆ Metopsis                               ● 0 running   ○ 0 waiting   ✓ 40 done
+ ──────────────────────────────────────────────────────────────────────────────
+
+   All jobs, newest first
+
+▌ 40  film 40.mkv           ✓ done       11:59, took 2 min
+  39  film 39.mkv           ✓ done       11:59, took 2 min
+  38  film 38.mkv           ✓ done       11:59, took 2 min
+  37  film 37.mkv           ✓ done       11:59, took 2 min
+  36  film 36.mkv           ✓ done       11:59, took 2 min
+  35  film 35.mkv           ✓ done       11:59, took 2 min
+  34  film 34.mkv           ✓ done       11:59, took 2 min
+  33  film 33.mkv           ✓ done       11:59, took 2 min
+  32  film 32.mkv           ✓ done       11:59, took 2 min
+  31  film 31.mkv           ✓ done       11:59, took 2 min
+  30  film 30.mkv           ✓ done       11:59, took 2 min
+  29  film 29.mkv           ✓ done       11:59, took 2 min
+  28  film 28.mkv           ✓ done       11:59, took 2 min
+  27  film 27.mkv           ✓ done       11:59, took 2 min
+  26  film 26.mkv           ✓ done       11:59, took 2 min
+  25  film 25.mkv           ✓ done       11:59, took 2 min
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  details   Esc  back

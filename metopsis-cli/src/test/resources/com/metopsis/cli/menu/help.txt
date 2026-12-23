@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                                Help
+ ──────────────────────────────────────────────────────────────────────────────
+
+   Enter    open, choose or start
+   Esc      one step back
+   N        new job
+   S        stop the selected job
+   R        run a job again that failed or was stopped
+   Q        close the menu; the jobs go on
+
+   Without the menu, for scripts
+   metopsis start holiday.mkv holiday.mp4
+   metopsis list
+   metopsis stop 7
+   metopsis --help
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  Esc  back
