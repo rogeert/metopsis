@@ -2,6 +2,7 @@ package com.metopsis.cli.menu;
 
 import com.metopsis.cli.protocol.Cut;
 import com.metopsis.cli.protocol.EncodeOn;
+import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
 import com.metopsis.cli.protocol.Quality;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Which pictures and sounds can be chosen together, and what they are called. */
 final class Choices {
@@ -25,6 +27,10 @@ final class Choices {
             ".m4a", List.of(Sound.AAC, Sound.COPY));
     private static final List<Sound> ALL_SOUNDS =
             List.of(Sound.AAC, Sound.OPUS, Sound.FLAC, Sound.COPY, Sound.NONE);
+
+    /** What the library can encode a part to. */
+    private static final Set<String> FILM_PART_ENDINGS = Set.of(".mp4", ".m4v", ".mov", ".mkv");
+    private static final Set<String> SOUND_PART_ENDINGS = Set.of(".m4a", ".mp3", ".opus", ".flac", ".wav");
 
     private Choices() {}
 
@@ -52,6 +58,22 @@ final class Choices {
     /** The ending for a new file, unless the user names another one. */
     static String usualEnding(Picture picture) {
         return picture == Picture.NONE ? SOUND_ENDING : FILM_ENDING;
+    }
+
+    /** The ending of an exact part: that of its input if it can be written, otherwise the usual one. */
+    static String endingOfPart(Picked input) {
+        Set<String> possible = input.isFilm() ? FILM_PART_ENDINGS : SOUND_PART_ENDINGS;
+        return Locations.endingOf(Locations.nameOf(input.location()))
+                .map(ending -> ending.toLowerCase(Locale.ROOT))
+                .filter(possible::contains)
+                .orElse(input.isFilm() ? FILM_ENDING : SOUND_ENDING);
+    }
+
+    static String describe(Cut cut) {
+        return switch (cut) {
+            case EXACT -> "Exact, takes longer";
+            case FAST -> "Very fast, starts earlier";
+        };
     }
 
     static String describe(Picture picture) {

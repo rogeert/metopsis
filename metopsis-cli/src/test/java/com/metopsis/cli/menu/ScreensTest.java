@@ -2,6 +2,8 @@ package com.metopsis.cli.menu;
 
 import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.Writer;
+import java.time.Duration;
+import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.metopsis.cli.client.Problem;
@@ -106,7 +108,48 @@ class ScreensTest {
                 Optional.empty());
         driver.start();
         driver.menu.show(new GoalScreen(driver.menu, List.of(film()), Optional.empty()));
-        assertScreen("streaming", driver.press(DOWN, DOWN, DOWN, DOWN));
+        assertScreen("streaming", driver.press(Key.Special.UP, Key.Special.UP, Key.Special.UP));
+    }
+
+    @Test
+    void sound() throws IOException {
+        assertScreen("sound", show(Recipe.SOUND, film()));
+    }
+
+    @Test
+    void pictures() throws IOException {
+        assertScreen("pictures", show(Recipe.PICTURES, film()).press(DOWN));
+    }
+
+    @Test
+    void part() throws IOException {
+        assertScreen("part", show(Recipe.PART, film()).press(DOWN).type("5:00"));
+    }
+
+    @Test
+    void join() throws IOException {
+        Picked silent = new Picked("/films/a film with a very long name that nobody can read at once.mov",
+                new MediaSummary(
+                        Optional.of(Duration.ofSeconds(90)), Optional.of(new MediaSummary.Frame(1280, 720, true)), 0,
+                        1, 0, Optional.empty(), Optional.empty()),
+                Path.of("/films"));
+        assertScreen("join", show(Recipe.JOIN, film(), silent, film()).press(DOWN).type("g"));
+    }
+
+    /** 50 films don't fit. The selected one is always visible, and what is made too. */
+    @Test
+    void joinManyFilms() {
+        Picked[] films = Stream.generate(this::film).limit(50).toArray(Picked[]::new);
+        assertThat(show(Recipe.JOIN, films).press(Key.Special.UP).screen())
+                .containsPattern("▌ +50 ")
+                .contains("holiday-joined", "1920x1080 like the first one", "Esc  back");
+    }
+
+    private MenuDriver show(Recipe recipe, Picked... inputs) {
+        driver.start();
+        driver.menu.show(recipe.open(
+                driver.menu, List.of(inputs), Optional.empty(), new HomeScreen(driver.menu)));
+        return driver.pass();
     }
 
     @Test

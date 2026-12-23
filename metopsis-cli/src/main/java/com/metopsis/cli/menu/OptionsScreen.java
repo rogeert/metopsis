@@ -105,7 +105,7 @@ final class OptionsScreen implements Screen {
         if (hasName() && !name.text().isBlank()) {
             Picked input = inputs.getFirst();
             NameScreen.output(menu, input, name.text(), ending)
-                    .ifPresent(output -> new NewJobs(menu).addNamed(input, output, settings));
+                    .ifPresent(output -> new NewJobs(menu).addNamed(inputs, output, settings));
         } else {
             new NewJobs(menu).add(inputs, ending, settings);
         }

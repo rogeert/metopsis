@@ -167,7 +167,7 @@ class CommandsTest {
     void saysHowToWriteATime() {
         run("trim", "a.mkv", "b.mkv", "--from", "1,5");
         assertThat(err.toString()).contains("'--from'",
-                "This isn't a time: 1,5. Write 1:30 for one and a half minutes, or 90 for seconds.");
+                "This isn't a time: 1,5. Write 1:30, or 90 for seconds.");
         run("trim", "a.mkv", "b.mkv");
         assertThat(err.toString()).contains("Say which part: --from, --to or --length.");
     }

@@ -11,17 +11,26 @@ import java.util.Optional;
 final class NameScreen implements Screen {
 
     private final Menu menu;
-    private final Picked input;
-    private final Goal goal;
+    private final List<Picked> inputs;
+    private final String title;
+    private final String ending;
     private final Settings settings;
     private final TextField name;
     private final Screen previous;
 
-    /** @param settings those of the goal, with what the user chose besides */
-    NameScreen(Menu menu, Picked input, Goal goal, Settings settings, String name, Screen previous) {
+    /**
+     * @param inputs those of the one job
+     * @param title what is done with them
+     * @param ending for a name without one
+     * @param name the suggestion
+     */
+    NameScreen(
+            Menu menu, List<Picked> inputs, String title, String ending, Settings settings, String name,
+            Screen previous) {
         this.menu = menu;
-        this.input = input;
-        this.goal = goal;
+        this.inputs = inputs;
+        this.title = title;
+        this.ending = ending;
         this.settings = settings;
         this.name = new TextField(name);
         this.previous = previous;
@@ -29,18 +38,21 @@ final class NameScreen implements Screen {
 
     @Override
     public Page draw() {
-        String inputName = Texts.shorten(Locations.nameOf(input.location()), menu.width() / 2);
+        Picked input = inputs.getFirst();
+        String inputName = Locations.firstAndMore(
+                Texts.shorten(Locations.nameOf(input.location()), menu.width() / 2), inputs.size());
         Line field = Line.of(Ink.PLAIN, "   ");
         name.addTo(field, menu.width() - field.width() - 1, menu);
         List<Line> body = List.of(
                 Line.empty(),
-                Line.of(Ink.RUNNING, "   " + inputName).add(Ink.DIM, "   " + goal.title()),
+                Line.of(Ink.RUNNING, "   " + inputName).add(Ink.DIM, "   " + title),
                 Line.empty(),
                 field,
                 Line.empty(),
                 Line.of(Ink.DIM, "   In  " + Texts.shorten(input.outputFolder().toString(), menu.width() - 8)));
+        String what = settings instanceof Settings.Streaming ? "folder" : "file";
         return new Page(
-                Line.of(Ink.DIM, "The name of the new " + (goal.makesFolder() ? "folder" : "file")), body, Line.empty(),
+                Line.of(Ink.DIM, "The name of the new " + what), body, Line.empty(),
                 List.of(new Hint("Enter", "start"), Hint.BACK));
     }
 
@@ -49,8 +61,8 @@ final class NameScreen implements Screen {
         if (key == Key.Special.ESCAPE) {
             menu.show(previous);
         } else if (key == Key.Special.ENTER) {
-            output(menu, input, name.text(), goal.ending()).ifPresent(
-                    output -> new NewJobs(menu).addNamed(input, output, settings));
+            output(menu, inputs.getFirst(), name.text(), ending).ifPresent(
+                    output -> new NewJobs(menu).addNamed(inputs, output, settings));
         } else {
             name.onKey(key);
         }

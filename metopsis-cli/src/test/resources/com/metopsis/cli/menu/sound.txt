@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                      Only the sound
+ ──────────────────────────────────────────────────────────────────────────────
+
+   holiday.mkv   20:34, 1920x1080, 1 audio track, 700 MB
+
+▌  M4A    phones, browsers and players
+   MP3    plays everywhere, also in old devices
+   FLAC   nothing more is lost, larger file
+
+   Makes  /films/holiday-2.m4a
+          holiday.m4a exists already and stays as it is.
+
+
+
+
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  start   C  name   Esc  back

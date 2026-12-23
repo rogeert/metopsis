@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                  Join into one film
+ ──────────────────────────────────────────────────────────────────────────────
+
+   1   holiday.mkv                                 20:34   1920x1080
+▌  2   a film with a very...n read at once.mov      1:30   1280x720    no sound
+   3   holiday.mkv                                 20:34   1920x1080
+
+   Makes  /films/holiday-joined-2.mp4
+          holiday-joined.mp4 exists already and stays as it is.
+          42:38 long, 1920x1080 like the first one
+          Others get black bars if needed.
+          Now on the graphics card: much faster, larger file.
+   Subtitles are left out.
+   This is an HDR film. Its colours can look pale afterwards.
+
+
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   U D  order   Enter  start   C  name   G  card off   Esc  back

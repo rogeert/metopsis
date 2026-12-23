@@ -121,6 +121,13 @@ public final class Texts {
                 : String.format(Locale.ROOT, "%d:%02d:%02d", seconds / HOUR, minutes, seconds % MINUTE);
     }
 
+    /** Such as "the film ends at 52:11"; empty if nobody knows when. */
+    static String end(Picked input) {
+        return input.media().length()
+                .map(length -> "the " + (input.isFilm() ? "film" : "sound") + " ends at " + position(length))
+                .orElse("");
+    }
+
     /** Such as {@code 940 MB} or {@code 6.8 GB}. */
     public static String size(long bytes) {
         double value = bytes;

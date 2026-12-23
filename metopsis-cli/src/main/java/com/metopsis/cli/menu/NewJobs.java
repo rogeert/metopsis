@@ -92,28 +92,39 @@ final class NewJobs {
             return;
         }
         GoalScreen goals = new GoalScreen(menu, inputs, Optional.of(before));
-        menu.show(before.settings() instanceof Settings.Options
-                ? new OptionsScreen(menu, inputs, Optional.of(before), goals) : goals);
+        Optional<Recipe> recipe = Recipe.of(before.settings()).filter(Recipe.fitting(inputs)::contains);
+        if (recipe.isPresent()) {
+            menu.show(recipe.get().open(menu, inputs, Optional.of(before), goals));
+        } else {
+            menu.show(before.settings() instanceof Settings.Options
+                    ? new OptionsScreen(menu, inputs, Optional.of(before), goals) : goals);
+        }
     }
 
     /** Adds one job for each input. A name that is taken gets a number. */
     void add(List<Picked> inputs, String ending, Settings settings) {
-        Screen before = waitForService();
-        add(inputs, ending, settings, new ArrayList<>(), before);
+        add(inputs.stream().map(List::of).toList(), ending, settings, new ArrayList<>(), waitForService());
     }
 
+    /** Adds one job for all of these films, called like the first one. A name that is taken gets a number. */
+    void addJoined(List<Picked> films, String ending, Settings settings) {
+        add(List.of(films), ending, settings, new ArrayList<>(), waitForService());
+    }
+
+    /** @param jobs the inputs of each job */
     private void add(
-            List<Picked> inputs, String ending, Settings settings, List<Answer.Added> added, Screen before) {
-        if (added.size() == inputs.size()) {
-            showResult(inputs, added);
+            List<List<Picked>> jobs, String ending, Settings settings, List<Answer.Added> added, Screen before) {
+        if (added.size() == jobs.size()) {
+            showResult(jobs.getFirst(), added);
             return;
         }
-        Picked input = inputs.get(added.size());
+        List<Picked> inputs = jobs.get(added.size());
+        Path output = inputs.getFirst().output(ending);
         menu.ask(
-                new Request.Submit(jobFor(input, input.output(ending), IfTaken.NUMBER, settings)),
+                new Request.Submit(jobFor(inputs, output, IfTaken.NUMBER, settings)),
                 answer -> {
                     added.add(answer);
-                    add(inputs, ending, settings, added, before);
+                    add(jobs, ending, settings, added, before);
                 },
                 problem -> {
                     // Those that were added before are in the list.
@@ -122,7 +133,9 @@ final class NewJobs {
                     } else {
                         menu.showHome(added.getFirst().number());
                     }
-                    menu.sayProblem(about(input.location(), problem.getMessage() + wayOut(problem, before)));
+                    String text = problem.getMessage() + wayOut(problem, before);
+                    // For several inputs, the service says which one it means.
+                    menu.sayProblem(inputs.size() == 1 ? about(inputs.getFirst().location(), text) : text);
                 });
     }
 
@@ -132,20 +145,20 @@ final class NewJobs {
         return before;
     }
 
-    /** Adds a job for one input, with a name the user typed. An existing file is only replaced after a question. */
-    void addNamed(Picked input, Path output, Settings settings) {
-        addNamed(input, output, IfTaken.REFUSE, settings);
+    /** Adds one job for these inputs, with a name the user typed. That file is only replaced after a question. */
+    void addNamed(List<Picked> inputs, Path output, Settings settings) {
+        addNamed(inputs, output, IfTaken.REFUSE, settings);
     }
 
-    private void addNamed(Picked input, Path output, IfTaken ifTaken, Settings settings) {
+    private void addNamed(List<Picked> inputs, Path output, IfTaken ifTaken, Settings settings) {
         Screen before = waitForService();
         menu.ask(
-                new Request.Submit(jobFor(input, output, ifTaken, settings)),
-                answer -> showResult(List.of(input), List.of(answer)),
+                new Request.Submit(jobFor(inputs, output, ifTaken, settings)),
+                answer -> showResult(inputs, List.of(answer)),
                 problem -> {
                     menu.show(before);
                     if (problem.isFor(Refusal.OUTPUT_EXISTS)) {
-                        askToReplace(input, output, Path.of(problem.detail()), settings);
+                        askToReplace(inputs, output, Path.of(problem.detail()), settings);
                     } else {
                         menu.sayProblem(problem.getMessage() + wayOut(problem, before));
                     }
@@ -157,37 +170,40 @@ final class NewJobs {
         if (!problem.isAboutGraphicsCard()) {
             return "";
         }
-        return shown instanceof GoalScreen ? " G takes the processor." : " Use the processor.";
+        boolean hasKey = shown instanceof GoalScreen || shown instanceof JoinScreen;
+        return hasKey ? " G takes the processor." : " Use the processor.";
     }
 
     /** @param existing the output, or the first of several files that such a job would replace */
-    private void askToReplace(Picked input, Path output, Path existing, Settings settings) {
+    private void askToReplace(List<Picked> inputs, Path output, Path existing, Settings settings) {
         boolean isOne = existing.equals(output);
         String name = Texts.shorten(existing.getFileName().toString(), menu.width() / (isOne ? 2 : 3));
         menu.ask(new Question(
                 name + " exists already. " + (isOne ? "Replace it?" : "Replace all that are in the way?"),
                 isOne ? "replace it" : "replace them",
                 "another name",
-                () -> addNamed(input, output, IfTaken.REPLACE, settings),
+                () -> addNamed(inputs, output, IfTaken.REPLACE, settings),
                 () -> true));
     }
 
+    /** @param inputs those of the first job */
     private void showResult(List<Picked> inputs, List<Answer.Added> added) {
         Answer.Added first = added.getFirst();
         String text;
         if (added.size() > 1) {
             text = added.size() + " jobs added.";
         } else {
-            String name = Texts.shorten(Locations.nameOf(inputs.getFirst().location()), menu.width() / 2);
+            String name = Locations.firstAndMore(
+                    Texts.shorten(Locations.nameOf(inputs.getFirst().location()), menu.width() / 2), inputs.size());
             text = name + (first.state() == JobStatus.WAITING ? " waits for its turn." : " has started.");
         }
         menu.showHome(first.number());
         menu.say(Line.of(Ink.DONE, " " + menu.look().symbols().done() + " ").add(Ink.STRONG, text));
     }
 
-    private static NewJob jobFor(Picked input, Path output, IfTaken ifTaken, Settings settings) {
+    private static NewJob jobFor(List<Picked> inputs, Path output, IfTaken ifTaken, Settings settings) {
         return new NewJob(
-                input.location(), output.toString(), ifTaken, settings,
-                LengthOptions.lengthOfResult(settings, List.of(input.media())));
+                inputs.stream().map(Picked::location).toList(), output.toString(), ifTaken, settings,
+                LengthOptions.lengthOfResult(settings, inputs.stream().map(Picked::media).toList()));
     }
 }

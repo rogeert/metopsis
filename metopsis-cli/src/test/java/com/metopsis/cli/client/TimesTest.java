@@ -30,6 +30,6 @@ class TimesTest {
     void refusesAnythingElse(String typed) {
         assertThatIllegalArgumentException().isThrownBy(() -> Times.parse(typed))
                 .withMessage("This isn't a time: " + typed
-                        + ". Write 1:30 for one and a half minutes, or 90 for seconds.");
+                        + ". Write 1:30, or 90 for seconds.");
     }
 }

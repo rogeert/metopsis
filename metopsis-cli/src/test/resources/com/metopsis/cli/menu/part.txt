@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                      Cut out a part
+ ──────────────────────────────────────────────────────────────────────────────
+
+   holiday.mkv   20:34, 1920x1080, 1 audio track, 700 MB
+
+   From          0:00         such as 1:30
+
+▌  To            5:00▏        the film ends at 20:34
+
+   How         ◂ Exact, takes longer         ▸
+
+   Encode on   ◂ Processor, smaller file     ▸
+
+   File name     holiday-part-2.mkv
+
+   Start
+
+
+
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  next   Esc  back

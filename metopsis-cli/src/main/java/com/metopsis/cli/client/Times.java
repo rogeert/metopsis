@@ -21,7 +21,7 @@ public final class Times {
         Matcher time = TIME.matcher(typed.strip());
         if (!time.matches()) {
             throw new IllegalArgumentException("This isn't a time: " + typed
-                    + ". Write 1:30 for one and a half minutes, or 90 for seconds.");
+                    + ". Write 1:30, or 90 for seconds.");
         }
         String fraction = time.group("fraction") == null ? "" : time.group("fraction");
         return Duration.ofHours(numberIn(time.group("hours")))

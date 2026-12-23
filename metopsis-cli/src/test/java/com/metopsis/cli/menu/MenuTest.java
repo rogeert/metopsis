@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.metopsis.cli.FakeService;
 import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
+import com.metopsis.cli.protocol.Cut;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobStatus;
@@ -27,6 +28,9 @@ import java.util.Random;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class MenuTest {
 
@@ -91,10 +95,15 @@ class MenuTest {
         openFilms().press(TAB, TAB);
         assertThat(driver.screen()).contains("2 files selected");
 
+        assertThat(driver.screen()).contains("Next: one job for each, or join them.");
+
         driver.press(ENTER, DOWN, DOWN, DOWN, ENTER);
+        assertThat(driver.screen()).contains("one file next to each original").doesNotContain("C  name");
+        driver.press(DOWN, ENTER);
 
         assertThat(added()).extracting(NewJob::output)
-                .containsExactlyInAnyOrder(output("holiday.m4a"), output("concert.m4a"));
+                .containsExactlyInAnyOrder(output("holiday.mp3"), output("concert.mp3"));
+        assertThat(added()).extracting(NewJob::settings).containsOnly(new Settings.Audio());
     }
 
     @Test
@@ -201,7 +210,7 @@ class MenuTest {
 
     @Test
     void makesAFolderForStreaming() {
-        openFilms().type("hol").press(ENTER, DOWN, DOWN, DOWN, DOWN);
+        openFilms().type("hol").press(ENTER, UP, UP, UP);
         assertThat(driver.screen()).contains("holiday-stream", "master.m3u8").doesNotContain("left out");
 
         driver.type("c").press(ENTER);
@@ -227,12 +236,12 @@ class MenuTest {
 
     @Test
     void offersTheGraphicsCardOnlyForEncodedPictures() {
-        openFilms().type("hol").press(ENTER).type("g").press(DOWN, DOWN, DOWN);
+        openFilms().type("hol").press(ENTER).type("g").press(UP, UP);
         assertThat(driver.screen()).doesNotContain("on the graphics card:", "card on");
 
         driver.press(ENTER);
 
-        assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(Goal.SOUND_OF_FILM.settings());
+        assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(Goal.FORMAT.settings());
     }
 
     @Test
@@ -276,7 +285,7 @@ class MenuTest {
 
     @Test
     void takesAnotherNameForAFolderAndReplacesItOnlyAfterYes() {
-        openFilms().type("hol").press(ENTER, DOWN, DOWN, DOWN, DOWN).type("c").type(" 2");
+        openFilms().type("hol").press(ENTER, UP, UP, UP).type("c").type(" 2");
         service.refusal = Optional.of(Refusal.OUTPUT_EXISTS);
         driver.press(ENTER);
         assertThat(driver.screen()).contains("exists already. Replace it?");
@@ -673,6 +682,228 @@ class MenuTest {
         assertThat(driver.start().screen()).doesNotContain("\u001b", "\u202E").contains("evil");
     }
 
+    private static final int PICTURES = 4;
+    private static final int PART = 5;
+
+    /** For one film: opens the entry with this index. */
+    private MenuDriver openRecipe(int index) {
+        openFilms().type("hol").press(ENTER);
+        for (int i = 0; i < index; i++) {
+            driver.press(DOWN);
+        }
+        return driver.press(ENTER);
+    }
+
+    private MenuDriver down(int times) {
+        for (int i = 0; i < times; i++) {
+            driver.press(DOWN);
+        }
+        return driver;
+    }
+
+    private NewJob job(String output, Settings settings, Optional<Duration> length) {
+        return new NewJob(film.toString(), output(output), IfTaken.NUMBER, settings, length);
+    }
+
+    @Test
+    void takesTheSoundOutUnderAnotherName() {
+        openRecipe(3).press(DOWN, DOWN);
+        assertThat(driver.screen()).contains("holiday-2.flac", "holiday.flac exists already and stays as it is.");
+        driver.type("c").type("x").press(ENTER);
+
+        assertThat(added()).containsExactly(new NewJob(
+                film.toString(), output("holiday-2.flacx"), IfTaken.REFUSE, new Settings.Audio(),
+                service.media.length()));
+    }
+
+    @Test
+    void makesOnePictureOrSeveral() {
+        openRecipe(PICTURES).press(DOWN, DOWN, DOWN, DOWN, ENTER);
+        driver.type("n").press(new Key.Pasted(film.toString()));
+        down(PICTURES).press(ENTER, DOWN);
+        for (int i = 0; i < 4; i++) {
+            driver.press(Key.Special.BACKSPACE);
+        }
+        driver.type("1:30").press(DOWN, Key.Special.RIGHT, Key.Special.RIGHT, ENTER, ENTER, ENTER);
+        driver.type("n").press(new Key.Pasted(film.toString()));
+        down(PICTURES).press(ENTER, Key.Special.RIGHT, Key.Special.RIGHT);
+        assertThat(driver.screen()).contains("Makes 10 files, with numbers", "spread over the whole film");
+        driver.press(UP, ENTER);
+
+        assertThat(added()).containsExactly(
+                job("holiday.jpg", new Settings.OnePicture(Optional.empty(), Optional.empty()), Optional.empty()),
+                job("holiday.jpg", new Settings.OnePicture(Optional.of(Duration.ofSeconds(90)), Optional.of(640L)),
+                        Optional.empty()),
+                job("holiday.jpg", new Settings.Pictures(10, Optional.empty()), Optional.empty()));
+        assertThat(service.requests(Request.FreeName.class)).extracting(Request.FreeName::settings)
+                .as("the number decides which names are free").contains(new Settings.Pictures(10, Optional.empty()));
+    }
+
+    @Test
+    void cutsOutAPart() {
+        openRecipe(PART).press(Key.Special.BACKSPACE).type("5").press(DOWN).type("1:00").press(DOWN, DOWN)
+                .press(Key.Special.LEFT, DOWN, DOWN, ENTER);
+        driver.type("n").press(new Key.Pasted(film.toString()));
+        down(PART).press(ENTER, DOWN).type("60").press(DOWN, Key.Special.RIGHT);
+        assertThat(driver.screen()).contains(
+                "No loss of quality. It can start a few seconds before the time you typed.", "nothing is encoded");
+        driver.press(UP, UP, UP, ENTER);
+
+        assertThat(added()).containsExactly(
+                job("holiday-part.mkv", new Settings.Trim(Duration.ofSeconds(5), Optional.of(Duration.ofMinutes(1)),
+                        Cut.EXACT, EncodeOn.GRAPHICS_CARD), Optional.of(Duration.ofSeconds(55))),
+                job("holiday-part.mkv", new Settings.Trim(Duration.ZERO, Optional.of(Duration.ofMinutes(1)),
+                        Cut.FAST, EncodeOn.PROCESSOR), Optional.of(Duration.ofMinutes(1))));
+    }
+
+    @Test
+    void saysWhatIsWrongWithATime() {
+        openRecipe(PART).press(UP, ENTER);
+        assertThat(driver.screen()).contains("Say where the part starts or ends.").containsPattern("▌ +From");
+        driver.press(DOWN).type("1,5").press(UP, UP, ENTER);
+        assertThat(driver.screen())
+                .contains("This isn't a time: 1,5. Write 1:30, or 90 for seconds.").containsPattern("▌ +To");
+        driver.press(Key.Special.BACKSPACE, Key.Special.BACKSPACE, Key.Special.BACKSPACE).type("0")
+                .press(UP, UP, ENTER);
+        assertThat(driver.screen()).contains("The end must be after the start.").containsPattern("▌ +To");
+
+        assertThat(added()).isEmpty();
+        driver.press(ESCAPE, UP, ENTER, DOWN).type("x").press(UP, UP, ENTER);
+        assertThat(driver.screen()).contains("This isn't a time: ", "x. Write 1:30").containsPattern("▌ +At");
+    }
+
+    @Test
+    void offersAFastCutOnlyWhereItWorks() {
+        service.media = new MediaSummary(
+                service.media.length(), service.media.picture(), 1, 1, 0, Optional.empty(), Optional.empty());
+        openRecipe(PART).press(DOWN, DOWN, Key.Special.RIGHT);
+
+        assertThat(driver.screen()).contains("Exact, takes longer", "Subtitles are left out.")
+                .doesNotContain("No loss of quality");
+    }
+
+    @Test
+    void cutsSoundFilesToo() throws IOException {
+        Path song = Files.writeString(film.resolveSibling("song.MP3"), "");
+        service.media = new MediaSummary(
+                Optional.of(Duration.ofMinutes(3)), Optional.empty(), 1, 0, 0, Optional.empty(), Optional.of(".mp3"));
+        driver.start().type("n").press(new Key.Pasted(song.toString()), DOWN, DOWN, ENTER);
+        assertThat(driver.screen()).contains("song-part-2.mp3").doesNotContain("Encode on");
+
+        driver.press(DOWN).type("9");
+        assertThat(driver.screen()).contains("the sound ends at 3:00");
+        driver.press(UP, UP, ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::output).isEqualTo(output("song-part.mp3"));
+    }
+
+    @Test
+    void joinsFilmsInTheOrderTheUserWants() {
+        openFilms().press(TAB, TAB, ENTER, DOWN, DOWN, DOWN, DOWN, ENTER);
+        assertThat(driver.screen()).containsPattern("▌ +1 +concert.mkv").contains("concert-joined-2.mp4");
+
+        driver.type("u").type("d").type("d");
+        assertThat(driver.screen()).containsPattern("▌ +2 +concert.mkv").contains("holiday-joined-2.mp4");
+        driver.type("g").press(ENTER);
+
+        assertThat(added()).containsExactly(new NewJob(
+                List.of(film.toString(), output("concert.mkv")), output("holiday-joined.mp4"), IfTaken.NUMBER,
+                new Settings.Join(EncodeOn.GRAPHICS_CARD),
+                service.media.length().map(length -> length.multipliedBy(2))));
+        assertThat(driver.screen()).contains("holiday.mkv and 1 more waits for its turn.");
+    }
+
+    @Test
+    void joinsUnderAnotherNameAndAsksBeforeItReplaces() {
+        openFilms().press(TAB, TAB, ENTER, DOWN, DOWN, DOWN, DOWN, ENTER).type("c");
+        assertThat(driver.screen()).contains("concert.mkv and 1 more   Join into one film");
+        service.refusal = Optional.of(Refusal.OUTPUT_EXISTS);
+        driver.press(ENTER).type("y");
+
+        assertThat(added()).extracting(NewJob::ifTaken).containsExactly(IfTaken.REFUSE, IfTaken.REPLACE);
+        assertThat(added()).allSatisfy(job -> assertThat(job.inputs()).hasSize(2));
+    }
+
+    @Test
+    void joinsOnTheProcessorAfterARefusal() {
+        openFilms().press(TAB, TAB, ENTER, DOWN, DOWN, DOWN, DOWN, ENTER).type("g");
+        service.refusal = Optional.of(Refusal.NO_GRAPHICS_CARD);
+        assertThat(driver.press(ENTER).screen()).contains("G takes the processor.").doesNotContain("concert.mkv: ");
+        driver.type("g").press(ENTER);
+        assertThat(added().getLast().settings()).isEqualTo(new Settings.Join(EncodeOn.PROCESSOR));
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void runsARecipeAgain(Settings settings, String name, int toStart, List<String> seen) throws IOException {
+        service.settings = settings;
+        service.output = output("other/" + name);
+        if (settings instanceof Settings.Join) {
+            service.inputs = List.of("/films/b.mkv", "/films/a.mkv", "/films/b.mkv");
+        }
+        startAgain();
+        assertThat(driver.screen()).contains(seen);
+        for (int i = 0; i < toStart; i++) {
+            driver.press(UP);
+        }
+        driver.press(ENTER);
+
+        assertThat(added()).singleElement().satisfies(job -> {
+            assertThat(job.settings()).isEqualTo(settings);
+            assertThat(job.output()).isEqualTo(service.output);
+            assertThat(job.inputs()).isEqualTo(service.inputs);
+            assertThat(job.ifTaken()).isEqualTo(IfTaken.NUMBER);
+        });
+    }
+
+    static List<Arguments> runsARecipeAgain() {
+        Optional<Duration> minute = Optional.of(Duration.ofMinutes(1));
+        return List.of(
+                Arguments.of(new Settings.Audio(), "i.mp3", 0, List.of("Only the sound", "i-2.mp3")),
+                Arguments.of(new Settings.Audio(), "i.opus", 0, List.of("OPUS   like before")),
+                Arguments.of(new Settings.OnePicture(minute, Optional.of(500L)), "i.png", 1,
+                        List.of("1:00", "At most 500 wide", "i-2.png")),
+                Arguments.of(new Settings.OnePicture(Optional.empty(), Optional.empty()), "i.png", 1,
+                        List.of("Like the film")),
+                Arguments.of(new Settings.Pictures(12, Optional.of(4000L)), "i.png", 1,
+                        List.of("12", "At most 4000 wide")),
+                Arguments.of(new Settings.Trim(Duration.ofMillis(1500), minute, Cut.FAST, EncodeOn.PROCESSOR),
+                        "i.webm", 1, List.of("0:01.5", "1:00", "Very fast", "i-2.webm")),
+                Arguments.of(new Settings.Trim(Duration.ofSeconds(1), Optional.empty(), Cut.EXACT,
+                        EncodeOn.GRAPHICS_CARD), "i.mov", 1, List.of("0:01", "Graphics card", "i-2.mov")),
+                Arguments.of(new Settings.Join(EncodeOn.GRAPHICS_CARD), "i.mkv", 0,
+                        List.of("1   b.mkv", "2   a.mkv", "3   b.mkv", "i-2.mkv", "card off")));
+    }
+
+    @Test
+    void saysWhichFilmIsMissingWhenAJobRunsAgain() throws IOException {
+        service.settings = new Settings.Join(EncodeOn.PROCESSOR);
+        service.inputs = List.of("/films/gone.mkv", "/films/b.mkv");
+        driver.addJob(JobStatus.FAILED, "gone.mkv and 1 more", 0);
+        driver.start().press(DOWN);
+        service.refusal = Optional.of(Refusal.UNREADABLE_INPUT);
+        driver.holdAnswers = true;
+        driver.type("r");
+        service.refusal = Optional.empty();
+        driver.letOneAnswerCome();
+        service.refusal = Optional.of(Refusal.UNREADABLE_INPUT);
+        driver.holdAnswers = false;
+
+        assertThat(driver.pass().screen()).contains("gone.mkv: ");
+        assertThat(added()).isEmpty();
+    }
+
+    /** From a recipe back to the other goals, which make files of their own kind. */
+    @Test
+    void goesBackFromARecipeToAllGoals() throws IOException {
+        service.settings = new Settings.OnePicture(Optional.empty(), Optional.empty());
+        service.output = output("other/i.jpg");
+        startAgain().press(ESCAPE);
+        assertThat(driver.screen()).contains("What do you want?").containsPattern("▌ +Pictures from it");
+        driver.press(UP, UP, UP, UP, UP, ENTER);
+        assertThat(driver.screen()).contains("Your own settings", "holiday-2.mp4");
+    }
+
     /** Whatever is pressed, nothing breaks. Descriptions may only be cut off in a narrow window. */
     @Test
     void survivesAnyKeys() {
@@ -681,6 +912,7 @@ class MenuTest {
                 UP, DOWN, ENTER, ENTER, ENTER, ESCAPE, TAB, Key.Special.LEFT, Key.Special.RIGHT, Key.Special.PAGE_UP,
                 Key.Special.PAGE_DOWN, Key.Special.BACKSPACE, new Key.Typed("n"), new Key.Typed("s"),
                 new Key.Typed("y"), new Key.Typed("r"), new Key.Typed("c"), new Key.Typed("x"), new Key.Typed("你"),
+                new Key.Typed("u"), new Key.Typed("d"), new Key.Typed("g"), new Key.Typed("5"), new Key.Typed(":"),
                 new Key.Typed("\""), new Key.Pasted(film.toString()), new Key.Pasted("/none and this"));
         driver.addOneOfEach();
         openFilms();

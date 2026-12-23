@@ -1,27 +1,18 @@
 package com.metopsis.cli.menu;
 
 import com.metopsis.cli.protocol.EncodeOn;
-import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
 import com.metopsis.cli.protocol.Quality;
-import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 
 /** Picture, quality, sound and name, one by one. */
 final class ChooseScreen implements Screen {
 
-    private static final int LABEL_WIDTH = 12;
-    private static final int VALUE_WIDTH = 28;
     private static final List<Quality> QUALITIES = List.of(Quality.NORMAL, Quality.HIGH, Quality.SMALL);
 
     private enum Field {
@@ -43,11 +34,8 @@ final class ChooseScreen implements Screen {
     private final List<Picked> inputs;
     private final Screen previous;
     private final Selection selection = new Selection();
-    private final TextField name = new TextField("");
+    private final NameField name;
     private final Optional<Before> before;
-    private final Map<Path, String> freeNames = new HashMap<>();
-    private final Set<Path> askedFor = new HashSet<>();
-    private boolean isNamed;
     private Picture picture;
     private Quality quality = Quality.NORMAL;
     private EncodeOn encodeOn;
@@ -58,6 +46,7 @@ final class ChooseScreen implements Screen {
         this.menu = menu;
         this.inputs = Before.named(inputs, before);
         this.previous = previous;
+        this.name = new NameField(menu, this.inputs);
         this.encodeOn = encodeOn;
         this.picture = Choices.pictures(inputs).getFirst();
         this.before = before.filter(old -> old.settings() instanceof Settings.Codecs);
@@ -78,21 +67,6 @@ final class ChooseScreen implements Screen {
                 .orElse(Choices.usualEnding(picture));
     }
 
-    /** Shows the name the file will really get. */
-    private void suggestName() {
-        Picked input = inputs.getFirst();
-        Path wanted = input.output(ending());
-        name.set(Optional.ofNullable(freeNames.get(wanted)).orElse(wanted.getFileName().toString()));
-        if (askedFor.add(wanted)) {
-            Request.FreeName request = new Request.FreeName(
-                    List.of(input.location()), wanted.toString(), new Settings.Codecs(picture, quality, size, sound));
-            menu.askIfPossible(request, answer -> {
-                freeNames.put(wanted, Locations.nameOf(answer.output()));
-                update();
-            });
-        }
-    }
-
     private Field field() {
         return Field.values()[selection.index()];
     }
@@ -102,9 +76,7 @@ final class ChooseScreen implements Screen {
         if (!Choices.pictures(inputs).contains(picture)) {
             picture = Choices.pictures(inputs).getFirst();
         }
-        if (!isNamed && inputs.size() == 1) {
-            suggestName();
-        }
+        name.suggest(ending());
         List<Sound> sounds = sounds();
         if (!sounds.contains(sound)) {
             sound = sounds.getFirst();
@@ -112,8 +84,7 @@ final class ChooseScreen implements Screen {
     }
 
     private List<Sound> sounds() {
-        String fileName = inputs.size() == 1 ? name.text() : ending();
-        return Choices.sounds(inputs, picture, fileName);
+        return Choices.sounds(inputs, picture, name.text());
     }
 
     @Override
@@ -129,13 +100,13 @@ final class ChooseScreen implements Screen {
     }
 
     private Line line(Field field) {
-        String label = "   " + Texts.fit(field.label, LABEL_WIDTH);
+        String label = Form.label(field.label);
         return switch (field) {
             case PICTURE -> choice(label, Choices.describe(picture), field);
             case QUALITY -> ifEncoded(label, Choices.describe(quality), field);
             case ENCODE_ON -> ifEncoded(label, Choices.describe(encodeOn), field);
             case SOUND -> choice(label, Choices.describe(sound), field);
-            case NAME -> nameLine(label);
+            case NAME -> name.draw(label, field == field());
             case START -> Line.of(Ink.DONE, "   " + field.label);
         };
     }
@@ -146,35 +117,11 @@ final class ChooseScreen implements Screen {
     }
 
     private Line choice(String label, String value, Field field) {
-        Ink arrows = field == field() ? Ink.RUNNING : Ink.DIM;
-        return Line.of(Ink.PLAIN, label)
-                .add(arrows, menu.look().symbols().previous() + " ")
-                .add(Ink.STRONG, Texts.fit(value, VALUE_WIDTH))
-                .add(arrows, menu.look().symbols().next());
-    }
-
-    private Line nameLine(String label) {
-        Line line = Line.of(Ink.PLAIN, label + "  ");
-        if (inputs.size() > 1) {
-            return line.add(Ink.DIM, "one file next to each original");
-        }
-        int room = menu.width() - line.width() - 1;
-        if (field() == Field.NAME) {
-            name.addTo(line, room, menu);
-            return line;
-        }
-        return line.add(Ink.STRONG, Texts.ending(name.text(), room));
+        return Form.choice(menu, label, value, field == field());
     }
 
     private List<Hint> hints() {
-        List<Hint> hints = new ArrayList<>();
-        hints.add(new Hint(menu.look().symbols().upDown(), "move"));
-        if (field() != Field.NAME && field() != Field.START) {
-            hints.add(new Hint(menu.look().symbols().leftRight(), "change"));
-        }
-        hints.add(new Hint("Enter", field() == Field.START ? "start" : "next"));
-        hints.add(Hint.BACK);
-        return hints;
+        return Form.hints(menu, field() != Field.NAME && field() != Field.START, field() == Field.START);
     }
 
     @Override
@@ -192,18 +139,17 @@ final class ChooseScreen implements Screen {
             }
         } else if (key == Key.Special.LEFT || key == Key.Special.RIGHT) {
             change(key == Key.Special.RIGHT ? 1 : -1);
-        } else if (field() == Field.NAME && inputs.size() == 1 && name.onKey(key)) {
-            isNamed = true;
+        } else if (field() == Field.NAME && name.onKey(key)) {
             update();
         }
     }
 
     private void change(int step) {
         switch (field()) {
-            case PICTURE -> picture = next(Choices.pictures(inputs), picture, step);
-            case QUALITY -> quality = next(QUALITIES, quality, step);
-            case ENCODE_ON -> encodeOn = next(List.of(EncodeOn.values()), encodeOn, step);
-            case SOUND -> sound = next(sounds(), sound, step);
+            case PICTURE -> picture = Form.next(Choices.pictures(inputs), picture, step);
+            case QUALITY -> quality = Form.next(QUALITIES, quality, step);
+            case ENCODE_ON -> encodeOn = Form.next(List.of(EncodeOn.values()), encodeOn, step);
+            case SOUND -> sound = Form.next(sounds(), sound, step);
             case NAME, START -> {
                 return;
             }
@@ -211,19 +157,7 @@ final class ChooseScreen implements Screen {
         update();
     }
 
-    private static <T> T next(List<T> values, T now, int step) {
-        return values.get(Math.floorMod(values.indexOf(now) + step, values.size()));
-    }
-
     private void start() {
-        Settings settings = new Settings.Codecs(picture, quality, size, sound).on(encodeOn);
-        String ending = ending();
-        if (isNamed) {
-            Picked input = inputs.getFirst();
-            NameScreen.output(menu, input, name.text(), ending)
-                    .ifPresent(output -> new NewJobs(menu).addNamed(input, output, settings));
-        } else {
-            new NewJobs(menu).add(inputs, ending, settings);
-        }
+        name.start(new Settings.Codecs(picture, quality, size, sound).on(encodeOn));
     }
 }

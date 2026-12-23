@@ -151,7 +151,9 @@ final class FileScreen implements Screen {
         }
         int count = marked.size();
         return Line.of(
-                Ink.DONE, count == 1 ? " 1 file selected." : " " + count + " files selected. Each becomes a job.");
+                Ink.DONE,
+                count == 1 ? " 1 file selected."
+                        : " " + count + " files selected. Next: one job for each, or join them.");
     }
 
     private List<Hint> hints() {

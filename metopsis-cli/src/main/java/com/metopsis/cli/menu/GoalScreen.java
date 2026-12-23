@@ -3,51 +3,78 @@ package com.metopsis.cli.menu;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.MediaSummary;
-import com.metopsis.cli.protocol.Request;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /** Step 2 of a new job: what to do with the files. */
 final class GoalScreen implements Screen {
 
     private static final int TITLE_WIDTH = 26;
-    private static final String MAKES = "   Makes  ";
 
     private final Menu menu;
     private final List<Picked> inputs;
     private final Optional<Before> before;
-    private final List<Goal> goals;
+    private final List<Entry> entries;
     private final Selection selection = new Selection();
-    private final Map<Goal, Path> freeNames = new HashMap<>();
+    private final FreeNames freeNames;
     private EncodeOn encodeOn;
+
+    /** @param goal empty if Enter leads to another screen */
+    private record Entry(String title, String description, Optional<Goal> goal, Supplier<Screen> next) {}
 
     /** With the settings of an old job, if this repeats one. */
     GoalScreen(Menu menu, List<Picked> inputs, Optional<Before> before) {
         this.menu = menu;
         this.inputs = inputs;
         this.before = before;
-        this.goals = Goal.fitting(inputs);
+        this.entries = entries();
+        this.freeNames = new FreeNames(menu, () -> {});
         this.encodeOn = before.map(old -> old.settings().encodeOn()).orElse(EncodeOn.PROCESSOR);
         before.ifPresent(old -> selection.set(indexOf(old)));
         if (inputs.size() == 1) {
-            goals.forEach(this::findFreeName);
+            entries.forEach(entry -> entry.goal().ifPresent(this::free));
         }
     }
 
-    /** "Choose myself" if no goal has these settings. */
-    private int indexOf(Before old) {
-        return Math.toIntExact(goals.stream().takeWhile(goal -> !old.isLike(goal)).count());
+    private List<Entry> entries() {
+        List<Goal> goals = Goal.fitting(inputs);
+        List<Entry> all = new ArrayList<>();
+        goals.stream().filter(Goal::isUsual).forEach(goal -> all.add(entryFor(goal)));
+        Recipe.fitting(inputs).forEach(recipe -> all.add(new Entry(
+                recipe.title(), recipe.description(), Optional.empty(),
+                () -> recipe.open(menu, inputs, before, this))));
+        goals.stream().filter(goal -> !goal.isUsual()).forEach(goal -> all.add(entryFor(goal)));
+        all.add(new Entry(
+                "Choose myself ...", "picture, quality, sound and name", Optional.empty(),
+                () -> new ChooseScreen(menu, inputs, notFromRecipe(), encodeOn, this)));
+        return all;
     }
 
-    private void findFreeName(Goal goal) {
-        menu.askIfPossible(
-                new Request.FreeName(
-                        List.of(inputs.getFirst().location()), wantedFor(goal).toString(), goal.settings()),
-                answer -> freeNames.put(goal, Path.of(answer.output())));
+    private static Entry entryFor(Goal goal) {
+        return new Entry(goal.title(), goal.description(), Optional.of(goal), () -> {
+            throw new IllegalStateException("A goal has no screen.");
+        });
+    }
+
+    /** The ending of a picture or a part means nothing for a film. */
+    private Optional<Before> notFromRecipe() {
+        return before.filter(old -> !old.settings().isRecipe());
+    }
+
+    /** The recipe or goal with these settings, otherwise "Choose myself". */
+    private int indexOf(Before old) {
+        Optional<String> recipe = Recipe.of(old.settings()).map(Recipe::title);
+        return (int) Math.min(entries.size() - 1, entries.stream()
+                .takeWhile(entry -> !entry.goal().map(old::isLike)
+                        .orElseGet(() -> recipe.filter(entry.title()::equals).isPresent()))
+                .count());
+    }
+
+    private Path free(Goal goal) {
+        return freeNames.of(inputsFor(goal), endingFor(goal), goal.settings());
     }
 
     /** The input, with the old name and folder for the goal of an old job. Other goals make another file from it. */
@@ -65,9 +92,8 @@ final class GoalScreen implements Screen {
         return inputsFor(goal).getFirst().output(endingFor(goal));
     }
 
-    /** Empty for "Choose myself". */
     private Optional<Goal> goal() {
-        return selection.index() < goals.size() ? Optional.of(goals.get(selection.index())) : Optional.empty();
+        return entries.get(selection.index()).goal();
     }
 
     private boolean canUseGraphicsCard() {
@@ -82,20 +108,21 @@ final class GoalScreen implements Screen {
         body.add(Line.empty());
         body.add(inputLine(menu, inputs));
         body.add(Line.empty());
-        for (int i = 0; i < goals.size(); i++) {
-            body.add(goalLine(i, goals.get(i).title(), goals.get(i).description()));
-        }
-        body.add(goalLine(goals.size(), "Choose myself ...", "picture, quality, sound and name"));
+        entries.forEach(entry -> body.add(entryLine(entry)));
         body.add(Line.empty());
         goal().ifPresent(goal -> addResult(body, goal));
+        if (body.size() > menu.bodyRows()) {
+            // What is said about the result matters more than space at the top.
+            body.removeFirst();
+        }
         return new Page(Line.of(Ink.DIM, "Step 2 of 2"), body, Line.empty(), hints());
     }
 
-    private Line goalLine(int index, String title, String description) {
-        boolean isSelected = index == selection.index();
+    private Line entryLine(Entry entry) {
+        boolean isSelected = entry == entries.get(selection.index());
         return Line.of(Ink.PLAIN, "   ")
-                .add(isSelected ? Ink.STRONG : Ink.PLAIN, Texts.fit(title, TITLE_WIDTH))
-                .add(Ink.DIM, description)
+                .add(isSelected ? Ink.STRONG : Ink.PLAIN, Texts.fit(entry.title(), TITLE_WIDTH))
+                .add(Ink.DIM, entry.description())
                 .selectedIf(isSelected);
     }
 
@@ -118,35 +145,24 @@ final class GoalScreen implements Screen {
     }
 
     private void addResult(List<Line> body, Goal goal) {
-        int room = menu.width() - MAKES.length() - 1;
         if (inputs.size() > 1) {
-            String result = goal.makesFolder() ? "one folder" : "one file";
-            body.add(Line.of(Ink.DIM, MAKES).add(Ink.DONE, result + " next to each original"));
+            Result.add(body, menu, (goal.makesFolder() ? "one folder" : "one file") + " next to each original");
         } else {
-            Path wanted = wantedFor(goal);
-            Path free = freeNames.getOrDefault(goal, wanted);
-            body.add(Line.of(Ink.DIM, MAKES).add(Ink.DONE, Texts.shorten(free.toString(), room)));
-            if (!free.equals(wanted)) {
-                String name = Texts.shorten(wanted.getFileName().toString(), room / 2);
-                body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()) + name + " exists already and stays as it is."));
-            }
+            Result.add(body, menu, wantedFor(goal), free(goal));
         }
         if (canUseGraphicsCard() && encodeOn == EncodeOn.GRAPHICS_CARD) {
-            body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()))
-                    .add(Ink.RUNNING, "Now on the graphics card: much faster, larger file."));
+            body.add(Result.onGraphicsCard());
         }
         if (goal.makesFolder()) {
-            body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()) + "Players open the file master.m3u8 in it."));
+            body.add(Result.note("Players open the file master.m3u8 in it."));
             int leftOut = inputs.stream().mapToInt(input -> input.media().unsupportedSubtitles()).sum();
             if (leftOut > 0) {
-                body.add(Line.of(Ink.WAITING, "   " + (leftOut == 1 ? "1 subtitle track is" : leftOut
-                        + " subtitle tracks are") + " left out: streaming can't have that format."));
+                body.add(Result.warning((leftOut == 1 ? "1 subtitle track is" : leftOut + " subtitle tracks are")
+                        + " left out: streaming can't have that format."));
             }
         }
-        boolean isHdr = inputs.stream().anyMatch(
-                input -> input.media().picture().filter(MediaSummary.Frame::hdr).isPresent());
-        if (isHdr && goal.losesHdr()) {
-            body.add(Line.of(Ink.WAITING, "   This is an HDR film. Its colours can look pale afterwards."));
+        if (goal.losesHdr()) {
+            Result.warnIfHdr(body, inputs);
         }
     }
 
@@ -167,7 +183,7 @@ final class GoalScreen implements Screen {
 
     @Override
     public void onKey(Key key) {
-        if (selection.onKey(key, goals.size() + 1)) {
+        if (selection.onKey(key, entries.size())) {
             return;
         }
         if (key == Key.Special.ESCAPE) {
@@ -175,18 +191,15 @@ final class GoalScreen implements Screen {
         } else if (key == Key.Special.ENTER) {
             goal().ifPresentOrElse(
                     goal -> new NewJobs(menu).add(inputsFor(goal), endingFor(goal), goal.settings().on(encodeOn)),
-                    () -> menu.show(new ChooseScreen(menu, inputs, before, encodeOn, this)));
+                    () -> menu.show(entries.get(selection.index()).next().get()));
         } else if (key.isLetter('c') && inputs.size() == 1) {
             goal().ifPresent(goal -> menu.show(new NameScreen(
-                    menu, inputsFor(goal).getFirst(), goal, goal.settings().on(encodeOn), nameFor(goal), this)));
+                    menu, inputsFor(goal), goal.title(), goal.ending(), goal.settings().on(encodeOn),
+                    free(goal).getFileName().toString(), this)));
         } else if (key.isLetter('g') && canUseGraphicsCard()) {
             encodeOn = encodeOn == EncodeOn.PROCESSOR ? EncodeOn.GRAPHICS_CARD : EncodeOn.PROCESSOR;
         } else if (key.isLetter('x')) {
-            menu.show(new OptionsScreen(menu, inputs, before, this));
+            menu.show(new OptionsScreen(menu, inputs, notFromRecipe(), this));
         }
-    }
-
-    private String nameFor(Goal goal) {
-        return freeNames.getOrDefault(goal, wantedFor(goal)).getFileName().toString();
     }
 }

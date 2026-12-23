@@ -20,9 +20,6 @@ enum Goal {
     PHONE(
             "For a phone", "at most 720 lines, small file", "-phone.mp4",
             codecs(Picture.H264, PictureSize.PHONE, Sound.AAC), Picked::isFilm),
-    SOUND_OF_FILM(
-            "Only the sound", "drops the picture", ".m4a",
-            codecs(Picture.NONE, PictureSize.ORIGINAL, Sound.AAC), input -> input.isFilm() && input.hasSound()),
     STREAMING(
             "For streaming (HLS)", "a folder for a website, in several sizes", "-stream",
             new Settings.Streaming(), Picked::isFilm),
@@ -57,6 +54,11 @@ enum Goal {
     /** The goals that make sense for all of these inputs. */
     static List<Goal> fitting(List<Picked> inputs) {
         return Arrays.stream(values()).filter(goal -> inputs.stream().allMatch(goal.fits)).toList();
+    }
+
+    /** Whether it makes the film smaller or lets it play elsewhere. The recipes stand between these and the others. */
+    boolean isUsual() {
+        return this != STREAMING && this != FORMAT;
     }
 
     String title() {
