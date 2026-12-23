@@ -144,12 +144,7 @@ class RealServiceTest {
 
         client.start();
 
-        Answer.JobList list = client.ask(new Request.Jobs());
-        while (list.jobs().getLast().state() == JobStatus.WAITING) {
-            // The service answers before the first job has had its turn.
-            Thread.sleep(20);
-            list = client.ask(new Request.Jobs());
-        }
+        Answer.JobList list = jobsOnceTheLastHadItsTurn();
         assertThat(list.interrupted()).isEqualTo(2);
         assertThat(list.jobs()).extracting(JobRow::state)
                 .containsExactly(JobStatus.INTERRUPTED, JobStatus.INTERRUPTED, JobStatus.RUNNING);
@@ -161,6 +156,16 @@ class RealServiceTest {
         }
         assertThat(details(list, 3).row().state()).isEqualTo(JobStatus.COMPLETED);
         assertThat(details(list, 1).row().state()).isEqualTo(JobStatus.INTERRUPTED);
+    }
+
+    /** A new service answers before its first job has had its turn. */
+    private Answer.JobList jobsOnceTheLastHadItsTurn() throws Exception {
+        Answer.JobList list = client.ask(new Request.Jobs());
+        while (list.jobs().getLast().state() == JobStatus.WAITING) {
+            Thread.sleep(20);
+            list = client.ask(new Request.Jobs());
+        }
+        return list;
     }
 
     private Answer.JobDetails details(Answer.JobList list, long number) throws ServiceException {
@@ -183,8 +188,9 @@ class RealServiceTest {
 
         client.start();
 
-        assertThat(client.ask(new Request.Jobs()).interrupted()).isEqualTo(2);
-        assertThat(client.ask(new Request.Jobs()).jobs()).extracting(JobRow::state)
+        Answer.JobList list = jobsOnceTheLastHadItsTurn();
+        assertThat(list.interrupted()).isEqualTo(2);
+        assertThat(list.jobs()).extracting(JobRow::state)
                 .containsExactly(JobStatus.INTERRUPTED, JobStatus.INTERRUPTED, JobStatus.RUNNING);
     }
 
