@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Implemented
+**Status**: Implemented, and accepted by the owner on 2026-12-23
 
 **Input**: The piece after the CLI, started on 2026-12-23 after the owner accepted the CLI. HLS (HTTP Live Streaming) is how websites and phones play video: a folder with the film in several picture sizes, cut into short pieces, and playlists that list them. The player picks the size that fits the connection. This piece adds it to `metopsis-core`; the engine and the CLI then use it.
 

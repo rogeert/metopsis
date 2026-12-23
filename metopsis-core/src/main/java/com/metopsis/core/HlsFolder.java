@@ -44,7 +44,7 @@ final class HlsFolder {
             if (Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) {
                 // Before the lock, so that nothing at all changes in a folder that can't be used.
                 checkInput(plan.input());
-                earlierPackage(overwrites);
+                checkAndListEarlierPackage(overwrites);
             } else {
                 Files.createDirectory(folder);
             }
@@ -78,7 +78,7 @@ final class HlsFolder {
 
     /** Looks again, because another run may have ended just before the lock was free. */
     private void fill(HlsPlan plan, boolean overwrites) throws IOException, UnusableException {
-        for (Path old : earlierPackage(overwrites)) {
+        for (Path old : checkAndListEarlierPackage(overwrites)) {
             Files.delete(old);
         }
         for (String name : plan.folders()) {
@@ -87,11 +87,12 @@ final class HlsFolder {
     }
 
     /**
-     * All of an earlier package, in the order in which it can be deleted. The lock isn't part of it.
+     * Checks that nothing but an earlier package is in the folder, and lists all of it in the order in which it can be
+     * deleted. The lock isn't part of it.
      *
      * @throws UnusableException if there is one that may not be deleted, or if there is anything else
      */
-    private List<Path> earlierPackage(boolean overwrites) throws IOException, UnusableException {
+    private List<Path> checkAndListEarlierPackage(boolean overwrites) throws IOException, UnusableException {
         if (!Files.isDirectory(folder)) {
             throw new UnusableException("\"" + folder + "\" is a file, but the package needs a folder.", null);
         }
@@ -110,11 +111,13 @@ final class HlsFolder {
             } else if (isFolder(entry) && HlsLayout.isFolder(name)) {
                 folders.add(entry);
                 for (Path file : entries(entry)) {
-                    require(isFile(file) && HlsLayout.isFileIn(name, file.getFileName().toString()), file);
+                    if (!isFile(file) || !HlsLayout.isFileIn(name, file.getFileName().toString())) {
+                        throw notPartOfPackage(file);
+                    }
                     files.addLast(file);
                 }
             } else {
-                require(false, entry);
+                throw notPartOfPackage(entry);
             }
         }
         files.addAll(folders);
@@ -125,12 +128,10 @@ final class HlsFolder {
         return entry.getFileName().toString().equals(HlsLayout.LOCK);
     }
 
-    private void require(boolean isPartOfPackage, Path entry) throws UnusableException {
-        if (!isPartOfPackage) {
-            throw new UnusableException("The folder \"" + folder + "\" has something in it that isn't part of an HLS"
-                    + " package: \"" + folder.relativize(entry) + "\". Nothing was deleted. Move it away, or choose"
-                    + " another folder.", null);
-        }
+    private UnusableException notPartOfPackage(Path entry) {
+        return new UnusableException("The folder \"" + folder + "\" has something in it that isn't part of an HLS"
+                + " package: \"" + folder.relativize(entry) + "\". Nothing was deleted. Move it away, or choose"
+                + " another folder.", null);
     }
 
     private static List<Path> entries(Path folder) throws IOException {

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: The owner accepted the menu on 2026-12-23 ("yes I like it but I want it on the terminal"). Built; waits for the owner's review.
+**Status**: The owner accepted the menu on 2026-12-23 ("yes I like it but I want it on the terminal"). Built, and accepted by the owner on 2026-12-23.
 
 **Input**: Owner: "The cli I want it to have a menu where I can start, stop, check state jobs. it must be like a service." Decided on 2026-12-23: "Accept, show the menu first". This piece is `metopsis-cli`.
 
