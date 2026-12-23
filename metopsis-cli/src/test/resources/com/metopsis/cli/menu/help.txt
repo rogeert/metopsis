@@ -10,10 +10,10 @@
 
    Without the menu, for scripts
    metopsis start holiday.mkv holiday.mp4
+   metopsis trim holiday.mkv beach.mp4 --from 1:30
    metopsis list
    metopsis stop 7
    metopsis --help
-
 
 
 

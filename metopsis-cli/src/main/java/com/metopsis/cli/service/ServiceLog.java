@@ -1,13 +1,16 @@
 package com.metopsis.cli.service;
 
 import com.metopsis.cli.protocol.Home;
+import com.metopsis.core.FFmpeg;
 import java.io.IOException;
+import java.util.List;
 import java.util.logging.FileHandler;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 import java.util.logging.SimpleFormatter;
+import java.util.stream.Stream;
 
 /** Sends all log messages of this process to the files of the service, and nowhere else. */
 final class ServiceLog {
@@ -17,6 +20,10 @@ final class ServiceLog {
 
     /** {@code %g} is the number of the file: 0 is the newest. */
     private static final String FILE_PATTERN = "service-%g.log";
+
+    /** The parts of core that warn about a film with its name. The clients say the same to the user. */
+    private static final List<Logger> NAMING_FILES = Stream.of("HdrFormat", "HlsPlaylists", "LeftOut")
+            .map(name -> Logger.getLogger(FFmpeg.class.getPackageName() + "." + name)).toList();
 
     private ServiceLog() {}
 
@@ -29,5 +36,7 @@ final class ServiceLog {
         // Not lower: core then logs whole command lines, which can contain passwords.
         root.setLevel(Level.INFO);
         root.addHandler(file);
+        // Names can be private.
+        NAMING_FILES.forEach(logger -> logger.setLevel(Level.SEVERE));
     }
 }

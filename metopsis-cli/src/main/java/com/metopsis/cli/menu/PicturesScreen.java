@@ -61,7 +61,7 @@ final class PicturesScreen implements Screen {
             width = maxWidth;
         }
         this.isTimeTyped = oldTime.isPresent();
-        this.at = new TextField(Times.write(oldTime.orElse(usualTime())));
+        this.at = TextField.suggesting(Times.write(oldTime.orElse(usualTime())));
         this.counts = countsWith(count);
         this.widths = widthsWith(width);
         this.name = new NameField(menu, Before.named(inputs, before));

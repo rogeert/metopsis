@@ -2,6 +2,8 @@ package com.metopsis.cli.client;
 
 import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.Writer;
+import com.metopsis.core.FFmpeg;
+import com.metopsis.core.FFmpegCommand;
 import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -281,6 +283,9 @@ class RealServiceTest {
         assertThatExceptionOfType(ServiceException.class)
                 .isThrownBy(() -> client.ask(new Request.Probe(folder.resolve("none.mkv").toString())))
                 .withMessage("FFmpeg can't read it: No such file or directory");
+        assertThatExceptionOfType(ServiceException.class)
+                .isThrownBy(() -> client.ask(new Request.Probe(added.output())))
+                .matches(e -> e.isFor(Refusal.INPUT_UNFINISHED));
         String run = client.ask(new Request.Jobs()).run();
         while (client.ask(new Request.Details(run, 1)).row().time().filter(Duration::isPositive).isEmpty()) {
             Thread.sleep(50);
@@ -300,6 +305,26 @@ class RealServiceTest {
         assertThat(home.log()).content()
                 .contains("Job 1 was added.", "Job 1 ended: STOPPED.", "The service has ended.")
                 .doesNotContain("film.mkv", "new.mp4");
+    }
+
+    /** Names can be private. Core warns about these films with their name. */
+    @Test
+    void theLogNamesNoFileOfARecipe() throws Exception {
+        FFmpeg ffmpeg = InstalledFFmpeg.orSkip();
+        Path film = folder.resolve("private.mkv");
+        ffmpeg.run(FFmpegCommand.raw(
+                "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=2", "-c:v", "libx264", "-preset", "ultrafast",
+                "-pix_fmt", "yuv420p", "-vf", "setparams=color_trc=smpte2084", film.toString()));
+        client.start();
+
+        Answer.Probed probed = client.ask(new Request.Probe(film.toString()));
+        client.ask(new Request.Submit(new NewJob(
+                film.toString(), folder.resolve("secret.jpg").toString(), IfTaken.REFUSE,
+                new Settings.OnePicture(Optional.empty(), Optional.empty()), Optional.empty())));
+        client.ask(new Request.StopService(true));
+
+        assertThat(probed.media().picture().orElseThrow().hdr()).as("core warns about it").isTrue();
+        assertThat(home.log()).content().contains("Job 1 was added.").doesNotContain("private", "secret");
     }
 
     @Test

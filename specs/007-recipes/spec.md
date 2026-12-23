@@ -193,6 +193,10 @@ Decided while building:
 - The text for a wrong time is "This isn't a time: 1,5. Write 1:30, or 90 for seconds.": the longer one didn't fit a window with 80 columns.
 - "Cut out a part" has "Encode on" as a field, not `G`, which is a letter in its text fields.
 - An input that another job is still writing is refused before it is read: an unfinished film gives a confusing reason.
+- The first typed character replaces a suggested time; Backspace changes it instead. Otherwise the natural first action, typing a time, ended in "0:001:30".
+- `--count 1` makes the usual single picture, as "One" in the menu does. The menu can't tell them apart when a job runs again.
+- The limits of the recipes, such as 20 pictures and 50 films, are only in the library. So a wrong number is refused by the service with exit code 1, while numbers that never make sense, such as 0, are wrong usage with exit code 2.
+- A reason that is too long for one line of the menu gets two. In a low window, empty lines go first.
 - "Only the sound ..." replaced the goal "Only the sound": it did the same, but always encoded.
 
 ## Left out on purpose

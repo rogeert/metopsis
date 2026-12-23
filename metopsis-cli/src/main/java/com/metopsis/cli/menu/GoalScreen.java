@@ -111,10 +111,6 @@ final class GoalScreen implements Screen {
         entries.forEach(entry -> body.add(entryLine(entry)));
         body.add(Line.empty());
         goal().ifPresent(goal -> addResult(body, goal));
-        if (body.size() > menu.bodyRows()) {
-            // What is said about the result matters more than space at the top.
-            body.removeFirst();
-        }
         return new Page(Line.of(Ink.DIM, "Step 2 of 2"), body, Line.empty(), hints());
     }
 

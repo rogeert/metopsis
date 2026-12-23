@@ -61,7 +61,8 @@ final class ThumbnailCommand implements Callable<Integer> {
 
     @Override
     public Integer call() throws ServiceException, InterruptedException {
-        Settings settings = job.settings(() -> which.count.isPresent()
+        // One is the usual picture, as in the menu.
+        Settings settings = job.settings(() -> which.count.filter(count -> count != 1).isPresent()
                 ? new Settings.Pictures(which.count.get(), width) : new Settings.OnePicture(which.at, width));
         return job.add(metopsis.session(), List.of(film), picture, settings);
     }

@@ -330,6 +330,11 @@ final class ServiceJobs {
         }
     }
 
+    /** Refuses a file that a job is still writing. */
+    void requireFinished(String input) throws RefusedException {
+        requireFinished(identitiesOf(List.of(input)));
+    }
+
     /** No job may still be writing an input. */
     private synchronized void requireFinished(Map<String, FileIdentity> inputs) throws RefusedException {
         List<FileIdentity> written = inUse().stream().flatMap(job -> job.outputFiles().stream()).toList();

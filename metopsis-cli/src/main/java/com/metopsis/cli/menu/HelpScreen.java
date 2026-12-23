@@ -15,7 +15,8 @@ final class HelpScreen implements Screen {
             new Hint("R", "run a job again that failed, was stopped or interrupted"),
             new Hint("Q", "close the menu; the jobs go on"));
     private static final List<String> COMMANDS =
-            List.of("metopsis start holiday.mkv holiday.mp4", "metopsis list", "metopsis stop 7", "metopsis --help");
+            List.of("metopsis start holiday.mkv holiday.mp4", "metopsis trim holiday.mkv beach.mp4 --from 1:30",
+                    "metopsis list", "metopsis stop 7", "metopsis --help");
 
     private final Menu menu;
     private final Screen previous;

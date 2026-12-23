@@ -123,7 +123,8 @@ public final class FakeService implements Connection {
             case Request.FreeName(var _, String wanted, var _) ->
                     new Answer.Name("/films/" + Path.of(wanted).getFileName().toString().replace(".", "-2."));
             case Request.Submit(var job) -> new Answer.Added(
-                    numberOfNext > 0 ? numberOfNext : jobs.size() + 1, job.output(), List.of(job.output()),
+                    numberOfNext > 0 ? numberOfNext : jobs.size() + 1, job.output(),
+                    outputs.isEmpty() ? List.of(job.output()) : outputs,
                     JobStatus.WAITING);
             case Request.Jobs() -> new Answer.JobList(
                     run, List.copyOf(jobs), List.of(), interrupted, damagedList, isListSaved);

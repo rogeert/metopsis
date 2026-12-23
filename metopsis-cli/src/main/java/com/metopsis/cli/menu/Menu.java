@@ -66,7 +66,7 @@ final class Menu {
 
     private Screen screen = new StartScreen(this);
     private Optional<Question> question = Optional.empty();
-    private Line message = Line.empty();
+    private List<Line> message = List.of(Line.empty());
     private Instant messageEnds = Instant.MIN;
 
     private Answer.JobList jobs = NO_JOBS;
@@ -183,12 +183,24 @@ final class Menu {
     }
 
     void say(Line text) {
-        message = text;
+        say(List.of(text));
+    }
+
+    private void say(List<Line> lines) {
+        message = lines;
         messageEnds = clock.instant().plus(MESSAGE_TIME);
     }
 
     void sayProblem(String text) {
-        say(Line.of(Ink.FAILED, " " + look.symbols().failed() + " " + Texts.shorten(text, width() - 4)));
+        int room = width() - 4;
+        List<String> lines = Texts.wrap(text, room);
+        List<Line> shown = new ArrayList<>();
+        shown.add(Line.of(Ink.FAILED, " " + look.symbols().failed() + " " + lines.getFirst()));
+        if (lines.size() > 1) {
+            String rest = String.join(" ", lines.subList(1, lines.size()));
+            shown.add(Line.of(Ink.FAILED, "   " + Texts.shorten(rest, room)));
+        }
+        say(shown);
     }
 
     void ask(Question next) {
@@ -428,25 +440,42 @@ final class Menu {
         List<Line> lines = new ArrayList<>();
         lines.add(header(page.corner()));
         lines.add(rule());
-        lines.addAll(page.body().subList(0, Math.min(page.body().size(), bodyRows())));
+        lines.addAll(fitting(page.body()));
         while (lines.size() < rows - LINES_BELOW) {
             lines.add(Line.empty());
         }
-        lines.add(question.map(open -> Line.of(Ink.WAITING, " " + open.text())).orElseGet(() -> messageOf(page)));
+        List<Line> below = question.map(open -> List.of(Line.of(Ink.WAITING, " " + open.text())))
+                .orElseGet(() -> messageOf(page));
+        // A second line covers the last one of the screen for a moment.
+        lines = new ArrayList<>(lines.subList(0, lines.size() + 1 - below.size()));
+        lines.addAll(below);
         lines.add(rule());
         lines.add(keys(question.map(open -> List.of(new Hint("Y", open.yes()), new Hint("N", open.no())))
                 .orElse(page.hints())));
         return lines;
     }
 
-    private Line messageOf(Page page) {
+    /** Without empty lines at first, if there are too many lines. */
+    private List<Line> fitting(List<Line> body) {
+        List<Line> lines = new ArrayList<>(body);
+        for (int i = 0; i < lines.size() && lines.size() > bodyRows();) {
+            if (lines.get(i).width() == 0) {
+                lines.remove(i);
+            } else {
+                i++;
+            }
+        }
+        return lines.subList(0, Math.min(lines.size(), bodyRows()));
+    }
+
+    private List<Line> messageOf(Page page) {
         if (clock.instant().isBefore(messageEnds)) {
             return message;
         }
         if (!jobs.isSaved()) {
-            return warning("The list can't be saved, so no job starts. The disk may be full.");
+            return List.of(warning("The list can't be saved, so no job starts. The disk may be full."));
         }
-        return finding.orElse(page.message());
+        return List.of(finding.orElse(page.message()));
     }
 
     private Line header(Line corner) {

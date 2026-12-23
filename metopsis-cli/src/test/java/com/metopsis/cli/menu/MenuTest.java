@@ -21,6 +21,7 @@ import com.metopsis.cli.protocol.Sound;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -30,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class MenuTest {
@@ -95,7 +97,7 @@ class MenuTest {
         openFilms().press(TAB, TAB);
         assertThat(driver.screen()).contains("2 files selected");
 
-        assertThat(driver.screen()).contains("Next: one job for each, or join them.");
+        assertThat(driver.screen()).contains("Next: what to do with them.");
 
         driver.press(ENTER, DOWN, DOWN, DOWN, ENTER);
         assertThat(driver.screen()).contains("one file next to each original").doesNotContain("C  name");
@@ -721,9 +723,6 @@ class MenuTest {
         openRecipe(PICTURES).press(DOWN, DOWN, DOWN, DOWN, ENTER);
         driver.type("n").press(new Key.Pasted(film.toString()));
         down(PICTURES).press(ENTER, DOWN);
-        for (int i = 0; i < 4; i++) {
-            driver.press(Key.Special.BACKSPACE);
-        }
         driver.type("1:30").press(DOWN, Key.Special.RIGHT, Key.Special.RIGHT, ENTER, ENTER, ENTER);
         driver.type("n").press(new Key.Pasted(film.toString()));
         down(PICTURES).press(ENTER, Key.Special.RIGHT, Key.Special.RIGHT);
@@ -737,6 +736,67 @@ class MenuTest {
                 job("holiday.jpg", new Settings.Pictures(10, Optional.empty()), Optional.empty()));
         assertThat(service.requests(Request.FreeName.class)).extracting(Request.FreeName::settings)
                 .as("the number decides which names are free").contains(new Settings.Pictures(10, Optional.empty()));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, 90", "true, 7"})
+    void typingReplacesASuggestedTimeAndBackspaceChangesIt(boolean changes, int seconds) throws IOException {
+        service.settings = new Settings.Trim(
+                Duration.ofSeconds(5), Optional.of(Duration.ofSeconds(9)), Cut.EXACT, EncodeOn.PROCESSOR);
+        startAgain();
+        typeTime(changes);
+        driver.press(DOWN).press(new Key.Pasted("2:0")).type("0").press(UP, UP, ENTER);
+
+        assertThat(added()).extracting(NewJob::settings).containsExactly(new Settings.Trim(
+                Duration.ofSeconds(seconds), Optional.of(Duration.ofMinutes(2)), Cut.EXACT, EncodeOn.PROCESSOR));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, 90", "true, 7"})
+    void typingReplacesTheSuggestedTimeOfAPicture(boolean changes, int seconds) throws IOException {
+        service.settings = new Settings.OnePicture(Optional.of(Duration.ofSeconds(5)), Optional.empty());
+        startAgain().press(DOWN);
+        typeTime(changes);
+        driver.press(UP, UP, ENTER);
+
+        assertThat(added()).extracting(NewJob::settings)
+                .containsExactly(new Settings.OnePicture(Optional.of(Duration.ofSeconds(seconds)), Optional.empty()));
+    }
+
+    private void typeTime(boolean changes) {
+        if (changes) {
+            driver.press(Key.Special.BACKSPACE).type("7");
+        } else {
+            driver.type("1:30");
+        }
+    }
+
+    @Test
+    void showsALongReasonInTwoLines() {
+        service.refuseSubmit = Optional.of(Refusal.INVALID);
+        service.existingFile = Optional.of("The picture of holiday.mkv ends at 52:11, so no part can start at 1:00:00. "
+                + "Choose an earlier start.");
+
+        openRecipe(PART).type("1:00:00").press(UP, ENTER);
+
+        assertThat(driver.screen().replaceAll("\\s+", " "))
+                .contains("ends at 52:11, so no part can start at 1:00:00. Choose an earlier start.");
+        assertThat(driver.pass(Duration.ofMinutes(1)).screen()).doesNotContain("52:11");
+    }
+
+    /** Files that were copied together often have the same time. */
+    @Test
+    void sortsFilesOfTheSameTimeByName() throws IOException {
+        for (String name : List.of("Zoo.mkv", "alps.mkv")) {
+            Files.writeString(film.resolveSibling(name), "");
+        }
+        FileTime time = FileTime.from(MenuDriver.NOON);
+        for (String name : List.of("Zoo.mkv", "alps.mkv", "holiday.mkv", "concert.mkv")) {
+            Files.setLastModifiedTime(film.resolveSibling(name), time);
+        }
+        Files.setLastModifiedTime(film.resolveSibling("holiday.mkv"), FileTime.from(MenuDriver.NOON.plusSeconds(1)));
+
+        assertThat(openFilms().screen()).containsSubsequence("holiday.mkv", "alps.mkv", "concert.mkv", "Zoo.mkv");
     }
 
     @Test

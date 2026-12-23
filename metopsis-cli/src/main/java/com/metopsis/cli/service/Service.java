@@ -150,7 +150,11 @@ final class Service {
             return switch (request) {
                 case Request.State() -> jobs.state(settings.maxRunning(), ffmpeg.version());
                 case Request.StopService(boolean stopJobs) -> new Answer.ServiceStopping(jobs.beginClosing(stopJobs));
-                case Request.Probe(String input) -> new Answer.Probed(inputs.summary(input));
+                case Request.Probe(String input) -> {
+                    // An unfinished file can't be read, and FFmpeg gives a confusing reason.
+                    jobs.requireFinished(input);
+                    yield new Answer.Probed(inputs.summary(input));
+                }
                 case Request.FreeName(var inputs, String output, var settings) ->
                         jobs.freeName(inputs, output, settings);
                 case Request.Submit(var job) -> jobs.add(job);

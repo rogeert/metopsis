@@ -111,6 +111,28 @@ class ScreensTest {
         assertScreen("streaming", driver.press(Key.Special.UP, Key.Special.UP, Key.Special.UP));
     }
 
+    /** Everything that is said about the result matters more than space. */
+    @Test
+    void streamingWithAllNotes() throws IOException {
+        MediaSummary media = driver.service.media;
+        driver.service.media = new MediaSummary(
+                media.length(), Optional.of(new MediaSummary.Frame(3840, 2160, true)), 2, 1, 1, media.sizeBytes(),
+                Optional.empty());
+        driver.start();
+        driver.menu.show(new GoalScreen(driver.menu, List.of(film()), Optional.empty()));
+        driver.press(Key.Special.UP, Key.Special.UP, Key.Special.UP).type("g");
+
+        assertThat(driver.screen()).contains("graphics card", "master.m3u8", "left out", "HDR");
+    }
+
+    @Test
+    void showsWhatIsTypedAndTheStartInASmallWindow() {
+        driver.resize(50, 14);
+
+        assertThat(show(Recipe.PART, film()).press(DOWN).type("1:02:03").screen()).contains("1:02:03");
+        assertThat(driver.press(DOWN, DOWN, DOWN, DOWN).screen()).containsPattern("▌ +Start");
+    }
+
     @Test
     void sound() throws IOException {
         assertScreen("sound", show(Recipe.SOUND, film()));

@@ -194,6 +194,8 @@ class CommandsTest {
                 .isEqualTo(new Settings.OnePicture(Optional.of(Duration.ofSeconds(90)), Optional.of(640L)));
         assertThat(settingsOf("thumbnail a.mkv b.jpg --count 12 --width 320"))
                 .isEqualTo(new Settings.Pictures(12, Optional.of(320L)));
+        assertThat(settingsOf("thumbnail a.mkv b.jpg --count 1"))
+                .isEqualTo(new Settings.OnePicture(Optional.empty(), Optional.empty()));
         assertThat(added().length()).isEmpty();
     }
 
@@ -248,6 +250,8 @@ class CommandsTest {
         service.numberOfNext = 1;
         service.outputs = List.of("/films/p-1.jpg", "/films/p-2.jpg", "/films/p-3.jpg");
 
+        assertThat(run("thumbnail", "a.mkv", "p.jpg", "--count", "3")).isZero();
+        assertThat(out.toString()).contains("It makes /films/p-1.jpg and 2 more.");
         assertThat(run("thumbnail", "a.mkv", "p.jpg", "--count", "3", "--wait")).isZero();
 
         assertThat(out.toString()).contains("Job 1 completed: /films/p-1.jpg and 2 more");

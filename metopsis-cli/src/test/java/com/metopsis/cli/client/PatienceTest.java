@@ -13,6 +13,7 @@ import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,15 @@ class PatienceTest {
             assertThat(ServiceClient.patienceFor(submit(recipe))).as("%s", recipe).hasSeconds(45);
         }
         assertThat(ServiceClient.patienceFor(submit(CODECS.on(EncodeOn.GRAPHICS_CARD)))).hasSeconds(45);
+    }
+
+    @Test
+    void waitsLongerForManyFilms() {
+        NewJob job = new NewJob(
+                Collections.nCopies(50, "a.mkv"), "b.mp4", IfTaken.NUMBER, new Settings.Join(EncodeOn.PROCESSOR),
+                Optional.empty());
+
+        assertThat(ServiceClient.patienceFor(new Request.Submit(job))).hasSeconds(290);
     }
 
     private static Request.Submit submit(Settings settings) {

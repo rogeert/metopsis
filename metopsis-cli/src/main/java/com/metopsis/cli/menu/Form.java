@@ -12,6 +12,9 @@ final class Form {
     /** Notes stay where they are while somebody types. */
     private static final int NOTE_COLUMN = 30;
 
+    /** As much as the longest time needs, with the cursor. */
+    private static final int LEAST_ROOM = 13;
+
     private Form() {}
 
     static String label(String text) {
@@ -31,6 +34,10 @@ final class Form {
     static Line text(Menu menu, String label, TextField field, boolean isSelected, String note) {
         Line line = Line.of(Ink.PLAIN, label + "  ");
         int room = menu.width() - Math.max(line.width(), NOTE_COLUMN) - note.length() - 4;
+        if (room < LEAST_ROOM) {
+            // What the user types matters more.
+            return text(menu, label, field, isSelected, "");
+        }
         if (isSelected) {
             field.addTo(line, room, menu);
         } else {

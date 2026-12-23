@@ -101,12 +101,22 @@ class FailureReasonTest {
         "Some other reason|The graphics card can't encode this film. Use the processor"
     })
     void explainsWhatTheGraphicsCardRefuses(String error, String reason) {
-        JobSnapshot end = new JobSnapshot(
+        assertThat(FailureReason.of(failed(error, "No capable devices found", "Nothing was written into output file")))
+                .isEqualTo(reason);
+    }
+
+    @Test
+    void explainsThatNothingCameOut() {
+        assertThat(FailureReason.of(failed("Nothing was written into output file, "
+                + "because at least one of its streams received no packets.")))
+                .isEqualTo("Nothing was found to write. The time may be too late");
+    }
+
+    private static JobSnapshot failed(String... errors) {
+        return new JobSnapshot(
                 new JobId(1), "film", JobState.FAILED, Optional.empty(), Instant.EPOCH, Optional.empty(),
                 Optional.of(Instant.EPOCH), Optional.of(new JobFailure("FFmpeg failed.", OptionalInt.of(1))),
-                List.of(error, "No capable devices found", "Nothing was written into output file"));
-
-        assertThat(FailureReason.of(end)).isEqualTo(reason);
+                List.of(errors));
     }
 
     private static String reason(JobEngine engine, FFmpegTask task) throws InterruptedException {

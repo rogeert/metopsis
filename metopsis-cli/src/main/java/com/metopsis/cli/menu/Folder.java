@@ -59,7 +59,9 @@ record Folder(Optional<Path> path, List<Entry> entries, boolean isReadable) {
             isReadable = false;
         }
         folders.sort(Comparator.comparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
-        files.sort(Comparator.comparing(Entry::changedAt).reversed());
+        files.sort(Comparator.comparing(Entry::changedAt).reversed()
+                // Files that were copied together often have the same time.
+                .thenComparing(Entry::name, String.CASE_INSENSITIVE_ORDER));
         List<Entry> entries = new ArrayList<>();
         if (path.getParent() != null || drives().size() > 1) {
             entries.add(Entry.folder(UP, Optional.ofNullable(path.getParent())));

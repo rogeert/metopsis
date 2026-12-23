@@ -339,6 +339,7 @@ Wait for them, or stop them too: metopsis service stop --stop-jobs
 | --- | --- |
 | `metopsis` | Opens the menu. `--no-color`: without colours. `--calm`: without movement. `--ascii`: with plain signs. |
 | `metopsis start <input> <output>` | Adds a job. `--video h264\|h265\|copy\|none`, `--quality high\|normal\|small`, `--audio aac\|opus\|flac\|copy\|none`, `--replace`, `--wait`. FFmpeg options after `--` take the place of the first three, and can't be mixed with them. Without any: H.264, normal, AAC. `--hls` makes a folder for streaming, and can't be mixed with other settings either. `--graphics-card` encodes there; see [spec 005](../005-graphics-card/spec.md). |
+| `metopsis audio`, `thumbnail`, `trim`, `join` | Jobs from ready-made recipes; see [spec 007](../007-recipes/spec.md). |
 | `metopsis list` | All jobs, in the order in which they were added. |
 | `metopsis status [number]` | The service, or one job. |
 | `metopsis stop <number>` or `--all` | Stops jobs, without asking. |
@@ -421,12 +422,12 @@ On Windows, the start script is a `.cmd` file. After Ctrl+C in `--wait`, Windows
 - **FR-002**: The menu, `start` and `service start` MUST start the service if needed. No other command does. The menu MUST NOT start it again after the user stopped it.
 - **FR-003**: The service and its jobs MUST go on when the menu, the terminal or the script that started it ends, also after Ctrl+C there.
 - **FR-004**: Only the user who runs the service MUST be able to connect to it. It MUST refuse to run with administrator rights or as root, and to use a folder that others can enter.
-- **FR-005**: A request MUST be answered within 5 seconds or reported as failed; checking an input may take 30, also when a job for streaming or with FFmpeg options is added: the first checks the input again, the second looks through a series that can have very many files. If adding a job isn't answered, the message MUST say that the job may exist and to look at the list first. One client MUST NOT hold up another.
+- **FR-005**: A request MUST be answered within 5 seconds or reported as failed; checking an input may take 30, also when a job for streaming, from a recipe or with FFmpeg options is added: the first two check the input again, the third looks through a series that can have very many files. A job with several inputs may take 5 seconds more for each further one. If adding a job isn't answered, the message MUST say that the job may exist and to look at the list first. One client MUST NOT hold up another.
 - **FR-006**: A damaged, too long or unknown request MUST end only its own connection.
 - **FR-007**: Input and output MUST be made absolute by the client, because the service runs in the Metopsis folder. Text with `://` is an address and stays as it is, but only network protocols are allowed. Others, such as `file:` or `subfile:`, would escape the checks of FR-008.
 - **FR-008**: The output MUST NOT be the input, nor the input or output of a job that hasn't finished, and an unfinished output MUST NOT be an input, also under another spelling or through a link. For a folder, everything inside it counts too. The service checks this in the same step in which it adds the job.
 - **FR-008a**: If FFmpeg options make several files, all that exist count as the output, as [spec 001](../001-run-ffmpeg/spec.md#outputs-that-exist) says. `start` refuses and names the first one; the menu gives a new series a number, as in `s-%03d-2.png`, or asks `s-001.png exists already. Replace all that are in the way?` With `--replace`, none of them may be an input or in use. If another output among the options exists, no number helps, so the job is refused.
-- **FR-009**: The percentage MUST come from the length of the input. Without one, or if expert options can change the length, there is none.
+- **FR-009**: The percentage MUST come from the length of the result: that of the input, of the part, or of all joined films. Without one, or if expert options can change the length, there is none.
 - **FR-010**: The last line of the menu MUST show the keys that work at that moment. No meaning may depend on colour or movement alone.
 - **FR-011**: Stopping something in the menu MUST be confirmed, and only the key Y does it; Enter does nothing there. Commands don't ask.
 - **FR-012**: Text from outside, such as file names and FFmpeg's messages, MUST be cleaned of control characters, line breaks and characters that turn the direction of text before it is shown or logged.

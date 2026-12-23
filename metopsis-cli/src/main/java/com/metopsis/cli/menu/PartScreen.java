@@ -37,8 +37,8 @@ final class PartScreen implements Screen {
     private final List<Field> fields;
     private final List<Cut> cuts;
     private final Selection selection = new Selection();
-    private final TextField from = new TextField("0:00");
-    private final TextField to = new TextField("");
+    private final TextField from;
+    private final TextField to;
     private final NameField name;
     private Cut cut = Cut.EXACT;
     private EncodeOn encodeOn = EncodeOn.PROCESSOR;
@@ -51,12 +51,16 @@ final class PartScreen implements Screen {
         this.fields = Stream.of(Field.values())
                 .filter(field -> field != Field.ENCODE_ON || input.isFilm()).toList();
         this.cuts = input.media().fastCutEnding().isPresent() ? List.of(Cut.values()) : List.of(Cut.EXACT);
+        Duration start = Duration.ZERO;
+        Optional<Duration> end = Optional.empty();
         if (before.isPresent() && before.get().settings() instanceof Settings.Trim old) {
-            from.set(Times.write(old.from()));
-            to.set(old.to().map(Times::write).orElse(""));
+            start = old.from();
+            end = old.to();
             cut = cuts.contains(old.cut()) ? old.cut() : Cut.EXACT;
             encodeOn = old.encodeOn();
         }
+        this.from = TextField.suggesting(Times.write(start));
+        this.to = TextField.suggesting(end.map(Times::write).orElse(""));
         this.name = new NameField(menu, Before.named(inputs, before));
         update();
     }

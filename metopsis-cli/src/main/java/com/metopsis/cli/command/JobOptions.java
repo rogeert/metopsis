@@ -104,6 +104,10 @@ final class JobOptions {
         String name = Locations.firstAndMore(Locations.nameOf(sources.getFirst()), sources.size());
         String effect = added.state() == JobStatus.WAITING ? " is waiting: " : " started: ";
         session.say("Job " + added.number() + effect + name);
+        if (added.outputs().size() > 1 && !wait) {
+            session.say("It makes "
+                    + Locations.firstAndMore(added.outputs().getFirst(), added.outputs().size()) + ".");
+        }
         return wait ? waitFor(session, service, added.number()) : ExitCode.DONE.number();
     }
 

@@ -30,6 +30,9 @@ public final class ServiceClient implements Connection {
     /** The service gives FFmpeg 30 seconds to read an input, and 10 to try the graphics card. */
     private static final Duration PATIENCE_FOR_FFMPEG = Duration.ofSeconds(45);
 
+    /** For each further input: one that answers at all rarely takes longer. */
+    private static final Duration PATIENCE_FOR_ANOTHER_INPUT = Duration.ofSeconds(5);
+
     private final Home home;
     private final ServiceStarter starter;
 
@@ -112,7 +115,11 @@ public final class ServiceClient implements Connection {
                                 || job.settings() instanceof Settings.Options
                                 || job.settings().isRecipe()
                                 || job.settings().encodeOn() == EncodeOn.GRAPHICS_CARD);
-        return canTakeLong ? PATIENCE_FOR_FFMPEG : PATIENCE;
+        if (!canTakeLong) {
+            return PATIENCE;
+        }
+        int inputs = request instanceof Request.Submit(NewJob job) ? job.inputs().size() : 1;
+        return PATIENCE_FOR_FFMPEG.plus(PATIENCE_FOR_ANOTHER_INPUT.multipliedBy(inputs - 1));
     }
 
     private static <A extends Answer> A talk(SocketChannel channel, Request<A> request)

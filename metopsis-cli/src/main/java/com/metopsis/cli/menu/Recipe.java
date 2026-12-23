@@ -1,6 +1,5 @@
 package com.metopsis.cli.menu;
 
-import com.metopsis.cli.protocol.Cut;
 import com.metopsis.cli.protocol.Settings;
 import java.util.Arrays;
 import java.util.List;

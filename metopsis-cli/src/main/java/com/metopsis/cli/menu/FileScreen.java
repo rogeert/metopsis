@@ -153,7 +153,7 @@ final class FileScreen implements Screen {
         return Line.of(
                 Ink.DONE,
                 count == 1 ? " 1 file selected."
-                        : " " + count + " files selected. Next: one job for each, or join them.");
+                        : " " + count + " files selected. Next: what to do with them.");
     }
 
     private List<Hint> hints() {
