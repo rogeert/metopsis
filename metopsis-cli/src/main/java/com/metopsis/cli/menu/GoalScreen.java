@@ -44,11 +44,24 @@ final class GoalScreen implements Screen {
     }
 
     private void findFreeName(Goal goal) {
-        Picked input = inputs.getFirst();
-        String wanted = input.output(goal.ending()).toString();
         menu.askIfPossible(
-                new Request.FreeName(input.location(), wanted),
+                new Request.FreeName(inputs.getFirst().location(), wantedFor(goal).toString()),
                 answer -> freeNames.put(goal, Path.of(answer.output())));
+    }
+
+    /** The input, with the old name and folder for the goal of an old job. Other goals make another file from it. */
+    private List<Picked> inputsFor(Goal goal) {
+        return Before.named(inputs, before.filter(old -> old.isLike(goal)));
+    }
+
+    /** The old name has what a goal adds already, such as {@code -phone}. */
+    private String endingFor(Goal goal) {
+        boolean hasOldName = before.filter(old -> old.isLike(goal)).flatMap(Before::output).isPresent();
+        return hasOldName ? Locations.endingOf(goal.ending()).orElse("") : goal.ending();
+    }
+
+    private Path wantedFor(Goal goal) {
+        return inputsFor(goal).getFirst().output(endingFor(goal));
     }
 
     /** Empty for "Choose myself". */
@@ -109,7 +122,7 @@ final class GoalScreen implements Screen {
             String result = goal.makesFolder() ? "one folder" : "one file";
             body.add(Line.of(Ink.DIM, MAKES).add(Ink.DONE, result + " next to each original"));
         } else {
-            Path wanted = inputs.getFirst().output(goal.ending());
+            Path wanted = wantedFor(goal);
             Path free = freeNames.getOrDefault(goal, wanted);
             body.add(Line.of(Ink.DIM, MAKES).add(Ink.DONE, Texts.shorten(free.toString(), room)));
             if (!free.equals(wanted)) {
@@ -160,11 +173,11 @@ final class GoalScreen implements Screen {
             menu.show(new FileScreen(menu));
         } else if (key == Key.Special.ENTER) {
             goal().ifPresentOrElse(
-                    goal -> new NewJobs(menu).add(inputs, goal.ending(), goal.settings().on(encodeOn)),
+                    goal -> new NewJobs(menu).add(inputsFor(goal), endingFor(goal), goal.settings().on(encodeOn)),
                     () -> menu.show(new ChooseScreen(menu, inputs, before, encodeOn, this)));
         } else if (key.isLetter('c') && inputs.size() == 1) {
             goal().ifPresent(goal -> menu.show(new NameScreen(
-                    menu, inputs.getFirst(), goal, goal.settings().on(encodeOn), nameFor(goal), this)));
+                    menu, inputsFor(goal).getFirst(), goal, goal.settings().on(encodeOn), nameFor(goal), this)));
         } else if (key.isLetter('g') && canUseGraphicsCard()) {
             encodeOn = encodeOn == EncodeOn.PROCESSOR ? EncodeOn.GRAPHICS_CARD : EncodeOn.PROCESSOR;
         } else if (key.isLetter('x')) {
@@ -173,6 +186,6 @@ final class GoalScreen implements Screen {
     }
 
     private String nameFor(Goal goal) {
-        return freeNames.getOrDefault(goal, inputs.getFirst().output(goal.ending())).getFileName().toString();
+        return freeNames.getOrDefault(goal, wantedFor(goal)).getFileName().toString();
     }
 }

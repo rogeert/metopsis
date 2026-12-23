@@ -16,13 +16,15 @@ final class OptionsScreen implements Screen {
     private final List<Picked> inputs;
     private final Screen previous;
     private final String ending;
+    private final boolean hasOldName;
     private final TextField options;
     private final TextField name;
     private final Selection selection = new Selection();
 
     OptionsScreen(Menu menu, List<Picked> inputs, Optional<Before> before, Screen previous) {
         this.menu = menu;
-        this.inputs = inputs;
+        this.inputs = Before.named(inputs, before);
+        this.hasOldName = before.flatMap(Before::output).isPresent();
         this.previous = previous;
         this.options = new TextField(before.map(Before::settings)
                 .filter(Settings.Options.class::isInstance)
@@ -48,7 +50,9 @@ final class OptionsScreen implements Screen {
         if (hasName()) {
             Line line = field("   File name     ", name, 1);
             if (name.text().isEmpty()) {
-                line.add(Ink.DIM, "like the input, with " + ending);
+                line.add(Ink.DIM, hasOldName
+                        ? "like before: " + Texts.shorten(inputs.getFirst().outputName() + ending, menu.width() / 2)
+                        : "like the input, with " + ending);
             }
             body.add(line);
         } else {

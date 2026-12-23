@@ -119,7 +119,8 @@ class ScreensTest {
     @Test
     void ffmpegOptions() throws IOException {
         driver.start();
-        Before before = new Before(new Settings.Options(List.of("-metadata", "title=My film")), Optional.of(".mp4"));
+        Before before = new Before(
+                new Settings.Options(List.of("-metadata", "title=My film")), Optional.of(".mp4"), Optional.empty());
         driver.menu.show(new OptionsScreen(
                 driver.menu, List.of(film()), Optional.of(before), new HomeScreen(driver.menu)));
         assertScreen("ffmpeg-options", driver.pass());

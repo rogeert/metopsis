@@ -10,11 +10,28 @@ import java.nio.file.Path;
  *
  * @param outputFolder where new files go: next to the input, or the current folder if the input is an address or
  *     nothing can be written there
+ * @param outputName the name of new files without their ending
  */
-record Picked(String location, MediaSummary media, Path outputFolder) {
+record Picked(String location, MediaSummary media, Path outputFolder, String outputName) {
 
     /** What an address can have, but a file name can't. */
     private static final String NOT_IN_NAMES = "[\\\\/:*?\"<>|]";
+
+    /** New files are called like the input. */
+    Picked(String location, MediaSummary media, Path outputFolder) {
+        this(location, media, outputFolder, nameLike(location));
+    }
+
+    private static String nameLike(String location) {
+        String name = Locations.nameOf(location).replaceAll(NOT_IN_NAMES, "_");
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    /** The same input, but new files get this folder and name. */
+    Picked withOutput(Path folder, String name) {
+        return new Picked(location, media, folder, name);
+    }
 
     boolean isFilm() {
         return media.picture().isPresent();
@@ -41,8 +58,6 @@ record Picked(String location, MediaSummary media, Path outputFolder) {
 
     /** The output with this ending, which can begin with something like {@code -phone}. */
     Path output(String ending) {
-        String name = Locations.nameOf(location).replaceAll(NOT_IN_NAMES, "_");
-        int dot = name.lastIndexOf('.');
-        return outputFolder.resolve((dot > 0 ? name.substring(0, dot) : name) + ending);
+        return outputFolder.resolve(outputName + ending);
     }
 }

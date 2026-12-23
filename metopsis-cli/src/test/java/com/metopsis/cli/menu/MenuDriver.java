@@ -59,6 +59,12 @@ final class MenuDriver {
         return letAnswersCome();
     }
 
+    /** Only the oldest one that is held back. */
+    void letOneAnswerCome() {
+        held.removeFirst().run();
+        menu.tick();
+    }
+
     /** An answer can lead to the next question. */
     private MenuDriver letAnswersCome() {
         do {

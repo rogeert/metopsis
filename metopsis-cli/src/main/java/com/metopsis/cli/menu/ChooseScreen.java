@@ -56,7 +56,7 @@ final class ChooseScreen implements Screen {
 
     ChooseScreen(Menu menu, List<Picked> inputs, Optional<Before> before, EncodeOn encodeOn, Screen previous) {
         this.menu = menu;
-        this.inputs = inputs;
+        this.inputs = Before.named(inputs, before);
         this.previous = previous;
         this.encodeOn = encodeOn;
         this.picture = Choices.pictures(inputs).getFirst();

@@ -420,6 +420,113 @@ class MenuTest {
     }
 
     @Test
+    void runsAJobAgainWithItsNameAndFolder() throws IOException {
+        service.output = output("other/i.mp4");
+        startAgain();
+        assertThat(driver.screen()).contains("i-2.mp4", "i.mp4 exists already and stays as it is.");
+        assertThat(service.requests(Request.FreeName.class)).extracting(Request.FreeName::output)
+                .contains(service.output).filteredOn(name -> !name.equals(service.output))
+                .noneMatch(name -> name.contains("other"));
+        driver.press(ENTER);
+
+        assertThat(added()).singleElement().satisfies(job -> {
+            assertThat(job.output()).isEqualTo(service.output);
+            assertThat(job.ifTaken()).as("the old file stays").isEqualTo(IfTaken.NUMBER);
+        });
+    }
+
+    @Test
+    void repeatsNoAdditionToAName() throws IOException {
+        service.settings = Goal.PHONE.settings();
+        service.output = output("other/holiday-phone.mp4");
+        startAgain().press(ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::output).isEqualTo(service.output);
+    }
+
+    @Test
+    void repeatsAFolderWithDotsInItsName() throws IOException {
+        service.settings = new Settings.Streaming();
+        service.output = output("other/on.the.web");
+        startAgain().press(ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::output).isEqualTo(service.output);
+    }
+
+    @Test
+    void repeatsOwnSettingsAndOptionsWithTheOldName() throws IOException {
+        service.settings = new Settings.Codecs(Picture.H264, Quality.HIGH, PictureSize.ORIGINAL, Sound.FLAC);
+        service.output = output("other/i.mkv");
+        startAgain().press(ENTER, DOWN, DOWN, DOWN, DOWN, DOWN, ENTER);
+        service.settings = new Settings.Options(List.of("-an"));
+        driver.press(DOWN).type("r");
+        assertThat(driver.screen()).contains("like before: i.mkv");
+        driver.press(ENTER);
+
+        assertThat(added()).hasSize(2).extracting(NewJob::output).containsOnly(service.output);
+    }
+
+    /** FFmpeg would replace the old pictures, because no file is really called that. */
+    @Test
+    void neverSuggestsANameThatStandsForManyFiles() throws IOException {
+        service.settings = new Settings.Options(List.of("-r", "1"));
+        service.output = output("other/s-%03d.png");
+        startAgain().press(ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::output).asString().endsWith("holiday.png");
+    }
+
+    @Test
+    void anotherGoalOrALostFolderMakesAUsualName() throws IOException {
+        service.output = output("other/i.mp4");
+        startAgain().press(DOWN, ENTER);
+        service.output = output("gone/i.mp4");
+        driver.press(DOWN).type("r").press(ENTER);
+
+        assertThat(added()).hasSize(2).extracting(NewJob::output).allMatch(name -> name.endsWith("holiday.mp4"));
+    }
+
+    @Test
+    void theOldNameIsOnlyReplacedAfterAQuestion() throws IOException {
+        service.output = output("other/i.mp4");
+        startAgain().type("c");
+        assertThat(driver.screen()).contains("i-2.mp4", "other");
+        for (int i = 0; i < "i-2.mp4".length(); i++) {
+            driver.press(Key.Special.BACKSPACE);
+        }
+        service.refuseSubmit = Optional.of(Refusal.OUTPUT_EXISTS);
+        driver.type("i.mp4").press(ENTER);
+        assertThat(driver.screen()).contains("exists already. Replace it?");
+        service.refuseSubmit = Optional.empty();
+        driver.type("y");
+
+        assertThat(added()).extracting(NewJob::output).containsExactly(service.output, service.output);
+        assertThat(added()).extracting(NewJob::ifTaken).containsExactly(IfTaken.REFUSE, IfTaken.REPLACE);
+    }
+
+    /** The third step, after the details of the old job and its input. */
+    @Test
+    void aLateLookAtTheOldFolderDoesNotTakeOverTheScreen() {
+        driver.addJob(JobStatus.INTERRUPTED, "holiday.mkv", 0.5);
+        driver.start().press(DOWN);
+        driver.holdAnswers = true;
+        driver.type("r");
+        driver.letOneAnswerCome();
+        driver.letOneAnswerCome();
+        assertThat(driver.screen()).contains("Looking at it ...");
+        driver.press(ESCAPE).type("n");
+        driver.holdAnswers = false;
+
+        assertThat(driver.pass().screen()).contains("Which file?");
+    }
+
+    private MenuDriver startAgain() throws IOException {
+        Files.createDirectories(film.resolveSibling("other"));
+        driver.addJob(JobStatus.INTERRUPTED, "holiday.mkv", 0.5);
+        return driver.start().press(DOWN).type("r");
+    }
+
+    @Test
     void aLateAnswerDoesNotTakeOverTheScreen() {
         driver.addJob(JobStatus.FAILED, "holiday.mkv", 0);
         driver.start().press(DOWN);

@@ -153,9 +153,11 @@ New in the libraries: `FFmpegRun.process()` and `Job.process()`. They give an `F
 - When Linux shuts down, FFmpeg can be told before Metopsis. The job then shows as failed.
 - With `-- ...` and a name such as `s-%03d.png`, FFmpeg replaces existing files, although Metopsis promises not to. That was so before this piece.
 
-## Next, as a piece of its own
+## The key `R`
 
-The key `R`, "run again", keeps the settings of the old job but suggests a name made from the input, next to the input. The reviewer ruled that it should suggest the name and folder of the old job, with a free number if that exists. This also changes failed and stopped jobs. A name with `%` keeps today's suggestion, because FFmpeg would replace the old pictures.
+"Run again" opens the goals with the old settings selected, and suggests the folder and name of the old job. A file that exists stays: the new one gets a number, or `C` and the old name lead to the question before replacing. A file that an FFmpeg may still be writing counts as taken. It holds for failed and stopped jobs too, and for "Choose myself" and FFmpeg options.
+
+The name is made from the input, as for a new job, if another goal is chosen, if the old folder can't be written, or if the old name contains `%`: FFmpeg would replace the old pictures. The reviewer ruled so, because a failed job often needs another choice, and an incomplete file may turn out to be complete.
 
 ## Left out
 

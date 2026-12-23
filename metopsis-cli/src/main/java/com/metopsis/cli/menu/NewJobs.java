@@ -77,14 +77,20 @@ final class NewJobs {
                         inputs -> {
                             // The user can have gone elsewhere meanwhile.
                             if (menu.isShowing(waiting)) {
-                                showGoals(inputs, Before.of(old.settings(), old.output()));
+                                menu.run(
+                                        () -> Before.of(old.settings(), old.output()),
+                                        repeated -> showGoals(waiting, inputs, repeated),
+                                        problem -> failed.accept(problem.getMessage()));
                             }
                         },
                         failed),
                 problem -> failed.accept(problem.getMessage()));
     }
 
-    private void showGoals(List<Picked> inputs, Before before) {
+    private void showGoals(Screen waiting, List<Picked> inputs, Before before) {
+        if (!menu.isShowing(waiting)) {
+            return;
+        }
         GoalScreen goals = new GoalScreen(menu, inputs, Optional.of(before));
         menu.show(before.settings() instanceof Settings.Options
                 ? new OptionsScreen(menu, inputs, Optional.of(before), goals) : goals);
