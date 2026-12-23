@@ -88,7 +88,7 @@ If the file can't be read:
 
 ```text
  The saved list of jobs is damaged, so the list starts empty.
- The damaged file was kept: C:\Users\roger\.metopsis\jobs-damaged.dat
+ The damaged file was kept: C:\Users\anna\.metopsis\jobs-damaged.dat
 ```
 
 ## Facts this rests on

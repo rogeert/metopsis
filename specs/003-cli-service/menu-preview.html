@@ -252,7 +252,7 @@ function more() {
   const out = header([["More", "dim"]]);
   out.push([]);
   MORE.forEach((m, i) => out.push(pick([["   ", ""], [fit(m[0], 22), i === at ? "b white" : ""], [m[1], "dim"]], i)));
-  out.push([], [["   Service    ", "dim"], ["● running", "green"], [" since today, 09:14, process 18244", "dim"]], [["   Version    ", "dim"], ["Metopsis 0.1.0, FFmpeg 9.1", ""]], [["   At once    ", "dim"], ["2 jobs", ""]], [["   Log        ", "dim"], ["C:\\Users\\roger\\.metopsis\\service.log", ""]]);
+  out.push([], [["   Service    ", "dim"], ["● running", "green"], [" since today, 09:14, process 18244", "dim"]], [["   Version    ", "dim"], ["Metopsis 0.1.0, FFmpeg 9.1", ""]], [["   At once    ", "dim"], ["2 jobs", ""]], [["   Log        ", "dim"], ["C:\\Users\\anna\\.metopsis\\service.log", ""]]);
   if (stopping) return foot(out, [[" " + (stopping === "all" ? "Stop all " + (active().length + waiting().length) + " jobs?" : "Stop the service and all its jobs?"), "yellow"]], [["Y", "stop"], ["N", "keep"]]);
   return foot(out, [], [["↑↓", "move"], ["Enter", "choose"], ["Esc", "back"]]);
 }

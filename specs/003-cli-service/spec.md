@@ -208,7 +208,7 @@ Without a known length there is no percentage in it. For a job that waits: `Take
    Service    ● running since today, 09:14, process 18244
    Version    Metopsis 0.1.0, FFmpeg 9.1
    At once    2 jobs
-   Log        C:\Users\roger\.metopsis\service-0.log
+   Log        C:\Users\anna\.metopsis\service-0.log
 ```
 
 Both stops ask first. While the service finishes its last files, the menu says so. After that it offers to start the service, but doesn't do so by itself.
@@ -220,7 +220,7 @@ These screens have the same look, with their keys in the last line. Where a choi
 It doesn't start:
 
 ```text
- The service can't start: C:\Users\roger\.metopsis can't be written.
+ The service can't start: C:\Users\anna\.metopsis can't be written.
  Give yourself access to that folder, or name another one in the environment
  variable METOPSIS_HOME.
 
@@ -246,7 +246,7 @@ It ended without being asked to. This shows in an open menu:
 ```text
  The service has ended unexpectedly. Jobs that were running are interrupted.
  The others are kept, and go on when the service is started again.
- The log: C:\Users\roger\.metopsis\service-0.log
+ The log: C:\Users\anna\.metopsis\service-0.log
 
  > Start the service again
    Quit
