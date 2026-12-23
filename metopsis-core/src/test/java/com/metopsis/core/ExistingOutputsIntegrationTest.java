@@ -81,7 +81,7 @@ class ExistingOutputsIntegrationTest {
         "-f mp4 -c:v mpeg4 -an HERE/one.mp4 -r 1 HERE/s-%d.png",
         "-update 1 -frames:v 1 -an HERE/cover.png HERE/s-%d.png",
         "-c:v mpeg2video -an HERE/list.m3u8 -c:v mpeg4 HERE/two.mkv",
-        "-c:v png -f IMAGE2 HERE/s-%020d.png",
+        "-c:v png -f IMAGE2 HERE/s-%019d.png",
         "-c:v mpeg4 HERE/v-%d.mkv",
         "-c:v mpeg4 -g 1 -f segment -segment_time 0.4 HERE/part%%-%d.mkv",
         "-c:v mpeg4 -g 1 -f segment -segment_time 0.4 -segment_start_number 3 HERE/part-%02d.mkv",

@@ -127,6 +127,9 @@ public final class FFmpegCommand implements FFmpegTask {
      * its own. For HLS, {@link HlsPackage} protects the whole folder. A file that is made after the check can be
      * replaced too.
      *
+     * <p>Use at most 19 digits, as in {@code %019d}. FFmpeg 6.1.1 cuts longer numbers off, so its files replace each
+     * other, and an existing file with such a cut name isn't in this list. FFmpeg 9.1 does it right.
+     *
      * <p>In a {@link #raw} command, an output directly after an option that Metopsis doesn't know may be the value of that
      * option. A single file can then be missing here, but FFmpeg itself keeps it. A numbered name is found if it has an
      * ending. To be sure, write another option with its value in between, such as {@code -c copy}.

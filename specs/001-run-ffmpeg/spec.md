@@ -308,7 +308,7 @@ The owner asked the Fable reviewer to make these decisions, and can overrule eac
 
 ## Outputs that exist
 
-Added on 2026-12-23, because the owner asked to close this gap: `-n` keeps an existing file only if the output is a single one. About 80 commands were tried with FFmpeg 9.1 on Windows, and with 6.1.1 and 9.1 on Linux. They all treat the same files alike.
+Added on 2026-12-23, because the owner asked to close this gap: `-n` keeps an existing file only if the output is a single one. About 80 commands were tried with FFmpeg 9.1 on Windows, and with 6.1.1 and 9.1 on Linux. They all treat the same files alike, except for numbers with more than 19 digits.
 
 | Output | FFmpeg with `-n` | Metopsis |
 | --- | --- | --- |
@@ -319,6 +319,7 @@ Added on 2026-12-23, because the owner asked to close this gap: `-n` keeps an ex
 | `-hls_segment_filename` | Replaces them | Protects them |
 | Segments that `hls` and `dash` name themselves, `init.mp4`, `-master_pl_name`, `%v` | Replaces them | **Not protected** |
 | `-strftime` | Replaces them | **Not protected** |
+| Numbers with more than 19 digits, such as `%020d`, on FFmpeg 6.1.1 | Cuts them to 19, so the files replace each other and existing ones | **Not protected** |
 | Targets of `tee` and `smoothstreaming` | Replaces them | **Not protected** |
 | Logs, statistics, files named inside filters, `-sdp_file` | Replaces most | **Not protected** |
 
@@ -336,6 +337,7 @@ The reviewer ruled:
 | `overwrite()` for a series? | Replaces what gets the same number. The rest of a longer earlier run stays. | Deleting files because their names match is the more dangerous mistake. |
 | Files made after the check? | They can be replaced, and the Javadoc says so. | Nothing can prevent it for a series. |
 | The folder can't be listed? | The run fails and says so. | Otherwise it would start unchecked. |
+| Numbers with more than 19 digits on FFmpeg 6.1.1? | Document it. 9.1 makes the right files. `-hls_segment_filename` wasn't tried with 6.1.1. | The new files are ruined there anyway, and refusing the name would block a command that works with 9.1. |
 
 A command with `-hls_flags append_list` on an existing playlist worked without `overwrite()` before, and needs it now. It still appends.
 
