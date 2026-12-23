@@ -53,13 +53,13 @@ class HlsIntegrationTest {
                 00:00:12,000 --> 00:00:13,000
                 Later
                 """);
-        // A white flash and a beep, both from 3 to 3.2 seconds.
+        // A white flash and a beep, both from 3 to 3.2 seconds. FLAC, because AAC would start before the picture.
         InstalledFFmpeg.generate(films,
                 "-f", "lavfi", "-i", "color=black:s=1280x720:r=25:d=14,drawbox=c=white:t=fill:enable='between(t,3,3.2)'",
                 "-f", "lavfi", "-i", "aevalsrc='sin(5529*t)*between(t,3,3.2)':d=14:s=48000",
                 "-f", "lavfi", "-i", "sine=d=14", "-i", "en.srt", "-i", "en.srt",
                 "-map", "0", "-map", "1", "-map", "2", "-map", "3", "-map", "4",
-                "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-c:s", "srt",
+                "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "flac", "-c:s", "srt",
                 "-metadata:s:a:0", "language=eng", "-metadata:s:a:1", "language=ger",
                 "-metadata:s:s:0", "language=eng", "-metadata:s:s:1", "language=dut",
                 "-metadata", "title=Our secret holiday", "-metadata", "location=" + PLACE, "film.mkv");
@@ -107,7 +107,8 @@ class HlsIntegrationTest {
         MediaInfo info = ffmpeg.probe(hls.masterPlaylist());
         assertThat(info.videoStreams()).extracting(VideoStream::width).containsExactlyInAnyOrder(1280, 854, 640);
         assertThat(info.audioStreams()).extracting(track -> track.language().orElseThrow()).contains("en", "de");
-        assertThat(info.subtitleStreams()).extracting(track -> track.language().orElseThrow()).contains("en", "nl");
+        assertThat(logOf(readingAll(hls.masterPlaylist(), "info")))
+                .contains("(en): Subtitle: webvtt", "(nl): Subtitle: webvtt");
         assertThat(everyFile()).noneMatch(name -> name.endsWith("codec.m3u8") || name.endsWith(".new") || name.endsWith(".lock"));
     }
 
@@ -130,6 +131,38 @@ class HlsIntegrationTest {
                 00:22.000 --> 00:23.000
                 Later
                 """);
+    }
+
+    /** The package then starts with the sound, so everything else comes later. */
+    @Test
+    void keepsTracksInStepIfTheSoundStartsFirst() throws Exception {
+        Files.writeString(films.resolve("early.srt"), """
+                1
+                00:00:03,500 --> 00:00:05,000
+                Flash
+                """);
+        InstalledFFmpeg.generate(films,
+                "-itsoffset", "0.5", "-f", "lavfi", "-i",
+                "color=black:s=320x180:r=25:d=8,drawbox=c=white:t=fill:enable='between(t,3,3.2)'",
+                "-f", "lavfi", "-i", "aevalsrc='sin(5529*t)*between(t,3.5,3.7)':d=8:s=48000", "-i", "early.srt",
+                "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "flac", "-c:s", "srt", "early-sound.mkv");
+
+        ffmpeg.run(packageOf("early-sound.mkv"));
+
+        double flash = firstMatch("video-360p", "blackdetect=d=0.5", "black_end:([0-9.]+)");
+        double beep = firstMatch("audio-1", "silencedetect=n=-20dB:d=0.5", "silence_end: ([0-9.]+)");
+        double cue = firstCue("subtitles-1");
+        assertThat(cue).isCloseTo(13.5, within(FRAME));
+        assertThat(flash).isCloseTo(beep, within(FRAME)).isCloseTo(cue, within(FRAME));
+        assertThat(beep).isCloseTo(cue, within(FRAME));
+    }
+
+    /** When the first subtitle starts, in seconds. */
+    private double firstCue(String track) throws IOException {
+        return Pattern.compile("00:(\\d{2}\\.\\d{3}) -->").matcher(Files.readString(in(track + "/subtitles.vtt")))
+                .results()
+                .mapToDouble(time -> Double.parseDouble(time.group(1)))
+                .findFirst().orElseThrow();
     }
 
     /** With the times that are in the segments. */
@@ -345,8 +378,19 @@ class HlsIntegrationTest {
 
     /** Reads all streams from start to end. */
     private void assertReadsWithoutError(Path playlist) throws Exception {
-        assertThat(logOf("-loglevel", "warning", "-i", playlist.toString(), "-map", "0:v", "-map", "0:a?",
-                "-map", "0:s?", "-c:s", "copy", "-f", "null", "-")).isBlank();
+        assertThat(logOf(readingAll(playlist, "warning"))).isBlank();
+    }
+
+    /** FFmpeg 6 only reads subtitles from HLS if it is asked to. FFmpeg 9.1 must do it without that. */
+    private static String[] readingAll(Path playlist, String logLevel) {
+        List<String> arguments = new ArrayList<>();
+        if (ffmpeg.version().startsWith("6.")) {
+            arguments.addAll(List.of("-strict", "experimental", "-allowed_extensions", "ALL"));
+        }
+        arguments.addAll(List.of(
+                "-loglevel", logLevel, "-i", playlist.toString(), "-map", "0:v", "-map", "0:a?", "-map", "0:s?",
+                "-c:s", "copy", "-f", "null", "-"));
+        return arguments.toArray(String[]::new);
     }
 
     /** What FFmpeg logs, without help from the code under test. */

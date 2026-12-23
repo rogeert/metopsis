@@ -124,7 +124,8 @@ class RealEngineTest {
             JobSnapshot end = engine.submit("package", hls).await();
 
             assertThat(end.state()).isEqualTo(JobState.COMPLETED);
-            assertThat(end.progress().orElseThrow().time()).isEqualTo(Duration.ofSeconds(1));
+            // FFmpeg 6.1 ends at 0.998 seconds here.
+            assertThat(end.progress().orElseThrow().time()).isCloseTo(Duration.ofSeconds(1), Duration.ofMillis(25));
             assertThat(hls.masterPlaylist()).isRegularFile();
         }
     }

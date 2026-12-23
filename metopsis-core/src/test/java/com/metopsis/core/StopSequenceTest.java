@@ -14,6 +14,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 /**
  * Systems use process IDs again. Once our process has ended, Java also lists children of an older process with the same
@@ -24,6 +26,9 @@ import org.junit.jupiter.api.Timeout;
 class StopSequenceTest {
 
     private static final String JAVA = "java";
+
+    /** 128 and the number of the signal, as systems like Linux report it. */
+    private static final int EXIT_AFTER_TERMINATE = 128 + 15;
 
     private Process stranger;
 
@@ -87,6 +92,19 @@ class StopSequenceTest {
         assertThat(sequence.wasForced()).isTrue();
         // Not isAlive(): for some milliseconds more, Windows still says yes here.
         assertThat(stranger.waitFor(Duration.ofSeconds(5))).isTrue();
+    }
+
+    /** Windows has no gentle way to end a program, so Java leaves this step out there. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void terminatesAProcessThatIgnoresTheQuestionBeforeItKills() throws InterruptedException {
+        StopSequence sequence = new StopSequence(stranger, JAVA);
+
+        sequence.run(Duration.ofSeconds(2));
+
+        assertThat(stranger.waitFor()).isEqualTo(EXIT_AFTER_TERMINATE);
+        assertThat(sequence.wasRequested()).isTrue();
+        assertThat(sequence.wasForced()).isFalse();
     }
 
     /** Lists the other process as its child. It ends after a number of lookups and questions whether it is alive. */

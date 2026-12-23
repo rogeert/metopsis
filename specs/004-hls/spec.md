@@ -118,7 +118,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 
 **Segments**: 6 seconds unless asked otherwise, from 1 to 60 seconds. Every size has a key frame at each boundary, so all sizes are cut at the same times.
 
-**Times**: every track starts at 10 s, because a track that started at 0 would be moved by FFmpeg so that no time is below zero, and each by a different amount. Subtitles of a part can be further below zero, if key frames are far apart. So FFmpeg may not move those, and times below zero are removed afterwards. MPEG-TS gets no extra delay. Each WebVTT file has `X-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000`.
+**Times**: every track starts at 10 s, because a track that started at 0 would be moved by FFmpeg so that no time is below zero, and each by a different amount. Subtitles of a part can be further below zero, if key frames are far apart. So FFmpeg may not move those, and times below zero are removed afterwards. MPEG-TS gets no extra delay. The track of the film that starts first starts the package. If that is the sound, the picture and the subtitles come later by as much, the picture rounded to a frame, so that all stay in step. FFmpeg 6.1 also sees such a start in Matroska films with AAC, about 23 ms. Each WebVTT file has `X-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000`.
 
 **The master playlist**
 
@@ -136,6 +136,10 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 - Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. The file names the FFmpeg that writes there. If the program is killed, the file stays, and a new run is refused only as long as that FFmpeg goes on. On Linux and macOS, a run that is refused by another one of the same program may open the lock for other programs; runs of the same program stay out. This isn't tested.
 - A path with `%d` or `%05d` in it is refused, because FFmpeg would replace that.
 - Making and clearing the folder is part of starting. In the engine, other calls wait for that, which can be long for a large package in a network folder.
+
+**Old versions of FFmpeg**
+
+- FFmpeg 6.1 makes the subtitles of a package, but leaves them out when it reads one, unless it gets `-strict experimental -allowed_extensions ALL`. Players are not affected.
 
 **The end**
 

@@ -269,12 +269,12 @@ HLS, ready-made recipes, a filter graph builder, hardware profiles, the job engi
 ## Acceptance criteria for this piece
 
 - [x] The five code examples above compile and run. The test uses a smaller picture, a shorter wait and an input read at playing speed, so that it takes seconds.
-- [ ] Every requirement has at least one test. Open: the terminate step of FR-024 and SC-003 on Linux, because nothing has run on Linux yet; and the exact 3 seconds of FR-025. FR-017 is documentation.
+- [ ] Every requirement has at least one test. Open: the exact 3 seconds of FR-025. FR-017 is documentation.
 - [x] `mvnw verify` passes with and without FFmpeg installed.
 - [x] There are 26 public types plus one nested enum, or fewer.
 - [x] No example uses an FFmpeg name as text, except the raw one.
 - [x] Every FFmpeg flag, ffprobe key and environment variable name is defined once in the main code.
-- [x] The README says: tested with FFmpeg 9.1, accepts 6.1 and later.
+- [x] The README says what was tested: FFmpeg 9.1 on Windows and Linux, 6.1.1 on Linux. Versions from 6.1 are accepted.
 - [x] Every public type and method has a short Javadoc comment.
 
 ## Decisions
@@ -285,7 +285,7 @@ The owner asked the Fable reviewer to make these decisions, and can overrule eac
 | --- | --- | --- | --- |
 | 1 | The output exists and nothing was said? | Fail (`-n`), unless `overwrite()` is called. | A library that replaces a file because the caller said nothing can't be trusted. |
 | 2 | Checked or unchecked exceptions? | Unchecked, except `InterruptedException`. | Short code, usable in lambdas; the sealed parent still catches everything at once. |
-| 3 | Oldest FFmpeg version? | 6.1, on condition that it is tested before version 1.0. | Ubuntu 24.04 ships it. Until then the README says: tested with 9.1, accepts 6.1 and later. |
+| 3 | Oldest FFmpeg version? | 6.1, on condition that it is tested before version 1.0. | Ubuntu 24.04 ships it. Tested on Ubuntu 24.04 with its FFmpeg 6.1.1; on Windows only 9.1 was tested. |
 | 4 | How long to wait after `q`? | 10 seconds, changeable per stop. | Enough for a normal MP4, short enough for a service that shuts down. |
 | 5 | FFmpeg survives a killed JVM. Accept that? | Yes, and document it. | Preventing it needs native code per operating system. |
 | 6 | Which settings get typed methods? | The ones in the contract. | They cover a normal conversion. Resizing and frame rate belong with filters, later. |
