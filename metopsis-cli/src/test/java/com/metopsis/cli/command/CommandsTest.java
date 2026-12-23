@@ -276,10 +276,33 @@ class CommandsTest {
     void clearsTheList() {
         assertThat(run("clear")).isZero();
         assertThat(service.requests(Request.Clear.class)).hasSize(1);
-        assertThat(out.toString()).contains("off the list");
+        assertThat(out.toString()).contains("off the list").doesNotContain("stay until");
+        service.kept = 1;
+        service.isListSaved = false;
+        assertThat(run("clear")).isZero();
+        assertThat(out.toString()).contains("1 interrupted job stays until FFmpeg has finished writing.");
+        assertThat(err.toString()).contains("these jobs come back");
         service.isRunning = false;
         assertThat(run("clear")).isEqualTo(3);
-        assertThat(err.toString()).contains("metopsis service start");
+        assertThat(err.toString()).contains("metopsis service start").doesNotContain("go on then");
+        service.hasCrashed = true;
+        assertThat(run("list")).isEqualTo(3);
+        assertThat(err.toString()).contains("go on then");
+    }
+
+    @Test
+    void saysWhatAnInterruptedJobLeft() {
+        addJob(JobStatus.INTERRUPTED);
+        assertThat(run("status", "1")).isZero();
+        assertThat(out.toString()).contains("The file may be incomplete.");
+    }
+
+    @Test
+    void saysIfACancelledJobMayComeBack() {
+        addJob(JobStatus.WAITING);
+        service.isListSaved = false;
+        assertThat(run("stop", "--all")).isZero();
+        assertThat(err.toString()).contains("these jobs come back");
     }
 
     @Test

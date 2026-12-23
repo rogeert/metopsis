@@ -40,7 +40,7 @@ enum FailureReason {
     private static final String UNKNOWN = "FFmpeg gave no reason";
     static final String NOT_BY_FFMPEG = "It failed for a reason that only the log of the service has";
 
-    static final String CHANGED_MEANWHILE = "A file with this name was made or changed meanwhile";
+    static final String CHANGED_MEANWHILE = "A file with this name was made, changed or deleted meanwhile";
 
     private final Pattern sign;
     private final String text;

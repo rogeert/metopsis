@@ -1,11 +1,11 @@
  ◆ Metopsis                                                   ○ service stopped
  ──────────────────────────────────────────────────────────────────────────────
 
-   The service isn't running. Start it to see the list of jobs. Jobs that
-   were waiting go on then.
+   The service isn't running. Start it to see the list of jobs.
 
 ▌  Start the service
    Quit
+
 
 
 

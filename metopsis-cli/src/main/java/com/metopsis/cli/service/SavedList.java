@@ -37,7 +37,9 @@ public record SavedList(long lastNumber, List<Job> jobs) {
      * @param inputFile the input with all links resolved; empty for an address
      * @param outputFile the output with all links resolved
      * @param before what was there under the name of the output when the job was added
-     * @param writer the FFmpeg of the job, from its start until the job has ended
+     * @param status how far it was. A job that was running when its service ended stays {@code RUNNING} here, so that
+     *     the next service knows that it was interrupted
+     * @param writer who may be writing the output
      */
     public record Job(
             long number,
@@ -56,16 +58,25 @@ public record SavedList(long lastNumber, List<Job> jobs) {
             Optional<Long> sizeBytes,
             Optional<String> reason,
             List<String> errors,
-            Optional<Process> writer) {}
+            Writer writer) {}
 
     /** The size and time of a file or folder. */
     public record Mark(long sizeBytes, Instant changedAt) {}
 
-    /** A process with its start, because IDs are used again. */
-    public record Process(long id, Instant startedAt) {
+    /** Who may be writing the output of a job. */
+    public sealed interface Writer {
 
-        static Process of(FFmpegProcess process) {
-            return new Process(process.id(), process.startedAt());
+        /** Nobody: the job hasn't started, or its FFmpeg has ended. */
+        record Nobody() implements Writer {}
+
+        /** An FFmpeg, but it isn't known which process it is. */
+        record Unknown() implements Writer {}
+
+        /** The FFmpeg of the job, with its start, because IDs are used again. */
+        record Process(long id, Instant startedAt) implements Writer {}
+
+        static Writer of(Optional<FFmpegProcess> process) {
+            return process.<Writer>map(known -> new Process(known.id(), known.startedAt())).orElseGet(Unknown::new);
         }
     }
 

@@ -49,6 +49,10 @@ final class ServiceJobs {
     /** How long to wait after a failed attempt to save the list. */
     private static final Duration SAVE_AGAIN = Duration.ofSeconds(10);
 
+    /** The service doesn't put off its end for ever. */
+    private static final int LAST_ATTEMPTS = 5;
+    private static final Duration LAST_PAUSE = Duration.ofSeconds(1);
+
     private static final String STARTER = "starter";
 
     private final JobEngine engine;
@@ -56,8 +60,6 @@ final class ServiceJobs {
     private final InputProbe inputs;
     private final GraphicsCard card;
     private final JobListFile file;
-    private final Optional<Path> damagedList;
-    private final int interrupted;
     private final Thread starter = Thread.ofPlatform().name(STARTER).daemon().unstarted(this::startWaiting);
 
     // Guarded by this.
@@ -65,6 +67,8 @@ final class ServiceJobs {
     private long lastNumber;
     private boolean closing;
     private boolean isSaved = true;
+    private Optional<Path> damagedList = Optional.empty();
+    private int interrupted;
 
     /** The job that is about to start. Its turn is taken. */
     private Optional<ListedJob> preparing = Optional.empty();
@@ -75,24 +79,30 @@ final class ServiceJobs {
         VideoEncoder encoderFor(VideoCodec codec) throws InterruptedException;
     }
 
-    /**
-     * Loads the list. Jobs that wait start after {@link #begin()}.
-     *
-     * @throws IOException if the list can't be read
-     */
-    ServiceJobs(JobEngine engine, EngineSettings settings, InputProbe inputs, GraphicsCard card, JobListFile file)
-            throws IOException, JobListFile.NewerVersionException {
+    ServiceJobs(JobEngine engine, EngineSettings settings, InputProbe inputs, GraphicsCard card, JobListFile file) {
         this.engine = engine;
         this.settings = settings;
         this.inputs = inputs;
         this.card = card;
         this.file = file;
+    }
+
+    /**
+     * Loads the list. Must be the first call. Jobs that wait start after {@link #begin()}.
+     *
+     * @throws IOException if the list can't be read, or not on this system
+     */
+    synchronized void load() throws IOException, JobListFile.NewerVersionException {
         JobListFile.Loaded loaded = file.load();
-        this.damagedList = loaded.damagedCopy();
-        this.lastNumber = loaded.list().lastNumber();
-        this.interrupted =
-                Math.toIntExact(loaded.list().jobs().stream().filter(ListedJob::wasRunning).count());
-        loaded.list().jobs().forEach(saved -> jobs.put(saved.number(), ListedJob.of(saved)));
+        damagedList = loaded.damagedCopy();
+        lastNumber = loaded.list().lastNumber();
+        interrupted = Math.toIntExact(loaded.list().jobs().stream().filter(ListedJob::wasRunning).count());
+        try {
+            loaded.list().jobs().forEach(saved -> jobs.put(saved.number(), ListedJob.of(saved)));
+        } catch (InvalidPathException e) {
+            // For example, a name with letters that the character set of this session doesn't have.
+            throw new IOException("The list has a path that this system can't use now.", e);
+        }
         engine.addListener(this::onChange);
     }
 
@@ -116,9 +126,14 @@ final class ServiceJobs {
     }
 
     /** Saves how the last jobs ended. The engine doesn't wait for ever until its listeners know that. */
-    synchronized void saveLast() {
+    synchronized void saveLast() throws InterruptedException {
         jobs.values().forEach(ServiceJobs::settleIfFinished);
-        save();
+        for (int attempt = 1; !save() && attempt < LAST_ATTEMPTS; attempt++) {
+            wait(LAST_PAUSE.toMillis());
+        }
+        if (!isSaved) {
+            LOG.error("The list of jobs couldn't be saved at the end. Jobs that were taken off may come back.");
+        }
     }
 
     private static void settleIfFinished(ListedJob job) {
@@ -144,7 +159,7 @@ final class ServiceJobs {
     /** Keeps only so many finished jobs. Those that ended first go first. */
     private void dropOldest() {
         List<ListedJob> finished = jobs.values().stream()
-                .filter(job -> !job.isUnfinished() && !job.isWrittenByOther())
+                .filter(job -> !job.isUnfinished() && !job.mayBeWrittenByOther())
                 .sorted(Comparator.comparing(job -> job.now().finishedAt().orElse(Instant.MIN)))
                 .toList();
         finished.stream()
@@ -219,12 +234,13 @@ final class ServiceJobs {
     /** The slow part comes first and without the lock: it asks the disk, and perhaps FFmpeg. */
     private void prepareAndStart(ListedJob job) throws InterruptedException {
         try {
+            FFmpegTask task = job.task().isPresent()
+                    ? job.task().get() : taskFor(makerFor(job.wish()), job.output(), job.replaces());
+            // Last, because asking the graphics card can take a while.
             if (!FileMark.of(job.output()).equals(job.before())) {
                 fail(job, FailureReason.CHANGED_MEANWHILE);
                 return;
             }
-            FFmpegTask task = job.task().isPresent()
-                    ? job.task().get() : taskFor(makerFor(job.wish()), job.output(), job.replaces());
             synchronized (this) {
                 job.prepared(task);
                 // It can have been taken off meanwhile.
@@ -246,7 +262,7 @@ final class ServiceJobs {
 
     private synchronized void fail(ListedJob job, String reason) {
         if (job.isWaiting()) {
-            job.become(Outcome.failed(reason));
+            job.fails(reason);
             LOG.info("Job {} couldn't be started.", job.number());
             dropOldest();
             save();
@@ -255,9 +271,9 @@ final class ServiceJobs {
 
     /** Saves that the job was started, and only then starts it. If that can't be saved, the job goes on waiting. */
     private void start(ListedJob job) {
-        job.become(Outcome.started());
+        job.starts();
         if (!save()) {
-            job.become(Outcome.WAITING);
+            job.waitsAgain();
             return;
         }
         try {
@@ -265,7 +281,11 @@ final class ServiceJobs {
         } catch (IllegalStateException e) {
             // The program is ending.
             closing = true;
-            job.become(Outcome.WAITING);
+            job.waitsAgain();
+        } catch (RuntimeException e) {
+            // Otherwise it would take a turn for ever, and couldn't be stopped.
+            LOG.error("Job {} can't be started.", job.number(), e);
+            job.fails(FailureReason.NOT_BY_FFMPEG);
         }
         // With the process, so that the next service can recognise it.
         save();
@@ -457,9 +477,9 @@ final class ServiceJobs {
         return inUse().stream().flatMap(ListedJob::files).collect(Collectors.toSet());
     }
 
-    /** The jobs that haven't finished, and those whose FFmpeg goes on although their service has ended. */
+    /** The jobs that haven't finished, and those whose FFmpeg goes on, or may, although their service has ended. */
     private List<ListedJob> inUse() {
-        return jobs.values().stream().filter(job -> job.isUnfinished() || job.isWrittenByOther()).toList();
+        return jobs.values().stream().filter(job -> job.isUnfinished() || job.mayBeWrittenByOther()).toList();
     }
 
     /** A link that leads nowhere counts too. */
@@ -504,22 +524,21 @@ final class ServiceJobs {
         return stop(unfinished());
     }
 
-    /** Saved before anyone is told, so that no job comes back that the user took off. */
+    /** Saved before anyone is told, so that no job comes back that the user took off. If that fails, they are told. */
     private Answer.JobsStopping stop(List<ListedJob> chosen) {
         List<ListedJob> open = chosen.stream().filter(ListedJob::isUnfinished).toList();
         open.forEach(ListedJob::stop);
         int cancelled = Math.toIntExact(open.stream().filter(job -> job.status() == JobStatus.CANCELLED).count());
         dropOldest();
-        save();
-        return new Answer.JobsStopping(open.size() - cancelled, cancelled);
+        return new Answer.JobsStopping(open.size() - cancelled, cancelled, save());
     }
 
     /** Takes the finished jobs off the list, except those whose file is still being written. */
     synchronized Answer.Cleared clear() {
         int before = jobs.size();
         jobs.values().removeIf(job -> !job.isUnfinished() && !job.isWrittenByOther());
-        save();
-        return new Answer.Cleared(before - jobs.size());
+        int kept = Math.toIntExact(jobs.values().stream().filter(job -> !job.isUnfinished()).count());
+        return new Answer.Cleared(before - jobs.size(), kept, save());
     }
 
     /**

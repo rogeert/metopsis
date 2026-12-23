@@ -15,7 +15,8 @@ import picocli.CommandLine;
 final class Session {
 
     private static final String HOW_TO_SEE_JOBS =
-            "To see the list of jobs: metopsis service start. Jobs that were waiting go on then.";
+            "To see the list of jobs: metopsis service start.";
+    private static final String WAITING_GO_ON = " Jobs that were waiting go on then.";
 
     private final Function<StartOptions, Connection> connections;
     private final CommandLine commandLine;
@@ -66,6 +67,13 @@ final class Session {
         }
     }
 
+    /** @param isSaved whether the change could be saved */
+    void sayIfNotSaved(boolean isSaved) {
+        if (!isSaved) {
+            sayProblem("The list of jobs can't be saved. If that lasts until the service ends, these jobs come back.");
+        }
+    }
+
     /** Names of files can hold anything, also commands for the terminal. */
     void say(String line) {
         commandLine.getOut().println(Texts.clean(line));
@@ -81,7 +89,8 @@ final class Session {
     int fail(ServiceException problem) {
         sayProblem(problem.getMessage());
         if (problem.problem() == Problem.NOT_RUNNING) {
-            sayProblem(HOW_TO_SEE_JOBS);
+            // An orderly end leaves no job waiting.
+            sayProblem(HOW_TO_SEE_JOBS + (connection().hasCrashed() ? WAITING_GO_ON : ""));
         }
         return ExitCode.of(problem.problem()).number();
     }

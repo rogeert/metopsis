@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -22,6 +23,8 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 class JobListFileTest {
@@ -112,7 +115,7 @@ class JobListFileTest {
     @Test
     void keepsTheOldListIfTheNewOneCantBeWritten() throws Exception {
         file.save(everything());
-        Files.createDirectory(folder.resolve("jobs.dat.new"));
+        Files.createDirectories(folder.resolve("jobs.dat.new/full"));
 
         assertThatExceptionOfType(IOException.class).isThrownBy(() -> file.save(SavedList.EMPTY));
 
@@ -128,6 +131,17 @@ class JobListFileTest {
         assertThat(file.load().list()).isEqualTo(everything());
         file.save(SavedList.EMPTY);
         assertThat(file.load().list()).isEqualTo(SavedList.EMPTY);
+    }
+
+    /** It can hold passwords, and a backup can carry it out of its private folder. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void onlyTheUserMayReadIt() throws Exception {
+        Files.writeString(folder.resolve("jobs.dat.new"), "left by a crash, for everyone to read");
+        file.save(everything());
+
+        assertThat(Files.getPosixFilePermissions(path))
+                .containsExactlyInAnyOrder(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE);
     }
 
     /** With every kind of settings and every constant that can be saved. */
@@ -170,6 +184,10 @@ class JobListFileTest {
                 Optional.of(new SavedList.Mark(7, time)).filter(_ -> isEven), status,
                 Optional.of(time).filter(_ -> isEven), Optional.of(time), Optional.of(Duration.ofMillis(1500)),
                 Optional.of(12L), Optional.of("The disk is full").filter(_ -> isEven), List.of("one", "two"),
-                Optional.of(new SavedList.Process(4711, time)).filter(_ -> isEven));
+                switch (Math.toIntExact(number % 3)) {
+                    case 0 -> new SavedList.Writer.Nobody();
+                    case 1 -> new SavedList.Writer.Unknown();
+                    default -> new SavedList.Writer.Process(4711, time);
+                });
     }
 }

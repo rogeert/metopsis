@@ -178,6 +178,7 @@ class RealServiceTest {
 
         client.start();
 
+        assertThat(client.ask(new Request.Jobs()).interrupted()).isEqualTo(2);
         assertThat(client.ask(new Request.Jobs()).jobs()).extracting(JobRow::state)
                 .containsExactly(JobStatus.INTERRUPTED, JobStatus.INTERRUPTED, JobStatus.RUNNING);
     }

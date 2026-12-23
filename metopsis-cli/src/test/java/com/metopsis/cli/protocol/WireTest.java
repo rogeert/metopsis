@@ -68,8 +68,8 @@ class WireTest {
                 new Answer.JobDetails(ROW, "a", "b", CODECS, List.of("one", "two"), new Writer.Nobody()),
                 new Answer.JobDetails(ROW, "a", "b", CODECS, List.of(), new Writer.Unknown()),
                 new Answer.JobDetails(ROW, "a", "b", CODECS, List.of(), new Writer.Process(7)),
-                new Answer.Cleared(4),
-                new Answer.JobsStopping(1, 2),
+                new Answer.Cleared(4, 1, true),
+                new Answer.JobsStopping(1, 2, false),
                 new Answer.Refused(Refusal.OUTPUT_EXISTS, "a.mp4"));
     }
 
@@ -131,7 +131,7 @@ class WireTest {
         }
         assertThat(seen).contains(Settings.Options.class, Picture.class, JobRow.class);
         assertThat(Wire.VERSION).endsWith(", protocol 3");
-        assertThat(hex(digest.digest())).isEqualTo("db11a601f7d3e7f9a4d5a961a99afc0644cca1847ff44d8ee44f349fae547780");
+        assertThat(hex(digest.digest())).isEqualTo("cc80258c0ac0eb2333a78a65fc31485ea6530deaa142e6478ef0fafd5240c4c4");
     }
 
     /** All kinds of messages, and what is in them. */

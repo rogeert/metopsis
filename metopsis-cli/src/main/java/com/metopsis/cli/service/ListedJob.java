@@ -43,11 +43,10 @@ final class ListedJob {
 
     private boolean isStopWanted;
 
-    /** The FFmpeg of the job, until it has ended. */
-    private Optional<SavedList.Process> writer = Optional.empty();
+    private SavedList.Writer writer = new SavedList.Writer.Nobody();
 
-    /** Whether its FFmpeg may go on, but isn't known. */
-    private boolean mayBeWritten;
+    /** Whether it was interrupted by the end of an earlier service. That was reported when this one started. */
+    private boolean wasInterruptedBefore;
 
     ListedJob(
             long number, NewJob wish, Path output, Optional<FileIdentity> inputFile, FileIdentity outputFile,
@@ -77,14 +76,13 @@ final class ListedJob {
                 saved.before());
         if (wasRunning(saved)) {
             job.outcome = Outcome.interrupted(saved.startedAt());
-            job.mayBeWritten = saved.writer().isEmpty();
         } else {
             job.outcome = new Outcome(
                     saved.status(), saved.startedAt(), saved.finishedAt(), saved.time(), Optional.empty(),
                     saved.sizeBytes(), saved.reason(), saved.errors());
         }
+        job.wasInterruptedBefore = job.outcome.status() == JobStatus.INTERRUPTED;
         job.writer = saved.writer();
-        job.forgetEndedWriter();
         return job;
     }
 
@@ -94,19 +92,22 @@ final class ListedJob {
 
     SavedList.Job saved() {
         Outcome now = now();
+        boolean isNews = now.status() == JobStatus.INTERRUPTED && !wasInterruptedBefore;
         return new SavedList.Job(
                 number, wish.input(), output.toString(), replaces(), SavedList.Making.of(wish.settings()),
                 wish.length(), inputFile.map(file -> file.path().toString()), outputFile.path().toString(), before,
-                now.status(), now.startedAt(), now.finishedAt(), now.time(), now.sizeBytes(), now.reason(),
-                now.errors(), writer);
+                isNews ? JobStatus.RUNNING : now.status(), now.startedAt(), now.finishedAt(), now.time(),
+                now.sizeBytes(), now.reason(), now.errors(), writer);
     }
 
     long number() {
         return number;
     }
 
+    /** Never blank, unlike the name of a file or an address can be. */
     String name() {
-        return Locations.nameOf(wish.input());
+        String name = Locations.nameOf(wish.input());
+        return name.isBlank() ? "Job " + number : name;
     }
 
     NewJob wish() {
@@ -162,20 +163,38 @@ final class ListedJob {
         return run.filter(job -> job.id().equals(id)).isPresent();
     }
 
-    void become(Outcome next) {
-        outcome = next;
+    /** From now on, there may be an FFmpeg. */
+    void starts() {
+        outcome = Outcome.started();
+        writer = new SavedList.Writer.Unknown();
     }
 
     void runsAs(Job job) {
         run = Optional.of(job);
-        writer = job.process().map(SavedList.Process::of);
+        writer = SavedList.Writer.of(job.process());
     }
 
-    /** Keeps how the job ended, and lets go of the engine. */
+    /** It wasn't started after all. */
+    void waitsAgain() {
+        outcome = Outcome.WAITING;
+        writer = new SavedList.Writer.Nobody();
+    }
+
+    /** It couldn't be started. */
+    void fails(String reason) {
+        outcome = Outcome.failed(reason);
+        writer = new SavedList.Writer.Nobody();
+        task = Optional.empty();
+    }
+
+    /** Keeps how the job ended, and lets go of the engine. Does nothing for a job of an earlier service. */
     void settle() {
+        if (run.isEmpty()) {
+            return;
+        }
         outcome = now();
         run = Optional.empty();
-        writer = Optional.empty();
+        writer = new SavedList.Writer.Nobody();
         task = Optional.empty();
     }
 
@@ -189,37 +208,47 @@ final class ListedJob {
         }
     }
 
-    /** Whether an FFmpeg that outlived its service still writes the output. Only looks. */
+    /** Whether an FFmpeg that outlived its service still writes the output. */
     boolean isWrittenByOther() {
+        return writer() instanceof Writer.Process;
+    }
+
+    /** The same, or that isn't known. */
+    boolean mayBeWrittenByOther() {
+        return !(writer() instanceof Writer.Nobody);
+    }
+
+    /** Who writes the output although the job doesn't run. Only looks. */
+    Writer writer() {
         if (run.isPresent()) {
-            return false;
+            return new Writer.Nobody();
         }
-        forgetEndedWriter();
-        return writer.isPresent();
+        Writer now = switch (writer) {
+            case SavedList.Writer.Nobody() -> new Writer.Nobody();
+            case SavedList.Writer.Unknown() -> new Writer.Unknown();
+            case SavedList.Writer.Process(long id, Instant startedAt) -> lookFor(id, startedAt);
+        };
+        if (now instanceof Writer.Nobody) {
+            // For good, because its ID can be used again.
+            writer = new SavedList.Writer.Nobody();
+        }
+        return now;
     }
 
-    /** For good, because its ID can be used again. */
-    private void forgetEndedWriter() {
-        writer = writer.filter(ListedJob::isAlive);
-    }
-
-    private static boolean isAlive(SavedList.Process process) {
-        return ProcessHandle.of(process.id())
-                .filter(ProcessHandle::isAlive)
-                .flatMap(found -> found.info().startInstant())
-                .filter(start -> isClose(start, process.startedAt()))
-                .isPresent();
+    private static Writer lookFor(long id, Instant startedAt) {
+        Optional<ProcessHandle> found = ProcessHandle.of(id).filter(ProcessHandle::isAlive);
+        if (found.isEmpty()) {
+            return new Writer.Nobody();
+        }
+        Optional<Instant> start = found.get().info().startInstant();
+        if (start.isEmpty()) {
+            return new Writer.Unknown();
+        }
+        return isClose(start.get(), startedAt) ? new Writer.Process(id) : new Writer.Nobody();
     }
 
     private static boolean isClose(Instant one, Instant other) {
         return Duration.between(one, other).abs().compareTo(START_TOLERANCE) <= 0;
-    }
-
-    Writer writer() {
-        if (isWrittenByOther()) {
-            return new Writer.Process(writer.orElseThrow().id());
-        }
-        return mayBeWritten ? new Writer.Unknown() : new Writer.Nobody();
     }
 
     JobRow row() {

@@ -1,5 +1,6 @@
 package com.metopsis.cli.menu;
 
+import com.metopsis.cli.protocol.Writer;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -152,5 +153,25 @@ public final class Texts {
             return "yesterday";
         }
         return (day.getYear() == today.getYear() ? DAY : DAY_AND_YEAR).format(day);
+    }
+
+    /** Why jobs stay in the list although it was cleared. */
+    public static String keptJobs(int jobs) {
+        return (jobs == 1 ? "1 interrupted job stays" : jobs + " interrupted jobs stay")
+                + " until FFmpeg has finished writing.";
+    }
+
+    /** What an interrupted job left. */
+    public static String interruption(Writer writer, boolean isFolder) {
+        String left = isFolder ? "The folder can't be played." : "The file may be incomplete.";
+        return switch (writer) {
+            case Writer.Process(long id) -> "The service ended, but FFmpeg is still writing the "
+                    + (isFolder ? "folder" : "file") + ": process " + id + ". Metopsis leaves it alone. "
+                    + (isFolder ? "The folder can't be played, even when it is done."
+                            : "Wait for it before you use the file.");
+            case Writer.Unknown() -> "The service ended before the job did. " + left
+                    + " FFmpeg may still be writing it: check that yourself. Clear the job when it has ended.";
+            case Writer.Nobody() -> "The service ended before the job did. " + left;
+        };
     }
 }

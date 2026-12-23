@@ -80,6 +80,7 @@ class ServiceJobsTest {
     private ServiceJobs jobs(ServiceJobs.GraphicsCard card) throws Exception {
         ServiceJobs made = new ServiceJobs(
                 engine, SETTINGS, new InputProbe(ffmpeg), card, new JobListFile(folder.resolve("jobs.dat")));
+        made.load();
         made.begin();
         return made;
     }
@@ -172,13 +173,13 @@ class ServiceJobsTest {
         awaitProgress(running);
 
         assertThat(jobs.list("").unfinishedFiles()).containsExactly(folder.resolve("a.mp4").toString());
-        assertThat(jobs.stopAll()).isEqualTo(new Answer.JobsStopping(1, 1));
+        assertThat(jobs.stopAll()).isEqualTo(new Answer.JobsStopping(1, 1, true));
 
         assertThat(awaitEnd(running).state()).isEqualTo(JobStatus.STOPPED);
         assertThat(awaitEnd(waiting).state()).isEqualTo(JobStatus.CANCELLED);
         assertThat(ffmpeg.probe(folder.resolve("a.mp4")).videoStreams()).hasSize(1);
         assertThat(folder.resolve("b.mp4")).doesNotExist();
-        assertThat(jobs.stop(running)).isEqualTo(new Answer.JobsStopping(0, 0));
+        assertThat(jobs.stop(running)).isEqualTo(new Answer.JobsStopping(0, 0, true));
     }
 
     @Test

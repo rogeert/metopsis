@@ -41,6 +41,7 @@ final class StopCommand implements Callable<Integer> {
             Answer.JobsStopping jobs = service.ask(new Request.StopAll());
             session.say(jobs.stopping() + (jobs.stopping() == 1 ? " job is stopping, " : " jobs are stopping, ")
                     + jobs.cancelled() + (jobs.cancelled() == 1 ? " was cancelled." : " were cancelled."));
+            session.sayIfNotSaved(jobs.isSaved() || jobs.cancelled() == 0);
             return ExitCode.DONE.number();
         }
         String run = service.ask(new Request.Jobs()).run();
@@ -48,6 +49,7 @@ final class StopCommand implements Callable<Integer> {
         String effect = jobs.stopping() > 0 ? " is stopping." : jobs.cancelled() > 0 ? " was cancelled."
                 : " had ended already.";
         session.say("Job " + target.number + effect);
+        session.sayIfNotSaved(jobs.isSaved() || jobs.cancelled() == 0);
         return ExitCode.DONE.number();
     }
 }

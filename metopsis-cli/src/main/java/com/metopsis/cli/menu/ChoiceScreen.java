@@ -35,8 +35,7 @@ final class ChoiceScreen implements Screen {
         return new ChoiceScreen(
                 menu,
                 "service stopped",
-                List.of("The service isn't running. Start it to see the list of jobs. Jobs that were waiting go on"
-                        + " then."),
+                List.of("The service isn't running. Start it to see the list of jobs."),
                 List.of(new Choice("Start the service", menu::startService), quit(menu)));
     }
 

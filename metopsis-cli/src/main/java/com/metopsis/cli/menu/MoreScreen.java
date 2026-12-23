@@ -123,7 +123,12 @@ final class MoreScreen implements Screen {
                         + " off the list? The files stay.",
                 "clear",
                 "keep them",
-                () -> menu.ask(new Request.Clear(), _ -> menu.showHome()),
+                () -> menu.ask(new Request.Clear(), cleared -> {
+                    menu.showHome();
+                    if (cleared.kept() > 0) {
+                        menu.say(Line.of(Ink.PLAIN, " " + Texts.keptJobs(cleared.kept())));
+                    }
+                }),
                 () -> true));
     }
 

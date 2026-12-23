@@ -28,6 +28,8 @@ public final class PrivateFolder {
     private static final String USER_NAME = "user.name";
     private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rwx------");
 
+    private static final Set<PosixFilePermission> FILE_OF_OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
+
     private PrivateFolder() {}
 
     /** Creates the folder if it is missing, and makes sure that nobody else has access. */
@@ -68,6 +70,13 @@ public final class PrivateFolder {
         if (!isPrivate || !Files.getOwner(folder, LinkOption.NOFOLLOW_LINKS).equals(user)) {
             throw new UnsafeFolderException(folder);
         }
+    }
+
+    /** How to create a file in it that stays private when it is copied. On Windows, copies follow their new folder. */
+    public static FileAttribute<?>[] forNewFileIn(Path folder) {
+        return hasAccessLists(folder)
+                ? new FileAttribute<?>[0]
+                : new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(FILE_OF_OWNER_ONLY)};
     }
 
     private static boolean hasAccessLists(Path folder) {

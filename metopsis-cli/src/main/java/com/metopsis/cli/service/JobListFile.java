@@ -1,6 +1,7 @@
 package com.metopsis.cli.service;
 
 import com.metopsis.cli.protocol.DamagedMessageException;
+import com.metopsis.cli.protocol.PrivateFolder;
 import com.metopsis.cli.protocol.RecordCodec;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -11,11 +12,13 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.time.DateTimeException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.zip.CRC32;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,10 +76,13 @@ final class JobListFile {
      * @throws IOException if the file can't be read, or is damaged and can't be put aside
      */
     Loaded load() throws IOException, NewerVersionException {
-        if (!Files.exists(file)) {
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(file);
+        } catch (NoSuchFileException e) {
+            // Not asked before, because that also says no if the system can't tell.
             return new Loaded(SavedList.EMPTY, Optional.empty());
         }
-        byte[] bytes = Files.readAllBytes(file);
         try {
             return new Loaded(listIn(bytes), Optional.empty());
         } catch (DamagedMessageException e) {
@@ -129,8 +135,11 @@ final class JobListFile {
         out.writeInt(content.size());
         out.writeLong(checksumOf(ByteBuffer.wrap(content.toByteArray())));
         content.writeTo(out);
+        // One that a crash left can have other permissions.
+        Files.deleteIfExists(newFile);
         try (FileChannel channel = FileChannel.open(
-                newFile, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE)) {
+                newFile, Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE),
+                PrivateFolder.forNewFileIn(newFile.getParent()))) {
             ByteBuffer buffer = ByteBuffer.wrap(bytes.toByteArray());
             while (buffer.hasRemaining()) {
                 channel.write(buffer);

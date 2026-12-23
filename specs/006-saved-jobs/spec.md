@@ -131,8 +131,13 @@ All by the reviewer on 2026-12-23. The tests behind them were run with small cli
 More rules:
 
 - A stop that no client asked for isn't "stopped": a job that ran is interrupted, and one that waited is still waiting.
-- When a job is added, the list also keeps whether its output existed, with size and time. If that is different when its turn comes, the job fails with "A file with this name was made or changed meanwhile." An existing output is replaced only if it existed when the job was added and replacing was chosen.
-- A job that a client stopped or took off is saved as such before the answer.
+- When a job is added, the list also keeps whether its output existed, with size and time. If that is different when its turn comes, the job fails with "A file with this name was made, changed or deleted meanwhile." This is looked at last, after the graphics card was asked. An existing output is replaced only if it existed when the job was added and replacing was chosen.
+- A job that a client stopped or took off is saved as such before the answer. If that fails, the answer says that it may come back.
+- An exit that nobody asked for leaves a job that ran as running in the file, exactly as a kill does. So the next service reports both in the same way.
+- If it isn't known whether an FFmpeg still writes an output, that is saved too, and the output stays in use until the job is cleared.
+- A path that the system can't use at the moment, for example because of another character set, counts as a list that can't be read.
+- Only the user may read the file, also on its own (mode 600), because a backup can carry it out of the private folder.
+- FFmpeg 6.1 that is stopped before it has written anything ends with an error. Such a job is "aborted", not "stopped", because its file can't be played.
 - A process is the saved one only if its ID and its start time match, with 2 seconds of tolerance, because Linux works the start out from a clock in whole seconds.
 - The service reports an unexpected end only if a job was interrupted. Otherwise every restart of a Windows PC would look like a crash.
 
@@ -140,6 +145,7 @@ New in the libraries: `FFmpegRun.process()` and `Job.process()`. They give an `F
 
 ## Limits
 
+- After the service was killed, FFmpegs that go on don't count. So more can run at once than `--jobs` allows, until they end.
 - The options `--jobs` and `--ffmpeg` of the service aren't saved.
 - "Stop the jobs and restart the service", which an update needs, cancels waiting jobs.
 - If FFmpeg was started through a launcher, as Chocolatey does, the saved process is the launcher. If somebody ends only that, the real FFmpeg goes on unseen.

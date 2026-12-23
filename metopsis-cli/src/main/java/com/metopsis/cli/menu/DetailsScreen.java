@@ -7,7 +7,6 @@ import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
-import com.metopsis.cli.protocol.Writer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -186,25 +185,13 @@ final class DetailsScreen implements Screen {
 
     private void addInterrupted(List<Line> body, JobRow job, Answer.JobDetails known) {
         boolean isFolder = known.settings() instanceof Settings.Streaming;
-        String text = switch (known.writer()) {
-            case Writer.Process(long id) -> "The service ended, but FFmpeg is still writing the "
-                    + (isFolder ? "folder" : "file") + ": process " + id + ". Metopsis leaves it alone. "
-                    + (isFolder ? "The folder can't be played, even when it is done."
-                            : "Wait for it before you use the file.");
-            case Writer.Unknown() -> "The service ended before the job did. " + stateOfOutput(isFolder)
-                    + " FFmpeg may still be writing it: check that yourself.";
-            case Writer.Nobody() -> "The service ended before the job did. " + stateOfOutput(isFolder);
-        };
+        String text = Texts.interruption(known.writer(), isFolder);
         body.add(Line.of(Ink.PLAIN, "   ").addAll(jobLines.state(job)));
         Texts.wrap(text, menu.width() - 6).forEach(line -> body.add(Line.of(Ink.PLAIN, "     " + line)));
         job.startedAt().ifPresent(start -> {
             body.add(Line.empty());
             body.add(fact("Started", Texts.day(start, menu.now()) + " at " + Texts.time(start, menu.zone())));
         });
-    }
-
-    private static String stateOfOutput(boolean isFolder) {
-        return isFolder ? "The folder can't be played." : "The file may be incomplete.";
     }
 
     private void addErrors(List<Line> body, String title, List<String> errors) {

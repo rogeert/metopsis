@@ -83,15 +83,18 @@ public sealed interface Answer {
      *
      * @param stopping how many are finishing their files
      * @param cancelled how many had not started
+     * @param isSaved whether that could be saved; if not, cancelled jobs may come back after a restart
      */
-    record JobsStopping(int stopping, int cancelled) implements Answer {}
+    record JobsStopping(int stopping, int cancelled, boolean isSaved) implements Answer {}
 
     /**
      * Finished jobs were taken off the list.
      *
      * @param jobs how many
+     * @param kept how many stay, because an FFmpeg is still writing their files
+     * @param isSaved whether that could be saved; if not, they may come back after a restart
      */
-    record Cleared(int jobs) implements Answer {}
+    record Cleared(int jobs, int kept, boolean isSaved) implements Answer {}
 
     /** The service didn't do it. */
     record Refused(Refusal reason, String detail) implements Answer {}

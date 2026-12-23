@@ -42,6 +42,7 @@ public final class FakeService implements Connection {
             new Settings.Codecs(Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC);
     public String output = "/films/holiday.mp4";
     public String run = RUN;
+    public int kept;
     public Writer writer = new Writer.Nobody();
     public int interrupted;
     public Optional<String> damagedList = Optional.empty();
@@ -118,13 +119,13 @@ public final class FakeService implements Connection {
             case Request.Details(String _, long number) -> new Answer.JobDetails(
                     jobs.stream().filter(job -> job.number() == number).findFirst().orElseThrow(),
                     "/films/holiday.mkv", output, settings, List.copyOf(errors), writer);
-            case Request.StopJob _ -> new Answer.JobsStopping(1, 0);
+            case Request.StopJob _ -> new Answer.JobsStopping(1, 0, isListSaved);
             case Request.Clear() -> {
                 int before = jobs.size();
                 jobs.removeIf(job -> job.state().isFinished());
-                yield new Answer.Cleared(before - jobs.size());
+                yield new Answer.Cleared(before - jobs.size(), kept, isListSaved);
             }
-            case Request.StopAll() -> new Answer.JobsStopping(1, 1);
+            case Request.StopAll() -> new Answer.JobsStopping(1, 1, isListSaved);
         };
     }
 

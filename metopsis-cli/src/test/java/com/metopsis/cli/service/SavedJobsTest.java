@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import com.metopsis.cli.InstalledFFmpeg;
 import com.metopsis.cli.TestMedia;
 import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.JobStatus;
@@ -18,12 +19,18 @@ import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
 import com.metopsis.cli.protocol.Writer;
 import com.metopsis.core.FFmpeg;
+import com.metopsis.core.FFmpegFailedException;
+import com.metopsis.core.VideoCodec;
+import com.metopsis.core.VideoEncoder;
 import com.metopsis.engine.EngineSettings;
 import com.metopsis.engine.JobEngine;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -32,6 +39,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.opentest4j.TestAbortedException;
 
 /** The list over the end of a service, with one job at a time. */
 @Timeout(60)
@@ -49,8 +57,12 @@ class SavedJobsTest {
         private final ServiceJobs jobs;
 
         Run(Path list) throws Exception {
-            jobs = new ServiceJobs(
-                    engine, SETTINGS, new InputProbe(ffmpeg), ffmpeg::graphicsCard, new JobListFile(list));
+            this(list, ffmpeg::graphicsCard);
+        }
+
+        Run(Path list, ServiceJobs.GraphicsCard card) throws Exception {
+            jobs = new ServiceJobs(engine, SETTINGS, new InputProbe(ffmpeg), card, new JobListFile(list));
+            jobs.load();
             jobs.begin();
         }
 
@@ -108,7 +120,7 @@ class SavedJobsTest {
                 .ignoringFields("speed", "startedAt", "finishedAt").isEqualTo(before.row());
         assertThat(second.details(1).settings()).isEqualTo(COPY);
         assertThat(second.list("").interrupted()).isZero();
-        assertThat(second.clear()).isEqualTo(new Answer.Cleared(1));
+        assertThat(second.clear()).isEqualTo(new Answer.Cleared(1, 0, true));
         runs.removeLast().end();
         ServiceJobs third = start(list);
         assertThat(third.list("").jobs()).isEmpty();
@@ -158,7 +170,15 @@ class SavedJobsTest {
         SavedList saved = new JobListFile(list).load().list();
 
         assertThat(saved.jobs()).extracting(SavedList.Job::status)
-                .containsExactly(JobStatus.INTERRUPTED, JobStatus.WAITING);
+                .containsExactly(JobStatus.RUNNING, JobStatus.WAITING);
+        assertThat(saved.jobs().getFirst().writer()).isEqualTo(new SavedList.Writer.Nobody());
+        ServiceJobs second = start(list);
+        assertThat(second.list("").interrupted()).isEqualTo(1);
+        assertThat(second.details(1).row().state()).isEqualTo(JobStatus.INTERRUPTED);
+        assertThat(second.details(1).writer()).isEqualTo(new Writer.Nobody());
+        awaitEnd(second, 2);
+        runs.removeLast().end();
+        assertThat(start(list).list("").interrupted()).as("reported only once").isZero();
     }
 
     @Test
@@ -190,7 +210,7 @@ class SavedJobsTest {
         Files.writeString(replaced, "mine too");
         first.stop(1);
 
-        String reason = "A file with this name was made or changed meanwhile";
+        String reason = "A file with this name was made, changed or deleted meanwhile";
         assertThat(awaitEnd(first, 2).reason()).contains(reason);
         assertThat(awaitEnd(first, 3).reason()).contains(reason);
         assertThat(awaitEnd(first, 4).state()).isEqualTo(JobStatus.COMPLETED);
@@ -204,7 +224,7 @@ class SavedJobsTest {
         ServiceJobs jobs = start(list);
         jobs.add(job("running.mkv", IfTaken.REFUSE, SLOW));
         jobs.add(job("waiting.mkv", IfTaken.REFUSE, COPY));
-        Path inTheWay = Files.createDirectory(folder.resolve("jobs.dat.new"));
+        blockSaving();
 
         assertThatExceptionOfType(RefusedException.class)
                 .isThrownBy(() -> jobs.add(job("refused.mkv", IfTaken.REFUSE, COPY)))
@@ -213,13 +233,148 @@ class SavedJobsTest {
         awaitEnd(jobs, 1);
         Thread.sleep(300);
         assertThat(jobs.list("").isSaved()).isFalse();
-        assertThat(jobs.list("").jobs()).extracting(JobRow::state)
-                .containsExactly(JobStatus.STOPPED, JobStatus.WAITING);
+        // FFmpeg 6.1 ends with an error if it is stopped before it has written anything.
+        assertThat(jobs.details(1).row().state()).isIn(JobStatus.STOPPED, JobStatus.ABORTED);
+        assertThat(jobs.details(2).row().state()).isEqualTo(JobStatus.WAITING);
 
-        Files.delete(inTheWay);
+        allowSaving();
         assertThat(jobs.add(job("accepted.mkv", IfTaken.REFUSE, COPY)).number()).isEqualTo(3);
         assertThat(awaitEnd(jobs, 2).state()).as("tried again").isEqualTo(JobStatus.COMPLETED);
         assertThat(jobs.list("").isSaved()).isTrue();
+    }
+
+    @Test
+    void neverTouchesAFileThatWasMadeWhileTheServiceWasOff() throws Exception {
+        ServiceJobs first = start(list);
+        first.add(job("running.mkv", IfTaken.REFUSE, SLOW));
+        first.add(job("off.mkv", IfTaken.REPLACE, COPY));
+        runs.removeLast().end();
+        Path made = Files.writeString(folder.resolve("off.mkv"), "mine");
+
+        JobRow failed = awaitEnd(start(list), 2);
+
+        assertThat(failed.reason()).contains("A file with this name was made, changed or deleted meanwhile");
+        assertThat(made).hasContent("mine");
+    }
+
+    /** Asking the card can take a while, so the file is looked at after that. Needs a card, or it would fail anyway. */
+    @Test
+    void neverTouchesAFileThatWasMadeWhileTheCardWasAsked() throws Exception {
+        VideoEncoder encoder = encoderOnCardOrSkip();
+        Path replaced = Files.writeString(folder.resolve("asked.mkv"), "old");
+        ServiceJobs first = start(list);
+        first.add(job("running.mkv", IfTaken.REFUSE, SLOW));
+        first.add(job("asked.mkv", IfTaken.REPLACE, new Settings.Codecs(
+                Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC, EncodeOn.GRAPHICS_CARD)));
+        runs.removeLast().end();
+
+        Run second = new Run(list, _ -> {
+            try {
+                Files.writeString(replaced, "mine now");
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            return encoder;
+        });
+        runs.add(second);
+
+        assertThat(awaitEnd(second.jobs, 2).state()).isEqualTo(JobStatus.FAILED);
+        assertThat(replaced).hasContent("mine now");
+    }
+
+    private VideoEncoder encoderOnCardOrSkip() throws InterruptedException {
+        try {
+            return ffmpeg.graphicsCard(VideoCodec.H264);
+        } catch (FFmpegFailedException e) {
+            throw new TestAbortedException("There is no graphics card that can encode.", e);
+        }
+    }
+
+    /** The process of this test stands for an FFmpeg that outlived its service. */
+    @Test
+    void recognisesAProcessByItsIdAndItsStart() throws Exception {
+        ProcessHandle self = ProcessHandle.current();
+        Instant start = self.info().startInstant().orElseThrow();
+        List<SavedList.Writer> writers = List.of(
+                new SavedList.Writer.Process(self.pid(), start),
+                new SavedList.Writer.Process(self.pid(), start.minus(Duration.ofHours(1))),
+                new SavedList.Writer.Unknown(),
+                new SavedList.Writer.Nobody());
+        List<SavedList.Job> jobs = new ArrayList<>();
+        for (SavedList.Writer writer : writers) {
+            long number = jobs.size() + 1;
+            String output = folder.resolve(number + ".mkv").toString();
+            jobs.add(new SavedList.Job(
+                    number, film.toString(), output, false, SavedList.Making.of(COPY), Optional.empty(),
+                    Optional.empty(), output, Optional.empty(), JobStatus.RUNNING, Optional.of(start),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), List.of(), writer));
+        }
+        new JobListFile(list).save(new SavedList(4, jobs));
+
+        // Twice, because the second service only knows what the first one saved.
+        for (int run = 1; run <= 2; run++) {
+            ServiceJobs loaded = start(list);
+            List<Writer> found = new ArrayList<>();
+            for (int number = 1; number <= 4; number++) {
+                found.add(loaded.details(number).writer());
+            }
+            assertThat(found).containsExactly(
+                    new Writer.Process(self.pid()), new Writer.Nobody(), new Writer.Unknown(), new Writer.Nobody());
+            for (int number : List.of(1, 3)) {
+                assertThatExceptionOfType(RefusedException.class)
+                        .isThrownBy(() -> loaded.add(job(number + ".mkv", IfTaken.REPLACE, COPY)))
+                        .satisfies(e -> assertThat(e.answer().reason()).isEqualTo(Refusal.OUTPUT_IN_USE));
+            }
+            if (run == 1) {
+                runs.removeLast().end();
+            }
+        }
+        ServiceJobs last = runs.getLast().jobs;
+        // More than are kept: those that may still be written don't make room.
+        for (int number = 5; number <= 8; number++) {
+            awaitEnd(last, last.add(job(number + ".mkv", IfTaken.REFUSE, COPY)).number());
+        }
+        assertThat(last.list("").jobs()).extracting(JobRow::number).containsExactly(1L, 3L, 6L, 7L, 8L);
+        assertThat(last.clear()).isEqualTo(new Answer.Cleared(4, 1, true));
+    }
+
+    @Test
+    void aJobWithoutAUsableNameEnds() throws Exception {
+        ServiceJobs jobs = start(list);
+        Answer.Added added = jobs.add(new NewJob(
+                "https://me@", folder.resolve("a.mkv").toString(), IfTaken.REFUSE, COPY, Optional.empty()));
+
+        assertThat(awaitEnd(jobs, added.number()).state()).isEqualTo(JobStatus.FAILED);
+        assertThat(jobs.details(added.number()).row().name()).isEqualTo("Job 1");
+    }
+
+    @Test
+    void saysIfACancelledOrClearedJobMayComeBack() throws Exception {
+        ServiceJobs jobs = start(list);
+        jobs.add(job("running.mkv", IfTaken.REFUSE, SLOW));
+        jobs.add(job("waiting.mkv", IfTaken.REFUSE, COPY));
+        blockSaving();
+
+        assertThat(jobs.stop(2)).isEqualTo(new Answer.JobsStopping(0, 1, false));
+        assertThat(jobs.clear()).isEqualTo(new Answer.Cleared(1, 0, false));
+        allowSaving();
+        assertThat(jobs.clear()).isEqualTo(new Answer.Cleared(0, 0, true));
+    }
+
+    @Test
+    void doesntStartWithAPathThatTheSystemCantUse() throws Exception {
+        ServiceJobs first = start(list);
+        first.add(job("a.mkv", IfTaken.REFUSE, SLOW));
+        runs.removeLast().end();
+        SavedList.Job good = new JobListFile(list).load().list().jobs().getFirst();
+        new JobListFile(list).save(new SavedList(1, List.of(new SavedList.Job(
+                1, good.input(), "\0", false, good.settings(), good.length(), good.inputFile(), good.outputFile(),
+                good.before(), good.status(), good.startedAt(), good.finishedAt(), good.time(), good.sizeBytes(),
+                good.reason(), good.errors(), good.writer()))));
+        byte[] bytes = Files.readAllBytes(list);
+
+        assertThatExceptionOfType(IOException.class).isThrownBy(() -> new Run(list));
+        assertThat(list).hasBinaryContent(bytes);
     }
 
     /** The slow way: nobody asks for anything, and the service tries again by itself. */
@@ -228,10 +383,10 @@ class SavedJobsTest {
         ServiceJobs jobs = start(list);
         jobs.add(job("running.mkv", IfTaken.REFUSE, SLOW));
         jobs.add(job("waiting.mkv", IfTaken.REFUSE, COPY));
-        Path inTheWay = Files.createDirectory(folder.resolve("jobs.dat.new"));
+        blockSaving();
         jobs.stop(1);
         awaitEnd(jobs, 1);
-        Files.delete(inTheWay);
+        allowSaving();
 
         assertThat(awaitEnd(jobs, 2).state()).isEqualTo(JobStatus.COMPLETED);
     }
@@ -277,6 +432,16 @@ class SavedJobsTest {
         awaitEnd(second, second.add(job("4.mkv", IfTaken.REFUSE, COPY)).number());
 
         assertThat(second.list("").jobs()).extracting(JobRow::number).containsExactly(2L, 3L, 4L);
+    }
+
+    /** A folder in the way of the new file is like a full disk: the list can't be written. */
+    private void blockSaving() throws IOException {
+        Files.createDirectories(folder.resolve("jobs.dat.new/full"));
+    }
+
+    private void allowSaving() throws IOException {
+        Files.delete(folder.resolve("jobs.dat.new/full"));
+        Files.delete(folder.resolve("jobs.dat.new"));
     }
 
     private NewJob job(String output, IfTaken ifTaken, Settings settings) {

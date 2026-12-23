@@ -43,8 +43,7 @@ final class Service {
     private final Greeting greeting;
     private final CountDownLatch askedToStop = new CountDownLatch(1);
 
-    /** Loads the list of jobs. Only the holder of the lock may call this. */
-    Service(FFmpeg ffmpeg, EngineSettings settings, Home home) throws IOException, JobListFile.NewerVersionException {
+    Service(FFmpeg ffmpeg, EngineSettings settings, Home home) {
         this.ffmpeg = ffmpeg;
         this.settings = settings;
         this.engine = JobEngine.create(ffmpeg, settings);
@@ -55,13 +54,19 @@ final class Service {
                 Wire.VERSION, UUID.randomUUID().toString(), ProcessHandle.current().pid(), Instant.now());
     }
 
-    /** Works until a client asks it to stop and all jobs have ended. Only the holder of the lock may call this. */
-    void run(Home home) throws IOException, InterruptedException {
+    /**
+     * Works until a client asks it to stop and all jobs have ended. Only the holder of the lock may call this.
+     *
+     * @throws UnreadableListException if the list of jobs can't be read
+     */
+    void run(Home home) throws IOException, InterruptedException, JobListFile.NewerVersionException {
         // A service that crashed leaves its socket behind. Nobody can be using it, because we hold the lock.
         Files.deleteIfExists(home.socket());
         try (engine;
                 ServerSocketChannel server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
             server.bind(UnixDomainSocketAddress.of(home.socket()));
+            // After the socket: a damaged list is reported only once, so nothing may keep the service from doing that.
+            loadJobs();
             try (OutputStream state = Files.newOutputStream(home.state())) {
                 Wire.sendGreeting(state, greeting);
             }
@@ -82,6 +87,24 @@ final class Service {
         }
         Files.deleteIfExists(home.socket());
         LOG.info("The service has ended.");
+    }
+
+    private void loadJobs() throws UnreadableListException, JobListFile.NewerVersionException {
+        try {
+            jobs.load();
+        } catch (IOException e) {
+            throw new UnreadableListException(e);
+        }
+    }
+
+    /** The list of jobs can't be read. */
+    static final class UnreadableListException extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        UnreadableListException(IOException cause) {
+            super(cause);
+        }
     }
 
     private void accept(ServerSocketChannel server) {
