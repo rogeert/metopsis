@@ -81,6 +81,8 @@ public final class TerminalView {
         terminal.enterRawMode();
         terminal.puts(Capability.enter_ca_mode);
         terminal.puts(Capability.cursor_invisible);
+        // Without this, tmux and screen show the letter q for each piece of a horizontal line.
+        terminal.puts(Capability.ena_acs);
         terminal.writer().write(PASTE_MARKS_ON);
         if (look.hasShades()) {
             terminal.writer().write(TerminalColours.QUESTION);
