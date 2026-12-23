@@ -1,0 +1,100 @@
+package com.metopsis.engine;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+class JobValuesTest {
+
+    private static final Optional<Instant> TIME = Optional.of(Instant.EPOCH);
+    private static final Optional<Instant> NO_TIME = Optional.empty();
+    private static final Optional<JobFailure> FAILURE = Optional.of(new JobFailure("text", OptionalInt.of(1)));
+    private static final Optional<JobFailure> NO_FAILURE = Optional.empty();
+
+    private static JobSnapshot snapshot(
+            JobState state, Optional<Instant> started, Optional<Instant> finished, Optional<JobFailure> failure) {
+        return new JobSnapshot(
+                JobId.FIRST, "name", state, Optional.empty(), Instant.EPOCH, started, finished, failure, List.of());
+    }
+
+    @Test
+    void countsFromOneAndPrintsOnlyTheNumber() {
+        assertThat(JobId.FIRST).isEqualTo(new JobId(1));
+        assertThat(JobId.FIRST.next()).isEqualTo(new JobId(2)).hasToString("2");
+        assertThatIllegalArgumentException().isThrownBy(() -> new JobId(0)).withMessageContaining("at least 1");
+    }
+
+    @Test
+    void hasSensibleDefaults() {
+        assertThat(EngineSettings.defaults()).isEqualTo(new EngineSettings(2, 100));
+        assertThat(EngineSettings.defaults().withMaxRunning(4).withKeptFinished(0))
+                .isEqualTo(new EngineSettings(4, 0));
+    }
+
+    @Test
+    void rejectsImpossibleSettings() {
+        EngineSettings settings = EngineSettings.defaults();
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> settings.withMaxRunning(0))
+                .withMessageContaining("maxRunning is 0");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> settings.withKeptFinished(-1))
+                .withMessageContaining("Use 0 to keep no finished jobs");
+    }
+
+    /** Checks each value of a state both ways: as it must be, and the opposite. */
+    @ParameterizedTest
+    @EnumSource
+    void acceptsOnlyValuesThatFitTheState(JobState state) {
+        Optional<Instant> started = switch (state) {
+            case QUEUED, CANCELLED -> NO_TIME;
+            case RUNNING, STOPPING, COMPLETED, STOPPED, ABORTED, FAILED -> TIME;
+        };
+        Optional<Instant> finished = state.isFinished() ? TIME : NO_TIME;
+        Optional<JobFailure> failure = state == JobState.FAILED ? FAILURE : NO_FAILURE;
+
+        assertThat(snapshot(state, started, finished, failure).state()).isEqualTo(state);
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> snapshot(state, started, finished.isEmpty() ? TIME : NO_TIME, failure))
+                .withMessageContaining("finishedAt");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> snapshot(state, started, finished, failure.isEmpty() ? FAILURE : NO_FAILURE))
+                .withMessageContaining("failure");
+        if (state == JobState.FAILED) {
+            assertThat(snapshot(state, NO_TIME, finished, failure).startedAt()).isEmpty();
+        } else {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> snapshot(state, started.isEmpty() ? TIME : NO_TIME, finished, failure))
+                    .withMessageContaining("startedAt");
+        }
+    }
+
+    @Test
+    void copiesTheErrors() {
+        List<String> errors = new ArrayList<>(List.of("first"));
+        JobSnapshot snapshot = new JobSnapshot(
+                JobId.FIRST, "name", JobState.COMPLETED, Optional.empty(), Instant.EPOCH, TIME, TIME, NO_FAILURE,
+                errors);
+
+        errors.clear();
+
+        assertThat(snapshot.errors()).containsExactly("first").isUnmodifiable();
+    }
+
+    @Test
+    void rejectsNull() {
+        assertThatNullPointerException().isThrownBy(() -> new JobFailure(null, OptionalInt.empty()));
+        assertThatNullPointerException().isThrownBy(() -> new JobFailure("text", null));
+        assertThatNullPointerException().isThrownBy(() -> snapshot(JobState.QUEUED, NO_TIME, NO_TIME, null));
+    }
+}
