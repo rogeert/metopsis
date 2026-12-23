@@ -224,6 +224,8 @@ It doesn't start:
    Quit
 ```
 
+If its socket can't be made there, for example because the path has more than about 90 characters, it says that instead and asks for a short folder on this computer.
+
 It doesn't answer:
 
 ```text
@@ -273,7 +275,7 @@ The service is another version, for example after an update:
 - The menu uses the 16 colours of the terminal's own theme, so it also fits a light one. Only the bars have more, where the terminal can show them. Text that matters less is mixed from the terminal's own text and background colours, with a contrast of at least 4.5 to 1. If the terminal doesn't tell them, or its own text has less contrast than that, it looks like ordinary text.
 - The filled part of a bar is as thin as the rest, so that the bars of two lines stay apart. Without colours, or with fewer than 256, it is a thick block, as in the pictures above, because only the shape can tell then.
 - `NO_COLOR` or `--no-color` turns the colours off, and `--calm` the movement.
-- `--ascii` uses only plain signs: `#` and `-` for bars, `*`, `+` and `x` for the states, `>` for the selection. It is the default in the old Windows console, and on other systems where the encoding isn't UTF-8, because a program can't find out which symbols a font has.
+- `--ascii` uses only plain signs: `#` and `-` for bars, `*`, `+` and `x` for the states, `>` for the selection. It is the default in the old Windows console, and on other systems where the encoding isn't UTF-8, because a program can't find out which symbols a font has. Without a language, as in cron, the start script for Linux chooses UTF-8, because Java couldn't open every file otherwise; `--ascii` helps if signs are missing then.
 - If it can't move the cursor, `metopsis` says so, lists the commands and ends with exit code 2. There is no second menu with numbers instead of arrow keys.
 
 If input or output isn't a terminal at all, `metopsis` alone prints the help and ends with exit code 2, so that a script never waits for a key.

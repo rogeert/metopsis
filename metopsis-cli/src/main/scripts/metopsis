@@ -9,4 +9,10 @@ while [ -L "$file" ]; do
   esac
 done
 folder=$(cd "$(dirname "$file")" && pwd) || exit 1
+
+# Without a usable language, as in cron, Java can't open files whose names have letters such as ü.
+if [ "$(locale charmap 2>/dev/null)" = ANSI_X3.4-1968 ]; then
+  LC_ALL=C.UTF-8
+  export LC_ALL
+fi
 exec "${JAVA_HOME:+$JAVA_HOME/bin/}java" --enable-native-access=ALL-UNNAMED -cp "$folder/lib/*" com.metopsis.cli.Main "$@"

@@ -245,6 +245,15 @@ class RealServiceTest {
                 .matches(e -> e.problem() == Problem.NO_FFMPEG);
     }
 
+    @Test
+    void saysThatThePathOfItsFolderIsTooLong() {
+        client = new ServiceClient(new Home(folder.resolve("long".repeat(30))), StartOptions.NONE);
+
+        assertThatExceptionOfType(ServiceException.class)
+                .isThrownBy(client::start)
+                .withMessageContaining("The path may be too long");
+    }
+
     private SocketChannel connect() throws Exception {
         SocketChannel channel = SocketChannel.open(StandardProtocolFamily.UNIX);
         channel.connect(UnixDomainSocketAddress.of(home.socket()));

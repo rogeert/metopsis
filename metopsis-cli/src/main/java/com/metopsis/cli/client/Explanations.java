@@ -44,6 +44,10 @@ final class Explanations {
                             + " an ordinary terminal.");
             case UNSAFE_FOLDER -> unsafeFolder(home);
             case NO_ACCESS -> noAccess(home);
+            case NO_SOCKET -> new ServiceException(
+                    Problem.NOT_STARTED,
+                    "Metopsis can't open its connection in " + home.folder() + ". The path may be too long, or on a"
+                            + " network drive. Name a short folder on this computer in " + Home.VARIABLE + ".");
             case ENDED, FAILED, ALREADY_RUNNING -> new ServiceException(
                     Problem.NOT_STARTED, "The service didn't start. Its log may say why: " + home.log());
         };

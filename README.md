@@ -72,8 +72,8 @@ For scripts there are commands: `metopsis start in.mkv out.mp4 --wait`, `metopsi
 
 ## Requirements
 
-- Java 25 or newer
-- FFmpeg and ffprobe on the `PATH`, or in a folder you name. Tested with FFmpeg 9.1, accepts 6.1 and later
+- Java 25 or newer. `UnsupportedClassVersionError` or `Unrecognized option` at the start means that an older Java was found: set `JAVA_HOME` to Java 25, which goes before the `PATH`
+- FFmpeg and ffprobe on the `PATH`, or in a folder you name. Tested with FFmpeg 9.1 on Windows and Linux, and with 6.1.1 on Linux; accepts 6.1 and later
 
 Maven does not need to be installed: the wrapper downloads it.
 

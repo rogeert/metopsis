@@ -8,6 +8,7 @@ import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegUnavailableException;
 import com.metopsis.engine.EngineSettings;
 import java.io.IOException;
+import java.net.SocketException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.file.Path;
@@ -66,6 +67,9 @@ public final class ServiceMain {
         } catch (FFmpegUnavailableException e) {
             log.error("FFmpeg can't be used.", e);
             return ServiceExit.NO_FFMPEG;
+        } catch (SocketException e) {
+            log.error("The socket {} can't be made.", home.socket(), e);
+            return ServiceExit.NO_SOCKET;
         } catch (IOException | InterruptedException | RuntimeException e) {
             log.error("The service failed.", e);
             return ServiceExit.FAILED;

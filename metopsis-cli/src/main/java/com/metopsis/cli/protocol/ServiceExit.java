@@ -17,7 +17,9 @@ public enum ServiceExit {
     /** Others can enter its folder. */
     UNSAFE_FOLDER(13),
     /** Its folder can't be written. */
-    NO_ACCESS(14);
+    NO_ACCESS(14),
+    /** Its socket can't be made, for example because the path is too long for the system. */
+    NO_SOCKET(15);
 
     private final int code;
 
