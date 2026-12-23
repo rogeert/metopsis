@@ -893,6 +893,16 @@ class MenuTest {
         assertThat(added()).isEmpty();
     }
 
+    @Test
+    void saysWhatStoppingLeavesOfPictures() {
+        service.settings = new Settings.Pictures(5, Optional.empty());
+        driver.addJob(JobStatus.STOPPED, "holiday.mkv", 0);
+        driver.start().press(DOWN, ENTER);
+        assertThat(driver.screen()).contains("Pictures are missing.").doesNotContain("plays");
+        driver.change(0, JobStatus.ABORTED);
+        assertThat(driver.pass().screen()).contains("Pictures are missing or damaged.");
+    }
+
     /** From a recipe back to the other goals, which make files of their own kind. */
     @Test
     void goesBackFromARecipeToAllGoals() throws IOException {

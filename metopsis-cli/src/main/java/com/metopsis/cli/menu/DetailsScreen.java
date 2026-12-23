@@ -142,7 +142,7 @@ final class DetailsScreen implements Screen {
             case INTERRUPTED -> addInterrupted(body, job, known);
             default -> body.add(Line.of(Ink.PLAIN, "   ")
                     .addAll(jobLines.state(job))
-                    .add(Ink.DIM, ended(job, known.settings() instanceof Settings.Streaming ? "folder" : "file")));
+                    .add(Ink.DIM, ended(job, known.settings())));
         }
         body.add(Line.empty());
         body.add(fact("From", nameOfAll(known.inputs(), room)));
@@ -160,12 +160,15 @@ final class DetailsScreen implements Screen {
         return job.finishedAt().map(jobLines::when).orElse("");
     }
 
-    /** @param result what the job makes: a file or a folder */
-    private String ended(JobRow job, String result) {
+    private String ended(JobRow job, Settings settings) {
+        boolean makesPictures = settings instanceof Settings.OnePicture || settings instanceof Settings.Pictures;
+        String result = settings instanceof Settings.Streaming ? "folder" : "file";
         return switch (job.state()) {
             case WAITING -> "It starts when a running job has ended.";
-            case STOPPED -> when(job) + ", after " + jobLines.took(job) + ". The " + result + " ends early, but plays.";
-            case ABORTED -> when(job) + ". FFmpeg did not finish the " + result + "; it may not play.";
+            case STOPPED -> when(job) + ", after " + jobLines.took(job)
+                    + (makesPictures ? ". Pictures are missing." : ". The " + result + " ends early, but plays.");
+            case ABORTED -> when(job) + (makesPictures ? ". Pictures are missing or damaged."
+                    : ". FFmpeg did not finish the " + result + "; it may not play.");
             case CANCELLED -> "before it started. Nothing was written.";
             default -> "";
         };

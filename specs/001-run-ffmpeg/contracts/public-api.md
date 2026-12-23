@@ -74,6 +74,28 @@ public final class Output {
 }
 ```
 
+## Recipes
+
+See [spec 007](../../007-recipes/spec.md). `HlsPackage.of(MediaInfo film, Path folder)` is the short form for a whole film.
+
+```java
+public final class Recipes {
+    static FFmpegCommand audioOnly(MediaInfo film, Path target);
+    static FFmpegCommand thumbnail(MediaInfo film, Path target);
+    static FFmpegCommand thumbnail(MediaInfo film, int maxWidth, Path target);
+    static FFmpegCommand thumbnail(MediaInfo film, Duration at, Path target);
+    static FFmpegCommand thumbnail(MediaInfo film, Duration at, int maxWidth, Path target);
+    static FFmpegCommand thumbnails(MediaInfo film, int count, Path target);
+    static FFmpegCommand thumbnails(MediaInfo film, int count, int maxWidth, Path target);
+    static List<Path> thumbnailFiles(int count, Path target);
+    static FFmpegCommand trim(MediaInfo film, Duration from, Duration to, Path target);
+    static FFmpegCommand trim(MediaInfo film, Duration from, Duration to, Path target, VideoEncoder encoder);
+    static FFmpegCommand trimFast(MediaInfo film, Duration from, Duration to, Path target);
+    static FFmpegCommand join(List<MediaInfo> films, Path target);
+    static FFmpegCommand join(List<MediaInfo> films, Path target, VideoEncoder encoder);
+}
+```
+
 ## Runs
 
 ```java
@@ -100,7 +122,7 @@ An interrupted `await()` only stops waiting: the run goes on until `stop()` or `
 ## Media info
 
 ```java
-public record MediaInfo(String formatName, Optional<Duration> duration, OptionalLong sizeBytes, OptionalLong bitRate, List<MediaStream> streams, List<Chapter> chapters, Map<String, String> tags, Map<String, String> properties, String rawJson) {
+public record MediaInfo(Input input, String formatName, Optional<Duration> duration, OptionalLong sizeBytes, OptionalLong bitRate, List<MediaStream> streams, List<Chapter> chapters, Map<String, String> tags, Map<String, String> properties, String rawJson) {
     boolean mayBe(Container container);
     List<VideoStream> videoStreams();
     List<AudioStream> audioStreams();

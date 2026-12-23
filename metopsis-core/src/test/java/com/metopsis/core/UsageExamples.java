@@ -2,6 +2,7 @@ package com.metopsis.core;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 
 /**
  * The examples of the specification, as a program of their own, because they use files in the current folder. Only what
@@ -23,16 +24,25 @@ final class UsageExamples {
         decideFromWhatWasProbed(ffmpeg, movie);
         ffmpeg.run(FFmpegCommand.raw("-i", "movie.mkv", "-vf", "scale=64:-2", "-c:a", "copy", "small.mkv"));
         runInTheBackgroundAndStop(ffmpeg);
-        makeAnHlsPackage();
+        makeAnHlsPackage(ffmpeg);
+        useRecipes(ffmpeg, movie);
         chooseTheDetailsOfAPackage(ffmpeg, movie);
     }
 
-    private static void makeAnHlsPackage() throws InterruptedException {
-        FFmpeg ffmpeg = FFmpeg.find();
-        Path film = Path.of("movie.mkv");
-        HlsPackage hls = HlsPackage.of(film, ffmpeg.probe(film), Path.of("movie-stream"));
+    private static void makeAnHlsPackage(FFmpeg ffmpeg) throws InterruptedException {
+        MediaInfo film = ffmpeg.probe(Path.of("movie.mkv"));
+        HlsPackage hls = HlsPackage.of(film, Path.of("movie-stream"));
         ffmpeg.run(hls);
         // Give players movie-stream/master.m3u8
+    }
+
+    private static void useRecipes(FFmpeg ffmpeg, MediaInfo film) throws InterruptedException {
+        ffmpeg.run(Recipes.audioOnly(film, Path.of("holiday.mp3")));
+        ffmpeg.run(Recipes.thumbnail(film, Path.of("holiday.jpg")));
+        ffmpeg.run(Recipes.thumbnails(film, 12, Path.of("holiday.jpg")));
+        ffmpeg.run(Recipes.trim(film, Duration.ofSeconds(1), Duration.ofSeconds(3), Path.of("beach.mp4")));
+        MediaInfo party = ffmpeg.probe(Path.of("beach.mp4"));
+        ffmpeg.run(Recipes.join(List.of(film, party), Path.of("all.mp4")));
     }
 
     private static void chooseTheDetailsOfAPackage(FFmpeg ffmpeg, MediaInfo info) throws InterruptedException {

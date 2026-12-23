@@ -2,7 +2,7 @@
 
 An FFmpeg library that is easy to add to any Java project, plus a command-line service to run and watch jobs.
 
-> **Status:** `metopsis-core` can find FFmpeg, read media files, and run FFmpeg with progress and a clean stop, and make HLS packages for streaming. `metopsis-engine` runs many commands as jobs. `metopsis-cli` is a menu and commands for scripts, with a service that works in the background.
+> **Status:** `metopsis-core` can find FFmpeg, read media files, run FFmpeg with progress and a clean stop, make HLS packages for streaming, and has ready-made recipes for sound, pictures, parts and joined films. `metopsis-engine` runs many commands as jobs. `metopsis-cli` is a menu and commands for scripts, with a service that works in the background.
 
 ## Modules
 
@@ -32,13 +32,40 @@ Metopsis replaces no output that exists unless you call `overwrite()` (in the CL
 
 Metopsis only ends processes that it can prove it started. If you point it at a wrapper script with another name than the program behind it, stopping by force ends the script but not that program.
 
+### Ready-made recipes
+
+The usual things take one call each. Probe the film once and hand it over:
+
+```java
+MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
+
+// Only the sound: .m4a, .mp3, .opus, .flac or .wav. It is copied if the format allows it.
+ffmpeg.run(Recipes.audioOnly(film, Path.of("holiday.mp3")));
+
+// One picture, or several from the whole film: holiday-01.jpg to holiday-12.jpg
+ffmpeg.run(Recipes.thumbnail(film, Path.of("holiday.jpg")));
+ffmpeg.run(Recipes.thumbnails(film, 12, Path.of("holiday.jpg")));
+
+// The part from 2:00 to 5:00
+ffmpeg.run(Recipes.trim(film, Duration.ofMinutes(2), Duration.ofMinutes(5), Path.of("beach.mp4")));
+
+// Several films in one
+MediaInfo party = ffmpeg.probe(Path.of("party.mp4"));
+ffmpeg.run(Recipes.join(List.of(film, party), Path.of("all.mp4")));
+```
+
+- Each recipe is an ordinary `FFmpegCommand`: it reports progress, runs as a job, and replaces nothing unless you add `overwrite()`.
+- `trim` is exact and encodes. `trimFast` copies in seconds without loss, but can start a few seconds early.
+- `join` always encodes. The new film gets the size and the frame rate of the first one; others get black bars if needed.
+- Parts and joined films have no subtitles and chapters. HDR films can look pale.
+
 ### Streaming
 
 Websites and phones play films as HLS: a folder with the film in several sizes, cut into short pieces.
 
 ```java
-Path film = Path.of("movie.mkv");
-HlsPackage hls = HlsPackage.of(film, ffmpeg.probe(film), Path.of("movie-stream"));
+MediaInfo film = ffmpeg.probe(Path.of("movie.mkv"));
+HlsPackage hls = HlsPackage.of(film, Path.of("movie-stream"));
 ffmpeg.run(hls);
 // Give players movie-stream/master.m3u8
 ```
@@ -85,9 +112,21 @@ The folder `metopsis-cli/target/metopsis` is the whole program. Copy it anywhere
 
 Pick a file, pick a goal, and the job runs. The jobs go on when the menu is closed, because a service in the background does the work; it starts by itself. It can only be used by you, and keeps its files in `.metopsis` in your home folder, or in the folder that `METOPSIS_HOME` names.
 
-The list of jobs survives the end of the service and a restart of the PC. When Metopsis starts again, jobs that were waiting go on. A job that was running is shown as interrupted, and only runs again if you say so. If you stop the service yourself, waiting jobs are cancelled. The list holds the names, addresses and FFmpeg options of the jobs as you gave them, also passwords in them, in a folder that only you can open. `metopsis clear` takes finished jobs off it; a damaged list that was put aside, `jobs-damaged.dat`, you delete yourself.
+The list of jobs survives the end of the service and a restart of the PC. When Metopsis starts again, jobs that were waiting go on. A job that was running is shown as interrupted, and only runs again if you say so. If you stop the service yourself, waiting jobs are cancelled. The list holds the names, addresses and FFmpeg options of the jobs as you gave them, also passwords in them, in a folder that only you can open. An older Metopsis can't read the list of a newer one, says so and leaves it alone. `metopsis clear` takes finished jobs off it; a damaged list that was put aside, `jobs-damaged.dat`, you delete yourself.
 
-For scripts there are commands: `metopsis start in.mkv out.mp4 --wait`, `metopsis start in.mkv folder --hls`, `metopsis start in.mkv out.mp4 --graphics-card`, `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis clear`, `metopsis service stop`. `metopsis --help` tells more. In the menu, `G` on the list of goals switches to the graphics card.
+The commands for scripts do the same:
+
+```sh
+metopsis start holiday.mkv holiday.mp4 --wait
+metopsis start holiday.mkv holiday-stream --hls
+metopsis audio holiday.mp4 holiday.mp3
+metopsis thumbnail holiday.mp4 holiday.jpg --at 1:30
+metopsis thumbnail holiday.mp4 holiday.jpg --count 12
+metopsis trim holiday.mp4 beach.mp4 --from 2:00 --to 5:00
+metopsis join beach.mp4 party.mp4 --output all.mp4
+```
+
+`--graphics-card` works with `start`, `trim` and `join`. Then there are `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis clear`, `metopsis service stop`. `metopsis --help` tells more. In the menu, `G` on the list of goals switches to the graphics card.
 
 ## Requirements
 

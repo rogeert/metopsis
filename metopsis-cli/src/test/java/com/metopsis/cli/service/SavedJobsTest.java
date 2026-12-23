@@ -26,6 +26,7 @@ import com.metopsis.engine.EngineSettings;
 import com.metopsis.engine.JobEngine;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -493,9 +494,17 @@ class SavedJobsTest {
         Files.createDirectories(folder.resolve("jobs.dat.new/full"));
     }
 
-    private void allowSaving() throws IOException {
-        Files.delete(folder.resolve("jobs.dat.new/full"));
-        Files.delete(folder.resolve("jobs.dat.new"));
+    /** The service tries to save again by itself, and then tries to remove the folder too: Windows allows only one. */
+    private void allowSaving() throws Exception {
+        Path inTheWay = folder.resolve("jobs.dat.new");
+        Files.delete(inTheWay.resolve("full"));
+        while (Files.isDirectory(inTheWay)) {
+            try {
+                Files.deleteIfExists(inTheWay);
+            } catch (AccessDeniedException e) {
+                Thread.sleep(10);
+            }
+        }
     }
 
     private NewJob job(String output, IfTaken ifTaken, Settings settings) {

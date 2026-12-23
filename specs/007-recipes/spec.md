@@ -185,6 +185,16 @@ More than two channels become stereo in M4A, MP3 and Opus. One track is taken: t
 - "In use" and "is also the output" look at every input and every output. A recipe that had to wait is made anew at its turn, so a film that changed meanwhile is noticed.
 - "Run again" opens the screen of the recipe with all old values and inputs.
 
+Decided while building:
+
+- The service tells which ending a very fast cut would have (`fastCutEnding`), instead of only whether it works. The menu needs both, and only the service knows the format.
+- Messages of the library don't name its methods ("Cut it exactly instead."), because the CLI shows them too.
+- `thumbnail` can also take a width without a time.
+- The text for a wrong time is "This isn't a time: 1,5. Write 1:30, or 90 for seconds.": the longer one didn't fit a window with 80 columns.
+- "Cut out a part" has "Encode on" as a field, not `G`, which is a letter in its text fields.
+- An input that another job is still writing is refused before it is read: an unfinished film gives a confusing reason.
+- "Only the sound ..." replaced the goal "Only the sound": it did the same, but always encoded.
+
 ## Left out on purpose
 
 Joining without encoding, joining sound files, subtitles and chapters in parts and joined films, choosing an audio track, covers, turning HDR into SDR, more than 20 pictures, fades, and other codecs than H.264.

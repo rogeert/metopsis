@@ -103,6 +103,8 @@ Enter starts the job. The new file goes next to the original, or into the curren
   Y  replace it    N  another name
 ```
 
+Four more entries lead to the recipes of [spec 007](../007-recipes/spec.md): "Only the sound ...", "Pictures from it ...", "Cut out a part ..." and "Join into one film ...". The first took the place of the goal "Only the sound" below.
+
 Only goals that fit the input are offered. A sound file has "Play everywhere" (`.m4a`, AAC) and "Keep every detail" (`.mka`, FLAC). A film without sound has no "Only the sound". A cover picture doesn't count as a film.
 
 | Goal | File | Picture | Sound |
