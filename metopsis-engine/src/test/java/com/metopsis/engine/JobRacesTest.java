@@ -1,0 +1,180 @@
+package com.metopsis.engine;
+
+import static com.metopsis.engine.FakeRunner.command;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.metopsis.engine.FakeRunner.FakeRun;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.RepeatedTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+
+/** Lets things happen at the same moment, many times. */
+@Timeout(60)
+class JobRacesTest {
+
+    private static final int TIMES = 100;
+
+    private final FakeRunner runner = new FakeRunner();
+
+    /** Runs the actions at the same moment and waits for all; a problem in one fails the test. */
+    private static void together(List<Callable<?>> actions) throws Exception {
+        CyclicBarrier start = new CyclicBarrier(actions.size());
+        try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<?>> all = new ArrayList<>();
+            for (Callable<?> action : actions) {
+                all.add(threads.submit(() -> {
+                    start.await();
+                    return action.call();
+                }));
+            }
+            for (Future<?> one : all) {
+                one.get();
+            }
+        }
+    }
+
+    private static Callable<?> action(Runnable action) {
+        return Executors.callable(action);
+    }
+
+    @RepeatedTest(TIMES)
+    void stopMeetsTheEnd() throws Exception {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults())) {
+            Job job = engine.submit("film", command("film"));
+            FakeRun run = runner.next();
+
+            together(List.of(action(job::stop), action(run::complete), job::await, action(job::stop), job::await));
+
+            assertThat(job.snapshot().state()).isIn(JobState.COMPLETED, JobState.STOPPED);
+            assertThat(run.stops()).isLessThanOrEqualTo(1);
+        }
+        assertThat(runner.running()).isZero();
+    }
+
+    @RepeatedTest(TIMES)
+    void stopMeetsTheStart() throws Exception {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults().withMaxRunning(1))) {
+            engine.submit("first", command("first"));
+            Job next = engine.submit("next", command("next"));
+            FakeRun first = runner.next();
+
+            together(List.of(action(first::complete), action(next::stop), next::await));
+
+            boolean started = runner.hasStartedMore();
+            assertThat(next.snapshot().state()).isEqualTo(started ? JobState.STOPPED : JobState.CANCELLED);
+        }
+        assertThat(runner.running()).isZero();
+    }
+
+    @RepeatedTest(TIMES)
+    void stopAllMeetsTheEnd() throws Exception {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults().withMaxRunning(1))) {
+            Job running = engine.submit("first", command("first"));
+            List<Job> queued = List.of(
+                    engine.submit("second", command("second")), engine.submit("third", command("third")));
+            FakeRun first = runner.next();
+
+            together(List.of(action(first::complete), action(engine::stopAll), action(engine::stopAll)));
+
+            assertThat(running.await().state()).isIn(JobState.COMPLETED, JobState.STOPPED);
+            for (Job job : queued) {
+                assertThat(job.await().state()).isIn(JobState.CANCELLED, JobState.STOPPED);
+            }
+            // The second can only have started when the first ended before the stop.
+            boolean endedFirst = running.snapshot().state() == JobState.COMPLETED;
+            assertThat(runner.commands()).hasSizeBetween(1, endedFirst ? 2 : 1);
+        }
+        assertThat(runner.running()).isZero();
+    }
+
+    @RepeatedTest(TIMES)
+    void closeMeetsSubmitAndClose() throws Exception {
+        JobEngine engine = runner.engine(EngineSettings.defaults());
+        ConcurrentLinkedQueue<Job> accepted = new ConcurrentLinkedQueue<>();
+        Runnable submit = () -> {
+            try {
+                accepted.add(engine.submit("film", command("film")));
+            } catch (IllegalStateException e) {
+                assertThat(e).hasMessageContaining("closed");
+            }
+        };
+
+        together(List.of(
+                action(submit), action(submit), action(submit), action(engine::close), action(submit),
+                action(engine::close)));
+
+        assertThat(accepted).allMatch(job -> job.snapshot().state().isFinished());
+        assertThat(runner.running()).isZero();
+        assertThat(engine.snapshots()).hasSize(accepted.size());
+    }
+
+    /** Whoever sees that a job has ended must also see that the next one has its turn. */
+    @RepeatedTest(TIMES)
+    void theNextJobRunsAsSoonAsTheEndIsVisible() throws Exception {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults().withMaxRunning(1))) {
+            List<Job> jobs = IntStream.range(0, 21).mapToObj(i -> engine.submit("film", command("film"))).toList();
+            Callable<?> watch = () -> {
+                for (int i = 0; i < jobs.size() - 1; i++) {
+                    while (!jobs.get(i).snapshot().state().isFinished()) {
+                        Thread.onSpinWait();
+                    }
+                    assertThat(jobs.get(i + 1).snapshot().state()).isNotEqualTo(JobState.QUEUED);
+                }
+                return null;
+            };
+            Callable<?> complete = () -> {
+                for (int i = 0; i < jobs.size() - 1; i++) {
+                    runner.next().complete();
+                }
+                return null;
+            };
+
+            together(List.of(watch, watch, watch, complete));
+        }
+    }
+
+    /** Success criterion SC-002. */
+    @Test
+    void runsAThousandJobsFromManyThreads() throws Exception {
+        int threads = 10;
+        int jobsPerThread = 100;
+        ConcurrentLinkedQueue<Job> jobs = new ConcurrentLinkedQueue<>();
+        AtomicBoolean allEnded = new AtomicBoolean();
+        try (JobEngine engine = runner.engine(new EngineSettings(3, 50))) {
+            Thread completer = Thread.ofVirtual().start(() -> {
+                try {
+                    for (int i = 0; i < threads * jobsPerThread; i++) {
+                        runner.next().complete();
+                    }
+                    allEnded.set(true);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            Runnable submitMany = () -> IntStream.range(0, jobsPerThread)
+                    .forEach(i -> jobs.add(engine.submit("film", command("film"))));
+
+            together(IntStream.range(0, threads).<Callable<?>>mapToObj(i -> action(submitMany)).toList());
+
+            for (Job job : jobs) {
+                assertThat(job.await().state()).isEqualTo(JobState.COMPLETED);
+            }
+            completer.join();
+            assertThat(engine.snapshots()).hasSize(50);
+        }
+        assertThat(allEnded).isTrue();
+        assertThat(jobs).extracting(Job::id).doesNotHaveDuplicates().hasSize(1000);
+        assertThat(runner.mostRunning()).isEqualTo(3);
+        assertThat(runner.commands()).hasSize(1000);
+    }
+}

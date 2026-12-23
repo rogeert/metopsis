@@ -1,0 +1,169 @@
+package com.metopsis.engine;
+
+import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.Progress;
+import com.metopsis.core.RunResult;
+import com.metopsis.core.RunResult.Ending;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
+import java.util.OptionalLong;
+import java.util.Queue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Function;
+
+/** Runs commands without any process. A run ends when a test says so, or when it is stopped, as with core. */
+final class FakeRunner implements Runner {
+
+    static final JobFailure FAILURE = new JobFailure("FFmpeg failed.\nTry something else.", OptionalInt.of(1));
+
+    private final Function<FFmpegCommand, Optional<RunStart>> refusal;
+    private final BlockingQueue<FakeRun> started = new LinkedBlockingQueue<>();
+    private final Queue<FakeRun> all = new ConcurrentLinkedQueue<>();
+    private final List<FFmpegCommand> commands = new CopyOnWriteArrayList<>();
+    private final AtomicInteger running = new AtomicInteger();
+    private final AtomicInteger mostRunning = new AtomicInteger();
+
+    /** Every start succeeds. */
+    FakeRunner() {
+        this(command -> Optional.empty());
+    }
+
+    /** Some starts end differently. */
+    FakeRunner(Function<FFmpegCommand, Optional<RunStart>> refusal) {
+        this.refusal = refusal;
+    }
+
+    /** An engine that runs its jobs here. */
+    JobEngine engine(EngineSettings settings) {
+        return new JobEngine(this, settings, ListenerLimits.DEFAULTS);
+    }
+
+    static FFmpegCommand command(String name) {
+        return FFmpegCommand.raw("-i", name + ".mkv", name + ".mp4");
+    }
+
+    static Progress progress(int seconds) {
+        return new Progress(
+                Duration.ofSeconds(seconds),
+                OptionalLong.empty(),
+                OptionalDouble.empty(),
+                OptionalDouble.empty(),
+                OptionalLong.empty());
+    }
+
+    @Override
+    public RunStart start(FFmpegCommand command, Consumer<Progress> progress) {
+        commands.add(command);
+        return refusal.apply(command).orElseGet(() -> {
+            mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
+            FakeRun run = new FakeRun(progress);
+            all.add(run);
+            started.add(run);
+            return new RunStart.Started(run);
+        });
+    }
+
+    /** The run that was started next, once there is one. */
+    FakeRun next() throws InterruptedException {
+        FakeRun run = started.poll(20, TimeUnit.SECONDS);
+        if (run == null) {
+            throw new IllegalStateException("No other run was started.");
+        }
+        return run;
+    }
+
+    /** Ends every run, so that a test that failed halfway doesn't wait for one for ever. */
+    void endAll() {
+        all.forEach(run -> run.end(Ending.STOPPED));
+    }
+
+    boolean hasStartedMore() {
+        return !started.isEmpty();
+    }
+
+    List<FFmpegCommand> commands() {
+        return commands;
+    }
+
+    int running() {
+        return running.get();
+    }
+
+    int mostRunning() {
+        return mostRunning.get();
+    }
+
+    /** One run. Only its first end counts. */
+    final class FakeRun implements ActiveRun {
+
+        private final Consumer<Progress> progress;
+        private final CompletableFuture<RunEnd> end = new CompletableFuture<>();
+        private final AtomicInteger stops = new AtomicInteger();
+        private volatile boolean endsWhenStopped = true;
+
+        private FakeRun(Consumer<Progress> progress) {
+            this.progress = progress;
+        }
+
+        void report(int seconds) {
+            progress.accept(progress(seconds));
+        }
+
+        void complete() {
+            end(Ending.COMPLETED);
+        }
+
+        void end(Ending ending, String... errors) {
+            end.complete(new RunEnd.Ended(
+                    new RunResult(ending, Duration.ofSeconds(1), Optional.of(progress(9)), List.of(errors))));
+        }
+
+        void fail() {
+            end.complete(new RunEnd.Failed(FAILURE, List.of("an error")));
+        }
+
+        void breakDown(Throwable problem) {
+            end.completeExceptionally(problem);
+        }
+
+        /** From now on, a stop is only counted, so that a test can decide how the run ends. */
+        FakeRun keepGoingWhenStopped() {
+            endsWhenStopped = false;
+            return this;
+        }
+
+        int stops() {
+            return stops.get();
+        }
+
+        @Override
+        public void stop() {
+            stops.incrementAndGet();
+            if (endsWhenStopped) {
+                end(Ending.STOPPED);
+            }
+        }
+
+        @Override
+        public RunEnd awaitEnd() throws InterruptedException {
+            try {
+                return end.get();
+            } catch (ExecutionException e) {
+                throw new IllegalStateException("a test problem, not a real one", e.getCause());
+            } finally {
+                running.decrementAndGet();
+            }
+        }
+    }
+}
