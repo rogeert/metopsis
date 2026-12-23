@@ -24,7 +24,9 @@ enum Flag {
 
     MAP("-map"),
     VIDEO_CODEC("-c:v"),
+    RATE_CONTROL("-rc"),
     CRF("-crf"),
+    CARD_QUALITY("-cq"),
     VIDEO_BITRATE("-b:v"),
     PRESET("-preset"),
     ENCODER_SPEED("-cpu-used"),
@@ -36,6 +38,7 @@ enum Flag {
     SUBTITLE_CODEC("-c:s"),
     FORMAT("-f"),
     DURATION("-t"),
+    VIDEO_FRAMES("-frames:v"),
 
     COMPLEX_FILTER("-filter_complex"),
     AUDIO_FILTER("-af"),
@@ -43,6 +46,7 @@ enum Flag {
     HIGHEST_RATE("-maxrate"),
     RATE_BUFFER("-bufsize"),
     KEY_FRAMES("-force_key_frames"),
+    FULL_KEY_FRAMES("-forced-idr"),
     SCENE_CUTS("-sc_threshold"),
     TAGS("-map_metadata"),
     CHAPTERS("-map_chapters"),

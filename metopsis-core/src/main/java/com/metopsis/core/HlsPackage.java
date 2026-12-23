@@ -44,6 +44,7 @@ public final class HlsPackage implements FFmpegTask {
             Duration segmentLength,
             HlsSegmentFormat format,
             Preset preset,
+            VideoEncoder encoder,
             boolean skipsUnsupportedSubtitles,
             boolean overwrites) {}
 
@@ -54,6 +55,7 @@ public final class HlsPackage implements FFmpegTask {
         private Duration segmentLength = DEFAULT_LENGTH;
         private HlsSegmentFormat format = HlsSegmentFormat.FMP4;
         private Preset preset = Preset.MEDIUM;
+        private VideoEncoder encoder = VideoEncoder.onProcessor(VideoCodec.H264);
         private boolean skipsUnsupportedSubtitles;
         private boolean overwrites;
 
@@ -65,12 +67,13 @@ public final class HlsPackage implements FFmpegTask {
             segmentLength = settings.segmentLength;
             format = settings.format;
             preset = settings.preset;
+            encoder = settings.encoder;
             skipsUnsupportedSubtitles = settings.skipsUnsupportedSubtitles;
             overwrites = settings.overwrites;
         }
 
         Settings build() {
-            return new Settings(sizes, segmentLength, format, preset, skipsUnsupportedSubtitles, overwrites);
+            return new Settings(sizes, segmentLength, format, preset, encoder, skipsUnsupportedSubtitles, overwrites);
         }
     }
 
@@ -134,6 +137,23 @@ public final class HlsPackage implements FFmpegTask {
     public HlsPackage preset(Preset preset) {
         Objects.requireNonNull(preset, "preset");
         return with(changed -> changed.preset = preset);
+    }
+
+    /**
+     * Encodes all sizes on the graphics card or the processor, as {@link FFmpeg#graphicsCardOrProcessor(VideoCodec)} or
+     * {@link FFmpeg#graphicsCard(VideoCodec)} found out for {@link VideoCodec#H264}. Without this, it is the processor.
+     *
+     * <p>Every size is one encode on the card, and its driver limits how many run at once, to 12 or fewer. If the card
+     * refuses a size, for example because it is very small, the run fails.
+     *
+     * @throws IllegalArgumentException if the encoder is for another codec
+     */
+    public HlsPackage videoEncoder(VideoEncoder encoder) {
+        if (encoder.codec() != VideoCodec.H264) {
+            throw new IllegalArgumentException("An HLS package needs an encoder for H264, but this one is for "
+                    + encoder.codec() + ".");
+        }
+        return with(changed -> changed.encoder = encoder);
     }
 
     /**

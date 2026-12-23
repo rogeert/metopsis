@@ -1,6 +1,7 @@
 package com.metopsis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import com.metopsis.core.HlsPackage.Settings;
 import java.nio.file.Path;
@@ -25,6 +26,8 @@ class HlsPackageTest {
         SEGMENT_LENGTH("segmentLength", Duration.ofSeconds(4), hls -> hls.segmentLength(Duration.ofSeconds(4))),
         FORMAT("format", HlsSegmentFormat.MPEG_TS, hls -> hls.segmentFormat(HlsSegmentFormat.MPEG_TS)),
         PRESET("preset", Preset.ULTRAFAST, hls -> hls.preset(Preset.ULTRAFAST)),
+        ENCODER("encoder", VideoEncoder.onGraphicsCard(VideoCodec.H264),
+                hls -> hls.videoEncoder(VideoEncoder.onGraphicsCard(VideoCodec.H264))),
         SUBTITLES("skipsUnsupportedSubtitles", true, HlsPackage::withoutUnsupportedSubtitles),
         OVERWRITE("overwrites", true, HlsPackage::overwrite);
 
@@ -43,7 +46,7 @@ class HlsPackageTest {
     void startsWithTheDefaults() {
         assertThat(DEFAULTS.plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P1080, HlsSize.P720, HlsSize.P480, HlsSize.P360), Duration.ofSeconds(6),
-                HlsSegmentFormat.FMP4, Preset.MEDIUM, false, false));
+                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, false));
     }
 
     @ParameterizedTest
@@ -58,6 +61,13 @@ class HlsPackageTest {
         assertThat(DEFAULTS.plan().settings()).isEqualTo(before);
     }
 
+    @Test
+    void refusesAnEncoderForAnotherCodec() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> DEFAULTS.videoEncoder(VideoEncoder.onProcessor(VideoCodec.H265)))
+                .withMessageContaining("this one is for H265");
+    }
+
     /** With every other setting changed before, so that one that falls back to its default is noticed. */
     @ParameterizedTest
     @EnumSource
@@ -68,6 +78,7 @@ class HlsPackageTest {
         }
 
         assertThat(last.method.apply(hls).plan().settings()).isEqualTo(new Settings(
-                Set.of(HlsSize.P240), Duration.ofSeconds(4), HlsSegmentFormat.MPEG_TS, Preset.ULTRAFAST, true, true));
+                Set.of(HlsSize.P240), Duration.ofSeconds(4), HlsSegmentFormat.MPEG_TS, Preset.ULTRAFAST,
+                VideoEncoder.onGraphicsCard(VideoCodec.H264), true, true));
     }
 }

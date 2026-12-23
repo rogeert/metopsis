@@ -58,6 +58,10 @@ record HlsPlan(
     private static final String NONE = "-1";
     private static final String NO_DELAY = "0";
     private static final String NEVER = "0";
+
+    /** Otherwise a graphics card makes key frames at which a segment can't start. */
+    private static final String ALWAYS = "1";
+
     private static final String KEEP_NEGATIVE_TIMES = "disabled";
     private static final String KILOBITS = "k";
     private static final Pattern NUMBER_GIVEN_BY_FFMPEG = Pattern.compile("%\\d*d");
@@ -174,17 +178,18 @@ record HlsPlan(
     private Output videoOutput(HlsPicture picture, String source) {
         int rate = picture.size().maxKbps();
         String length = Arguments.seconds(settings.segmentLength());
-        return segments(HlsLayout.folderOf(picture))
+        Output output = segments(HlsLayout.folderOf(picture))
                 .option(Flag.MAP.text(), source)
-                .videoCodec(VideoCodec.H264)
+                .videoEncoder(settings.encoder())
                 .preset(settings.preset())
                 .pixelFormat(PixelFormat.YUV420P)
                 .crf(QUALITY)
                 .option(Flag.HIGHEST_FRAME_RATE.text(), String.valueOf(MOST_FRAMES))
                 .option(Flag.HIGHEST_RATE.text(), rate + KILOBITS)
                 .option(Flag.RATE_BUFFER.text(), BUFFER_SECONDS * rate + KILOBITS)
-                .option(Flag.KEY_FRAMES.text(), "expr:gte(t,n_forced*" + length + ")")
-                .option(Flag.SCENE_CUTS.text(), NEVER);
+                .option(Flag.KEY_FRAMES.text(), "expr:gte(t,n_forced*" + length + ")");
+        return settings.encoder().usesGraphicsCard()
+                ? output.option(Flag.FULL_KEY_FRAMES.text(), ALWAYS) : output.option(Flag.SCENE_CUTS.text(), NEVER);
     }
 
     private Output audioOutput(HlsTrack<AudioStream> track) {

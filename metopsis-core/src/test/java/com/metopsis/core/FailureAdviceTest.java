@@ -49,6 +49,20 @@ class FailureAdviceTest {
                 .contains(advice);
     }
 
+    /** The card logs the second line for almost every failure. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "OpenEncodeSessionEx failed: incompatible client key (21): (no details)|takes no more encodes now",
+                "InitializeEncoder failed: invalid param (8): Frame Dimension less than the minimum supported value.|small",
+                "Some other reason|only 8 bits: call pixelFormat(YUV420P)"
+            })
+    void advisesAboutTheGraphicsCard(String error, String advice) {
+        assertThat(FailureAdvice.message("FFmpeg failed.", List.of(error, "No capable devices found")))
+                .contains(error, advice);
+    }
+
     @Test
     void showsOnlyTheLastErrors() {
         List<String> errors = IntStream.rangeClosed(1, 9).mapToObj(i -> "error " + i).toList();

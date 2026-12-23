@@ -37,7 +37,7 @@ public final class Output {
 
     private final String target;
     private final List<StreamMap> maps;
-    private final VideoCodec videoCodec;
+    private final VideoEncoder videoEncoder;
     private final AudioCodec audioCodec;
     private final Map<Flag, String> settings;
     private final List<String> options;
@@ -45,13 +45,13 @@ public final class Output {
     private Output(
             String target,
             List<StreamMap> maps,
-            VideoCodec videoCodec,
+            VideoEncoder videoEncoder,
             AudioCodec audioCodec,
             Map<Flag, String> settings,
             List<String> options) {
         this.target = target;
         this.maps = maps;
-        this.videoCodec = videoCodec;
+        this.videoEncoder = videoEncoder;
         this.audioCodec = audioCodec;
         this.settings = settings;
         this.options = options;
@@ -73,13 +73,24 @@ public final class Output {
 
     /** Encodes the video with this codec. */
     public Output videoCodec(VideoCodec codec) {
-        return withVideo(codec, codec.encoder());
+        return videoEncoder(VideoEncoder.onProcessor(codec));
+    }
+
+    /**
+     * Encodes the video on the graphics card or the processor, as {@link FFmpeg#graphicsCardOrProcessor(VideoCodec)} or
+     * {@link FFmpeg#graphicsCard(VideoCodec)} found out. On the processor, this is the same as {@link
+     * #videoCodec(VideoCodec)}.
+     *
+     * <p>Many cards make H.264 only with 8 bits, so a film with 10 bits also needs {@code pixelFormat(YUV420P)}.
+     */
+    public Output videoEncoder(VideoEncoder encoder) {
+        return withVideo(encoder, encoder.toString());
     }
 
     /**
      * Encodes the video with an encoder that {@link VideoCodec} doesn't have.
      *
-     * @param ffmpegName its name in {@code ffmpeg -encoders}, such as {@code h264_nvenc}
+     * @param ffmpegName its name in {@code ffmpeg -encoders}, such as {@code h264_qsv}
      */
     public Output videoEncoder(String ffmpegName) {
         return withVideo(null, Arguments.requireText(ffmpegName, "The video encoder"));
@@ -92,7 +103,8 @@ public final class Output {
 
     /**
      * Sets a constant quality; lower is better and gives larger files. Only for {@link VideoCodec#H264} and {@link
-     * VideoCodec#H265} (0 to 51), and {@link VideoCodec#VP9} and {@link VideoCodec#AV1} (0 to 63).
+     * VideoCodec#H265} (0 to 51), and {@link VideoCodec#VP9} and {@link VideoCodec#AV1} (0 to 63). On the graphics card,
+     * it goes from 1 to 51.
      */
     public Output crf(int quality) {
         return with(Flag.CRF, Integer.toString(Arguments.requireAtLeast(0, quality, "The quality")));
@@ -223,7 +235,7 @@ public final class Output {
      */
     public Output option(String name, String... values) {
         return new Output(
-                target, maps, videoCodec, audioCodec, settings, Arguments.withOption(options, name, values));
+                target, maps, videoEncoder, audioCodec, settings, Arguments.withOption(options, name, values));
     }
 
     /**
@@ -247,12 +259,7 @@ public final class Output {
 
     /** In the order of {@link Flag}, because an {@link EnumMap} keeps that order. */
     private Map<Flag, String> completeSettings() {
-        Map<Flag, String> complete = new EnumMap<>(Flag.class);
-        complete.putAll(settings);
-        if (videoCodec != null) {
-            complete.putAll(videoCodec.requiredSettings(settings.containsKey(Flag.CRF)));
-        }
-        return complete;
+        return videoEncoder == null ? settings : videoEncoder.complete(settings);
     }
 
     private void checkTarget() {
@@ -299,7 +306,7 @@ public final class Output {
     }
 
     private void requireCodecFor(Flag setting, Predicate<VideoCodec> supported) {
-        if (videoCodec == null || !supported.test(videoCodec)) {
+        if (videoEncoder == null || !supported.test(videoEncoder.codec())) {
             throw new IllegalArgumentException(VIDEO_ENCODING.get(setting) + " needs videoCodec to be one of "
                     + VideoCodec.namesWhere(supported) + ", but it is " + describeVideoCodec()
                     + ". For other encoders, use option(...).");
@@ -307,14 +314,15 @@ public final class Output {
     }
 
     private String describeVideoCodec() {
-        return videoCodec != null ? videoCodec.name() : settings.getOrDefault(Flag.VIDEO_CODEC, "not set");
+        return videoEncoder != null ? videoEncoder.codec().name() : settings.getOrDefault(Flag.VIDEO_CODEC, "not set");
     }
 
     private void checkCrf() {
         int crf = Integer.parseInt(settings.get(Flag.CRF));
-        if (crf > videoCodec.highestCrf()) {
-            throw new IllegalArgumentException("crf for " + videoCodec + " goes from 0 to " + videoCodec.highestCrf()
-                    + ", but is " + crf + ".");
+        if (crf < videoEncoder.lowestCrf() || crf > videoEncoder.highestCrf()) {
+            throw new IllegalArgumentException("crf for " + videoEncoder.codec()
+                    + (videoEncoder.usesGraphicsCard() ? " on the graphics card" : "") + " goes from "
+                    + videoEncoder.lowestCrf() + " to " + videoEncoder.highestCrf() + ", but is " + crf + ".");
         }
         if (settings.containsKey(Flag.VIDEO_BITRATE)) {
             throw new IllegalArgumentException("Use crf or videoKbps, not both: one sets the quality, the other the"
@@ -345,22 +353,22 @@ public final class Output {
                 });
     }
 
-    private Output withVideo(VideoCodec codec, String encoder) {
-        return new Output(target, maps, codec, audioCodec, extended(Flag.VIDEO_CODEC, encoder), options);
+    private Output withVideo(VideoEncoder encoder, String name) {
+        return new Output(target, maps, encoder, audioCodec, extended(Flag.VIDEO_CODEC, name), options);
     }
 
     private Output withAudio(AudioCodec codec, String encoder) {
-        return new Output(target, maps, videoCodec, codec, extended(Flag.AUDIO_CODEC, encoder), options);
+        return new Output(target, maps, videoEncoder, codec, extended(Flag.AUDIO_CODEC, encoder), options);
     }
 
     private Output with(Flag flag, String value) {
-        return new Output(target, maps, videoCodec, audioCodec, extended(flag, value), options);
+        return new Output(target, maps, videoEncoder, audioCodec, extended(flag, value), options);
     }
 
     private Output withMap(StreamMap map) {
         List<StreamMap> extended = new ArrayList<>(maps);
         extended.add(map);
-        return new Output(target, List.copyOf(extended), videoCodec, audioCodec, settings, options);
+        return new Output(target, List.copyOf(extended), videoEncoder, audioCodec, settings, options);
     }
 
     private Map<Flag, String> extended(Flag flag, String value) {

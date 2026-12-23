@@ -23,6 +23,10 @@ public enum Preset {
     /** The slowest, with the smallest files. */
     VERYSLOW;
 
+    static Preset named(String ffmpegName) {
+        return valueOf(ffmpegName.toUpperCase(Locale.ROOT));
+    }
+
     String ffmpegName() {
         return name().toLowerCase(Locale.ROOT);
     }

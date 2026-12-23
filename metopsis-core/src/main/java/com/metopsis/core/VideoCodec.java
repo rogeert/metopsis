@@ -66,16 +66,16 @@ public enum VideoCodec {
         return qualityControl == QualityControl.X26X;
     }
 
-    /** Settings this encoder needs besides those the caller made. */
-    Map<Flag, String> requiredSettings(boolean withCrf) {
-        Map<Flag, String> required = new EnumMap<>(Flag.class);
-        if (withCrf && qualityControl == QualityControl.ZERO_BITRATE) {
-            required.put(Flag.VIDEO_BITRATE, NO_BITRATE_LIMIT);
+    /** The settings that the caller made, and those that this encoder needs besides. */
+    Map<Flag, String> withRequiredSettings(Map<Flag, String> settings) {
+        Map<Flag, String> complete = new EnumMap<>(settings);
+        if (settings.containsKey(Flag.CRF) && qualityControl == QualityControl.ZERO_BITRATE) {
+            complete.put(Flag.VIDEO_BITRATE, NO_BITRATE_LIMIT);
         }
         if (this == AV1) {
-            required.put(Flag.ENCODER_SPEED, LIBAOM_SPEED);
+            complete.put(Flag.ENCODER_SPEED, LIBAOM_SPEED);
         }
-        return required;
+        return complete;
     }
 
     /** The names of the codecs that match, for error messages. */

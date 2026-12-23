@@ -150,6 +150,18 @@ class HlsPlanTest {
         assertThat(ownArguments(hls)).containsExactlyElementsOf(expected);
     }
 
+    @Test
+    void asksTheGraphicsCardForKeyFramesThatStartASegment() {
+        HlsPackage hls = packageOf(video(640, 360)).videoEncoder(VideoEncoder.onGraphicsCard(VideoCodec.H264));
+
+        assertThat(ownArguments(hls))
+                .containsSubsequence(
+                        "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-preset", "p4", "-pix_fmt",
+                        "yuv420p", "-map", "[out0]", "-fpsmax", "60", "-maxrate", "800k", "-bufsize", "1600k",
+                        "-force_key_frames", "expr:gte(t,n_forced*6)", "-forced-idr", "1")
+                .doesNotContain("-sc_threshold", "-crf", "libx264");
+    }
+
     private static List<String> video(String source, String rate, String buffer, String folder) {
         return Stream.of(
                         List.of("-c:v", "libx264", "-crf", "23", "-preset", "fast", "-pix_fmt", "yuv420p"),

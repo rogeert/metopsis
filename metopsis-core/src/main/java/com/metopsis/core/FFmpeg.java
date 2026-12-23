@@ -19,11 +19,13 @@ public final class FFmpeg {
     private final Path executable;
     private final String version;
     private final Prober prober;
+    private final EncoderFinder encoders;
 
     private FFmpeg(BinaryFinder.Binaries binaries) {
         this.executable = binaries.ffmpeg();
         this.version = VersionCheck.check(binaries);
         this.prober = new Prober(binaries.ffprobe());
+        this.encoders = new EncoderFinder(this::commandLine, EncoderFinder.LIMIT);
     }
 
     /**
@@ -70,6 +72,34 @@ public final class FFmpeg {
      */
     public MediaInfo probe(String url) throws InterruptedException {
         return prober.probe(Arguments.source(url));
+    }
+
+    /**
+     * The graphics card if it can encode this now, otherwise the processor. The code that uses the answer is the same for
+     * both.
+     *
+     * <p>This takes about 0.2 seconds, because it encodes one picture to find out. Keep the answer instead of asking for
+     * every film. It is no promise: the card can be busy later, or not take the size or the pixel format of a film. That
+     * run then fails, and says what to do.
+     *
+     * <p>Metopsis can use NVIDIA cards, for {@link VideoCodec#H264}, {@link VideoCodec#H265} and {@link VideoCodec#AV1}.
+     * For other codecs, the answer is the processor. If it is that for another reason, the log tells which.
+     *
+     * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
+     */
+    public VideoEncoder graphicsCardOrProcessor(VideoCodec codec) throws InterruptedException {
+        return encoders.graphicsCardOrProcessor(codec);
+    }
+
+    /**
+     * The graphics card, if it can encode this now. Otherwise as {@link #graphicsCardOrProcessor(VideoCodec)}.
+     *
+     * @throws FFmpegFailedException if no graphics card can encode this now; the message says why
+     * @throws IllegalArgumentException if Metopsis can't use a graphics card for this codec
+     * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
+     */
+    public VideoEncoder graphicsCard(VideoCodec codec) throws InterruptedException {
+        return encoders.graphicsCard(codec);
     }
 
     /**

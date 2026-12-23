@@ -18,6 +18,19 @@ enum FailureAdvice {
             "This FFmpeg has no encoder called %s.",
             "Choose another codec, or install an FFmpeg that was built with it. \"ffmpeg -encoders\" lists what it"
                     + " has."),
+    CARD_BUSY(
+            "OpenEncodeSessionEx failed",
+            "The graphics card takes no more encodes now. Run fewer at once, close programs that record or stream, or"
+                    + " encode on the processor with videoCodec(...)."),
+    TOO_SMALL_FOR_CARD(
+            "Frame Dimension less than the minimum",
+            "The picture is too small for the graphics card. Make it larger, leave out the small sizes of an HLS"
+                    + " package, or encode on the processor with videoCodec(...)."),
+    /** The first one above also logs this. */
+    NOT_ON_THIS_CARD(
+            "No capable devices found",
+            "The graphics card can't encode this video. For H.264, many allow at most 4096 pixels in width, and only 8"
+                    + " bits: call pixelFormat(YUV420P), choose H265, or encode on the processor with videoCodec(...)."),
     NO_STREAM(
             "Stream map '.*' matches no streams",
             "Check with probe(...) what the input has, or use mapIfPresent(...) for streams that may be missing."),
@@ -76,7 +89,7 @@ enum FailureAdvice {
                         .orElseGet(() -> withErrors(general, errors, advice)));
     }
 
-    private static String withErrors(String summary, List<String> errors, String advice) {
+    static String withErrors(String summary, List<String> errors, String advice) {
         String shown = errors.stream()
                 .skip(Math.max(0, errors.size() - SHOWN_ERRORS))
                 .map(error -> INDENT + error + LINE_BREAK)

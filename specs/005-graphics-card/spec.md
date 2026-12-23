@@ -66,7 +66,7 @@ In the menu, `G` on the list of goals switches to the graphics card, and "Choose
 
 - `crf(N)` becomes `-rc vbr -cq N -b:v 0`, and `videoKbps(N)` becomes `-rc vbr -b:v Nk`. With neither, the quality is 23 for H.264, 28 for H.265 and 35 for AV1, because FFmpeg would otherwise give the card only about 2 Mbit/s.
 - The same number gives a similar picture, not the same one, and usually a larger file. The card also keeps to the highest bitrate of the level it picks, about 19 Mbit/s for 1080p in H.264 and 11.5 in H.265, so a grainy film can get less quality than asked for. `option("-maxrate", ...)` raises that.
-- `crf(0)` is refused on the card. It is lossless on the processor, but means "automatic" there. The highest is 51, for AV1 63.
+- `crf(0)` is refused on the card. It is lossless on the processor, but means "automatic" there. The highest is 51, also for AV1, because FFmpeg 6.1 accepts no more there.
 - Presets are translated. AV1 has none, on neither encoder.
 
 | ULTRAFAST | SUPERFAST | VERYFAST | FASTER | FAST | MEDIUM | SLOW | SLOWER | VERYSLOW |
