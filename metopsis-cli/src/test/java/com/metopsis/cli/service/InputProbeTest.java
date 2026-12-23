@@ -47,7 +47,8 @@ class InputProbeTest {
     @ParameterizedTest
     @CsvSource({
         "a.mp4, libx264, .mp4", "a.MOV, libx264, .mov", "a.webm, libvpx, .webm", "a.avi, mpeg4, .mkv",
-        "a.ts, libx264, ''", "a.mp3, '', .mp3", "a.m4a, '', .m4a", "a.aac, '', .m4a", "a.opus, '', .opus",
+        "a.ts, libx264, ''", "a.mpg, mpeg2video, ''",
+        "a.mp3, '', .mp3", "a.m4a, '', .m4a", "a.aac, '', .m4a", "a.opus, '', .opus",
         "a.wav, '', .wav", "a.flac, '', ''"
     })
     void offersAFastCutWhereItWorks(String name, String encoder, String ending) throws Exception {
