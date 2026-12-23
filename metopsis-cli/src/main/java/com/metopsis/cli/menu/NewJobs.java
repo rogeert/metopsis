@@ -145,7 +145,7 @@ final class NewJobs {
                 problem -> {
                     menu.show(before);
                     if (problem.isFor(Refusal.OUTPUT_EXISTS)) {
-                        askToReplace(input, output, settings);
+                        askToReplace(input, output, Path.of(problem.detail()), settings);
                     } else {
                         menu.sayProblem(problem.getMessage() + wayOut(problem, before));
                     }
@@ -160,11 +160,13 @@ final class NewJobs {
         return shown instanceof GoalScreen ? " G takes the processor." : " Use the processor.";
     }
 
-    private void askToReplace(Picked input, Path output, Settings settings) {
-        String name = Texts.shorten(output.getFileName().toString(), menu.width() / 2);
+    /** @param existing the output, or the first of several files that such a job would replace */
+    private void askToReplace(Picked input, Path output, Path existing, Settings settings) {
+        boolean isOne = existing.equals(output);
+        String name = Texts.shorten(existing.getFileName().toString(), menu.width() / (isOne ? 2 : 3));
         menu.ask(new Question(
-                name + " exists already. Replace it?",
-                "replace it",
+                name + " exists already. " + (isOne ? "Replace it?" : "Replace all that are in the way?"),
+                isOne ? "replace it" : "replace them",
                 "another name",
                 () -> addNamed(input, output, IfTaken.REPLACE, settings),
                 () -> true));

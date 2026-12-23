@@ -18,6 +18,7 @@ import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobSnapshot;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -27,10 +28,12 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -237,7 +240,7 @@ final class ServiceJobs {
             FFmpegTask task = job.task().isPresent()
                     ? job.task().get() : taskFor(makerFor(job.wish()), job.output(), job.replaces());
             // Last, because asking the graphics card can take a while.
-            if (!FileMark.of(job.output()).equals(job.before())) {
+            if (!FileMark.of(existingFor(job.wish(), job.output())).equals(job.before())) {
                 fail(job, FailureReason.CHANGED_MEANWHILE);
                 return;
             }
@@ -305,8 +308,8 @@ final class ServiceJobs {
         }
         TaskMaker maker = makerFor(wish);
         while (true) {
-            Path output = mayNumber ? firstFree(wanted, input) : wanted;
-            Optional<SavedList.Mark> before = markOf(output);
+            Path output = mayNumber ? firstFree(wish, wanted, input) : wanted;
+            Optional<SavedList.Mark> before = markOf(wish, output);
             boolean replaces = wish.ifTaken() == IfTaken.REPLACE && before.isPresent();
             FFmpegTask task = taskFor(maker, output, replaces);
             Optional<Answer.Added> added =
@@ -327,9 +330,9 @@ final class ServiceJobs {
         }
     }
 
-    private static Optional<SavedList.Mark> markOf(Path output) throws RefusedException {
+    private static Optional<SavedList.Mark> markOf(NewJob wish, Path output) throws RefusedException {
         try {
-            return FileMark.of(output);
+            return FileMark.of(existingFor(wish, output));
         } catch (IOException e) {
             throw new RefusedException(Refusal.INVALID, output.toString());
         }
@@ -377,30 +380,78 @@ final class ServiceJobs {
 
     /** The name the output would get if the job was added now. */
     Answer.Name freeName(String input, String output) throws RefusedException {
-        return new Answer.Name(firstFree(fullPath(output), identityOf(input)).toString());
+        Path wanted = fullPath(output);
+        Predicate<Path> isTaken = isTakenByJobs(identityOf(input));
+        return new Answer.Name(
+                NumberedNames.firstFree(wanted, path -> exists(path) || isTaken.test(path)).toString());
     }
 
     /** Checks a name that the user chose. */
     private void checkOutput(NewJob wish, Path output, Optional<FileIdentity> input) throws RefusedException {
-        boolean replaces = wish.ifTaken() == IfTaken.REPLACE && exists(output);
-        if (input.filter(FileIdentity.of(output)::equals).isPresent()
-                || replaces && input.isPresent() && SameFiles.isAnyOf(input.stream().toList(), output)) {
-            throw new RefusedException(Refusal.OUTPUT_IS_INPUT, output.toString());
+        requireUnused(output, input);
+        List<Path> existing = existingFor(wish, output);
+        if (existing.isEmpty()) {
+            return;
         }
-        if (input.filter(FileIdentity.of(output)::overlaps).isPresent()) {
-            throw new RefusedException(Refusal.INPUT_INSIDE_OUTPUT, output.toString());
+        if (wish.ifTaken() == IfTaken.REFUSE) {
+            throw new RefusedException(Refusal.OUTPUT_EXISTS, existing.getFirst().toString());
         }
-        Set<FileIdentity> inUse = filesInUse();
-        if (inUse.stream().anyMatch(FileIdentity.of(output)::overlaps)
-                || replaces && SameFiles.isAnyOf(inUse, output)) {
-            throw new RefusedException(Refusal.OUTPUT_IN_USE, output.toString());
-        }
-        if (wish.ifTaken() == IfTaken.REFUSE && exists(output)) {
-            throw new RefusedException(Refusal.OUTPUT_EXISTS, output.toString());
-        }
-        if (replaces && wish.settings() instanceof Settings.Streaming && !Files.isDirectory(output)) {
+        requireReplaceable(existing, input);
+        if (wish.settings() instanceof Settings.Streaming && !Files.isDirectory(output)) {
             throw new RefusedException(Refusal.NOT_A_FOLDER, output.toString());
         }
+    }
+
+    private void requireUnused(Path output, Optional<FileIdentity> input) throws RefusedException {
+        FileIdentity identity = FileIdentity.of(output);
+        if (input.filter(identity::equals).isPresent()) {
+            throw new RefusedException(Refusal.OUTPUT_IS_INPUT, output.toString());
+        }
+        if (input.filter(identity::overlaps).isPresent()) {
+            throw new RefusedException(Refusal.INPUT_INSIDE_OUTPUT, output.toString());
+        }
+        if (filesInUse().stream().anyMatch(identity::overlaps)) {
+            throw new RefusedException(Refusal.OUTPUT_IN_USE, output.toString());
+        }
+    }
+
+    /** An existing file can also be the input, or in use, under another name. */
+    private void requireReplaceable(List<Path> existing, Optional<FileIdentity> input) throws RefusedException {
+        Set<FileIdentity> inUse = filesInUse();
+        List<Path> folders = existing.stream().map(file -> file.toAbsolutePath().getParent()).distinct().toList();
+        for (Path folder : folders) {
+            // Such as the folder of a job for streaming.
+            if (inUse.stream().anyMatch(used -> used.contains(FileIdentity.of(folder)))) {
+                throw new RefusedException(Refusal.OUTPUT_IN_USE, folder.toString());
+            }
+        }
+        refuse(Refusal.OUTPUT_IS_INPUT, SameFiles.anyOf(input.stream().toList(), existing));
+        refuse(Refusal.OUTPUT_IN_USE, SameFiles.anyOf(inUse, existing));
+    }
+
+    private static void refuse(Refusal reason, Optional<Path> file) throws RefusedException {
+        if (file.isPresent()) {
+            throw new RefusedException(reason, file.get().toString());
+        }
+    }
+
+    /** What exists of the files that such a job would make. With FFmpeg options, these can be several. */
+    private static List<Path> existingFor(NewJob wish, Path output) throws RefusedException {
+        Set<Path> existing = new LinkedHashSet<>();
+        if (exists(output)) {
+            existing.add(output);
+        }
+        if (wish.settings() instanceof Settings.Options options) {
+            try {
+                existing.addAll(JobCommand.of(wish.input(), output, options, false).existingOutputs());
+            } catch (IllegalArgumentException e) {
+                throw new RefusedException(Refusal.INVALID, e.getMessage());
+            } catch (UncheckedIOException e) {
+                throw new RefusedException(
+                        Refusal.INVALID, e.getMessage() + ". Allow listing it, or choose another folder.");
+            }
+        }
+        return List.copyOf(existing);
     }
 
     /** Empty for an address. */
@@ -465,11 +516,23 @@ final class ServiceJobs {
         }
     }
 
-    private Path firstFree(Path wanted, Optional<FileIdentity> input) {
+    private Path firstFree(NewJob wish, Path wanted, Optional<FileIdentity> input) throws RefusedException {
+        List<Path> inTheWay = existingFor(wish, wanted);
+        // Another output among the options. A number in the name of this one wouldn't help, and the search never end.
+        Optional<Path> always = existingFor(wish, NumberedNames.second(wanted)).stream()
+                .filter(inTheWay::contains)
+                .findFirst();
+        if (always.isPresent()) {
+            throw new RefusedException(Refusal.OUTPUT_EXISTS, always.get().toString());
+        }
+        Predicate<Path> isTaken = isTakenByJobs(input);
+        return NumberedNames.firstFree(wanted, path -> isTaken.test(path) || !existingFor(wish, path).isEmpty());
+    }
+
+    private Predicate<Path> isTakenByJobs(Optional<FileIdentity> input) {
         Set<FileIdentity> taken = new HashSet<>(filesInUse());
         input.ifPresent(taken::add);
-        return NumberedNames.firstFree(
-                wanted, path -> exists(path) || taken.stream().anyMatch(FileIdentity.of(path)::contains));
+        return path -> taken.stream().anyMatch(FileIdentity.of(path)::contains);
     }
 
     /** All that jobs read or write now or later. */

@@ -1,5 +1,6 @@
 package com.metopsis.core;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -7,8 +8,9 @@ import java.util.stream.Stream;
 /**
  * Everything FFmpeg needs to know for one run: inputs, outputs and their settings.
  *
- * <p>Commands are immutable, so they can be kept, shared and run again. Building one starts nothing. An existing output
- * file is kept, and the run fails, unless {@link #overwrite()} is called.
+ * <p>Commands are immutable, so they can be kept, shared and run again. Building one starts nothing. If an output
+ * exists, the run fails before anything is written, unless {@link #overwrite()} is called. That includes every number of
+ * a name such as {@code s-%03d.png}. {@link #existingOutputs()} says what isn't protected.
  */
 public final class FFmpegCommand implements FFmpegTask {
 
@@ -24,10 +26,15 @@ public final class FFmpegCommand implements FFmpegTask {
     private final List<String> options;
     private final List<String> inputsAndOutputs;
 
-    private FFmpegCommand(boolean overwrite, List<String> options, List<String> inputsAndOutputs) {
+    /** The outputs in there. More than there are if raw arguments can be read in several ways. */
+    private final List<PossibleOutput> outputs;
+
+    private FFmpegCommand(
+            boolean overwrite, List<String> options, List<String> inputsAndOutputs, List<PossibleOutput> outputs) {
         this.overwrite = overwrite;
         this.options = options;
         this.inputsAndOutputs = inputsAndOutputs;
+        this.outputs = outputs;
     }
 
     /**
@@ -50,8 +57,10 @@ public final class FFmpegCommand implements FFmpegTask {
         }
         List<String> arguments = new ArrayList<>();
         inputs.forEach(input -> arguments.addAll(input.arguments()));
-        outputs.forEach(output -> arguments.addAll(output.arguments(inputs.size())));
-        return new FFmpegCommand(false, List.of(), List.copyOf(arguments));
+        List<List<String>> perOutput = outputs.stream().map(output -> output.arguments(inputs.size())).toList();
+        perOutput.forEach(arguments::addAll);
+        return new FFmpegCommand(
+                false, List.of(), List.copyOf(arguments), perOutput.stream().map(PossibleOutput::of).toList());
     }
 
     /**
@@ -71,7 +80,7 @@ public final class FFmpegCommand implements FFmpegTask {
                 throw Arguments.standardStreamRejected(list.get(i));
             }
         }
-        return new FFmpegCommand(false, List.of(), list);
+        return new FFmpegCommand(false, List.of(), list, RawOutputs.in(list));
     }
 
     /** The only accepted use: {@code -f null -} decodes the inputs and writes nothing. */
@@ -81,9 +90,12 @@ public final class FFmpegCommand implements FFmpegTask {
         return start >= 0 && arguments.subList(start, index + 1).equals(nullOutput);
     }
 
-    /** Replaces output files that already exist. */
+    /**
+     * Replaces output files that already exist. Nothing else is deleted: if an earlier run made more numbered files than
+     * this one, the rest of them stays.
+     */
     public FFmpegCommand overwrite() {
-        return new FFmpegCommand(true, options, inputsAndOutputs);
+        return new FFmpegCommand(true, options, inputsAndOutputs, outputs);
     }
 
     /**
@@ -94,7 +106,35 @@ public final class FFmpegCommand implements FFmpegTask {
      * @param values its values; none for a switch
      */
     public FFmpegCommand option(String name, String... values) {
-        return new FFmpegCommand(overwrite, Arguments.withOption(options, name, values), inputsAndOutputs);
+        return new FFmpegCommand(
+                overwrite, Arguments.withOption(options, name, values), inputsAndOutputs, outputs);
+    }
+
+    boolean overwrites() {
+        return overwrite;
+    }
+
+    /**
+     * The output files that exist now, whether {@link #overwrite()} was called or not. Without it, a run fails if there
+     * are any.
+     *
+     * <p>For a numbered name, such as {@code s-%03d.png}, these are all files of the series from its first number on.
+     * FFmpeg may replace only some of them. Lower numbers than {@code -start_number} don't count.
+     *
+     * <p>FFmpeg can replace other files without asking, and they aren't in this list: segments and other files that
+     * formats such as {@code hls} and {@code dash} name themselves, the targets of {@code tee}, names made from the time
+     * with {@code -strftime}, and files that other options or filters write, such as logs. Give such a run a folder of
+     * its own. For HLS, {@link HlsPackage} protects the whole folder. A file that is made after the check can be
+     * replaced too.
+     *
+     * <p>In a {@link #raw} command, an output directly after an option that Metopsis doesn't know may be the value of that
+     * option. A single file can then be missing here, but FFmpeg itself keeps it. A numbered name is found if it has an
+     * ending. To be sure, write another option with its value in between, such as {@code -c copy}.
+     *
+     * @throws java.io.UncheckedIOException if a folder can't be listed
+     */
+    public List<Path> existingOutputs() {
+        return PossibleOutput.existing(outputs);
     }
 
     /** All arguments in order, as FFmpeg gets them, without the executable. */

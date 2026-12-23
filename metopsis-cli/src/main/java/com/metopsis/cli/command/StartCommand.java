@@ -87,7 +87,8 @@ final class StartCommand implements Callable<Integer> {
             description = "Encodes on an NVIDIA graphics card: much faster, larger file. Fails without one.")
     private boolean onGraphicsCard;
 
-    @Option(names = "--replace", description = "Replaces the output if it exists. A folder only if it is from --hls.")
+    @Option(names = "--replace", description = "Replaces output files that exist."
+            + " Others of a numbered series stay. A folder only if it is from --hls.")
     private boolean replace;
 
     @Option(names = "--wait", description = "Waits until the job has ended. Ctrl+C ends only the waiting.")

@@ -257,6 +257,37 @@ class SavedJobsTest {
         assertThat(made).hasContent("mine");
     }
 
+    @Test
+    void neverTouchesASeriesThatChangedMeanwhile() throws Exception {
+        Settings pictures = new Settings.Options(List.of("-r", "1"));
+        for (String name : List.of("gone", "changed", "same")) {
+            Files.writeString(folder.resolve(name + "-1.png"), "old");
+            Files.writeString(folder.resolve(name + "-2.png"), "old");
+        }
+        ServiceJobs first = start(list);
+        first.add(job("running.mkv", IfTaken.REFUSE, SLOW));
+        for (String name : List.of("made", "gone", "changed", "same")) {
+            first.add(job(name + "-%d.png", IfTaken.REPLACE, pictures));
+        }
+        runs.removeLast().end();
+        Path made = Files.writeString(folder.resolve("made-7.png"), "mine");
+        Files.delete(folder.resolve("gone-2.png"));
+        Path changed = Files.writeString(folder.resolve("changed-2.png"), "mine too");
+
+        ServiceJobs second = start(list);
+
+        String reason = "A file with this name was made, changed or deleted meanwhile";
+        for (int number = 2; number <= 4; number++) {
+            assertThat(awaitEnd(second, number).reason()).contains(reason);
+        }
+        assertThat(awaitEnd(second, 5).state()).isEqualTo(JobStatus.COMPLETED);
+        assertThat(made).hasContent("mine");
+        assertThat(folder.resolve("made-1.png")).doesNotExist();
+        assertThat(folder.resolve("gone-1.png")).hasContent("old");
+        assertThat(changed).hasContent("mine too");
+        assertThat(Files.size(folder.resolve("same-1.png"))).isGreaterThan(100);
+    }
+
     /** Asking the card can take a while, so the file is looked at after that. Needs a card, or it would fail anyway. */
     @Test
     void neverTouchesAFileThatWasMadeWhileTheCardWasAsked() throws Exception {

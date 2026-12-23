@@ -28,6 +28,8 @@ ffmpeg.run(FFmpegCommand.of(
 
 `ffmpeg.run(command, listener)` also reports progress. `ffmpeg.start(command)` runs in the background and can be stopped; use it in try-with-resources.
 
+Metopsis replaces no output that exists unless you call `overwrite()` (in the CLI: `--replace`). That includes numbered names such as `s-%03d.png`. Not protected are files that FFmpeg names itself, such as the segments of `-f hls` and `-f dash`, the targets of `-f tee`, names with `-strftime`, logs, and files that appear while FFmpeg runs. Use a folder of its own for these. Replacing deletes nothing: higher numbers of a longer earlier run stay.
+
 Metopsis only ends processes that it can prove it started. If you point it at a wrapper script with another name than the program behind it, stopping by force ends the script but not that program.
 
 ### Streaming

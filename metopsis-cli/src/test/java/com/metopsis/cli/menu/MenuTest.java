@@ -466,14 +466,40 @@ class MenuTest {
         assertThat(added()).hasSize(2).extracting(NewJob::output).containsOnly(service.output);
     }
 
-    /** FFmpeg would replace the old pictures, because no file is really called that. */
     @Test
-    void neverSuggestsANameThatStandsForManyFiles() throws IOException {
+    void suggestsTheOldNameOfASeriesAgain() throws IOException {
         service.settings = new Settings.Options(List.of("-r", "1"));
         service.output = output("other/s-%03d.png");
         startAgain().press(ENTER);
 
+        assertThat(added()).singleElement().satisfies(job -> {
+            assertThat(job.output()).isEqualTo(service.output);
+            assertThat(job.ifTaken()).as("the old pictures stay").isEqualTo(IfTaken.NUMBER);
+        });
+    }
+
+    /** Nobody can tell which files FFmpeg would replace. */
+    @Test
+    void neverSuggestsANameThatIsMadeFromTheTime() throws IOException {
+        service.settings = new Settings.Options(List.of("-strftime", "1"));
+        service.output = output("other/s-%H.png");
+        startAgain().press(ENTER);
+
         assertThat(added()).singleElement().extracting(NewJob::output).asString().endsWith("holiday.png");
+    }
+
+    @Test
+    void asksBeforeItReplacesASeries() {
+        openFilms().type("hol").press(ENTER).type("x");
+        driver.type("-r 1").press(DOWN).type("c");
+        service.refusal = Optional.of(Refusal.OUTPUT_EXISTS);
+        service.existingFile = Optional.of(output("s-001.png"));
+        driver.press(ENTER);
+        assertThat(driver.screen())
+                .contains("s-001.png exists already. Replace all that are in the way?", "replace them");
+
+        driver.type("y");
+        assertThat(added()).extracting(NewJob::ifTaken).containsExactly(IfTaken.REFUSE, IfTaken.REPLACE);
     }
 
     @Test

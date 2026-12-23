@@ -1,6 +1,6 @@
 package com.metopsis.core;
 
-/** The FFmpeg flags that Metopsis writes or rejects. For an output, the order here is the order of the arguments. */
+/** The FFmpeg flags that Metopsis writes, reads or rejects. For an output, the order here is the order of the arguments. */
 enum Flag {
     HIDE_BANNER("-hide_banner"),
     NO_STATS("-nostats"),
@@ -39,6 +39,18 @@ enum Flag {
     FORMAT("-f"),
     DURATION("-t"),
     VIDEO_FRAMES("-frames:v"),
+
+    FIRST_PICTURE_NUMBER("-start_number"),
+    FIRST_PART_NUMBER("-segment_start_number"),
+    /** After so many parts, the numbers start at 0 again. */
+    PARTS_START_AGAIN("-segment_wrap"),
+    LIST_OF_PARTS("-segment_list"),
+    /** The time of a picture instead of a counter. */
+    NUMBERS_FROM_TIME("-frame_pts"),
+    /** The date and the time of day in the name. */
+    NAMES_FROM_TIME("-strftime"),
+    /** Every picture goes into the same file. */
+    ONE_PICTURE_FILE("-update"),
 
     COMPLEX_FILTER("-filter_complex"),
     AUDIO_FILTER("-af"),

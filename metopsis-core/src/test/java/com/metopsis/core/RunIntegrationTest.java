@@ -87,7 +87,7 @@ class RunIntegrationTest {
 
         assertThatExceptionOfType(FFmpegFailedException.class)
                 .isThrownBy(() -> ffmpeg.run(command))
-                .withMessage("FFmpeg refused to replace an existing file: " + target
+                .withMessage(target + " already exists, so nothing was written."
                         + "\nCall overwrite() on the command to replace it, or choose another output.");
         assertThat(target).hasContent("precious");
 

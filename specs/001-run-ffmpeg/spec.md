@@ -78,8 +78,17 @@ ffmpeg.run(FFmpegCommand.raw("-i", "movie.mkv", "-vf", "scale=1280:-2", "-c:a", 
 `run` throws, so a failure cannot be missed. The message says what to do:
 
 ```text
-FFmpeg refused to replace an existing file: movie.mp4
+C:\films\movie.mp4 already exists, so nothing was written.
 Call overwrite() on the command to replace it, or choose another output.
+```
+
+An output can stand for many files. They are safe too:
+
+```java
+FFmpegCommand pictures = FFmpegCommand.of(film, Output.of(Path.of("s-%03d.png")));
+pictures.existingOutputs();        // [s-001.png, s-002.png, ...]
+ffmpeg.run(pictures);              // fails: s-001.png already exists, and so do 41 more files.
+ffmpeg.run(pictures.overwrite());  // replaces the numbers it makes, and deletes nothing
 ```
 
 ## Public types
@@ -216,6 +225,7 @@ A developer has a working command line and wants to run it as it is.
 - **FR-008**: Arguments MUST always be a list, never a shell string, and MUST reach FFmpeg unchanged on every operating system.
 - **FR-009**: Options MUST be written directly before the input or output they belong to.
 - **FR-010**: Every command MUST contain exactly one of `-y` and `-n`. The default is `-n`.
+- **FR-010a**: Without `overwrite()`, a run MUST fail before anything is written if a file exists under a name that was given as an output, whatever FFmpeg would do with it. For a numbered name, that is every file of the series from its first number on. The message names the first such file. `existingOutputs()` MUST tell the same without running anything; only in a raw command, a single file directly after an unknown option can be missing there, and FFmpeg keeps that one itself. See "Outputs that exist".
 - **FR-011**: Any FFmpeg option MUST be usable on an input, an output or the whole command, and a complete raw argument list MUST be accepted.
 - **FR-012**: Arguments that Metopsis controls (overwriting, progress, log level, stdin and stdout) MUST be rejected with a message that names the alternative.
 
@@ -295,6 +305,39 @@ The owner asked the Fable reviewer to make these decisions, and can overrule eac
 | 10 | Are probe results records? | Yes, and they may gain fields until 1.0. The Javadoc says so. | Records fit principle II, and `properties()` reaches what has no field yet. |
 | 11 | One of several threads waiting for a run is interrupted? | Only that wait ends; the run goes on. An interrupted `run` or `probe` stops its own process. | `Future.get` and `Process.waitFor` work this way, and the job engine will have a thread watching each run. |
 | 12 | Unknown width, height, sample rate or channels? | A plain `int`, where 0 means unknown. | ffprobe itself reports 0. |
+
+## Outputs that exist
+
+Added on 2026-12-23, because the owner asked to close this gap: `-n` keeps an existing file only if the output is a single one. About 80 commands were tried with FFmpeg 9.1 on Windows, and with 6.1.1 and 9.1 on Linux. They all treat the same files alike.
+
+| Output | FFmpeg with `-n` | Metopsis |
+| --- | --- | --- |
+| One file | Keeps it | Protects it |
+| Playlist of `hls`, manifest of `dash` | Replaces it | Protects it |
+| Numbered pictures, also with a number in the folder, `-start_number`, `-frame_pts` or `-update` | Replaces them | Protects them |
+| `segment`, `ssegment`, also with `-segment_wrap` or `-segment_list` | Replaces them | Protects them |
+| `-hls_segment_filename` | Replaces them | Protects them |
+| Segments that `hls` and `dash` name themselves, `init.mp4`, `-master_pl_name`, `%v` | Replaces them | **Not protected** |
+| `-strftime` | Replaces them | **Not protected** |
+| Targets of `tee` and `smoothstreaming` | Replaces them | **Not protected** |
+| Logs, statistics, files named inside filters, `-sdp_file` | Replaces most | **Not protected** |
+
+The Javadoc and the README name what isn't protected, and advise a folder of its own for it.
+
+The reviewer ruled:
+
+| Question | Ruling | Reason |
+| --- | --- | --- |
+| Refuse what can't be foreseen? | No, document it. | Every first run of `hls` or `dash` would be refused, and people would always call `overwrite()`. |
+| How are outputs found among raw arguments? | Typed commands know their outputs. In raw ones, a file name after an option that Metopsis doesn't know is read both ways, as its value and as an output. Only some common ones, such as `-an` and `-metadata`, are known. | A full list of FFmpeg's options goes out of date. Reading it one way lost files, or mixed up the options of two outputs. |
+| When is a numbered name a series? | Unless the format or the ending is known to give one file, such as `.mkv`. A test runs every such ending. | FFmpeg's help leaves out some pictures, such as `.webp`. A wrong refusal has a way out, a lost picture doesn't. |
+| Numbers below `-start_number`? | They don't count. | People go on with a series that way. |
+| `-frames:v`? | Ignored: `-frames:v 1 s-%d.png` fails if only `s-3.png` exists. | Reading it right needs all its spellings, and the number of streams. |
+| `overwrite()` for a series? | Replaces what gets the same number. The rest of a longer earlier run stays. | Deleting files because their names match is the more dangerous mistake. |
+| Files made after the check? | They can be replaced, and the Javadoc says so. | Nothing can prevent it for a series. |
+| The folder can't be listed? | The run fails and says so. | Otherwise it would start unchecked. |
+
+A command with `-hls_flags append_list` on an existing playlist worked without `overwrite()` before, and needs it now. It still appends.
 
 ## Assumptions
 

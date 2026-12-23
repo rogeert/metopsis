@@ -1,6 +1,7 @@
 package com.metopsis.core;
 
 import com.metopsis.core.RunResult.Ending;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -133,7 +134,8 @@ public final class FFmpeg {
     /**
      * Starts a command or an HLS package in the background. Close the returned run when you are done with it.
      *
-     * @throws FFmpegFailedException if the folder of an HLS package can't be used
+     * @throws FFmpegFailedException if an output exists and may not be replaced, or if the folder of an HLS package
+     *     can't be used
      * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
      *     HLS package can't have
      * @throws IllegalStateException if the program is already exiting
@@ -147,7 +149,8 @@ public final class FFmpeg {
      * it.
      *
      * @param listener gets the progress, as in {@link #run(FFmpegTask, Consumer)}
-     * @throws FFmpegFailedException if the folder of an HLS package can't be used
+     * @throws FFmpegFailedException if an output exists and may not be replaced, or if the folder of an HLS package
+     *     can't be used
      * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
      *     HLS package can't have
      * @throws IllegalStateException if the program is already exiting
@@ -155,9 +158,42 @@ public final class FFmpeg {
     public FFmpegRun start(FFmpegTask task, Consumer<Progress> listener) {
         Objects.requireNonNull(listener, "listener");
         return switch (task) {
-            case FFmpegCommand command -> FFmpegRun.start(commandLine(command), listener);
+            case FFmpegCommand command -> {
+                if (!command.overwrites()) {
+                    requireNoOutput(command);
+                }
+                yield FFmpegRun.start(commandLine(command), listener);
+            }
             case HlsPackage hls -> startPackage(hls.plan(), listener);
         };
+    }
+
+    /** FFmpeg itself keeps only a single file, and only if it isn't one of a series. */
+    private void requireNoOutput(FFmpegCommand command) {
+        try {
+            List<Path> existing = command.existingOutputs();
+            if (!existing.isEmpty()) {
+                throw notStarted(command, existsAlready(existing), null);
+            }
+        } catch (UncheckedIOException e) {
+            throw notStarted(command, e.getMessage() + ", so nothing was written.\nAllow this program to list the folder,"
+                    + " or call overwrite() on the command if files there may be replaced.", e);
+        }
+    }
+
+    private static String existsAlready(List<Path> files) {
+        int others = files.size() - 1;
+        String first = files.getFirst().toAbsolutePath().toString();
+        if (others == 0) {
+            return first + " already exists, so nothing was written.\nCall overwrite() on the command to replace it, or"
+                    + " choose another output.";
+        }
+        return first + " already exists, and so " + (others == 1 ? "does 1 more file" : "do " + others + " more files")
+                + ". Nothing was written.\nCall overwrite() on the command to replace them, or choose another output.";
+    }
+
+    private FFmpegFailedException notStarted(FFmpegCommand command, String message, Exception cause) {
+        return new FFmpegFailedException(message, OptionalInt.empty(), List.of(), commandLine(command), cause);
     }
 
     private FFmpegRun startPackage(HlsPlan plan, Consumer<Progress> listener) {

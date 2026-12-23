@@ -16,17 +16,21 @@ import java.util.Optional;
  */
 record Before(Settings settings, Optional<String> ending, Optional<Path> output) {
 
-    /** FFmpeg makes many files from such a name. They would be replaced, because none has exactly this name. */
-    private static final String PATTERN_SIGN = "%";
+    /** With this option, FFmpeg puts the date and the time into the name. Nobody can tell which files that replaces. */
+    private static final String NAMES_FROM_TIME = "-strftime";
 
     /** Asks the disk, so only in the background. */
     static Before of(Settings settings, String output) {
         String name = Locations.nameOf(output);
         Optional<Path> usable = Optional.of(Path.of(output))
-                .filter(path -> !name.contains(PATTERN_SIGN))
+                .filter(path -> !hasNamesFromTime(settings))
                 .filter(path -> path.getParent() != null && Files.isWritable(path.getParent()));
         return new Before(
                 settings, settings instanceof Settings.Streaming ? Optional.empty() : Locations.endingOf(name), usable);
+    }
+
+    private static boolean hasNamesFromTime(Settings settings) {
+        return settings instanceof Settings.Options options && options.arguments().contains(NAMES_FROM_TIME);
     }
 
     /** Whether this goal does the same, on the graphics card or not. */

@@ -101,13 +101,17 @@ public final class ServiceClient implements Connection {
         }
     }
 
-    /** Longer if the service first asks FFmpeg, which waits for a disk, a network or the graphics card. */
+    /**
+     * Longer if the service first asks FFmpeg, which waits for a disk, a network or the graphics card. Also with FFmpeg
+     * options, because a series can have very many files.
+     */
     static Duration patienceFor(Request<?> request) {
-        boolean asksFFmpeg = request instanceof Request.Probe
+        boolean canTakeLong = request instanceof Request.Probe
                 || request instanceof Request.Submit(NewJob job)
                         && (job.settings() instanceof Settings.Streaming
+                                || job.settings() instanceof Settings.Options
                                 || job.settings().encodeOn() == EncodeOn.GRAPHICS_CARD);
-        return asksFFmpeg ? PATIENCE_FOR_FFMPEG : PATIENCE;
+        return canTakeLong ? PATIENCE_FOR_FFMPEG : PATIENCE;
     }
 
     private static <A extends Answer> A talk(SocketChannel channel, Request<A> request)

@@ -145,6 +145,11 @@ class RealServiceTest {
         client.start();
 
         Answer.JobList list = client.ask(new Request.Jobs());
+        while (list.jobs().getLast().state() == JobStatus.WAITING) {
+            // The service answers before the first job has had its turn.
+            Thread.sleep(20);
+            list = client.ask(new Request.Jobs());
+        }
         assertThat(list.interrupted()).isEqualTo(2);
         assertThat(list.jobs()).extracting(JobRow::state)
                 .containsExactly(JobStatus.INTERRUPTED, JobStatus.INTERRUPTED, JobStatus.RUNNING);

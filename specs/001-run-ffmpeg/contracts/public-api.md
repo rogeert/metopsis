@@ -26,6 +26,7 @@ public final class FFmpegCommand implements FFmpegTask {
     static FFmpegCommand of(List<Input> inputs, List<Output> outputs);
     static FFmpegCommand raw(String... arguments);          // escape hatch
     FFmpegCommand overwrite();
+    List<Path> existingOutputs();                           // what a run would refuse to replace
     FFmpegCommand option(String name, String... values);    // escape hatch, for the whole command
     List<String> arguments();                               // everything after the executable
 }

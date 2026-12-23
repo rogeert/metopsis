@@ -40,6 +40,9 @@ public final class JobEngine implements AutoCloseable {
     /**
      * Adds a job. It starts at once if its turn has come, and otherwise after the jobs that were submitted before.
      *
+     * <p>At its start, core looks whether the output exists. Meanwhile nothing else happens in this engine, so it stands
+     * still if that disk doesn't answer.
+     *
      * @param name what to call the job, for people; several jobs can have the same name
      * @param task an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its turn comes
      * @throws IllegalArgumentException if the name is blank

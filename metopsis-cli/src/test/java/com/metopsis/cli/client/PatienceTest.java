@@ -11,6 +11,7 @@ import com.metopsis.cli.protocol.Quality;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +27,7 @@ class PatienceTest {
         assertThat(ServiceClient.patienceFor(submit(CODECS))).hasSeconds(5);
         assertThat(ServiceClient.patienceFor(new Request.Probe("a.mkv"))).hasSeconds(45);
         assertThat(ServiceClient.patienceFor(submit(new Settings.Streaming()))).hasSeconds(45);
+        assertThat(ServiceClient.patienceFor(submit(new Settings.Options(List.of("-an"))))).hasSeconds(45);
         assertThat(ServiceClient.patienceFor(submit(CODECS.on(EncodeOn.GRAPHICS_CARD)))).hasSeconds(45);
     }
 

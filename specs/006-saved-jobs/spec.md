@@ -151,13 +151,14 @@ New in the libraries: `FFmpegRun.process()` and `Job.process()`. They give an `F
 - If FFmpeg was started through a launcher, as Chocolatey does, the saved process is the launcher. If somebody ends only that, the real FFmpeg goes on unseen.
 - An interrupted film can look normal in a file manager.
 - When Linux shuts down, FFmpeg can be told before Metopsis. The job then shows as failed.
-- With `-- ...` and a name such as `s-%03d.png`, FFmpeg replaces existing files, although Metopsis promises not to. That was so before this piece.
+- For a series such as `s-%03d.png`, the list keeps the size of all its files together and the latest time. What spec 001 calls "not protected" isn't noticed.
+- A series and a single file, or two different series, aren't compared with each other. The later one finds the files of the earlier one and fails, unless both run at the same moment. A job can also read a picture that a running series is about to replace.
 
 ## The key `R`
 
 "Run again" opens the goals with the old settings selected, and suggests the folder and name of the old job. A file that exists stays: the new one gets a number, or `C` and the old name lead to the question before replacing. A file that an FFmpeg may still be writing counts as taken. It holds for failed and stopped jobs too, and for "Choose myself" and FFmpeg options.
 
-The name is made from the input, as for a new job, if another goal is chosen, if the old folder can't be written, or if the old name contains `%`: FFmpeg would replace the old pictures. The reviewer ruled so, because a failed job often needs another choice, and an incomplete file may turn out to be complete.
+The name is made from the input, as for a new job, if another goal is chosen, if the old folder can't be written, or if the old options contain `-strftime`: nobody can tell which files that would replace. The old name of a series, such as `s-%03d.png`, is suggested, and gets a number if any of its files exists. The reviewer ruled so, because a failed job often needs another choice, and an incomplete file may turn out to be complete.
 
 ## Left out
 

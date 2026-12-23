@@ -6,6 +6,7 @@ import com.metopsis.cli.InstalledFFmpeg;
 import com.metopsis.cli.TestMedia;
 import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.HlsPackage;
 import com.metopsis.core.Input;
 import com.metopsis.core.MediaInfo;
@@ -36,6 +37,19 @@ class FailureReasonTest {
 
     @TempDir
     private Path folder;
+
+    @Test
+    void explainsThatAFileExists() throws Exception {
+        FFmpeg ffmpeg = InstalledFFmpeg.orSkip();
+        Path film = TestMedia.film(ffmpeg, folder.resolve("film.mkv"), "320x180", 3);
+        Files.writeString(folder.resolve("s-1.png"), "mine");
+        FFmpegCommand one = FFmpegCommand.of(Input.of(film), Output.of(folder.resolve("s-%d.png")));
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            assertThat(reason(engine, one)).isEqualTo("A file with this name exists");
+            Files.writeString(folder.resolve("s-2.png"), "mine");
+            assertThat(reason(engine, one)).isEqualTo("A file with this name exists");
+        }
+    }
 
     @Test
     void explainsWhyAFolderForStreamingFailed() throws Exception {
@@ -95,7 +109,7 @@ class FailureReasonTest {
         assertThat(FailureReason.of(end)).isEqualTo(reason);
     }
 
-    private static String reason(JobEngine engine, HlsPackage hls) throws InterruptedException {
-        return FailureReason.of(engine.submit("film", hls).await());
+    private static String reason(JobEngine engine, FFmpegTask task) throws InterruptedException {
+        return FailureReason.of(engine.submit("film", task).await());
     }
 }

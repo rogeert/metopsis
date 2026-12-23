@@ -54,6 +54,9 @@ public final class FakeService implements Connection {
     public Optional<ServiceException> problem = Optional.empty();
     public Optional<Refusal> refusal = Optional.empty();
     public Optional<Refusal> refuseSubmit = Optional.empty();
+    /** What a refused job would replace, if that isn't its output. */
+    public Optional<String> existingFile = Optional.empty();
+
     public long numberOfNext;
 
     /** Happens once, for the next question about details. */
@@ -90,15 +93,19 @@ public final class FakeService implements Connection {
             throw late;
         }
         if (request instanceof Request.Submit && refuseSubmit.isPresent()) {
-            throw new ServiceException(new Answer.Refused(refuseSubmit.get(), "holiday.mp4"));
+            throw new ServiceException(new Answer.Refused(refuseSubmit.get(), detailFor(request)));
         }
         boolean canBeRefused = !(request instanceof Request.Jobs) && !(request instanceof Request.State);
         if (canBeRefused && refusal.isPresent()) {
             Refusal reason = refusal.get();
             refusal = Optional.empty();
-            throw new ServiceException(new Answer.Refused(reason, "holiday.mp4"));
+            throw new ServiceException(new Answer.Refused(reason, detailFor(request)));
         }
         return (A) answer(request);
+    }
+
+    private String detailFor(Request<?> request) {
+        return existingFile.orElse(request instanceof Request.Submit(var job) ? job.output() : "holiday.mp4");
     }
 
     private Answer answer(Request<?> request) {

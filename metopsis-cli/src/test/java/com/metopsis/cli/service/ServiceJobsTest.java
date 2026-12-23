@@ -1,6 +1,7 @@
 package com.metopsis.cli.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.metopsis.cli.InstalledFFmpeg;
@@ -50,6 +51,9 @@ class ServiceJobsTest {
     private static final Settings SLOW = new Settings.Options(List.of(TestMedia.slowOptions()));
     private static final Settings COPY =
             new Settings.Codecs(Picture.COPY, Quality.NORMAL, PictureSize.ORIGINAL, Sound.COPY);
+
+    /** Ten pictures. */
+    private static final Settings PICTURES = new Settings.Options(List.of("-r", "1"));
 
     private static final Settings STREAMING = new Settings.Streaming();
 
@@ -164,6 +168,102 @@ class ServiceJobsTest {
 
         assertThat(awaitEnd(added.number()).state()).isEqualTo(JobStatus.COMPLETED);
         assertThat(Files.size(folder.resolve("old.mp4"))).isGreaterThan(1000);
+    }
+
+    @Test
+    void neverReplacesASeriesUnasked() throws Exception {
+        Path mine = Files.writeString(folder.resolve("s-004.png"), "mine");
+
+        assertThatExceptionOfType(RefusedException.class)
+                .isThrownBy(() -> jobs.add(job(film, "s-%03d.png", IfTaken.REFUSE, PICTURES)))
+                .satisfies(e -> assertThat(e.answer())
+                        .isEqualTo(new Answer.Refused(Refusal.OUTPUT_EXISTS, mine.toString())));
+        Answer.Added numbered = jobs.add(job(film, "s-%03d.png", IfTaken.NUMBER, PICTURES));
+
+        assertThat(numbered.output()).endsWith("s-%03d-2.png");
+        assertThat(awaitEnd(numbered.number()).state()).isEqualTo(JobStatus.COMPLETED);
+        assertThat(folder.resolve("s-001-2.png")).exists();
+        assertThat(folder.resolve("s-001.png")).doesNotExist();
+        assertThat(mine).hasContent("mine");
+        assertThat(jobs.add(job(film, "s-%03d.png", IfTaken.NUMBER, PICTURES)).output()).endsWith("s-%03d-3.png");
+    }
+
+    @Test
+    void replacesASeriesIfAskedAndLeavesTheRest() throws Exception {
+        Path first = Files.writeString(folder.resolve("s-001.png"), "old");
+        Path rest = Files.writeString(folder.resolve("s-900.png"), "mine");
+
+        long number = jobs.add(job(film, "s-%03d.png", IfTaken.REPLACE, PICTURES)).number();
+
+        assertThat(awaitEnd(number).state()).isEqualTo(JobStatus.COMPLETED);
+        assertThat(Files.size(first)).isGreaterThan(100);
+        assertThat(rest).hasContent("mine");
+    }
+
+    @Test
+    void neverReplacesAFileOfASeriesThatIsBeingRead() throws Exception {
+        Path picture = Files.writeString(folder.resolve("s-001.png"), "mine");
+        Files.writeString(folder.resolve("t-001.png"), "mine");
+        Files.createLink(folder.resolve("t-002.png"), picture);
+        assertRefused(Refusal.OUTPUT_IS_INPUT, () -> jobs.add(job(picture, "s-%03d.png", IfTaken.REPLACE, PICTURES)));
+        assertThatExceptionOfType(RefusedException.class)
+                .isThrownBy(() -> jobs.add(job(picture, "t-%03d.png", IfTaken.REPLACE, PICTURES)))
+                .satisfies(e -> assertThat(e.answer()).as("names the right file").isEqualTo(
+                        new Answer.Refused(Refusal.OUTPUT_IS_INPUT, folder.resolve("t-002.png").toString())));
+
+        jobs.add(job(film, "running.mkv", IfTaken.NUMBER, SLOW));
+        jobs.add(job(picture, "waiting.mkv", IfTaken.NUMBER, COPY));
+
+        assertRefused(Refusal.OUTPUT_IN_USE, () -> jobs.add(job(film, "s-%03d.png", IfTaken.REPLACE, PICTURES)));
+        assertRefused(Refusal.OUTPUT_IN_USE, () -> jobs.add(job(film, "t-%03d.png", IfTaken.REPLACE, PICTURES)));
+        assertThat(picture).hasContent("mine");
+    }
+
+    @Test
+    void neverReplacesASeriesBehindAnotherOutput() throws Exception {
+        Path mine = Files.writeString(folder.resolve("s-001.png"), "mine");
+        Settings two = new Settings.Options(
+                List.of("-f", "mp4", "-an", folder.resolve("one.mp4").toString(), "-r", "1"));
+
+        long number = jobs.add(job(film, "s-%03d.png", IfTaken.NUMBER, two)).number();
+
+        assertThat(awaitEnd(number).state()).isEqualTo(JobStatus.COMPLETED);
+        assertThat(folder.resolve("s-001-2.png")).exists();
+        assertThat(mine).hasContent("mine");
+    }
+
+    /** An hour of film has 90,000 pictures. The limit is loose, because the disk may be busy. */
+    @Test
+    void answersInTimeForALargeSeries() throws Exception {
+        for (int i = 1; i <= 5000; i++) {
+            Files.createFile(folder.resolve("s-" + i + ".png"));
+        }
+        jobs.add(job(film, "running.mkv", IfTaken.NUMBER, SLOW));
+        for (IfTaken ifTaken : List.of(IfTaken.NUMBER, IfTaken.REPLACE)) {
+            assertThat(Duration.ofNanos(timeOf(() -> jobs.add(job(film, "s-%d.png", ifTaken, PICTURES)))))
+                    .isLessThan(Duration.ofSeconds(4));
+        }
+    }
+
+    private static long timeOf(ThrowingCallable action) throws Exception {
+        long start = System.nanoTime();
+        assertThatCode(action).doesNotThrowAnyException();
+        return System.nanoTime() - start;
+    }
+
+    /** No number in the name of the main output would help, so the search for one must not go on for ever. */
+    @Test
+    void refusesIfAnotherOutputAmongTheOptionsExists() throws Exception {
+        Path second = Files.writeString(folder.resolve("second.mkv"), "mine");
+        Settings two = new Settings.Options(List.of("-c", "copy", second.toString(), "-c", "copy"));
+
+        for (IfTaken ifTaken : List.of(IfTaken.NUMBER, IfTaken.REFUSE)) {
+            assertThatExceptionOfType(RefusedException.class)
+                    .isThrownBy(() -> jobs.add(job(film, "new.mkv", ifTaken, two)))
+                    .satisfies(e -> assertThat(e.answer())
+                            .isEqualTo(new Answer.Refused(Refusal.OUTPUT_EXISTS, second.toString())));
+        }
+        assertThat(second).hasContent("mine");
     }
 
     @Test
