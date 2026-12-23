@@ -49,7 +49,7 @@ class ProberTest {
                 .isThrownBy(() -> prober.read(TARGET, commandLine))
                 .withMessageContaining("could not read file:none.mkv")
                 .withMessageContaining("No such file or directory")
-                .withMessageContaining("Check the path")
+                .withMessageContaining("Check that the file and its folder exist")
                 .satisfies(failure -> {
                     assertThat(failure.exitCode()).hasValue(1);
                     assertThat(failure.errors()).containsExactly("file:none.mkv: No such file or directory");

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Decided, being built
+**Status**: Built, to be reviewed by the owner
 
 **Input**: metopsis-core runs FFmpeg and ffprobe. A Java developer adds one dependency and, in about five lines, probes a file or converts it with progress.
 
@@ -53,6 +53,8 @@ phone = video.hasCodec(VideoCodec.H264)
 ```
 
 **Run in the background and stop**
+
+With a movie that takes longer than 10 seconds to convert:
 
 ```java
 try (FFmpegRun run = ffmpeg.start(command)) {
@@ -237,7 +239,7 @@ A developer has a working command line and wants to run it as it is.
 **Stopping**
 
 - **FR-024**: Stopping MUST go from `q` on stdin, to terminate, to killing the process tree, with a grace period after each step. A child is only killed if it is proven to belong to the run, by its parent, start time and program as well as its ID; in doubt it is left alone. On Windows, where Java has no gentle terminate, that step is skipped.
-- **FR-025**: Interrupting `run` or `probe` MUST stop the process, with a grace period of 3 seconds for FFmpeg and none for ffprobe, which has no file to finish, and rethrow `InterruptedException` only when no process of the run is left. Interrupting `await` on a handle MUST end only that wait; the run goes on until `stop` or `close`.
+- **FR-025**: Interrupting `run` or `probe` MUST stop the process, with a grace period after each step (FR-024) of 3 seconds for FFmpeg and none for ffprobe, which has no file to finish, and rethrow `InterruptedException` only when no process of the run is left. Interrupting `await` on a handle MUST end only that wait; the run goes on until `stop` or `close`.
 - **FR-026**: Closing a handle MUST stop the run, and MUST NOT return while a process that is proven to belong to it (FR-024) is alive, unless the system refuses to end it. If the run had failed and nobody asked for its result, the failure is logged as a warning.
 - **FR-027**: When the JVM exits normally, by `System.exit` or by Ctrl+C, every running FFmpeg MUST be stopped, and a new run or probe MUST be refused with a clear message. A background run does not keep the JVM alive. If the JVM itself is killed, this is not possible; see decision 5.
 
@@ -266,14 +268,14 @@ HLS, ready-made recipes, a filter graph builder, hardware profiles, the job engi
 
 ## Acceptance criteria for this piece
 
-- [ ] The five code examples above compile and run as written.
-- [ ] Every requirement has at least one test.
-- [ ] `mvnw verify` passes with and without FFmpeg installed.
-- [ ] There are 26 public types plus one nested enum, or fewer.
-- [ ] No example uses an FFmpeg name as text, except the raw one.
-- [ ] Every FFmpeg flag, ffprobe key and environment variable name is defined once in the main code.
-- [ ] The README says: tested with FFmpeg 9.1, accepts 6.1 and later.
-- [ ] Every public type and method has a short Javadoc comment.
+- [x] The five code examples above compile and run. The test uses a smaller picture, a shorter wait and an input read at playing speed, so that it takes seconds.
+- [ ] Every requirement has at least one test. Open: the terminate step of FR-024 and SC-003 on Linux, because nothing has run on Linux yet; and the exact 3 seconds of FR-025. FR-017 is documentation.
+- [x] `mvnw verify` passes with and without FFmpeg installed.
+- [x] There are 26 public types plus one nested enum, or fewer.
+- [x] No example uses an FFmpeg name as text, except the raw one.
+- [x] Every FFmpeg flag, ffprobe key and environment variable name is defined once in the main code.
+- [x] The README says: tested with FFmpeg 9.1, accepts 6.1 and later.
+- [x] Every public type and method has a short Javadoc comment.
 
 ## Decisions
 

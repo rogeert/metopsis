@@ -145,6 +145,16 @@ final class SupervisedProcess {
         gone.join();
     }
 
+    /** Waits until everything is handled, even if interrupted. Never throws. */
+    void awaitEnd() {
+        exit.handle((ended, problem) -> null).join();
+    }
+
+    /** Calls the action once everything is handled; at once if it already is. */
+    void whenEnded(Consumer<ProcessExit> action) {
+        exit.thenAccept(action);
+    }
+
     private IllegalStateException lostTrack(ExecutionException e) {
         return new IllegalStateException(
                 "Could not handle the output or the end of process " + process.pid(), e.getCause());

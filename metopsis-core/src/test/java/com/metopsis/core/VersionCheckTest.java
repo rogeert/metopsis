@@ -46,7 +46,11 @@ class VersionCheckTest {
 
     @Test
     void acceptsABuildWithoutAReleaseNumber() {
-        assertThat(VersionCheck.accept(EXECUTABLE, "N-118193-g5f38c82536")).isEqualTo("N-118193-g5f38c82536");
+        String version = "N-118193-g5f38c82536";
+
+        String log = CapturedLog.of(() -> assertThat(VersionCheck.accept(EXECUTABLE, version)).isEqualTo(version));
+
+        assertThat(log).contains(version).contains("not a release");
     }
 
     @ParameterizedTest

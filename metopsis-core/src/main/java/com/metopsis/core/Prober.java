@@ -61,10 +61,9 @@ final class Prober {
         }
         ProcessExit exit = answer.exit();
         if (!exit.isClean()) {
-            String reason = exit.errors().isEmpty() ? "exit code " + exit.code() : exit.errors().getLast();
             throw new FFmpegFailedException(
-                    "ffprobe could not read " + target + "\nReason: " + reason + "\n"
-                            + FailureAdvice.forErrors(exit.errors()),
+                    FailureAdvice.message(
+                            "ffprobe could not read " + target + " (exit code " + exit.code() + ").", exit.errors()),
                     OptionalInt.of(exit.code()),
                     exit.errors(),
                     commandLine);

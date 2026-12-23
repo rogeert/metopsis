@@ -73,10 +73,13 @@ final class ProgressDelivery implements OutputReader {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
-            synchronized (this) {
-                abandoned = true;
-            }
+            abandon();
         }
+    }
+
+    /** Makes sure that no call to the listener starts any more. */
+    synchronized void abandon() {
+        abandoned = true;
     }
 
     private void deliver() {

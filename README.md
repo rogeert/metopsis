@@ -2,7 +2,7 @@
 
 An FFmpeg library that is easy to add to any Java project, plus a command-line service to run and watch jobs.
 
-> **Status:** foundation only. The modules build, but contain no features yet.
+> **Status:** `metopsis-core` can find FFmpeg, read media files, and run FFmpeg with progress and a clean stop. The engine and the command line contain no features yet.
 
 ## Modules
 
@@ -13,10 +13,27 @@ An FFmpeg library that is easy to add to any Java project, plus a command-line s
 | `metopsis-engine` | Job engine on top of core: start, stop and check jobs. |
 | `metopsis-cli` | Background service with a menu, on top of engine. |
 
+## Example
+
+```java
+FFmpeg ffmpeg = FFmpeg.find();
+
+MediaInfo movie = ffmpeg.probe(Path.of("movie.mkv"));
+System.out.println(movie.duration());
+
+ffmpeg.run(FFmpegCommand.of(
+        Input.of(Path.of("movie.mkv")),
+        Output.of(Path.of("movie.mp4")).videoCodec(VideoCodec.H264).crf(23).audioCodec(AudioCodec.AAC)));
+```
+
+`ffmpeg.run(command, listener)` also reports progress. `ffmpeg.start(command)` runs in the background and can be stopped; use it in try-with-resources.
+
+Metopsis only ends processes that it can prove it started. If you point it at a wrapper script with another name than the program behind it, stopping by force ends the script but not that program.
+
 ## Requirements
 
 - Java 25 or newer
-- FFmpeg and ffprobe, once the first features land
+- FFmpeg and ffprobe on the `PATH`, or in a folder you name. Tested with FFmpeg 9.1, accepts 6.1 and later
 
 Maven does not need to be installed: the wrapper downloads it.
 
@@ -26,7 +43,7 @@ Maven does not need to be installed: the wrapper downloads it.
 ./mvnw verify
 ```
 
-On Windows, use `.\mvnw verify`.
+On Windows, use `.\mvnw verify`. Tests that need FFmpeg are skipped if it isn't on the `PATH`; add `-Dmetopsis.requireFFmpeg=true` to make them fail instead.
 
 ## Use it in a project
 

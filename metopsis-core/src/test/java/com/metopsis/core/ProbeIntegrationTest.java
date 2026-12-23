@@ -88,7 +88,7 @@ class ProbeIntegrationTest {
                 .isThrownBy(() -> ffmpeg.probe(folder.resolve("none.mkv")))
                 .withMessageContaining("none.mkv")
                 .withMessageContaining("No such file or directory")
-                .withMessageContaining("Check the path");
+                .withMessageContaining("Check that the file and its folder exist");
     }
 
     @Test

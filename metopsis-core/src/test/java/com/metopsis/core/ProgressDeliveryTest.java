@@ -55,7 +55,7 @@ class ProgressDeliveryTest {
     }
 
     @Test
-    void keepsCallingAListenerThatFails() throws InterruptedException {
+    void keepsCallingAListenerThatFailsAndLogsTheFirstFailure() {
         CountDownLatch first = new CountDownLatch(1);
         ProgressDelivery delivery = new ProgressDelivery(progress -> {
             received.add(progress.time());
@@ -63,12 +63,15 @@ class ProgressDeliveryTest {
             throw new AssertionError("a test failure, not a real one");
         });
 
-        report(delivery, 1);
-        first.await();
-        report(delivery, 2);
-        delivery.finish();
+        String log = CapturedLog.of(() -> {
+            report(delivery, 1);
+            awaitQuietly(first);
+            report(delivery, 2);
+            delivery.finish();
+        });
 
         assertThat(received).containsExactly(Duration.ofSeconds(1), Duration.ofSeconds(2));
+        assertThat(log).containsOnlyOnce("The progress listener failed").contains("a test failure");
     }
 
     @Test

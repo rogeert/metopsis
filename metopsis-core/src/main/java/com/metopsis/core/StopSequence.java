@@ -12,6 +12,8 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
+import org.slf4j.spi.LoggingEventBuilder;
 
 /**
  * Stops a process and everything it started: first by asking FFmpeg to finish its files, then by terminating it, then
@@ -77,14 +79,16 @@ final class StopSequence {
             return;
         }
         String name = program.orElse(UNKNOWN_PROGRAM);
+        // Without a grace period, it is no surprise that the process is still there.
+        LoggingEventBuilder log = LOG.atLevel(grace.isZero() ? Level.DEBUG : Level.WARN);
         if (process.supportsNormalTermination()) {
-            LOG.warn("{} (process {}) didn't stop within {}; terminating it.", name, process.pid(), grace);
+            log.log("{} (process {}) didn't stop within {}; terminating it.", name, process.pid(), grace);
             process.destroy();
             if (endsWithin(grace)) {
                 return;
             }
         }
-        LOG.warn("{} (process {}) didn't stop within {}; killing it. A file it was writing may be unusable.", name,
+        log.log("{} (process {}) didn't stop within {}; killing it. A file it was writing may be unusable.", name,
                 process.pid(), grace);
         kill();
     }

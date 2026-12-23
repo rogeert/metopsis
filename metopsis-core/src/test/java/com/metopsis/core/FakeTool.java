@@ -38,6 +38,12 @@ final class FakeTool {
         IGNORE_Q_WITH_CHILD,
         /** Like the one before, but ends when it reads a q and leaves the child behind. */
         QUIT_ON_Q_WITH_CHILD,
+        /** Reports two progress blocks, then runs until it reads a q. */
+        PROGRESS_THEN_QUIT_ON_Q,
+        /** Reports two progress blocks and ends. */
+        PROGRESS,
+        /** Does the same and ends with exit code 1. */
+        PROGRESS_AND_FAIL,
         /** Starts a child that never ends, and ends itself a second later. */
         EXIT_WITH_CHILD,
         /** Keeps the file in its argument open and never ends. */
@@ -126,6 +132,15 @@ final class FakeTool {
                 new ProcessBuilder(command(Behaviour.HOLD_FILE, arguments)).inheritIO().start();
                 Thread.sleep(Long.MAX_VALUE);
             }
+            case PROGRESS_THEN_QUIT_ON_Q -> {
+                reportProgress();
+                awaitQ();
+            }
+            case PROGRESS -> reportProgress();
+            case PROGRESS_AND_FAIL -> {
+                reportProgress();
+                System.exit(1);
+            }
             case ECHO -> Arrays.stream(arguments).forEach(System.out::println);
             case ECHO_AND_FAIL -> {
                 Arrays.stream(arguments).forEach(System.out::println);
@@ -147,6 +162,13 @@ final class FakeTool {
             Thread.currentThread().interrupt();
         }
         Runtime.getRuntime().halt(1);
+    }
+
+    private static void reportProgress() throws InterruptedException {
+        System.out.println("frame=1\nout_time_us=1000000\nprogress=continue");
+        // Otherwise a listener could get only the second one.
+        Thread.sleep(500);
+        System.out.println("frame=2\nout_time_us=2000000\nprogress=continue");
     }
 
     private static void awaitQ() throws IOException {

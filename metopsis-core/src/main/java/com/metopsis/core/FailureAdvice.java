@@ -2,29 +2,85 @@ package com.metopsis.core;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
-/** What to do about errors that FFmpeg and ffprobe often report. */
+/** Turns errors that FFmpeg and ffprobe often report into a message that says what to do. */
 enum FailureAdvice {
-    MISSING("No such file or directory", "Check the path. A relative path starts at the folder the program runs in."),
-    NOT_MEDIA("Invalid data found", "The file is damaged, incomplete or not a media file."),
+    OUTPUT_EXISTS(
+            "File '(?:file:)?(.*)' already exists",
+            "FFmpeg refused to replace an existing file: %s",
+            "Call overwrite() on the command to replace it, or choose another output."),
+    NO_ENCODER(
+            "Unknown encoder '(.*)'",
+            "This FFmpeg has no encoder called %s.",
+            "Choose another codec, or install an FFmpeg that was built with it. \"ffmpeg -encoders\" lists what it"
+                    + " has."),
+    NO_STREAM(
+            "Stream map '.*' matches no streams",
+            "Check with probe(...) what the input has, or use mapIfPresent(...) for streams that may be missing."),
+    NO_FORMAT(
+            "Unable to choose an output format",
+            "Use a usual file extension for the output, such as .mp4, or call container(...)."),
+    MISSING(
+            "No such file or directory",
+            "Check that the file and its folder exist. A relative path starts at the folder the program runs in."),
+    NOT_MEDIA("Invalid data found", "The input is damaged, incomplete or not a media file."),
     NO_ACCESS("Permission denied", "Check that it is a file, not a folder, and that this program may use it.");
 
-    private static final String UNKNOWN = "The errors and the full command line are in this exception.";
+    /** The last errors tell the most; the rest is in the exception. */
+    private static final int SHOWN_ERRORS = 5;
 
-    private final String sign;
+    private static final String LINE_BREAK = "\n";
+    private static final String INDENT = "  ";
+    private static final String UNKNOWN_FAILURE = "All logged errors and the full command line are in this exception.";
+
+    private final Pattern sign;
+    private final Optional<String> summary;
     private final String advice;
 
     FailureAdvice(String sign, String advice) {
-        this.sign = sign;
+        this(sign, Optional.empty(), advice);
+    }
+
+    FailureAdvice(String sign, String summary, String advice) {
+        this(sign, Optional.of(summary), advice);
+    }
+
+    FailureAdvice(String sign, Optional<String> summary, String advice) {
+        this.sign = Pattern.compile(sign);
+        this.summary = summary;
         this.advice = advice;
     }
 
-    /** The advice for the first of these errors that is known. */
-    static String forErrors(List<String> errors) {
-        return errors.stream()
-                .flatMap(error -> Arrays.stream(values()).filter(known -> error.contains(known.sign)))
+    /**
+     * The message for a failure.
+     *
+     * @param summary what failed, used if the errors don't tell it better
+     */
+    static String message(String summary, List<String> errors) {
+        return Arrays.stream(values())
+                .flatMap(known -> known.explain(summary, errors).stream())
                 .findFirst()
-                .map(known -> known.advice)
-                .orElse(UNKNOWN);
+                .orElseGet(() -> withErrors(summary, errors, UNKNOWN_FAILURE));
+    }
+
+    private Optional<String> explain(String general, List<String> errors) {
+        return errors.stream()
+                .map(sign::matcher)
+                .filter(Matcher::find)
+                .findFirst()
+                .map(match -> summary.map(own -> own.formatted(match.group(1)) + LINE_BREAK + advice)
+                        .orElseGet(() -> withErrors(general, errors, advice)));
+    }
+
+    private static String withErrors(String summary, List<String> errors, String advice) {
+        String shown = errors.stream()
+                .skip(Math.max(0, errors.size() - SHOWN_ERRORS))
+                .map(error -> INDENT + error + LINE_BREAK)
+                .collect(Collectors.joining());
+        return summary + LINE_BREAK + shown + advice;
     }
 }
