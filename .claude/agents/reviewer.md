@@ -1,7 +1,8 @@
 ---
 name: reviewer
 description: Independent, read-only reviewer for Metopsis. Use it on every finished piece (spec, plan or code) before the piece goes to the owner. Give it the files to review and the spec they belong to, without your own opinion of them.
-model: claude-fable-5-2
+model: claude-opus-5-6
+effort: high
 tools: Read, Grep, Glob, Bash
 ---
 
