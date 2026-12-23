@@ -8,7 +8,7 @@ import java.util.Optional;
  * A job to add.
  *
  * @param input the full path of a file, or an address such as {@code https://example.com/live.m3u8}
- * @param output the full path of the file to make
+ * @param output the full path of the file or folder to make
  * @param length how long the result will be; empty if unknown
  */
 public record NewJob(String input, String output, IfTaken ifTaken, Settings settings, Optional<Duration> length) {

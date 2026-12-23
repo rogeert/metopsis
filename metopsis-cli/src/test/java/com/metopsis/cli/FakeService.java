@@ -35,7 +35,7 @@ public final class FakeService implements Connection {
 
     public StartResult startResult = StartResult.WAS_RUNNING;
     public MediaSummary media = new MediaSummary(
-            Optional.of(Duration.ofSeconds(1234)), Optional.of(new MediaSummary.Frame(1920, 1080, false)), 1,
+            Optional.of(Duration.ofSeconds(1234)), Optional.of(new MediaSummary.Frame(1920, 1080, false)), 1, 0,
             Optional.of(700_000_000L));
     public Settings settings =
             new Settings.Codecs(Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC);

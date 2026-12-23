@@ -11,6 +11,16 @@ import java.nio.file.Path;
  */
 record FileIdentity(Path path) {
 
+    /** Whether one of them is the other or lies inside it. */
+    boolean overlaps(FileIdentity other) {
+        return contains(other) || other.contains(this);
+    }
+
+    /** Whether the other one is this, or lies inside this folder. */
+    boolean contains(FileIdentity other) {
+        return other.path.startsWith(path);
+    }
+
     static FileIdentity of(Path file) {
         try {
             if (Files.exists(file)) {

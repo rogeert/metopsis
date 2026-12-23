@@ -7,16 +7,17 @@ import java.util.Optional;
 /**
  * What an old job did, to run it again.
  *
- * @param ending the ending of its file, such as {@code .mkv}; empty if it had none
+ * @param ending the ending of its file, such as {@code .mkv}; empty if it had none, or for a folder
  */
 record Before(Settings settings, Optional<String> ending) {
 
     static Before of(Settings settings, String output) {
-        return new Before(settings, NameScreen.endingOf(Locations.nameOf(output)));
+        return new Before(settings, Locations.endingOf(Locations.nameOf(output)));
     }
 
     /** Whether this goal does the same. */
     boolean isLike(Goal goal) {
-        return goal.settings().equals(settings) && ending.map(goal.ending()::endsWith).orElse(true);
+        return goal.settings().equals(settings)
+                && (goal.makesFolder() || ending.map(goal.ending()::endsWith).orElse(true));
     }
 }

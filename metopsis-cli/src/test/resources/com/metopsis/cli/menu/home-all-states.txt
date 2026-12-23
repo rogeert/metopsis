@@ -5,7 +5,7 @@
 
    NOW
 ▌  6  holiday.mkv           ━━━━━━━━━━━━━━━━━━━━━━━━━━  42 %  2 min left
-   7  concert.mkv           ⠋ finishing the file ...
+   7  concert.mkv           ⠋ finishing ...
 
    NEXT
    8  interview.wav         ○ waiting    next

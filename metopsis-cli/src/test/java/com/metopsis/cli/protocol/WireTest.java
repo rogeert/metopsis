@@ -40,6 +40,8 @@ class WireTest {
                 new Request.Submit(new NewJob("a", "b", IfTaken.NUMBER, CODECS, Optional.empty())),
                 new Request.Submit(new NewJob("a", "b", IfTaken.REPLACE,
                         new Settings.Options(List.of("-vf", "", "scale=1:2")), Optional.of(Duration.ofNanos(1)))),
+                new Request.Submit(new NewJob(
+                        "a", "b", IfTaken.REFUSE, new Settings.Streaming(), Optional.empty())),
                 new Request.Jobs(),
                 new Request.Details("run", 7),
                 new Request.StopJob("run", Long.MAX_VALUE),
@@ -51,7 +53,8 @@ class WireTest {
                 new Answer.ServiceState(true, 1, 2, 3, 4, "9.1"),
                 new Answer.ServiceStopping(3),
                 new Answer.Probed(new MediaSummary(
-                        Optional.empty(), Optional.of(new MediaSummary.Frame(1920, 1080, true)), 2, Optional.of(1L))),
+                        Optional.empty(), Optional.of(new MediaSummary.Frame(1920, 1080, true)), 2, 1,
+                        Optional.of(1L))),
                 new Answer.Name("a-2.mp4"),
                 new Answer.Added(7, "a.mp4", JobState.QUEUED),
                 new Answer.JobList("run", List.of(ROW, ROW), List.of("a.mp4")),

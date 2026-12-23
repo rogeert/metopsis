@@ -5,8 +5,10 @@ import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.Deadline;
 import com.metopsis.cli.protocol.Greeting;
 import com.metopsis.cli.protocol.Home;
+import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.PrivateFolder;
 import com.metopsis.cli.protocol.Request;
+import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.UnsafeFolderException;
 import com.metopsis.cli.protocol.Wire;
 import java.io.IOException;
@@ -102,7 +104,7 @@ public final class ServiceClient implements Connection {
         checkFolder();
         try (SocketChannel channel = SocketChannel.open(StandardProtocolFamily.UNIX)) {
             channel.connect(UnixDomainSocketAddress.of(home.socket()));
-            Duration limit = request instanceof Request.Probe ? PATIENCE_FOR_PROBING : PATIENCE;
+            Duration limit = readsInput(request) ? PATIENCE_FOR_PROBING : PATIENCE;
             Deadline deadline = new Deadline(channel, limit);
             try (deadline) {
                 return talk(channel, request);
@@ -112,6 +114,12 @@ public final class ServiceClient implements Connection {
         } catch (IOException e) {
             throw new ServiceException(Problem.NOT_RUNNING, "The service isn't running.", Optional.empty(), e);
         }
+    }
+
+    /** The service then waits for a disk or a network. */
+    private static boolean readsInput(Request<?> request) {
+        return request instanceof Request.Probe
+                || request instanceof Request.Submit(NewJob job) && job.settings() instanceof Settings.Streaming;
     }
 
     private static <A extends Answer> A talk(SocketChannel channel, Request<A> request)

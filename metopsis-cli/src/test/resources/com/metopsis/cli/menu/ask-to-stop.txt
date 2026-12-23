@@ -19,6 +19,6 @@
 
 
 
- Stop holiday.mkv at 42 %? The file stays, but ends there.
+ Stop holiday.mkv at 42 %? What is done so far stays.
  ──────────────────────────────────────────────────────────────────────────────
   Y  yes   N  no, keep it

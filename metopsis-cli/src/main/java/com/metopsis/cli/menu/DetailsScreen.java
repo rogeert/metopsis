@@ -5,8 +5,10 @@ import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
+import com.metopsis.cli.protocol.Settings;
 import com.metopsis.engine.JobState;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -15,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.stream.Stream;
 
 /** Everything about one job. */
 final class DetailsScreen implements Screen {
@@ -72,10 +75,11 @@ final class DetailsScreen implements Screen {
         }
     }
 
+    /** Of a file, or of all files in a folder. */
     private static OptionalLong sizeOf(String file) {
-        try {
-            return OptionalLong.of(Files.size(Path.of(file)));
-        } catch (IOException e) {
+        try (Stream<Path> files = Files.walk(Path.of(file))) {
+            return OptionalLong.of(files.filter(Files::isRegularFile).mapToLong(DetailsScreen::bytesIn).sum());
+        } catch (IOException | UncheckedIOException e) {
             return OptionalLong.empty();
         }
     }
@@ -83,6 +87,14 @@ final class DetailsScreen implements Screen {
     @Override
     public void onJobs() {
         load();
+    }
+
+    private static long bytesIn(Path file) {
+        try {
+            return Files.size(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Override
@@ -108,9 +120,13 @@ final class DetailsScreen implements Screen {
         body.add(Line.empty());
         switch (job.state()) {
             case RUNNING -> addProgress(body, job);
-            case FAILED -> addErrors(body, "It failed at " + when(job) + ". FFmpeg says:", known.errors());
+            case FAILED -> addErrors(
+                    body, "It failed at " + when(job) + (known.errors().isEmpty() ? ":" : ". FFmpeg says:"),
+                    known.errors());
             case COMPLETED -> addCompleted(body, job, known.errors());
-            default -> body.add(Line.of(Ink.PLAIN, "   ").addAll(jobLines.state(job)).add(Ink.DIM, ended(job)));
+            default -> body.add(Line.of(Ink.PLAIN, "   ")
+                    .addAll(jobLines.state(job))
+                    .add(Ink.DIM, ended(job, known.settings() instanceof Settings.Streaming ? "folder" : "file")));
         }
         body.add(Line.empty());
         body.add(fact("From", Texts.shorten(known.input(), room)));
@@ -122,11 +138,12 @@ final class DetailsScreen implements Screen {
         return job.finishedAt().map(jobLines::when).orElse("");
     }
 
-    private String ended(JobRow job) {
+    /** @param result what the job makes: a file or a folder */
+    private String ended(JobRow job, String result) {
         return switch (job.state()) {
             case QUEUED -> "It starts when a running job has ended.";
-            case STOPPED -> when(job) + ", after " + jobLines.took(job) + ". The file ends early, but plays.";
-            case ABORTED -> when(job) + ". FFmpeg did not finish the file; it may not play.";
+            case STOPPED -> when(job) + ", after " + jobLines.took(job) + ". The " + result + " ends early, but plays.";
+            case ABORTED -> when(job) + ". FFmpeg did not finish the " + result + "; it may not play.";
             case CANCELLED -> "before it started. Nothing was written.";
             default -> "";
         };

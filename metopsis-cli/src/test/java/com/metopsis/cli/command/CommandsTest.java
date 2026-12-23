@@ -10,6 +10,7 @@ import com.metopsis.cli.client.StartResult;
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
@@ -99,8 +100,22 @@ class CommandsTest {
         assertThat(added().length()).as("-t changes it").isEmpty();
     }
 
+    @Test
+    void makesAFolderForStreaming() {
+        service.media = new MediaSummary(
+                service.media.length(), service.media.picture(), 1, 2, service.media.sizeBytes());
+
+        assertThat(run("start", "a.mkv", "a-stream", "--hls", "--replace")).isZero();
+
+        assertThat(added().settings()).isEqualTo(new Settings.Streaming());
+        assertThat(added().ifTaken()).isEqualTo(IfTaken.REPLACE);
+        assertThat(added().length()).isEqualTo(service.media.length());
+        assertThat(out.toString()).contains("Subtitle tracks left out", "format: 2");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
+        "start a.mkv b --hls --video h264", "start a.mkv b --hls -- -an", "start a.mkv b --hls --audio none",
         "start a.mkv", "start a.mkv b.mp4 c.mp4", "start a.mkv b.mp4 --video vp9",
         "start a b --video none --audio none",
         "start a.mkv b.mp4 --video copy -- -an", "start a.mkv b.mp4 c.mp4 -- -c copy", "start -- a.mkv b.mp4",

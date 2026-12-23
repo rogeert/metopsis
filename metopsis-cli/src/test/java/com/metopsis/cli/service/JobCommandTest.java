@@ -8,6 +8,7 @@ import com.metopsis.cli.protocol.PictureSize;
 import com.metopsis.cli.protocol.Quality;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
+import com.metopsis.core.FFmpegCommand;
 import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -69,14 +70,14 @@ class JobCommandTest {
 
     @Test
     void leavesAddressesAsTheyAre() {
-        Settings none = new Settings.Options(List.of());
+        Settings.Options none = new Settings.Options(List.of());
         assertThat(JobCommand.of("https://example.com/a.m3u8", OUTPUT, none, false).arguments())
                 .contains("https://example.com/a.m3u8");
     }
 
     @Test
     void onlyReplacesIfAsked() {
-        Settings none = new Settings.Options(List.of());
+        Settings.Options none = new Settings.Options(List.of());
         assertThat(JobCommand.of("old.mkv", OUTPUT, none, false).arguments()).contains("-n").doesNotContain("-y");
         assertThat(JobCommand.of("old.mkv", OUTPUT, none, true).arguments()).contains("-y").doesNotContain("-n");
     }
@@ -86,12 +87,20 @@ class JobCommandTest {
         assertThatIllegalArgumentException().isThrownBy(() -> arguments(new Settings.Options(List.of("-y"))));
     }
 
-    private static Settings codecs(Picture picture, Quality quality, PictureSize size, Sound sound) {
+    private static List<String> arguments(Settings.Options options) {
+        return withoutFixed(JobCommand.of("old.mkv", OUTPUT, options, false));
+    }
+
+    private static Settings.Codecs codecs(Picture picture, Quality quality, PictureSize size, Sound sound) {
         return new Settings.Codecs(picture, quality, size, sound);
     }
 
-    private static List<String> arguments(Settings settings) {
-        List<String> all = JobCommand.of("old.mkv", OUTPUT, settings, false).arguments();
+    private static List<String> arguments(Settings.Codecs codecs) {
+        return withoutFixed(JobCommand.of("old.mkv", OUTPUT, codecs, false));
+    }
+
+    private static List<String> withoutFixed(FFmpegCommand command) {
+        List<String> all = command.arguments();
         return all.subList(FIXED, all.size());
     }
 }

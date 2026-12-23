@@ -2,7 +2,7 @@
 
 An FFmpeg library that is easy to add to any Java project, plus a command-line service to run and watch jobs.
 
-> **Status:** `metopsis-core` can find FFmpeg, read media files, and run FFmpeg with progress and a clean stop. `metopsis-engine` runs many commands as jobs. `metopsis-cli` is a menu and commands for scripts, with a service that works in the background.
+> **Status:** `metopsis-core` can find FFmpeg, read media files, and run FFmpeg with progress and a clean stop, and make HLS packages for streaming. `metopsis-engine` runs many commands as jobs. `metopsis-cli` is a menu and commands for scripts, with a service that works in the background.
 
 ## Modules
 
@@ -30,6 +30,19 @@ ffmpeg.run(FFmpegCommand.of(
 
 Metopsis only ends processes that it can prove it started. If you point it at a wrapper script with another name than the program behind it, stopping by force ends the script but not that program.
 
+### Streaming
+
+Websites and phones play films as HLS: a folder with the film in several sizes, cut into short pieces.
+
+```java
+Path film = Path.of("movie.mkv");
+HlsPackage hls = HlsPackage.of(film, ffmpeg.probe(film), Path.of("movie-stream"));
+ffmpeg.run(hls);
+// Give players movie-stream/master.m3u8
+```
+
+All audio tracks and text subtitles come along. Sizes, segment length, format and speed can be chosen. The engine takes a package like any command.
+
 ### Many jobs
 
 `metopsis-engine` runs a few commands at once and lets the others wait for their turn:
@@ -55,7 +68,7 @@ The folder `metopsis-cli/target/metopsis` is the whole program. Copy it anywhere
 
 Pick a file, pick a goal, and the job runs. The jobs go on when the menu is closed, because a service in the background does the work; it starts by itself. It can only be used by you, and keeps its files in `.metopsis` in your home folder, or in the folder that `METOPSIS_HOME` names.
 
-For scripts there are commands: `metopsis start in.mkv out.mp4 --wait`, `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis service stop`. `metopsis --help` tells more.
+For scripts there are commands: `metopsis start in.mkv out.mp4 --wait`, `metopsis start in.mkv folder --hls`, `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis service stop`. `metopsis --help` tells more.
 
 ## Requirements
 

@@ -6,6 +6,7 @@ import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.client.StartResult;
 import com.metopsis.cli.protocol.Greeting;
+import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.engine.JobState;
 import java.io.IOException;
@@ -82,6 +83,16 @@ class ScreensTest {
         driver.start();
         driver.menu.show(new GoalScreen(driver.menu, List.of(film()), Optional.empty()));
         assertScreen("goals", driver.pass());
+    }
+
+    @Test
+    void streaming() throws IOException {
+        MediaSummary media = driver.service.media;
+        driver.service.media = new MediaSummary(
+                media.length(), Optional.of(new MediaSummary.Frame(3840, 2160, true)), 2, 1, media.sizeBytes());
+        driver.start();
+        driver.menu.show(new GoalScreen(driver.menu, List.of(film()), Optional.empty()));
+        assertScreen("streaming", driver.press(DOWN, DOWN, DOWN, DOWN));
     }
 
     @Test

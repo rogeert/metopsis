@@ -1,5 +1,6 @@
 package com.metopsis.cli.service;
 
+import com.metopsis.cli.protocol.Locations;
 import java.nio.file.Path;
 import java.util.function.Predicate;
 
@@ -16,9 +17,8 @@ final class NumberedNames {
             return wanted;
         }
         String name = wanted.getFileName().toString();
-        int dot = name.lastIndexOf('.');
-        String stem = dot > 0 ? name.substring(0, dot) : name;
-        String ending = dot > 0 ? name.substring(dot) : "";
+        String ending = Locations.endingOf(name).orElse("");
+        String stem = name.substring(0, name.length() - ending.length());
         int number = FIRST_NUMBER;
         while (true) {
             Path candidate = wanted.resolveSibling(stem + SEPARATOR + number + ending);

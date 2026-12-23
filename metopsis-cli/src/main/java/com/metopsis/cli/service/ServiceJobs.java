@@ -6,7 +6,9 @@ import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Refusal;
-import com.metopsis.core.FFmpegCommand;
+import com.metopsis.cli.protocol.Settings;
+import com.metopsis.core.FFmpegTask;
+import com.metopsis.core.MediaInfo;
 import com.metopsis.core.Progress;
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
@@ -41,12 +43,14 @@ final class ServiceJobs {
     private static final Logger LOG = LoggerFactory.getLogger(ServiceJobs.class);
 
     private final JobEngine engine;
+    private final InputProbe inputs;
     private final Map<Long, Entry> entries = new LinkedHashMap<>();
     private long lastNumber;
     private boolean closing;
 
-    ServiceJobs(JobEngine engine) {
+    ServiceJobs(JobEngine engine, InputProbe inputs) {
         this.engine = engine;
+        this.inputs = inputs;
         engine.addListener(this::logEnd);
     }
 
@@ -87,7 +91,7 @@ final class ServiceJobs {
         }
     }
 
-    Answer.Added add(NewJob wish) throws RefusedException {
+    Answer.Added add(NewJob wish) throws RefusedException, InterruptedException {
         // Everything that asks the disk comes before the lock: a network folder can take half a minute.
         Path wanted = fullPath(wish.output());
         if (wanted.getParent() == null || !Files.isDirectory(wanted.getParent())) {
@@ -98,11 +102,12 @@ final class ServiceJobs {
         if (!mayNumber) {
             checkOutput(wish, wanted, input);
         }
+        TaskMaker maker = makerFor(wish);
         while (true) {
             Path output = mayNumber ? firstFree(wanted, input) : wanted;
             FileIdentity outputFile = FileIdentity.of(output);
-            FFmpegCommand command = commandFor(wish, output);
-            Optional<Answer.Added> added = addIfStillFree(wish, command, output, input, outputFile);
+            FFmpegTask task = taskFor(maker, output);
+            Optional<Answer.Added> added = addIfStillFree(wish, task, output, input, outputFile);
             if (added.isPresent()) {
                 return added.get();
             }
@@ -115,18 +120,24 @@ final class ServiceJobs {
 
     /** Empty if a job uses the output by now. */
     private synchronized Optional<Answer.Added> addIfStillFree(
-            NewJob wish, FFmpegCommand command, Path output, Optional<FileIdentity> input, FileIdentity outputFile)
+            NewJob wish, FFmpegTask task, Path output, Optional<FileIdentity> input, FileIdentity outputFile)
             throws RefusedException {
         if (closing) {
             throw new RefusedException(Refusal.STOPPING, "");
         }
-        if (unfinished().stream().anyMatch(entry -> input.filter(entry.outputFile()::equals).isPresent())) {
+        if (input.isPresent()
+                && unfinished().stream().map(Entry::outputFile).anyMatch(input.get()::overlaps)) {
             throw new RefusedException(Refusal.INPUT_UNFINISHED, wish.input());
         }
-        if (filesInUse().contains(outputFile)) {
+        Set<FileIdentity> inUse = filesInUse();
+        if (inUse.stream().anyMatch(outputFile::contains)) {
             return Optional.empty();
         }
-        Job job = engine.submit(Locations.nameOf(wish.input()), command);
+        // Another name wouldn't help.
+        if (inUse.stream().anyMatch(used -> used.contains(outputFile))) {
+            throw new RefusedException(Refusal.OUTPUT_IN_USE, output.toString());
+        }
+        Job job = engine.submit(Locations.nameOf(wish.input()), task);
         lastNumber++;
         entries.put(lastNumber, new Entry(wish, output, input, outputFile, job));
         JobState state = job.snapshot().state();
@@ -146,12 +157,19 @@ final class ServiceJobs {
                 || replaces && input.isPresent() && SameFiles.isAnyOf(input.stream().toList(), output)) {
             throw new RefusedException(Refusal.OUTPUT_IS_INPUT, output.toString());
         }
+        if (input.filter(FileIdentity.of(output)::overlaps).isPresent()) {
+            throw new RefusedException(Refusal.INPUT_INSIDE_OUTPUT, output.toString());
+        }
         Set<FileIdentity> inUse = filesInUse();
-        if (inUse.contains(FileIdentity.of(output)) || replaces && SameFiles.isAnyOf(inUse, output)) {
+        if (inUse.stream().anyMatch(FileIdentity.of(output)::overlaps)
+                || replaces && SameFiles.isAnyOf(inUse, output)) {
             throw new RefusedException(Refusal.OUTPUT_IN_USE, output.toString());
         }
         if (wish.ifTaken() == IfTaken.REFUSE && exists(output)) {
             throw new RefusedException(Refusal.OUTPUT_EXISTS, output.toString());
+        }
+        if (replaces && wish.settings() instanceof Settings.Streaming && !Files.isDirectory(output)) {
+            throw new RefusedException(Refusal.NOT_A_FOLDER, output.toString());
         }
     }
 
@@ -166,9 +184,28 @@ final class ServiceJobs {
         return Optional.empty();
     }
 
-    private static FFmpegCommand commandFor(NewJob wish, Path output) throws RefusedException {
+    /** Makes the task once the name of the output is known. */
+    private interface TaskMaker {
+
+        FFmpegTask make(Path output);
+    }
+
+    private TaskMaker makerFor(NewJob wish) throws RefusedException, InterruptedException {
+        String input = wish.input();
+        boolean replace = wish.ifTaken() == IfTaken.REPLACE;
+        return switch (wish.settings()) {
+            case Settings.Codecs codecs -> output -> JobCommand.of(input, output, codecs, replace);
+            case Settings.Options options -> output -> JobCommand.of(input, output, options, replace);
+            case Settings.Streaming() -> {
+                MediaInfo media = inputs.read(input);
+                yield output -> JobCommand.streaming(input, media, output, replace);
+            }
+        };
+    }
+
+    private static FFmpegTask taskFor(TaskMaker maker, Path output) throws RefusedException {
         try {
-            return JobCommand.of(wish.input(), output, wish.settings(), wish.ifTaken() == IfTaken.REPLACE);
+            return maker.make(output);
         } catch (IllegalArgumentException e) {
             throw new RefusedException(Refusal.INVALID, e.getMessage());
         }
@@ -177,7 +214,8 @@ final class ServiceJobs {
     private Path firstFree(Path wanted, Optional<FileIdentity> input) {
         Set<FileIdentity> taken = new HashSet<>(filesInUse());
         input.ifPresent(taken::add);
-        return NumberedNames.firstFree(wanted, path -> exists(path) || taken.contains(FileIdentity.of(path)));
+        return NumberedNames.firstFree(
+                wanted, path -> exists(path) || taken.stream().anyMatch(FileIdentity.of(path)::contains));
     }
 
     /** All that unfinished jobs read or write. */

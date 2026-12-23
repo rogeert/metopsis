@@ -45,6 +45,8 @@ class ServiceJobsTest {
     private static final Settings COPY =
             new Settings.Codecs(Picture.COPY, Quality.NORMAL, PictureSize.ORIGINAL, Sound.COPY);
 
+    private static final Settings STREAMING = new Settings.Streaming();
+
     @TempDir
     private Path folder;
 
@@ -57,7 +59,7 @@ class ServiceJobsTest {
     void start() throws InterruptedException {
         ffmpeg = InstalledFFmpeg.orSkip();
         engine = JobEngine.create(ffmpeg, new EngineSettings(1, 2));
-        jobs = new ServiceJobs(engine);
+        jobs = new ServiceJobs(engine, new InputProbe(ffmpeg));
         film = TestMedia.film(ffmpeg, folder.resolve("film.mkv"), "320x180", 10);
     }
 
@@ -204,6 +206,81 @@ class ServiceJobsTest {
         assertThat(phoneSizeOf("1920x1080")).isEqualTo("1280x720");
         assertThat(phoneSizeOf("1080x1920")).isEqualTo("720x1280");
         assertThat(phoneSizeOf("321x181")).isEqualTo("320x180");
+    }
+
+    @Test
+    void makesAFolderForStreaming() throws Exception {
+        Answer.Added added = jobs.add(job(film, "film-stream", IfTaken.NUMBER, STREAMING));
+
+        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobState.COMPLETED);
+        assertThat(ffmpeg.probe(folder.resolve("film-stream").resolve("master.m3u8")).audioStreams()).isNotEmpty();
+        assertThat(jobs.add(job(film, "film-stream", IfTaken.NUMBER, STREAMING)).output()).endsWith("film-stream-2");
+    }
+
+    @Test
+    void replacesOnlyFoldersForStreaming() throws Exception {
+        Path stream = folder.resolve("film-stream");
+        awaitEnd(jobs.add(job(film, "film-stream", IfTaken.REFUSE, STREAMING)).number());
+
+        assertRefused(Refusal.OUTPUT_EXISTS, () -> jobs.add(job(film, "film-stream", IfTaken.REFUSE, STREAMING)));
+        long again = jobs.add(job(film, "film-stream", IfTaken.REPLACE, STREAMING)).number();
+        assertThat(awaitEnd(again).state()).isEqualTo(JobState.COMPLETED);
+
+        Path mine = Files.writeString(stream.resolve("notes.txt"), "mine");
+        long refused = jobs.add(job(film, "film-stream", IfTaken.REPLACE, STREAMING)).number();
+        assertThat(awaitEnd(refused).reason()).contains("Its folder has other files in it and was left alone");
+        assertThat(mine).hasContent("mine");
+        assertThat(stream.resolve("master.m3u8")).exists();
+    }
+
+    /** Replacing a folder deletes what is in it. */
+    @Test
+    void neverReplacesAFolderThatIsBeingRead() throws Exception {
+        awaitEnd(jobs.add(job(film, "source", IfTaken.REFUSE, STREAMING)).number());
+        Path inside = folder.resolve("source/video-360p/index.m3u8");
+        Path file = Files.writeString(folder.resolve("file"), "mine");
+
+        assertRefused(
+                Refusal.INPUT_INSIDE_OUTPUT, () -> jobs.add(job(inside, "source", IfTaken.REPLACE, STREAMING)));
+        assertRefused(Refusal.NOT_A_FOLDER, () -> jobs.add(job(film, "file", IfTaken.REPLACE, STREAMING)));
+
+        long reading = jobs.add(job(inside, "copy.mkv", IfTaken.NUMBER, SLOW)).number();
+        assertRefused(Refusal.OUTPUT_IN_USE, () -> jobs.add(job(film, "source", IfTaken.REPLACE, STREAMING)));
+        jobs.stop(reading);
+        awaitEnd(reading);
+
+        jobs.add(job(film, "running.mkv", IfTaken.NUMBER, SLOW));
+        jobs.add(job(film, "source", IfTaken.REPLACE, STREAMING));
+        assertRefused(Refusal.INPUT_UNFINISHED, () -> jobs.add(job(inside, "copy.mkv", IfTaken.NUMBER, COPY)));
+        assertRefused(
+                Refusal.OUTPUT_IN_USE, () -> jobs.add(job(film, "source/new.mkv", IfTaken.REFUSE, COPY)));
+        assertRefused(
+                Refusal.OUTPUT_IN_USE, () -> jobs.add(job(film, "source/new.mkv", IfTaken.NUMBER, COPY)));
+        assertThat(inside).exists();
+        assertThat(file).hasContent("mine");
+    }
+
+    @Test
+    void refusesStreamingWithoutAPicture() throws Exception {
+        Path sound = folder.resolve("sound.flac");
+        ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", "sine=d=1", sound.toString()));
+
+        assertRefused(Refusal.INVALID, () -> jobs.add(job(sound, "stream", IfTaken.NUMBER, STREAMING)));
+        assertRefused(
+                Refusal.UNREADABLE_INPUT,
+                () -> jobs.add(job(folder.resolve("none.mkv"), "stream", IfTaken.NUMBER, STREAMING)));
+    }
+
+    /** "Trip 2.5" has no ending. */
+    @Test
+    void numbersStandBeforeTheEndingOnly() throws Exception {
+        Files.createDirectory(folder.resolve("Trip 2.5-stream"));
+        Files.createDirectory(folder.resolve("Dr. Who"));
+
+        assertThat(jobs.freeName(film.toString(), folder.resolve("Trip 2.5-stream").toString()).output())
+                .endsWith("Trip 2.5-stream-2");
+        assertThat(jobs.freeName(film.toString(), folder.resolve("Dr. Who").toString()).output())
+                .endsWith("Dr. Who-2");
     }
 
     private String phoneSizeOf(String size) throws Exception {

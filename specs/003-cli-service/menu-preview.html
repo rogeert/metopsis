@@ -131,7 +131,7 @@ function row(j) {
   const name = [" " + String(j.id).padStart(3) + "  ", "dim"], title = [fit(j.name, 20) + "  ", "white"];
   switch (j.state) {
     case "running": return [name, title, ...bar(j.pct, 26), [String(Math.floor(j.pct)).padStart(4) + " %", "b white"], ["  " + left(j), "dim"]];
-    case "stopping": return [name, title, [SPIN[frame % SPIN.length] + " finishing the file ...", "yellow"]];
+    case "stopping": return [name, title, [SPIN[frame % SPIN.length] + " finishing ...", "yellow"]];
     case "waiting": return [name, title, ["○ waiting", "yellow"], [waiting()[0] === j ? "    next" : "", "dim"]];
     case "completed": return [name, title, ["✓ done", "green"], ["       " + j.when + ", took " + j.took, "dim"]];
     case "failed": return [name, title, ["× failed", "red"], ["     " + fit(j.why, 30), "dim"]];
@@ -140,7 +140,7 @@ function row(j) {
   }
 }
 function question(j) {
-  return [[j.state === "waiting" ? " Take " + j.name + " off the list? It hasn't started, so nothing is lost." : " Stop " + j.name + " at " + Math.floor(j.pct) + " %? The file stays, but ends there.", "yellow"]];
+  return [[j.state === "waiting" ? " Take " + j.name + " off the list? It hasn't started, so nothing is lost." : " Stop " + j.name + " at " + Math.floor(j.pct) + " %? What is done so far stays.", "yellow"]];
 }
 function home() {
   const items = homeItems(), out = header(counts()); at = Math.min(at, items.length - 1);

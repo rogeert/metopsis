@@ -8,7 +8,9 @@ import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
 import com.metopsis.core.AudioCodec;
 import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.HlsPackage;
 import com.metopsis.core.Input;
+import com.metopsis.core.MediaInfo;
 import com.metopsis.core.Output;
 import com.metopsis.core.PixelFormat;
 import com.metopsis.core.VideoCodec;
@@ -41,16 +43,26 @@ final class JobCommand {
 
     private JobCommand() {}
 
+    static FFmpegCommand of(String input, Path output, Settings.Codecs codecs, boolean replace) {
+        return orReplace(FFmpegCommand.of(inputOf(input), outputOf(output, codecs)), replace);
+    }
+
+    /** @throws IllegalArgumentException if FFmpeg options can't be used; the message says which */
+    static FFmpegCommand of(String input, Path output, Settings.Options options, boolean replace) {
+        return orReplace(rawCommand(input, output, options.arguments()), replace);
+    }
+
     /**
-     * The command.
+     * A folder for streaming.
      *
-     * @throws IllegalArgumentException if FFmpeg options can't be used; the message says which
+     * @throws IllegalArgumentException if the input has no picture or the folder can't be used; the message says why
      */
-    static FFmpegCommand of(String input, Path output, Settings settings, boolean replace) {
-        FFmpegCommand command = switch (settings) {
-            case Settings.Codecs codecs -> FFmpegCommand.of(inputOf(input), outputOf(output, codecs));
-            case Settings.Options options -> rawCommand(input, output, options.arguments());
-        };
+    static HlsPackage streaming(String input, MediaInfo media, Path folder, boolean replace) {
+        HlsPackage hls = HlsPackage.of(inputOf(input), media, folder).withoutUnsupportedSubtitles();
+        return replace ? hls.overwrite() : hls;
+    }
+
+    private static FFmpegCommand orReplace(FFmpegCommand command, boolean replace) {
         return replace ? command.overwrite() : command;
     }
 

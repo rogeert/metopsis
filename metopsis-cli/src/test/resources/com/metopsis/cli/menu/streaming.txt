@@ -1,0 +1,24 @@
+ ◆ Metopsis                                                         Step 2 of 2
+ ──────────────────────────────────────────────────────────────────────────────
+
+   What do you want?
+
+   holiday.mkv   20:34, 3840x2160, 2 audio tracks, 700 MB
+
+   Play everywhere           TVs, browsers and phones
+   Make it smaller           usually smaller, slow; needs a newer player
+   For a phone               at most 720 lines, small file
+   Only the sound            drops the picture
+▌  For streaming (HLS)       a folder for a website, in several sizes
+   Change the format only    very fast, no loss of quality
+   Choose myself ...         picture, quality, sound and name
+
+   Makes  /films/holiday-stream
+          Players open the file master.m3u8 in it.
+   1 subtitle track is left out: streaming can't have that format.
+   This is an HDR film. Its colours can look pale afterwards.
+
+
+
+ ──────────────────────────────────────────────────────────────────────────────
+  ↑↓  move   Enter  start   C  name   X  FFmpeg options   Esc  back

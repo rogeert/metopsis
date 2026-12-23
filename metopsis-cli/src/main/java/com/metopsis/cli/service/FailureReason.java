@@ -1,7 +1,9 @@
 package com.metopsis.cli.service;
 
+import com.metopsis.engine.JobFailure;
 import com.metopsis.engine.JobSnapshot;
 import java.util.List;
+import java.util.stream.Stream;
 
 /** Says in one line, for people who don't know FFmpeg, why a job failed. */
 enum FailureReason {
@@ -13,9 +15,19 @@ enum FailureReason {
     NO_ENCODER("Unknown encoder", "This FFmpeg lacks a codec for it"),
     NO_STREAM("does not contain any stream", "The input has nothing for this file"),
     WRONG_ENDING("Unable to choose an output format", "The ending of the new file isn't known"),
-    NOT_FOR_FORMAT("incorrect codec parameters", "This kind of file can't hold that content");
+    NOT_FOR_FORMAT("incorrect codec parameters", "This kind of file can't hold that content"),
+    OTHER_FILES("isn't part of an HLS package", "Its folder has other files in it and was left alone"),
+    NOT_EMPTY("isn't empty", "A folder with this name exists"),
+    BUSY("Another run is writing", "Another program is writing to this folder"),
+    STILL_WRITING("its FFmpeg is still writing", "An earlier job for this folder hasn't ended yet"),
+    NO_PICTURE("gave no picture", "The film gave no picture"),
+    NO_PLAYLISTS("playlists couldn't be written", "Its last files couldn't be written. The disk may be full"),
+    FILE_IN_THE_WAY("is a file, but the package needs", "A file with this name is in the way"),
+    NO_FOLDER_AROUND("the one around it is missing", "The folder around it is gone"),
+    FOLDER_REFUSED("can't be used: ", "The folder can't be used. Something in it may be open");
 
     private static final String UNKNOWN = "FFmpeg gave no reason";
+    private static final String NOT_BY_FFMPEG = "It failed for a reason that only the log of the service has";
 
     private final String sign;
     private final String text;
@@ -27,11 +39,19 @@ enum FailureReason {
 
     static String of(JobSnapshot job) {
         List<String> errors = job.errors();
+        // Without an exit code, FFmpeg didn't end the job, so only the message says why.
+        List<String> signs = Stream.concat(
+                        errors.stream(),
+                        job.failure().filter(failure -> failure.exitCode().isEmpty()).map(JobFailure::message).stream())
+                .toList();
         for (FailureReason reason : values()) {
-            if (errors.stream().anyMatch(error -> error.contains(reason.sign))) {
+            if (signs.stream().anyMatch(error -> error.contains(reason.sign))) {
                 return reason.text;
             }
         }
-        return errors.isEmpty() ? UNKNOWN : errors.getLast();
+        if (!errors.isEmpty()) {
+            return errors.getLast();
+        }
+        return job.failure().filter(failure -> failure.exitCode().isEmpty()).isPresent() ? NOT_BY_FFMPEG : UNKNOWN;
     }
 }

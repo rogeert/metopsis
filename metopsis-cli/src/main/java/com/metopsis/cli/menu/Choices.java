@@ -85,6 +85,7 @@ final class Choices {
     /** The settings of a job in a few words, such as {@code H.264, normal quality; AAC}. */
     static String describe(Settings settings) {
         return switch (settings) {
+            case Settings.Streaming() -> "Streaming (HLS), a folder in several sizes";
             case Settings.Options options -> "FFmpeg options: " + OptionLine.join(options.arguments());
             case Settings.Codecs codecs -> firstWord(describe(codecs.picture()))
                     + (needsQuality(codecs.picture())

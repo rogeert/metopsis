@@ -5,14 +5,9 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Another name for the new file. The goal stays. */
 final class NameScreen implements Screen {
-
-    /** Letters and digits behind a dot, but not only digits: "Dr. Who" and "Trip 2.5" have no ending. */
-    private static final Pattern ENDING = Pattern.compile("\\.(?=\\p{Alnum}*\\p{Alpha})\\p{Alnum}{2,5}$");
 
     private final Menu menu;
     private final Picked input;
@@ -41,7 +36,7 @@ final class NameScreen implements Screen {
                 Line.empty(),
                 Line.of(Ink.DIM, "   In  " + Texts.shorten(input.outputFolder().toString(), menu.width() - 8)));
         return new Page(
-                Line.of(Ink.DIM, "The name of the new file"), body, Line.empty(),
+                Line.of(Ink.DIM, "The name of the new " + (goal.makesFolder() ? "folder" : "file")), body, Line.empty(),
                 List.of(new Hint("Enter", "start"), Hint.BACK));
     }
 
@@ -57,23 +52,18 @@ final class NameScreen implements Screen {
         }
     }
 
-    static Optional<String> endingOf(String name) {
-        Matcher ending = ENDING.matcher(name);
-        return ending.find() ? Optional.of(ending.group()) : Optional.empty();
-    }
-
-    /** The file with a typed name, which gets this ending if it has none. Says so if the name can't be used. */
+    /** The output with a typed name, which gets the ending of files if it has none. Says so if it can't be used. */
     static Optional<Path> output(Menu menu, Picked input, String typed, String ending) {
         String name = typed.strip();
         try {
             if (!name.isEmpty()) {
-                String complete = endingOf(name).isPresent() ? name : name + ending.substring(ending.lastIndexOf('.'));
-                return Optional.of(input.outputFolder().resolve(complete).normalize());
+                String missing = Locations.endingOf(name).isPresent() ? "" : Locations.endingOf(ending).orElse("");
+                return Optional.of(input.outputFolder().resolve(name + missing).normalize());
             }
         } catch (InvalidPathException e) {
             // Said below.
         }
-        menu.sayProblem("A file can't have this name.");
+        menu.sayProblem("This name can't be used.");
         return Optional.empty();
     }
 }

@@ -20,6 +20,8 @@ final class Explanations {
             case UNKNOWN_JOB -> "There is no job " + detail + " in the list.";
             case UNREADABLE_INPUT -> "FFmpeg can't read it" + (detail.isBlank() ? "." : ": " + detail);
             case OUTPUT_IS_INPUT -> name + " is the input itself. Choose another name.";
+            case INPUT_INSIDE_OUTPUT -> "The input is inside " + name + ". Choose another folder.";
+            case NOT_A_FOLDER -> name + " is a file, but streaming needs a folder. Choose another name.";
             case OUTPUT_IN_USE -> "A job is still using " + name + ". Choose another name.";
             case INPUT_UNFINISHED -> "A job is still writing " + name + ". Wait until it is done.";
             case OUTPUT_EXISTS -> name + " exists already.";

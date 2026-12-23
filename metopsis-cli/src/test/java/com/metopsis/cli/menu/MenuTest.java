@@ -181,7 +181,7 @@ class MenuTest {
 
     @Test
     void refusesAFileWithoutPictureAndSound() {
-        service.media = new MediaSummary(Optional.empty(), Optional.empty(), 0, Optional.empty());
+        service.media = new MediaSummary(Optional.empty(), Optional.empty(), 0, 0, Optional.empty());
 
         assertThat(openFilms().type("hol").press(ENTER).screen())
                 .contains("Which file?", "holiday.mkv: It has neither a picture nor sound.");
@@ -189,11 +189,61 @@ class MenuTest {
 
     @Test
     void offersOnlyWhatFitsTheFile() {
-        service.media = new MediaSummary(Optional.empty(), Optional.empty(), 1, Optional.empty());
+        service.media = new MediaSummary(Optional.empty(), Optional.empty(), 1, 0, Optional.empty());
 
         openFilms().press(ENTER);
 
         assertThat(driver.screen()).doesNotContain("For a phone", "Make it smaller").contains("sound");
+    }
+
+    @Test
+    void makesAFolderForStreaming() {
+        openFilms().type("hol").press(ENTER, DOWN, DOWN, DOWN, DOWN);
+        assertThat(driver.screen()).contains("holiday-stream", "master.m3u8").doesNotContain("left out");
+
+        driver.type("c").press(ENTER);
+
+        assertThat(added()).singleElement().satisfies(job -> {
+            assertThat(job.output()).isEqualTo(output("holiday-stream"));
+            assertThat(job.settings()).isEqualTo(new Settings.Streaming());
+        });
+    }
+
+    @Test
+    void takesAnotherNameForAFolderAndReplacesItOnlyAfterYes() {
+        openFilms().type("hol").press(ENTER, DOWN, DOWN, DOWN, DOWN).type("c").type(" 2");
+        service.refusal = Optional.of(Refusal.OUTPUT_EXISTS);
+        driver.press(ENTER);
+        assertThat(driver.screen()).contains("exists already. Replace it?");
+        driver.type("y");
+
+        assertThat(added()).extracting(NewJob::ifTaken).containsExactly(IfTaken.REFUSE, IfTaken.REPLACE);
+        assertThat(added()).extracting(NewJob::output).containsOnly(output("holiday-stream 2"));
+    }
+
+    @Test
+    void addsUpTheFilesOfAFolder() throws IOException {
+        Path stream = Files.createDirectories(folder.resolve("stream").resolve("video-360p")).getParent();
+        Files.write(stream.resolve("master.m3u8"), new byte[1_000_000]);
+        Files.write(stream.resolve("video-360p").resolve("00000.m4s"), new byte[4_000_000]);
+        service.settings = new Settings.Streaming();
+        service.output = stream.toString();
+        driver.addJob(JobState.COMPLETED, "holiday.mkv", 1);
+        driver.start().press(DOWN, ENTER);
+        assertThat(driver.pass().screen()).contains("5.0 MB");
+    }
+
+    @Test
+    void runsAJobForStreamingAgain() {
+        service.settings = new Settings.Streaming();
+        service.output = "/films/on.the.web";
+        driver.addJob(JobState.STOPPED, "holiday.mkv", 0.5);
+        driver.start().press(DOWN, ENTER);
+        assertThat(driver.screen()).contains("The folder ends early, but plays.", "Streaming (HLS)");
+
+        driver.type("r").press(ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(service.settings);
     }
 
     @Test
@@ -434,7 +484,7 @@ class MenuTest {
                 service.media = new MediaSummary(
                         service.media.length(),
                         Optional.of(new MediaSummary.Frame(1920, 1080, true)).filter(_ -> random.nextBoolean()),
-                        random.nextInt(3), Optional.empty());
+                        random.nextInt(3), random.nextInt(2), Optional.empty());
             }
             driver.press(keys.get(random.nextInt(keys.size())));
             if (random.nextInt(5) == 0) {

@@ -3,7 +3,7 @@ package com.metopsis.cli.protocol;
 import java.util.List;
 import java.util.Objects;
 
-/** How a job makes its file. */
+/** How a job makes its file or folder. */
 public sealed interface Settings {
 
     /** Choices that Metopsis turns into FFmpeg options. */
@@ -29,4 +29,7 @@ public sealed interface Settings {
             arguments = List.copyOf(arguments);
         }
     }
+
+    /** A folder for streaming (HLS), with the film in several sizes. Subtitles that it can't have are left out. */
+    record Streaming() implements Settings {}
 }

@@ -38,6 +38,7 @@ final class Service {
 
     private final FFmpeg ffmpeg;
     private final EngineSettings settings;
+    private final InputProbe inputs;
     private final JobEngine engine;
     private final ServiceJobs jobs;
     private final Greeting greeting;
@@ -47,7 +48,8 @@ final class Service {
         this.ffmpeg = ffmpeg;
         this.settings = settings;
         this.engine = JobEngine.create(ffmpeg, settings);
-        this.jobs = new ServiceJobs(engine);
+        this.inputs = new InputProbe(ffmpeg);
+        this.jobs = new ServiceJobs(engine, inputs);
         this.greeting = new Greeting(
                 Program.VERSION, UUID.randomUUID().toString(), ProcessHandle.current().pid(), Instant.now());
     }
@@ -119,7 +121,7 @@ final class Service {
             return switch (request) {
                 case Request.State() -> jobs.state(settings.maxRunning(), ffmpeg.version());
                 case Request.StopService(boolean stopJobs) -> new Answer.ServiceStopping(jobs.beginClosing(stopJobs));
-                case Request.Probe(String input) -> new Answer.Probed(new InputProbe(ffmpeg).summary(input));
+                case Request.Probe(String input) -> new Answer.Probed(inputs.summary(input));
                 case Request.FreeName(String input, String output) -> jobs.freeName(input, output);
                 case Request.Submit(var job) -> jobs.add(job);
                 case Request.Jobs() -> jobs.list(greeting.run());

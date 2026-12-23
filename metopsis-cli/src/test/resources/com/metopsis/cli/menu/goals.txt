@@ -9,12 +9,12 @@
    Make it smaller           usually smaller, slow; needs a newer player
    For a phone               at most 720 lines, small file
    Only the sound            drops the picture
+   For streaming (HLS)       a folder for a website, in several sizes
    Change the format only    very fast, no loss of quality
    Choose myself ...         picture, quality, sound and name
 
    Makes  /films/holiday-2.mp4
           holiday.mp4 exists already and stays as it is.
-
 
 
 

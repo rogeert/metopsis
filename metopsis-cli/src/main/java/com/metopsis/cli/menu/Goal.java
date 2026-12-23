@@ -23,6 +23,9 @@ enum Goal {
     SOUND_OF_FILM(
             "Only the sound", "drops the picture", ".m4a",
             codecs(Picture.NONE, PictureSize.ORIGINAL, Sound.AAC), input -> input.isFilm() && input.hasSound()),
+    STREAMING(
+            "For streaming (HLS)", "a folder for a website, in several sizes", "-stream",
+            new Settings.Streaming(), Picked::isFilm),
     FORMAT(
             "Change the format only", "very fast, no loss of quality", ".mkv",
             codecs(Picture.COPY, PictureSize.ORIGINAL, Sound.COPY), Picked::isFilm),
@@ -36,10 +39,10 @@ enum Goal {
     private final String title;
     private final String description;
     private final String ending;
-    private final Settings.Codecs settings;
+    private final Settings settings;
     private final Predicate<Picked> fits;
 
-    Goal(String title, String description, String ending, Settings.Codecs settings, Predicate<Picked> fits) {
+    Goal(String title, String description, String ending, Settings settings, Predicate<Picked> fits) {
         this.title = title;
         this.description = description;
         this.ending = ending;
@@ -68,12 +71,17 @@ enum Goal {
         return ending;
     }
 
-    Settings.Codecs settings() {
+    Settings settings() {
         return settings;
     }
 
     /** Whether HDR colours are lost, because the result has fewer bits. */
     boolean losesHdr() {
-        return settings.picture() == Picture.H264;
+        return settings instanceof Settings.Codecs codecs ? codecs.picture() == Picture.H264 : makesFolder();
+    }
+
+    /** Whether the result is a folder, not a file. */
+    boolean makesFolder() {
+        return settings instanceof Settings.Streaming;
     }
 }

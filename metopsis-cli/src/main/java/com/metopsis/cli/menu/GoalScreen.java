@@ -99,7 +99,8 @@ final class GoalScreen implements Screen {
     private void addResult(List<Line> body, Goal goal) {
         int room = menu.width() - MAKES.length() - 1;
         if (inputs.size() > 1) {
-            body.add(Line.of(Ink.DIM, MAKES).add(Ink.DONE, "one file next to each original"));
+            String result = goal.makesFolder() ? "one folder" : "one file";
+            body.add(Line.of(Ink.DIM, MAKES).add(Ink.DONE, result + " next to each original"));
         } else {
             Path wanted = inputs.getFirst().output(goal.ending());
             Path free = freeNames.getOrDefault(goal, wanted);
@@ -107,6 +108,14 @@ final class GoalScreen implements Screen {
             if (!free.equals(wanted)) {
                 String name = Texts.shorten(wanted.getFileName().toString(), room / 2);
                 body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()) + name + " exists already and stays as it is."));
+            }
+        }
+        if (goal.makesFolder()) {
+            body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()) + "Players open the file master.m3u8 in it."));
+            int leftOut = inputs.stream().mapToInt(input -> input.media().unsupportedSubtitles()).sum();
+            if (leftOut > 0) {
+                body.add(Line.of(Ink.WAITING, "   " + (leftOut == 1 ? "1 subtitle track is" : leftOut
+                        + " subtitle tracks are") + " left out: streaming can't have that format."));
             }
         }
         boolean isHdr = inputs.stream().anyMatch(

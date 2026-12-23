@@ -60,7 +60,10 @@ final class StartCommand implements Callable<Integer> {
     @Parameters(index = "0", paramLabel = "<input>", description = "A film, a sound file or an address.")
     private String input;
 
-    @Parameters(index = "1", paramLabel = "<output>", description = "The new file. Its ending decides the format.")
+    @Parameters(
+            index = "1",
+            paramLabel = "<output>",
+            description = "The new file, whose ending decides the format, or the folder for --hls.")
     private String output;
 
     @Parameters(index = "2..*", hidden = true)
@@ -75,7 +78,10 @@ final class StartCommand implements Callable<Integer> {
     @Option(names = "--audio", paramLabel = "<codec>", description = "aac (usual), opus, flac, copy or none.")
     private Sound sound;
 
-    @Option(names = "--replace", description = "Replaces the output if it exists.")
+    @Option(names = "--hls", description = "Makes a folder for streaming, with the film in several sizes.")
+    private boolean streaming;
+
+    @Option(names = "--replace", description = "Replaces the output if it exists. A folder only if it is from --hls.")
     private boolean replace;
 
     @Option(names = "--wait", description = "Waits until the job has ended. Ctrl+C ends only the waiting.")
@@ -102,6 +108,10 @@ final class StartCommand implements Callable<Integer> {
             }
             throw e;
         }
+        int leftOut = probed.media().unsupportedSubtitles();
+        if (streaming && leftOut > 0) {
+            session.say("Subtitle tracks left out, because streaming can't have their format: " + leftOut);
+        }
         String name = Locations.nameOf(source);
         String effect = added.state() == JobState.QUEUED ? " is waiting: " : " started: ";
         session.say("Job " + added.number() + effect + name);
@@ -126,11 +136,18 @@ final class StartCommand implements Callable<Integer> {
             throw new ParameterException(
                     spec.commandLine(), "Exactly one input and one output must stand before --.");
         }
+        if (streaming && (hasChoices || end >= 0)) {
+            throw new ParameterException(
+                    spec.commandLine(), "--hls can't be used together with other settings or FFmpeg options.");
+        }
         if (end < 0) {
             if (!options.isEmpty()) {
                 throw new ParameterException(
                         spec.commandLine(),
                         "Only one input and one output can be named. FFmpeg options must follow after --.");
+            }
+            if (streaming) {
+                return new Settings.Streaming();
             }
             try {
                 return new Settings.Codecs(

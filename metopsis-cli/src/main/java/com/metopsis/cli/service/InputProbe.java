@@ -6,12 +6,14 @@ import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegFailedException;
 import com.metopsis.core.MediaInfo;
+import com.metopsis.core.SubtitleStream;
 import com.metopsis.core.VideoStream;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Finds out what an input contains. */
 final class InputProbe {
@@ -26,11 +28,15 @@ final class InputProbe {
     }
 
     MediaSummary summary(String input) throws RefusedException, InterruptedException {
+        return summaryOf(read(input));
+    }
+
+    MediaInfo read(String input) throws RefusedException, InterruptedException {
         if (Locations.isAddress(input) && !Locations.isNetworkAddress(input)) {
             throw new RefusedException(Refusal.UNKNOWN_ADDRESS, input);
         }
         try {
-            return summaryOf(Locations.isAddress(input) ? ffmpeg.probe(input) : ffmpeg.probe(Path.of(input)));
+            return Locations.isAddress(input) ? ffmpeg.probe(input) : ffmpeg.probe(Path.of(input));
         } catch (FFmpegFailedException e) {
             throw new RefusedException(Refusal.UNREADABLE_INPUT, reasonOf(e, input));
         } catch (InvalidPathException e) {
@@ -56,6 +62,9 @@ final class InputProbe {
                 media.duration(),
                 film.map(InputProbe::frameOf),
                 media.audioStreams().size(),
+                Math.toIntExact(media.subtitleStreams().stream()
+                        .filter(Predicate.not(SubtitleStream::isConvertible))
+                        .count()),
                 size.isPresent() ? Optional.of(size.getAsLong()) : Optional.empty());
     }
 

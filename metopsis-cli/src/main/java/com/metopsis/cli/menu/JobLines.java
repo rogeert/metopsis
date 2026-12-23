@@ -77,7 +77,7 @@ final class JobLines {
     }
 
     Line finishing() {
-        return Line.of(Ink.WAITING, symbols().spinner(menu.frame()) + " finishing the file ...");
+        return Line.of(Ink.WAITING, symbols().spinner(menu.frame()) + " finishing ...");
     }
 
     /** The bar with a percentage, or without one if the length is unknown. */
@@ -162,7 +162,7 @@ final class JobLines {
             text = "Take " + name + " off the list? It hasn't started, so nothing is lost.";
         } else {
             String position = job.percent().isEmpty() ? "" : " at " + (int) menu.shownPercent(job) + " %";
-            text = "Stop " + name + position + "? The file stays, but ends there.";
+            text = "Stop " + name + position + "? What is done so far stays.";
         }
         String run = menu.run();
         menu.ask(new Question(

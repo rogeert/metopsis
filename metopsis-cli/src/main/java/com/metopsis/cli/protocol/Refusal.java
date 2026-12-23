@@ -12,9 +12,13 @@ public enum Refusal {
     UNREADABLE_INPUT,
     /** The output is the input. */
     OUTPUT_IS_INPUT,
-    /** A job that hasn't finished reads or writes the output. */
+    /** The input is inside the folder to replace. */
+    INPUT_INSIDE_OUTPUT,
+    /** The output should be a folder, but is a file. */
+    NOT_A_FOLDER,
+    /** A job that hasn't finished reads or writes the output, or something in it. */
     OUTPUT_IN_USE,
-    /** A job that hasn't finished writes the input. */
+    /** A job that hasn't finished writes the input, or the folder it is in. */
     INPUT_UNFINISHED,
     /** The output exists. */
     OUTPUT_EXISTS,

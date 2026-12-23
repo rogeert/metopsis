@@ -1,7 +1,10 @@
 package com.metopsis.cli.protocol;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Tells addresses from files. */
 public final class Locations {
@@ -14,7 +17,16 @@ public final class Locations {
             "rtmpe", "rtmps", "rtmpt", "rtmpte", "rtmpts", "rtp", "rtsp", "rtsps", "sftp", "srt", "srtp", "tcp",
             "tls", "udp", "udplite");
 
+    /** Letters and digits behind a dot, but not only digits: "Dr. Who" and "Trip 2.5" have no ending. */
+    private static final Pattern ENDING = Pattern.compile("\\.(?=\\p{Alnum}*\\p{Alpha})\\p{Alnum}{2,5}$");
+
     private Locations() {}
+
+    /** The ending of a name with its dot, such as {@code .mkv}; empty if it has none. */
+    public static Optional<String> endingOf(String name) {
+        Matcher ending = ENDING.matcher(name);
+        return ending.find() ? Optional.of(ending.group()) : Optional.empty();
+    }
 
     /** Whether this is an address such as {@code https://example.com/live.m3u8}, not a file. */
     public static boolean isAddress(String location) {

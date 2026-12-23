@@ -83,6 +83,7 @@ Typing searches in the names. A whole path or an address such as `https://exampl
    Make it smaller           usually smaller, slow; needs a newer player
    For a phone               at most 720 lines, small file
    Only the sound            drops the picture
+   For streaming (HLS)       a folder for a website, in several sizes
    Change the format only    very fast, no loss of quality
    Choose myself ...         picture, quality, sound and name
 
@@ -110,9 +111,12 @@ Only goals that fit the input are offered. A sound file has "Play everywhere" (`
 | Make it smaller | `.mp4` | H.265, CRF 25, marked `hvc1` for Apple players | AAC |
 | For a phone | `-phone.mp4` | as Play everywhere, the shorter side at most 720, never enlarged | AAC |
 | Only the sound | `.m4a` | none | AAC |
+| For streaming (HLS) | folder `-stream` | H.264 in several sizes | AAC |
 | Change the format only | `.mkv` | copied | copied |
 
-All audio tracks are kept. Subtitles are not, except with FFmpeg options. Odd picture sizes are made even, because H.264 needs that. For an HDR film, "Play everywhere" and "For a phone" say that its colours can look pale. When a job is done, its details show both sizes, because "smaller" can't be promised.
+"For streaming" makes an HLS package, as [specified](../004-hls/spec.md). The menu says that players open `master.m3u8` in it, and how many subtitle tracks are left out, if the film has any that streaming can't have, such as those made of pictures. Text subtitles are kept. A folder that exists is only replaced if nothing but an earlier package is in it. Otherwise the job fails, says why, and changes nothing.
+
+All audio tracks are kept. Subtitles are not, except for streaming and with FFmpeg options. Odd picture sizes are made even, because H.264 needs that. For an HDR film, "Play everywhere", "For a phone" and "For streaming" say that its colours can look pale. When a job is done, its details show both sizes, because "smaller" can't be promised.
 
 "Choose myself" changes a value with Left and Right. Enter goes to the next line, and only starts the job on "Start":
 
@@ -182,12 +186,12 @@ The length of some inputs is unknown, such as a live stream, and FFmpeg options 
 The question takes the place of the message line, so that the list stays visible:
 
 ```text
- Stop holiday.mkv at 62 %? The file stays, but ends there.
+ Stop holiday.mkv at 62 %? What is done so far stays.
  ──────────────────────────────────────────────────────────────────────────────
   Y  yes    N  no, keep it
 ```
 
-Without a known length there is no percentage in it. For a job that waits: `Take interview.mov off the list? It hasn't started, so nothing is lost.` If the job ends while the question is open, the question goes away. Until FFmpeg has finished the file, the job shows `finishing the file ...`.
+Without a known length there is no percentage in it. For a job that waits: `Take interview.mov off the list? It hasn't started, so nothing is lost.` If the job ends while the question is open, the question goes away. Until FFmpeg has finished the file, the job shows `finishing ...`.
 
 ### More
 
@@ -286,9 +290,12 @@ Job 8 is waiting: holiday.mkv
 > metopsis start holiday.mkv tablet.mp4 --replace -- -vf scale=1280:-2 -c:a copy
 Job 9 is waiting: holiday.mkv
 
+> metopsis start holiday.mkv holiday-stream --hls
+Job 10 is waiting: holiday.mkv
+
 > metopsis start concert.mkv concert.mp4 --wait
-Job 10 is waiting: concert.mkv
-Job 10 completed: C:\Videos\concert.mp4
+Job 11 is waiting: concert.mkv
+Job 11 completed: C:\Videos\concert.mp4
 
 > metopsis list
  6  completed     -  podcast.wav
@@ -326,7 +333,7 @@ Wait for them, or stop them too: metopsis service stop --stop-jobs
 | Command | What it does |
 | --- | --- |
 | `metopsis` | Opens the menu. `--no-color`: without colours. `--calm`: without movement. `--ascii`: with plain signs. |
-| `metopsis start <input> <output>` | Adds a job. `--video h264\|h265\|copy\|none`, `--quality high\|normal\|small`, `--audio aac\|opus\|flac\|copy\|none`, `--replace`, `--wait`. FFmpeg options after `--` take the place of the first three, and can't be mixed with them. Without any: H.264, normal, AAC. |
+| `metopsis start <input> <output>` | Adds a job. `--video h264\|h265\|copy\|none`, `--quality high\|normal\|small`, `--audio aac\|opus\|flac\|copy\|none`, `--replace`, `--wait`. FFmpeg options after `--` take the place of the first three, and can't be mixed with them. Without any: H.264, normal, AAC. `--hls` makes a folder for streaming, and can't be mixed with other settings either. |
 | `metopsis list` | All jobs, in the order in which they were added. |
 | `metopsis status [number]` | The service, or one job. |
 | `metopsis stop <number>` or `--all` | Stops jobs, without asking. |
@@ -361,7 +368,7 @@ On Windows, the start script is a `.cmd` file. After Ctrl+C in `--wait`, Windows
 
 1. **Given** no service, **When** the menu opens, **Then** the service starts and the menu shows no jobs.
 2. **Given** a running job, **When** the menu is closed and opened again, **Then** the job has gone on and is listed.
-3. **Given** a running job, **When** it is stopped and confirmed, **Then** it shows `finishing the file ...` and then `stopped`.
+3. **Given** a running job, **When** it is stopped and confirmed, **Then** it shows `finishing ...` and then `stopped`.
 4. **Given** an output that exists, **When** a job is started from a goal, **Then** the new file gets another name.
 5. **Given** a file in the current folder, **When** Enter is pressed on New job, the file and the goal, **Then** the job is added.
 6. **Given** several selected files, **When** a goal is chosen, **Then** each becomes a job with a file name of its own.
@@ -408,10 +415,10 @@ On Windows, the start script is a `.cmd` file. After Ctrl+C in `--wait`, Windows
 - **FR-002**: The menu, `start` and `service start` MUST start the service if needed. No other command does. The menu MUST NOT start it again after the user stopped it.
 - **FR-003**: The service and its jobs MUST go on when the menu, the terminal or the script that started it ends, also after Ctrl+C there.
 - **FR-004**: Only the user who runs the service MUST be able to connect to it. It MUST refuse to run with administrator rights or as root, and to use a folder that others can enter.
-- **FR-005**: A request MUST be answered within 5 seconds or reported as failed; checking an input may take 30. If adding a job isn't answered, the message MUST say that the job may exist and to look at the list first. One client MUST NOT hold up another.
+- **FR-005**: A request MUST be answered within 5 seconds or reported as failed; checking an input may take 30, also when a job for streaming is added, because that checks it again. If adding a job isn't answered, the message MUST say that the job may exist and to look at the list first. One client MUST NOT hold up another.
 - **FR-006**: A damaged, too long or unknown request MUST end only its own connection.
 - **FR-007**: Input and output MUST be made absolute by the client, because the service runs in the Metopsis folder. Text with `://` is an address and stays as it is, but only network protocols are allowed. Others, such as `file:` or `subfile:`, would escape the checks of FR-008.
-- **FR-008**: The output MUST NOT be the input, nor the input or output of a job that hasn't finished, and an unfinished output MUST NOT be an input, also under another spelling or through a link. The service checks this in the same step in which it adds the job.
+- **FR-008**: The output MUST NOT be the input, nor the input or output of a job that hasn't finished, and an unfinished output MUST NOT be an input, also under another spelling or through a link. For a folder, everything inside it counts too. The service checks this in the same step in which it adds the job.
 - **FR-009**: The percentage MUST come from the length of the input. Without one, or if expert options can change the length, there is none.
 - **FR-010**: The last line of the menu MUST show the keys that work at that moment. No meaning may depend on colour or movement alone.
 - **FR-011**: Stopping something in the menu MUST be confirmed, and only the key Y does it; Enter does nothing there. Commands don't ask.
