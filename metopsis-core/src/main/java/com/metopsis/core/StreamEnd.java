@@ -8,10 +8,10 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Finds out when the picture of a film ends. The sound can go on for longer, and the length of the file is that of the
- * longest stream.
+ * Finds out when a stream ends. The streams of a file can have different lengths, and the length of the file is that of the
+ * longest one.
  */
-final class PictureEnd {
+final class StreamEnd {
 
     private static final String START = "start_time";
     private static final String LENGTH = "duration";
@@ -20,20 +20,20 @@ final class PictureEnd {
     private static final String END_TAG = "DURATION";
     private static final Pattern END = Pattern.compile("(\\d{1,4}):(\\d{1,2}):(\\d{1,2}(?:\\.\\d{1,9})?)");
 
-    private PictureEnd() {}
+    private StreamEnd() {}
 
-    /** Counted from the start of the film; the length of the file if it isn't known better, or empty. */
-    static Optional<Duration> of(MediaInfo film, VideoStream video) {
-        return fromLength(film, video)
-                .or(() -> Optional.ofNullable(video.tags().get(END_TAG)).flatMap(PictureEnd::fromTag))
+    /** Counted from the start of the file; the length of the file if it isn't known better, or empty. */
+    static Optional<Duration> of(MediaInfo file, MediaStream stream) {
+        return fromLength(file, stream)
+                .or(() -> Optional.ofNullable(stream.tags().get(END_TAG)).flatMap(StreamEnd::fromTag))
                 .filter(Duration::isPositive)
-                .or(film::duration);
+                .or(file::duration);
     }
 
-    private static Optional<Duration> fromLength(MediaInfo film, VideoStream video) {
-        return seconds(video.properties(), LENGTH).map(length -> length
-                .plus(seconds(video.properties(), START).orElse(Duration.ZERO))
-                .minus(seconds(film.properties(), START).orElse(Duration.ZERO)));
+    private static Optional<Duration> fromLength(MediaInfo file, MediaStream stream) {
+        return seconds(stream.properties(), LENGTH).map(length -> length
+                .plus(seconds(stream.properties(), START).orElse(Duration.ZERO))
+                .minus(seconds(file.properties(), START).orElse(Duration.ZERO)));
     }
 
     private static Optional<Duration> fromTag(String tag) {
@@ -46,7 +46,7 @@ final class PictureEnd {
     }
 
     private static Optional<Duration> seconds(Map<String, String> properties, String name) {
-        return Optional.ofNullable(properties.get(name)).flatMap(PictureEnd::seconds);
+        return Optional.ofNullable(properties.get(name)).flatMap(StreamEnd::seconds);
     }
 
     private static Optional<Duration> seconds(String number) {

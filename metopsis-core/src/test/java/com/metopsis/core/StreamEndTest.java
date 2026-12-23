@@ -13,8 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** When the picture ends, from what ffprobe says about MP4, MPEG-TS and Matroska. The file lasts 10 seconds. */
-class PictureEndTest {
+/** When a stream ends, from what ffprobe says about MP4, MPEG-TS and Matroska. The file lasts 10 seconds. */
+class StreamEndTest {
 
     private static final Duration FILE = Duration.ofSeconds(10);
 
@@ -24,7 +24,7 @@ class PictureEndTest {
                 Optional.empty(), OptionalLong.empty(), Set.of(), tags, ofStream);
         MediaInfo film = new MediaInfo(Input.of(Films.FILE), "any", Optional.of(FILE), OptionalLong.empty(),
                 OptionalLong.empty(), List.of(video), List.of(), Map.of(), ofFile, "{}");
-        return PictureEnd.of(film, video);
+        return StreamEnd.of(film, video);
     }
 
     @Test

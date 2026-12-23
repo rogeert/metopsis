@@ -35,17 +35,7 @@ record HlsPicture(HlsSize size, Dimensions dimensions) {
         double shortSide = Math.min(width, height);
         double scale = Math.min(size.longSide() / longSide, size.shortSide() / shortSide);
         return scale >= 1
-                ? new Dimensions(evenDown(width), evenDown(height))
-                : new Dimensions(even(width * scale), even(height * scale));
-    }
-
-    /** H.264 needs even numbers. */
-    private static int even(double pixels) {
-        return Math.max(2, 2 * Math.toIntExact(Math.round(pixels / 2)));
-    }
-
-    /** Doesn't round up, because the picture must not be larger than the film. */
-    private static int evenDown(double pixels) {
-        return Math.max(2, 2 * (int) (pixels / 2));
+                ? new Dimensions(ShownSize.evenDown(width), ShownSize.evenDown(height))
+                : new Dimensions(ShownSize.even(width * scale), ShownSize.even(height * scale));
     }
 }

@@ -144,7 +144,10 @@ public final class Output {
         return withAudio(null, COPY);
     }
 
-    /** Sets the audio bitrate. Not for the lossless codecs. */
+    /**
+     * Sets the audio bitrate. Not for the lossless codecs. For mono in AAC, choose at most 160: with 192, FFmpeg 9.1 never
+     * finishes some recordings.
+     */
     public Output audioKbps(int kilobitsPerSecond) {
         return with(Flag.AUDIO_BITRATE, kilobits(kilobitsPerSecond, "The audio bitrate"));
     }

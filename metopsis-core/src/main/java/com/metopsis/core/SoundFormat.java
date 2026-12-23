@@ -59,12 +59,14 @@ enum SoundFormat {
     }
 
     /** With at most two channels if something is lost anyway: not every encoder takes every layout of more. */
-    private Output encode(AudioStream sound, Output output) {
+    Output encode(AudioStream sound, Output output) {
         Output encoded = output.audioEncoder(encoder);
         if (kbps.isEmpty()) {
             return encoded;
         }
-        Output smaller = encoded.audioKbps(kbps.getAsInt());
-        return sound.channels() > STEREO ? smaller.audioChannels(STEREO) : smaller;
+        if (sound.channels() > STEREO) {
+            encoded = encoded.audioChannels(STEREO);
+        }
+        return encoded.audioKbps(this == M4A ? AacBitrate.of(Math.min(STEREO, sound.channels())) : kbps.getAsInt());
     }
 }

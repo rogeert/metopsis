@@ -32,7 +32,7 @@ final class Thumbnails {
 
     static FFmpegCommand one(MediaInfo film, Optional<Duration> at, OptionalInt maxWidth, Path target) {
         VideoStream video = filmIn(film);
-        Optional<Duration> end = PictureEnd.of(film, video);
+        Optional<Duration> end = StreamEnd.of(film, video);
         Duration time = at.orElseGet(() -> usualTime(end));
         checkIsInFilm(film, end, time);
         return command(film, video, List.of(time), maxWidth, List.of(target));
@@ -41,7 +41,7 @@ final class Thumbnails {
     static FFmpegCommand several(MediaInfo film, int count, OptionalInt maxWidth, Path target) {
         List<Path> files = files(count, target);
         VideoStream video = filmIn(film);
-        Duration length = PictureEnd.of(film, video).orElseThrow(() -> new IllegalArgumentException("The length of "
+        Duration length = StreamEnd.of(film, video).orElseThrow(() -> new IllegalArgumentException("The length of "
                 + RecipeCommand.nameOf(film) + " is unknown, so pictures can't be spread over it. Use thumbnail(...)"
                 + " with a time."));
         checkIsLongEnough(film, video, length, count);

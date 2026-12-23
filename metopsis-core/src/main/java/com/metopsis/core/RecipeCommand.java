@@ -9,8 +9,18 @@ import java.util.List;
 /** What all recipes have in common. */
 final class RecipeCommand {
 
-    /** Without it, FFmpeg reports success for a file without a picture, or with nothing in it. */
-    private static final String EMPTY_STREAM = "empty_output_stream";
+    /** What counts as a failure. By itself, FFmpeg reports success for a file with nothing in it. */
+    enum FailsOn {
+        /** For example if a part of a film has sound, but no picture. */
+        EMPTY_STREAM("empty_output_stream"),
+        EMPTY_FILE("empty_output");
+
+        private final String ffmpegName;
+
+        FailsOn(String ffmpegName) {
+            this.ffmpegName = ffmpegName;
+        }
+    }
 
     private RecipeCommand() {}
 
@@ -19,9 +29,13 @@ final class RecipeCommand {
      * @throws IllegalArgumentException if a target is an input
      */
     static FFmpegCommand of(List<Input> inputs, List<Output> outputs, List<Path> targets) {
+        return of(inputs, outputs, targets, FailsOn.EMPTY_STREAM);
+    }
+
+    static FFmpegCommand of(List<Input> inputs, List<Output> outputs, List<Path> targets, FailsOn failsOn) {
         inputs.forEach(input -> input.file().ifPresent(
                 file -> targets.forEach(target -> checkIsAnother(file, target))));
-        return FFmpegCommand.of(inputs, outputs).option(Flag.STOP_ON.text(), EMPTY_STREAM);
+        return FFmpegCommand.of(inputs, outputs).option(Flag.STOP_ON.text(), failsOn.ffmpegName);
     }
 
     private static void checkIsAnother(Path input, Path target) {

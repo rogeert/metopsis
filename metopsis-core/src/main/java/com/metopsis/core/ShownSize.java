@@ -38,4 +38,14 @@ record ShownSize(double width, double height) {
         // ffprobe writes 0:1 if it doesn't know.
         return Double.isFinite(shape) && shape > 0 ? shape : 1;
     }
+
+    /** H.264 needs even numbers. */
+    static int even(double pixels) {
+        return Math.max(2, 2 * Math.toIntExact(Math.round(pixels / 2)));
+    }
+
+    /** Doesn't round up, so that a picture doesn't get larger than the film. */
+    static int evenDown(double pixels) {
+        return Math.max(2, 2 * (int) (pixels / 2));
+    }
 }

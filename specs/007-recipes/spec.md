@@ -114,6 +114,7 @@ The time that FFmpeg reports at the end is the length of the result: 2 s for a p
 | Subtitles in a part | Start at a wrong time |
 | Chapters in a part | Reach past its end |
 | MPEG-TS, `-ss` before `-i` | The first picture comes up to a second late. Seeking 10 s earlier and skipping the rest after `-i` is exact |
+| Mono sound to AAC with 192 kbit/s | **FFmpeg 9.1 never finishes** if the track has short sounds between silence, such as a voice. With 160 or less, and in stereo, it does |
 | 5.1(side) sound to Opus | Fails; as stereo it works |
 | Film with 5 s of picture and 10 s of sound, part from 7 s | **Exit code 0 and only sound**, also with `-abort_on empty_output`. With `empty_output_stream` it fails, but so does a good part from a film whose sound has ended |
 | Input and output are one file, spelled differently, with `-y` | The film is destroyed |
@@ -135,7 +136,7 @@ The time that FFmpeg reports at the end is the length of the result: 2 s for a p
 
 | Ending | Copied if the sound is | Otherwise |
 |---|---|---|
-| `.m4a` | AAC | AAC, 192 kbit/s |
+| `.m4a` | AAC | AAC, 192 kbit/s, mono 96 |
 | `.mp3` | MP3 | MP3, 192 kbit/s |
 | `.opus` | Opus | Opus, 128 kbit/s |
 | `.flac` | FLAC | FLAC |
@@ -156,13 +157,15 @@ More than two channels become stereo in M4A, MP3 and Opus. One track is taken: t
 ### Trimming
 
 - `trim` is exact and encodes; `trimFast` copies and starts at the key frame before. The plain name gives the right result.
-- `trim`: H.264, crf 18, `yuv420p`, all audio tracks as AAC with 192 kbit/s, or 384 with more than two channels. `.mp4`, `.m4v`, `.mov` and `.mkv`; `trimFast` also `.webm`.
+- `trim`: H.264, crf 18, `yuv420p`, all audio tracks as AAC with 192 kbit/s, mono with 96, and more than two channels with 384. `.mp4`, `.m4v`, `.mov` and `.mkv`; `trimFast` also `.webm`.
 - An end after the end of the film is fine. Refused: a negative start, an end that isn't after the start, and a start at or after the end of the film.
 - A start at or after the end of the picture is refused. For `trimFast` already one picture earlier, because a copied MP4 then shows nothing and FFmpeg calls it a success.
 - `trim` fills the sound of a film with silence, to at least 0.1 s: `aresample=async=1:first_pts=0,apad=whole_dur=0.1,asetpts=N/SR/TB`. So sound that has ended, or begins later, never counts as empty, and only a missing picture lets the run fail. The lengths of the tracks aren't enough: MKV says 0 for sound that begins at 6 s.
 - `trim` is exact to one picture. For a start between two pictures, FFmpeg 9.1 shows the first one up to a picture later than the sound; 6.1.1 doesn't.
 - Accepted: an MKV without the tag whose sound is longer than its picture. `trimFast` then gives sound without a picture for a start in that rest.
 - `trimFast` is refused for MPEG-TS, and if the length is unknown and the start isn't 0, because nothing would notice a start after the end.
+- `trimFast` leaves out audio tracks that end before the part. From MP4 to MKV, FFmpeg copies their last piece, and the part then starts up to the whole length earlier, with nothing to see.
+- `trimFast` refuses FLAC: a copied part still says the old length. `trim` loses nothing for FLAC either.
 - Subtitles, chapters, covers and data are left out; the log names the number of subtitle tracks. Sound files can be trimmed too, with the endings of "audio only".
 
 ### Joining

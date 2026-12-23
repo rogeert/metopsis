@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,10 +29,26 @@ class RecipesTest {
     @TempDir
     private Path folder;
 
+    private static final Duration FIVE = Duration.ofSeconds(5);
+    private static final Duration SEVEN = Duration.ofSeconds(7);
+
     /** What comes after the arguments that every recipe has. */
     private static String argumentsOf(FFmpegCommand command) {
         assertThat(command.arguments()).startsWith(FIXED.toArray(String[]::new));
+        return withoutFixed(command);
+    }
+
+    private static String withoutFixed(FFmpegCommand command) {
         return String.join(" ", command.arguments().subList(FIXED.size(), command.arguments().size()));
+    }
+
+    private static MediaInfo in(String formatName, MediaInfo film) {
+        return new MediaInfo(film.input(), formatName, film.duration(), film.sizeBytes(), film.bitRate(),
+                film.streams(), film.chapters(), film.tags(), film.properties(), film.rawJson());
+    }
+
+    private static MediaInfo song(String name, String codec) {
+        return Films.of(Input.of(Path.of(name)), sound(0, codec, 2), Films.coverArt(1));
     }
 
     private static AudioStream sound(int index, String codec, int channels, Disposition... dispositions) {
@@ -43,6 +60,8 @@ class RecipesTest {
     @CsvSource({
         "aac,       2, a.m4a,  -c:a copy",
         "mp3,       2, a.m4a,  -c:a aac -b:a 192k",
+        "mp3,       1, a.m4a,  -c:a aac -b:a 96k",
+        "ac3,       6, a.m4a,  -c:a aac -b:a 192k -ac 2",
         "mp3,       2, a.mp3,  -c:a copy",
         "aac,       2, a.MP3,  -c:a libmp3lame -b:a 192k",
         "aac,       1, a.mp3,  -c:a libmp3lame -b:a 192k",
@@ -258,9 +277,7 @@ class RecipesTest {
 
     @Test
     void looksForTheTimeInMpegTsFromTenSecondsBefore() {
-        MediaInfo film = lasting(Duration.ofSeconds(60));
-        MediaInfo broadcast = new MediaInfo(film.input(), "mpegts", film.duration(), film.sizeBytes(), film.bitRate(),
-                film.streams(), film.chapters(), film.tags(), film.properties(), film.rawJson());
+        MediaInfo broadcast = in("mpegts", lasting(Duration.ofSeconds(60)));
 
         assertThat(argumentsOf(Recipes.thumbnail(broadcast, Duration.ofMillis(17_100), Path.of("p.webp"))))
                 .isEqualTo("-ss 7.1 -threads 1 -i file:film.mkv -map 0:0 -c:v libwebp -ss 10 -frames:v 1 -update 1"
@@ -284,5 +301,211 @@ class RecipesTest {
 
         assertThat(Recipes.thumbnails(lasting(Duration.ofSeconds(20)), 3, folder.resolve("100% p.jpg")).existingOutputs())
                 .containsExactly(folder.resolve("100% p-2.jpg"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"part.mp4", "part.m4v", "part.mov", "part.mkv"})
+    void cutsExactlyByEncoding(String target) {
+        assertThat(argumentsOf(Recipes.trim(lasting(Duration.ofSeconds(20)), FIVE, SEVEN, Path.of(target))))
+                .isEqualTo("-ss 5 -i file:film.mkv -map 0:0 -map 0:1 -c:v libx264 -crf 18 -pix_fmt yuv420p"
+                        + " -c:a aac -t 2 -b:a:0 192k"
+                        + " -af aresample=async=1:first_pts=0,apad=whole_dur=0.1,asetpts=N/SR/TB -map_chapters -1"
+                        + " file:" + target);
+    }
+
+    @Test
+    void cutsMpegTsInTwoSteps() {
+        MediaInfo broadcast = in("mpegts", lasting(Duration.ofSeconds(60)));
+
+        assertThat(argumentsOf(Recipes.trim(
+                        broadcast, Duration.ofSeconds(17), Duration.ofSeconds(19), Path.of("part.mp4"))))
+                .startsWith("-ss 7 -i file:film.mkv ").contains(" -t 2 -ss 10 ", "whole_dur=10.1,");
+        assertThat(argumentsOf(Recipes.trim(broadcast, Duration.ofSeconds(4), FIVE, Path.of("part.mp4"))))
+                .startsWith("-i file:film.mkv ").contains(" -t 1 -ss 4 ", "whole_dur=4.1,");
+    }
+
+    @Test
+    void keepsAllAudioTracksOfAPart() {
+        MediaInfo surround = Films.info(
+                Films.video(0, 1920, 1080), sound(1, "aac", 2), sound(2, "ac3", 6), sound(4, "aac", 1),
+                Films.subtitles(3, "subrip"));
+        MediaInfo silent = Films.info(Films.coverArt(0), Films.video(1, 1920, 1080));
+
+        assertThat(argumentsOf(Recipes.trim(surround, FIVE, SEVEN, Path.of("part.mp4"))))
+                .contains("-map 0:0 -map 0:1 -map 0:2 -map 0:4 -c:v", " -b:a:0 192k -b:a:1 384k -b:a:2 96k ");
+        assertThat(argumentsOf(Recipes.trim(silent, FIVE, SEVEN, Path.of("part.mp4"))))
+                .isEqualTo("-ss 5 -i file:film.mkv -map 0:1 -c:v libx264 -crf 18 -pix_fmt yuv420p -t 2 -map_chapters -1"
+                        + " file:part.mp4");
+        assertThat(CapturedLog.of(() -> Recipes.trim(surround, FIVE, SEVEN, Path.of("part.mp4"))))
+                .contains("Subtitles are left out of part.mp4");
+        assertThat(CapturedLog.of(() -> Recipes.trim(silent, FIVE, SEVEN, Path.of("part.mp4")))).isEmpty();
+    }
+
+    @Test
+    void encodesOnTheGraphicsCard() {
+        MediaInfo film = lasting(Duration.ofSeconds(20));
+        VideoEncoder card = VideoEncoder.onGraphicsCard(VideoCodec.H264);
+
+        assertThat(argumentsOf(Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4"), card)))
+                .contains("-c:v h264_nvenc", "-cq 18");
+        assertThat(argumentsOf(Recipes.join(List.of(film, film), Path.of("all.mp4"), card)))
+                .contains("-c:v h264_nvenc", "-cq 18");
+        VideoEncoder other = VideoEncoder.onProcessor(VideoCodec.H265);
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4"), other))
+                .withMessage("A recipe needs an encoder for H264, but this one is for H265.");
+    }
+
+    @Test
+    void cutsFastByCopying() {
+        FFmpegCommand command = Recipes.trimFast(lasting(Duration.ofSeconds(20)), FIVE, SEVEN, Path.of("part.webm"));
+
+        assertThat(command.arguments()).containsSequence("-abort_on", "empty_output");
+        assertThat(withoutFixed(command)).isEqualTo("-ss 5 -i file:film.mkv -map 0:0 -map 0:1 -c:v copy -c:a copy -t 2"
+                + " -map_chapters -1 file:part.webm");
+    }
+
+    @Test
+    void cutsSoundFiles() {
+        assertThat(argumentsOf(Recipes.trim(song("a.mp3", "mp3"), FIVE, SEVEN, Path.of("part.mp3"))))
+                .isEqualTo("-ss 5 -i file:a.mp3 -map 0:0 -c:a libmp3lame -b:a 192k -t 2 -map_chapters -1 file:part.mp3");
+        assertThat(withoutFixed(Recipes.trimFast(song("a.mp3", "mp3"), FIVE, SEVEN, Path.of("part.mp3"))))
+                .isEqualTo("-ss 5 -i file:a.mp3 -map 0:0 -c:a copy -t 2 -map_chapters -1 file:part.mp3");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trimFast(song("a.mp3", "mp3"), FIVE, SEVEN, Path.of("part.m4a")))
+                .withMessage("The sound of a.mp3 doesn't fit into part.m4a as it is. Use trim(...), or keep the ending.");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trimFast(song("a.flac", "flac"), FIVE, SEVEN, Path.of("part.flac")))
+                .withMessageContaining("Use trim(...), which loses nothing either.");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trim(song("a.mp3", "mp3"), Duration.ofSeconds(20), Duration.ofSeconds(21),
+                        Path.of("part.mp3")))
+                .withMessage("a.mp3 ends at 0:20, so no part can start at 0:20. Choose an earlier start.");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "PT-1S, PT5S,  The start of a part must not be negative",
+        "PT5S,  PT5S,  'The end of a part must be after its start, but it goes from 0:05 to 0:05.'",
+        "PT5S,  PT4S,  'The end of a part must be after its start, but it goes from 0:05 to 0:04.'",
+        "PT20S, PT21S, 'The picture of film.mkv ends at 0:20, so no part can start at 0:20.'"
+    })
+    void refusesPartsThatAreNotInTheFilm(Duration from, Duration to, String message) {
+        MediaInfo film = lasting(Duration.ofSeconds(20));
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trim(film, from, to, Path.of("part.mp4")))
+                .withMessageStartingWith(message);
+        assertThatIllegalArgumentException().isThrownBy(() -> Recipes.trimFast(film, from, to, Path.of("part.mp4")));
+    }
+
+    @Test
+    void cutsUpToTheEndOrBeyond() {
+        MediaInfo film = lasting(Duration.ofSeconds(20));
+
+        assertThat(argumentsOf(Recipes.trim(film, Duration.ZERO, Duration.ofSeconds(30), Path.of("part.mp4"))))
+                .startsWith("-i ").contains(" -t 30 ");
+        assertThat(Recipes.trim(film, Duration.ofMillis(19_970), Duration.ofSeconds(20), Path.of("part.mp4"))).isNotNull();
+    }
+
+    /** FFmpeg reports success for these, but the file would show nothing. */
+    @Test
+    void refusesFastPartsWithoutAPicture() {
+        MediaInfo film = lasting(Duration.ofSeconds(20));
+        Duration end = Duration.ofSeconds(21);
+
+        assertThat(Recipes.trimFast(film, Duration.ofMillis(19_959), end, Path.of("part.mp4"))).isNotNull();
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trimFast(film, Duration.ofMillis(19_960), end, Path.of("part.mp4")));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trimFast(in("mpegts", film), FIVE, SEVEN, Path.of("part.mp4")))
+                .withMessageContaining("Use trim(...) for this format.");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trimFast(lasting(null), FIVE, SEVEN, Path.of("part.mp4")))
+                .withMessageStartingWith("The length of film.mkv is unknown");
+        assertThat(Recipes.trimFast(lasting(null), Duration.ZERO, SEVEN, Path.of("part.mp4"))).isNotNull();
+        assertThat(Recipes.trim(lasting(null), FIVE, SEVEN, Path.of("part.mp4"))).isNotNull();
+    }
+
+    @Test
+    void refusesEndingsThatCannotHoldTheFilm() {
+        MediaInfo film = lasting(Duration.ofSeconds(20));
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trim(film, FIVE, SEVEN, Path.of("part.webm")))
+                .withMessage("The name of a film must end in .mp4, .m4v, .mov or .mkv, but this one is \"part.webm\".");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trimFast(film, FIVE, SEVEN, Path.of("part.avi")))
+                .withMessageContaining(".mkv or .webm");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.join(List.of(film, film), Path.of("all.mp3")))
+                .withMessageContaining("must end in .mp4");
+    }
+
+    @Test
+    void joinsFilmsLikeTheFirstOne() {
+        MediaInfo first = lasting(Duration.ofSeconds(20));
+        MediaInfo upright = Films.of(Input.of(Path.of("phone.mov")),
+                sound(0, "aac", 1), Films.video(1, 1280, 720, Rotation.CLOCKWISE_90, Map.of()));
+        MediaInfo silent = Films.of(Input.of(Path.of("silent.mp4")), Films.video(0, 640, 360));
+
+        assertThat(argumentsOf(Recipes.join(List.of(first, upright, silent), Path.of("all.mp4")))).isEqualTo(
+                "-filter_complex "
+                        + "[0:0]scale=1920:1080,setsar=1,pad=1920:1080:-1:-1,fps=25.0:start_time=0,format=yuv420p[v0];"
+                        + "[0:1]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo[a0];"
+                        + "[1:1]scale=608:1080,setsar=1,pad=1920:1080:-1:-1,fps=25.0:start_time=0,format=yuv420p[v1];"
+                        + "[1:0]aresample=48000:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo[a1];"
+                        + "[2:0]scale=1920:1080,setsar=1,pad=1920:1080:-1:-1,fps=25.0:start_time=0,format=yuv420p[v2];"
+                        + "anullsrc=r=48000:cl=stereo,atrim=duration=20[a2];"
+                        + "[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[v][a]"
+                        + " -i file:film.mkv -i file:phone.mov -i file:silent.mp4"
+                        + " -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -map [v] -map [a] -b:a:0 192k -map_chapters -1"
+                        + " file:all.mp4");
+    }
+
+    @Test
+    void joinsFilmsWithoutSound() {
+        MediaInfo silent = in("matroska,webm", Films.info(Films.video(0, 641, 361)));
+
+        assertThat(argumentsOf(Recipes.join(List.of(silent, silent), Path.of("all.mkv"))))
+                .contains("pad=640:360:", "[v0][v1]concat=n=2:v=1:a=0[v] ", " -map [v] ")
+                .doesNotContain("anullsrc", "-c:a", "[a]");
+    }
+
+    @Test
+    void refusesFilmsThatCannotBeJoined() {
+        MediaInfo film = lasting(Duration.ofSeconds(20));
+        MediaInfo endless = new MediaInfo(film.input(), "any", Optional.empty(), OptionalLong.empty(),
+                OptionalLong.empty(), List.of(Films.video(0, 640, 360)), List.of(), Map.of(), Map.of(), "{}");
+
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.join(List.of(film), Path.of("all.mp4")))
+                .withMessage("From 2 to 50 films can be joined, but not 1.");
+        assertThat(Recipes.join(Collections.nCopies(50, film), Path.of("all.mp4"))).isNotNull();
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.join(Collections.nCopies(51, film), Path.of("all.mp4")));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.join(List.of(film, song("a.mp3", "mp3")), Path.of("all.mp4")))
+                .withMessage("a.mp3 has no picture. Only films can be joined.");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.join(List.of(film, endless), Path.of("all.mp4")))
+                .withMessageContaining("its length is unknown");
+        assertThat(Recipes.join(List.of(endless, endless), Path.of("all.mp4"))).isNotNull();
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.join(List.of(song("b.mkv", "aac"), film), Path.of("all.mp4")));
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.join(List.of(endless, film), Path.of("./film.mkv")))
+                .withMessageStartingWith("The target is the input itself");
+    }
+
+    @Test
+    void leavesOutTracksThatEndBeforeAFastPart() {
+        AudioStream ended = new AudioStream(1, Optional.of("aac"), 48000, 2, Optional.empty(), OptionalLong.empty(),
+                Set.of(), Map.of(), Map.of("start_time", "0.000000", "duration", "5.000000"));
+        MediaInfo film = Films.info(Films.video(0, 1920, 1080), ended, sound(2, "aac", 2));
+
+        assertThat(withoutFixed(Recipes.trimFast(film, FIVE, SEVEN, Path.of("part.mkv")))).contains("-map 0:0 -map 0:2 -c");
+        assertThat(withoutFixed(Recipes.trimFast(film, Duration.ofMillis(4999), SEVEN, Path.of("part.mkv"))))
+                .contains("-map 0:0 -map 0:1 -map 0:2 -c");
     }
 }
