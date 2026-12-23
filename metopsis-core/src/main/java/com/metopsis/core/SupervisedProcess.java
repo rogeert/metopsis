@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -101,8 +103,7 @@ final class SupervisedProcess {
         try {
             return exit.get();
         } catch (ExecutionException e) {
-            throw new IllegalStateException(
-                "Could not handle the output or the end of process " + process.pid(), e.getCause());
+            throw lostTrack(e);
         }
     }
 
@@ -117,6 +118,23 @@ final class SupervisedProcess {
         }
     }
 
+    /**
+     * Like {@link #awaitOrStop(Duration)}, but also stops the process after a time limit.
+     *
+     * @throws TimeoutException if the limit was reached, once no process is left
+     */
+    ProcessExit awaitOrStop(Duration limit, Duration grace) throws InterruptedException, TimeoutException {
+        try {
+            return exit.get(limit.toNanos(), TimeUnit.NANOSECONDS);
+        } catch (InterruptedException | TimeoutException e) {
+            stop(grace);
+            awaitGone();
+            throw e;
+        } catch (ExecutionException e) {
+            throw lostTrack(e);
+        }
+    }
+
     /** Asks for a stop and returns at once. */
     void stop(Duration grace) {
         Thread.ofVirtual().name(WorkerThread.STOP.threadName()).start(() -> stopSequence.run(grace));
@@ -125,6 +143,11 @@ final class SupervisedProcess {
     /** Waits until no process is left, even if interrupted. */
     void awaitGone() {
         gone.join();
+    }
+
+    private IllegalStateException lostTrack(ExecutionException e) {
+        return new IllegalStateException(
+                "Could not handle the output or the end of process " + process.pid(), e.getCause());
     }
 
     private void complete() {
@@ -171,7 +194,7 @@ final class SupervisedProcess {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
                 String line = reader.readLine();
                 // By now a launcher has started the real FFmpeg.
-                stopSequence.findDescendants();
+                findDescendants();
                 for (; line != null; line = reader.readLine()) {
                     handle(line, lines);
                 }
@@ -179,6 +202,15 @@ final class SupervisedProcess {
                 LOG.debug("{} ended early.", name.threadName(), e);
             }
         });
+    }
+
+    /** Never throws, for the same reason as {@link #handle}. */
+    private void findDescendants() {
+        try {
+            stopSequence.findDescendants();
+        } catch (RuntimeException e) {
+            LOG.warn("Could not look up what process {} has started.", process.pid(), e);
+        }
     }
 
     /** Never throws: the process would get stuck if nobody read on. */

@@ -46,6 +46,10 @@ final class FakeTool {
         HOLD_FILE_IN_CHILD,
         /** Prints each argument on its own line. */
         ECHO,
+        /** Does the same and ends with exit code 1. */
+        ECHO_AND_FAIL,
+        /** Fails the way ffprobe does for a file that isn't there. */
+        PROBE_MISSING_FILE,
         /** Prints whether log colours are off. */
         NO_COLOUR
     }
@@ -123,6 +127,15 @@ final class FakeTool {
                 Thread.sleep(Long.MAX_VALUE);
             }
             case ECHO -> Arrays.stream(arguments).forEach(System.out::println);
+            case ECHO_AND_FAIL -> {
+                Arrays.stream(arguments).forEach(System.out::println);
+                System.exit(1);
+            }
+            case PROBE_MISSING_FILE -> {
+                System.out.println("{\n\n}");
+                System.err.println("[error] file:none.mkv: No such file or directory");
+                System.exit(1);
+            }
             case NO_COLOUR -> System.out.println(System.getenv("AV_LOG_FORCE_NOCOLOR"));
         }
     }

@@ -31,11 +31,7 @@ public final class Input {
 
     /** Reads a URL, or anything else that FFmpeg accepts after {@code -i}. For files, use {@link #of(Path)}. */
     public static Input of(String url) {
-        Arguments.requireText(url, "The input");
-        if (Arguments.isStandardStream(url)) {
-            throw Arguments.standardStreamRejected(url);
-        }
-        return new Input(url, null, null, List.of());
+        return new Input(Arguments.source(url), null, null, List.of());
     }
 
     /** Skips the beginning, up to {@code time}. */

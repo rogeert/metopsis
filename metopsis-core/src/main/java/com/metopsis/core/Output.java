@@ -177,6 +177,20 @@ public final class Output {
         return withMap(new StreamMap(input, type.specifier(), false));
     }
 
+    /** Takes exactly this stream, which was probed from the first input. */
+    public Output map(MediaStream stream) {
+        return map(FIRST_INPUT, stream);
+    }
+
+    /**
+     * Takes exactly this stream, which was probed from one of the inputs. Metopsis can't check that it was that one.
+     *
+     * @param input the position of the input in the command, counted from 0
+     */
+    public Output map(int input, MediaStream stream) {
+        return withMap(new StreamMap(input, Integer.toString(stream.index()), false));
+    }
+
     /** Takes all streams of this type from the first input, if it has any. Needs a {@code map} next to it. */
     public Output mapIfPresent(StreamType type) {
         return mapIfPresent(FIRST_INPUT, type);

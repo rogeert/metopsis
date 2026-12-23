@@ -7,6 +7,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -201,6 +203,14 @@ class OutputTest {
         assertRendered(
                 FILE.map(1, StreamType.AUDIO).mapIfPresent(2, StreamType.SUBTITLE).map(StreamType.VIDEO),
                 "-map", "1:a", "-map", "2:s?", "-map", "0:v");
+    }
+
+    @Test
+    void mapsAProbedStreamByItsPosition() {
+        MediaStream stream =
+                new SubtitleStream(4, Optional.of("subrip"), Set.of(), Map.of("language", "eng"), Map.of());
+
+        assertRendered(FILE.map(stream).map(2, stream), "-map", "0:4", "-map", "2:4");
     }
 
     @Test

@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -161,8 +162,29 @@ class SupervisedProcessTest {
         assertThat(isAlive(child)).isFalse();
     }
 
+    /** The end of the output is what tells that Windows has let go of the files. */
     @Test
-    void isOnlyGoneWhenTheOutputFileIsFree(@TempDir Path folder) throws Exception {
+    void isOnlyGoneWhenItsOutputHasBeenRead() throws Exception {
+        CompletableFuture<Void> reading = new CompletableFuture<>();
+        CompletableFuture<Void> goOn = new CompletableFuture<>();
+        process = SupervisedProcess.start(FakeTool.command(Behaviour.IGNORE_Q), line -> {
+            reading.complete(null);
+            goOn.join();
+        });
+        reading.get(20, TimeUnit.SECONDS);
+        ProcessHandle handle = ProcessHandle.of(process.pid()).orElseThrow();
+
+        process.stop(Duration.ZERO);
+        awaitEnd(handle);
+        CompletableFuture<Void> gone = CompletableFuture.runAsync(process::awaitGone);
+
+        assertThatExceptionOfType(TimeoutException.class).isThrownBy(() -> gone.get(500, TimeUnit.MILLISECONDS));
+        goOn.complete(null);
+        gone.get(20, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void letsGoOfTheOutputFileWhenItIsStopped(@TempDir Path folder) throws Exception {
         Path file = folder.resolve("output.mp4");
         startAndAwaitReady(Behaviour.HOLD_FILE_IN_CHILD, file.toString());
 
@@ -212,23 +234,45 @@ class SupervisedProcessTest {
         assertThat(exit.stopRequested()).isFalse();
     }
 
-    @Test
-    void stopsTheProcessBeforePassingOnAnInterrupt() throws InterruptedException {
+    /** One of the ways to wait that stop the process before they throw. */
+    private interface Waiting {
+        void run() throws InterruptedException, TimeoutException;
+    }
+
+    /** Whether the process and its child were still alive when the waiting threw. */
+    private List<Boolean> aliveWhenThrown(Waiting waiting, boolean interrupt) throws InterruptedException {
         startAndAwaitReady(Behaviour.IGNORE_Q_WITH_CHILD);
         long child = Long.parseLong(output.lines().getFirst());
-        AtomicReference<List<Boolean>> aliveWhenThrown = new AtomicReference<>();
-        Thread waiting = Thread.ofPlatform().start(() -> {
+        AtomicReference<List<Boolean>> alive = new AtomicReference<>();
+        Thread thread = Thread.ofPlatform().start(() -> {
             try {
-                process.awaitOrStop(SHORT);
-            } catch (InterruptedException e) {
-                aliveWhenThrown.set(List.of(isAlive(process.pid()), isAlive(child)));
+                waiting.run();
+            } catch (InterruptedException | TimeoutException e) {
+                alive.set(List.of(isAlive(process.pid()), isAlive(child)));
             }
         });
+        if (interrupt) {
+            thread.interrupt();
+        }
+        thread.join();
+        return alive.get();
+    }
 
-        waiting.interrupt();
-        waiting.join();
+    @Test
+    void stopsTheProcessBeforePassingOnAnInterrupt() throws InterruptedException {
+        assertThat(aliveWhenThrown(() -> process.awaitOrStop(SHORT), true)).containsExactly(false, false);
+    }
 
-        assertThat(aliveWhenThrown.get()).containsExactly(false, false);
+    @Test
+    void stopsTheProcessBeforePassingOnAnInterruptOfALimitedWait() throws InterruptedException {
+        assertThat(aliveWhenThrown(() -> process.awaitOrStop(Duration.ofMinutes(1), SHORT), true))
+                .containsExactly(false, false);
+    }
+
+    @Test
+    void stopsTheProcessBeforeReportingThatTheTimeIsUp() throws InterruptedException {
+        assertThat(aliveWhenThrown(() -> process.awaitOrStop(Duration.ofMillis(1), SHORT), false))
+                .containsExactly(false, false);
     }
 
     @Test

@@ -33,6 +33,15 @@ final class Arguments {
         return FILE_PROTOCOL + requireText(file.toString(), "The file name");
     }
 
+    /** Text that FFmpeg can read from: anything but the streams that Metopsis needs itself. */
+    static String source(String url) {
+        requireText(url, "The input");
+        if (isStandardStream(url)) {
+            throw standardStreamRejected(url);
+        }
+        return url;
+    }
+
     static String requireText(String value, String what) {
         if (value.isBlank()) {
             throw new IllegalArgumentException(what + " must not be empty.");

@@ -9,6 +9,8 @@ import java.util.Locale;
  */
 final class WindowsArguments {
 
+    static final String EXECUTABLE_EXTENSION = ".exe";
+
     /** Java's own switch. When it is {@code false}, Java escapes quotes itself and refuses escaped ones. */
     private static final String LENIENT_MODE_PROPERTY = "jdk.lang.Process.allowAmbiguousCommands";
 

@@ -45,9 +45,11 @@ Checked again after the design: no violations.
 ## Internal design
 
 ```text
-FFmpeg ──► BinaryFinder             finds the executables, checks the version
+FFmpeg ──► BinaryFinder             finds the executables
   │
-  ├─ probe ──► SupervisedProcess ──► JsonReader ──► MediaInfoMapper ──► MediaInfo
+  ├─ find, in ──► VersionCheck ──► CapturedProcess
+  │
+  ├─ probe ──► Prober ──► CapturedProcess ──► JsonReader ──► MediaInfoMapper ──► MediaInfo
   │
   └─ start ──► SupervisedProcess ──► FFmpegRun ──► RunResult
                  ├─ ShutdownGuard       stops the process when the JVM exits
@@ -58,6 +60,8 @@ FFmpeg ──► BinaryFinder             finds the executables, checks the vers
                  ├─ LogCollector        stderr: errors, fatal lines
                  └─ WindowsArguments    quote escaping
 ```
+
+`CapturedProcess` runs a short tool on a `SupervisedProcess`, for at most 30 seconds, and keeps its answer.
 
 FFmpeg's own words are defined once each:
 

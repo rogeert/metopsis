@@ -124,7 +124,7 @@ RUNNING ── exit 0, no fatal line ──────────────�
 | `rotation` | `side_data_list` | FFmpeg counts counterclockwise, so -90 is `CLOCKWISE_90`. Missing is `NONE`; an angle that isn't a quarter turn is `OTHER`. |
 | `hasCodec`, `hasPixelFormat` | `codec_name`, `pix_fmt` | Compares FFmpeg's text with the enum. |
 | `mayBe` | `format_name` | ffprobe reports a family, such as `matroska,webm`, so this says "may be", not "is". |
-| `frameRate` | `avg_frame_rate`, then `r_frame_rate` | `0/0` is empty. |
+| `frameRate` | `avg_frame_rate`, then `r_frame_rate` | `0/0` is empty, and so is that of cover art, which is one still picture. Both raw values stay in `properties`. |
 | `dispositions` | `disposition` | Those whose value is 1. Unknown names are left out, and stay in `rawJson`. |
 | `language` | tag `language` | Any letter case; `und` is empty. |
 | `isCoverArt` | disposition `attached_pic` | Cover art is a video stream for FFmpeg. |
@@ -142,4 +142,4 @@ RUNNING ── exit 0, no fatal line ──────────────�
 
 ## Unknown streams
 
-A stream of a type this version doesn't know becomes an `OtherStream`, so new FFmpeg versions don't break probing.
+A stream of a type this version doesn't know becomes an `OtherStream`, so new FFmpeg versions don't break probing. The type's name stays in its `properties` as `codec_type`.

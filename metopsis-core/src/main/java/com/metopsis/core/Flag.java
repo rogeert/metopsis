@@ -16,6 +16,12 @@ enum Flag {
     START("-ss"),
     INPUT("-i"),
 
+    VERSION("-version"),
+    PRINT_FORMAT("-print_format"),
+    SHOW_FORMAT("-show_format"),
+    SHOW_STREAMS("-show_streams"),
+    SHOW_CHAPTERS("-show_chapters"),
+
     MAP("-map"),
     VIDEO_CODEC("-c:v"),
     CRF("-crf"),

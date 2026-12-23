@@ -23,6 +23,7 @@ final class StopSequence {
 
     /** What a user presses to make FFmpeg finish early. */
     private static final char QUIT = 'q';
+    private static final String UNKNOWN_PROGRAM = "A program";
 
     private static final Duration POLL_INTERVAL = Duration.ofMillis(20);
 
@@ -75,15 +76,16 @@ final class StopSequence {
         if (endsWithin(grace)) {
             return;
         }
+        String name = program.orElse(UNKNOWN_PROGRAM);
         if (process.supportsNormalTermination()) {
-            LOG.warn("FFmpeg (process {}) didn't stop within {}; terminating it.", process.pid(), grace);
+            LOG.warn("{} (process {}) didn't stop within {}; terminating it.", name, process.pid(), grace);
             process.destroy();
             if (endsWithin(grace)) {
                 return;
             }
         }
-        LOG.warn("FFmpeg (process {}) didn't stop within {}; killing it. Its output may be unusable.", process.pid(),
-                grace);
+        LOG.warn("{} (process {}) didn't stop within {}; killing it. A file it was writing may be unusable.", name,
+                process.pid(), grace);
         kill();
     }
 

@@ -27,8 +27,6 @@ import java.util.Optional;
  */
 final class OwnProcesses {
 
-    private static final String WINDOWS_EXTENSION = ".exe";
-
     private OwnProcesses() {}
 
     /**
@@ -73,7 +71,8 @@ final class OwnProcesses {
     }
 
     private static String withoutExtension(String name) {
-        return name.endsWith(WINDOWS_EXTENSION) ? name.substring(0, name.length() - WINDOWS_EXTENSION.length()) : name;
+        String extension = WindowsArguments.EXECUTABLE_EXTENSION;
+        return name.endsWith(extension) ? name.substring(0, name.length() - extension.length()) : name;
     }
 
     /**

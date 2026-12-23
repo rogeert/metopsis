@@ -5,22 +5,29 @@ import java.util.Optional;
 /** Subtitle formats. */
 public enum SubtitleCodec {
     /** Plain text with times, as in {@code .srt} files. */
-    SUBRIP("srt"),
+    SUBRIP("srt", "subrip"),
     /** Styled text, as in {@code .ass} files. */
-    ASS("ass"),
+    ASS("ass", "ass"),
     /** The format of web browsers. */
-    WEBVTT("webvtt"),
+    WEBVTT("webvtt", "webvtt"),
     /** The text format of MP4 and MOV. */
-    MOV_TEXT("mov_text"),
+    MOV_TEXT("mov_text", "mov_text"),
     /** Pictures, as on DVDs. Can only be copied. */
-    DVD(null),
+    DVD(null, "dvd_subtitle"),
     /** Pictures, as on Blu-ray discs. Can only be copied. */
-    PGS(null);
+    PGS(null, "hdmv_pgs_subtitle");
 
     private final String encoder;
+    private final String ffprobeName;
 
-    SubtitleCodec(String encoder) {
+    SubtitleCodec(String encoder, String ffprobeName) {
         this.encoder = encoder;
+        this.ffprobeName = ffprobeName;
+    }
+
+    /** What ffprobe calls this codec, which can differ from the encoder. */
+    String ffprobeName() {
+        return ffprobeName;
     }
 
     /** Empty for formats that can only be copied. */

@@ -237,7 +237,7 @@ A developer has a working command line and wants to run it as it is.
 **Stopping**
 
 - **FR-024**: Stopping MUST go from `q` on stdin, to terminate, to killing the process tree, with a grace period after each step. A child is only killed if it is proven to belong to the run, by its parent, start time and program as well as its ID; in doubt it is left alone. On Windows, where Java has no gentle terminate, that step is skipped.
-- **FR-025**: Interrupting `run` or `probe` MUST stop FFmpeg with a grace period of 3 seconds, and rethrow `InterruptedException` only when no process of the run is left. Interrupting `await` on a handle MUST end only that wait; the run goes on until `stop` or `close`.
+- **FR-025**: Interrupting `run` or `probe` MUST stop the process, with a grace period of 3 seconds for FFmpeg and none for ffprobe, which has no file to finish, and rethrow `InterruptedException` only when no process of the run is left. Interrupting `await` on a handle MUST end only that wait; the run goes on until `stop` or `close`.
 - **FR-026**: Closing a handle MUST stop the run, and MUST NOT return while a process that is proven to belong to it (FR-024) is alive, unless the system refuses to end it. If the run had failed and nobody asked for its result, the failure is logged as a warning.
 - **FR-027**: When the JVM exits normally, by `System.exit` or by Ctrl+C, every running FFmpeg MUST be stopped, and a new run or probe MUST be refused with a clear message. A background run does not keep the JVM alive. If the JVM itself is killed, this is not possible; see decision 5.
 
@@ -298,5 +298,6 @@ The owner asked the Fable reviewer to make these decisions, and can overrule eac
 
 - The developer installs FFmpeg; Metopsis does not download it.
 - One `FFmpeg` object is shared by many threads and runs.
-- A probe that takes longer than 30 seconds is stopped, and the error names that limit.
+- A probe that takes longer than 30 seconds is stopped, and the error names that limit. The same limit holds for reading the version.
+- Relative folders in the `PATH` are ignored, so that a program in the current folder is never started by accident.
 - There is no time limit for runs. A caller can stop a run, and the job engine can add limits later.
