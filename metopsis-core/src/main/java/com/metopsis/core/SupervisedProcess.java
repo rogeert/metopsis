@@ -44,6 +44,9 @@ final class SupervisedProcess {
     /** The first problem while handling what the process wrote. */
     private final AtomicReference<Throwable> readingProblem = new AtomicReference<>();
 
+    /** What is left to do once the process has ended and before anyone is told. Must not throw. */
+    private final Consumer<ProcessExit> lastStep;
+
     private volatile boolean readingOver;
 
     /** Done when no process is left. */
@@ -52,11 +55,13 @@ final class SupervisedProcess {
     /** Done when, in addition, everything the process wrote has been handled. */
     private final CompletableFuture<ProcessExit> exit = new CompletableFuture<>();
 
-    private SupervisedProcess(ShutdownGuard.Guarded guarded, OutputReader output) {
+    private SupervisedProcess(
+            ShutdownGuard.Guarded guarded, OutputReader output, Consumer<ProcessExit> lastStep) {
         this.process = guarded.process();
         this.stopSequence = guarded.stopSequence();
         this.guard = guarded.guard();
         this.output = output;
+        this.lastStep = lastStep;
         this.outputThread = reader(WorkerThread.OUTPUT, process.getInputStream(), output::line);
         this.logThread = reader(WorkerThread.LOG, process.getErrorStream(), log::line);
     }
@@ -70,11 +75,21 @@ final class SupervisedProcess {
      * @throws IllegalStateException if the JVM is shutting down
      */
     static SupervisedProcess start(List<String> commandLine, OutputReader output) {
+        return start(commandLine, output, ended -> {});
+    }
+
+    /**
+     * Starts a process, as {@link #start(List, OutputReader)} does.
+     *
+     * @param lastStep called once the process has ended, before anyone is told. Must not throw
+     */
+    static SupervisedProcess start(
+            List<String> commandLine, OutputReader output, Consumer<ProcessExit> lastStep) {
         ProcessBuilder builder = new ProcessBuilder(WindowsArguments.prepare(commandLine));
         builder.environment().put(NO_COLOUR_VARIABLE, ENABLED);
         SupervisedProcess supervised;
         try {
-            supervised = new SupervisedProcess(ShutdownGuard.start(builder), output);
+            supervised = new SupervisedProcess(ShutdownGuard.start(builder), output, lastStep);
         } catch (IOException e) {
             throw new FFmpegUnavailableException("Could not start " + commandLine.getFirst()
                     + ". Check that it is a working FFmpeg program and that you may run it. Reason: "
@@ -169,18 +184,20 @@ final class SupervisedProcess {
             finishReading();
             // Windows says that a process has ended some milliseconds before it lets go of its files. The end of its
             // output comes after that. Before finish(), because the listener it waits for may be closing the run.
-            gone.complete(null);
-            output.finish();
-            if (readingProblem.get() != null) {
-                throw readingProblem.get();
-            }
-            exit.complete(new ProcessExit(
+            ProcessExit ended = new ProcessExit(
                     process.exitValue(),
                     stopSequence.wasRequested(),
                     stopSequence.wasForced(),
                     log.hasFatal(),
                     log.errors(),
-                    elapsed));
+                    elapsed);
+            lastStep.accept(ended);
+            gone.complete(null);
+            output.finish();
+            if (readingProblem.get() != null) {
+                throw readingProblem.get();
+            }
+            exit.complete(ended);
         } catch (Throwable e) {
             // Also for an Error: whoever waits must not wait for ever.
             gone.complete(null);

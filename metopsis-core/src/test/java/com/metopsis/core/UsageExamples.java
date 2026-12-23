@@ -23,6 +23,31 @@ final class UsageExamples {
         decideFromWhatWasProbed(ffmpeg, movie);
         ffmpeg.run(FFmpegCommand.raw("-i", "movie.mkv", "-vf", "scale=64:-2", "-c:a", "copy", "small.mkv"));
         runInTheBackgroundAndStop(ffmpeg);
+        makeAnHlsPackage();
+        chooseTheDetailsOfAPackage(ffmpeg, movie);
+    }
+
+    private static void makeAnHlsPackage() throws InterruptedException {
+        FFmpeg ffmpeg = FFmpeg.find();
+        Path film = Path.of("movie.mkv");
+        HlsPackage hls = HlsPackage.of(film, ffmpeg.probe(film), Path.of("movie-stream"));
+        ffmpeg.run(hls);
+        // Give players movie-stream/master.m3u8
+    }
+
+    private static void chooseTheDetailsOfAPackage(FFmpeg ffmpeg, MediaInfo info) throws InterruptedException {
+        Input part = Input.of(Path.of("movie.mkv")).startAt(Duration.ofSeconds(1)).duration(Duration.ofSeconds(3));
+        HlsPackage hls = HlsPackage.of(part, info, Path.of("movie-stream"))
+                .sizes(HlsSize.P1080, HlsSize.P720)
+                .segmentLength(Duration.ofSeconds(4))
+                .segmentFormat(HlsSegmentFormat.MPEG_TS)
+                .preset(Preset.SLOW)
+                .withoutUnsupportedSubtitles()
+                .overwrite();
+        Duration length = Duration.ofSeconds(3);
+        try (FFmpegRun run = ffmpeg.start(hls, progress -> System.out.println(progress.percentOf(length)))) {
+            run.await();
+        }
     }
 
     private static void convertWithProgress(FFmpeg ffmpeg) throws InterruptedException {

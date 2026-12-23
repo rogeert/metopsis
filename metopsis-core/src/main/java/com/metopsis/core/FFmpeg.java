@@ -1,9 +1,11 @@
 package com.metopsis.core;
 
+import com.metopsis.core.RunResult.Ending;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.function.Consumer;
 
 /**
@@ -71,52 +73,82 @@ public final class FFmpeg {
     }
 
     /**
-     * Runs a command and waits for its end.
+     * Runs a command or makes an HLS package, and waits for its end.
      *
      * @throws FFmpegFailedException if the run fails
      * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
-     * @throws IllegalArgumentException if Windows can't pass on an argument
+     * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
+     *     HLS package can't have
      * @throws IllegalStateException if the program is already exiting
      */
-    public RunResult run(FFmpegCommand command) throws InterruptedException {
-        return run(command, progress -> {});
+    public RunResult run(FFmpegTask task) throws InterruptedException {
+        return run(task, progress -> {});
     }
 
     /**
-     * Runs a command and waits for its end, with progress.
+     * Runs a command or makes an HLS package, and waits for its end, with progress.
      *
      * @param listener gets the progress about twice per second, on a thread of its own. If it is slow, it misses some
      *     updates, but gets the last one. If it fails, the run goes on
      * @throws FFmpegFailedException if the run fails
      * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
-     * @throws IllegalArgumentException if Windows can't pass on an argument
+     * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
+     *     HLS package can't have
      * @throws IllegalStateException if the program is already exiting
      */
-    public RunResult run(FFmpegCommand command, Consumer<Progress> listener) throws InterruptedException {
-        return start(command, listener).awaitOrStop();
+    public RunResult run(FFmpegTask task, Consumer<Progress> listener) throws InterruptedException {
+        return start(task, listener).awaitOrStop();
     }
 
     /**
-     * Starts a command in the background. Close the returned run when you are done with it.
+     * Starts a command or an HLS package in the background. Close the returned run when you are done with it.
      *
-     * @throws IllegalArgumentException if Windows can't pass on an argument
+     * @throws FFmpegFailedException if the folder of an HLS package can't be used
+     * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
+     *     HLS package can't have
      * @throws IllegalStateException if the program is already exiting
      */
-    public FFmpegRun start(FFmpegCommand command) {
-        return start(command, progress -> {});
+    public FFmpegRun start(FFmpegTask task) {
+        return start(task, progress -> {});
     }
 
     /**
-     * Starts a command in the background, with progress. Close the returned run when you are done with it.
+     * Starts a command or an HLS package in the background, with progress. Close the returned run when you are done with
+     * it.
      *
-     * @param listener gets the progress, as in {@link #run(FFmpegCommand, Consumer)}
-     * @throws IllegalArgumentException if Windows can't pass on an argument
+     * @param listener gets the progress, as in {@link #run(FFmpegTask, Consumer)}
+     * @throws FFmpegFailedException if the folder of an HLS package can't be used
+     * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
+     *     HLS package can't have
      * @throws IllegalStateException if the program is already exiting
      */
-    public FFmpegRun start(FFmpegCommand command, Consumer<Progress> listener) {
+    public FFmpegRun start(FFmpegTask task, Consumer<Progress> listener) {
         Objects.requireNonNull(listener, "listener");
+        return switch (task) {
+            case FFmpegCommand command -> FFmpegRun.start(commandLine(command), listener);
+            case HlsPackage hls -> startPackage(hls.plan(), listener);
+        };
+    }
+
+    private FFmpegRun startPackage(HlsPlan plan, Consumer<Progress> listener) {
+        List<String> commandLine = commandLine(plan.command());
+        HlsFolderLock lock;
+        try {
+            lock = new HlsFolder(plan.folder()).prepare(plan);
+        } catch (HlsFolder.UnusableException e) {
+            throw new FFmpegFailedException(e.getMessage(), OptionalInt.empty(), List.of(), commandLine, e);
+        }
+        try {
+            return FFmpegRun.start(commandLine, listener, new HlsCompletion(new HlsPlaylists(plan), lock));
+        } catch (RuntimeException e) {
+            lock.close();
+            throw e;
+        }
+    }
+
+    private List<String> commandLine(FFmpegCommand command) {
         List<String> commandLine = new ArrayList<>(List.of(executable.toString()));
         commandLine.addAll(command.arguments());
-        return FFmpegRun.start(List.copyOf(commandLine), listener);
+        return List.copyOf(commandLine);
     }
 }

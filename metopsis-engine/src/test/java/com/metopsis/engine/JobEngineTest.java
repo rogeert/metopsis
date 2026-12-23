@@ -65,7 +65,7 @@ class JobEngineTest {
         assertThat(end.failure()).isEmpty();
         assertThat(end.startedAt().orElseThrow()).isAfterOrEqualTo(end.submittedAt());
         assertThat(end.finishedAt().orElseThrow()).isAfterOrEqualTo(end.startedAt().orElseThrow());
-        assertThat(runner.commands()).containsExactly(command("film"));
+        assertThat(runner.tasks()).containsExactly(command("film"));
     }
 
     @Test
@@ -91,7 +91,7 @@ class JobEngineTest {
         for (Job job : jobs) {
             assertThat(job.await().state()).isEqualTo(JobState.COMPLETED);
         }
-        assertThat(runner.commands())
+        assertThat(runner.tasks())
                 .containsExactly(command("film1"), command("film2"), command("film3"), command("film4"),
                         command("film5"));
         assertThat(runner.mostRunning()).isEqualTo(2);
@@ -272,7 +272,7 @@ class JobEngineTest {
         runner.next().complete();
         runner.next();
         assertThat(stateOf(last)).isEqualTo(JobState.RUNNING);
-        assertThat(runner.commands()).containsExactly(command("first"), command("third"));
+        assertThat(runner.tasks()).containsExactly(command("first"), command("third"));
     }
 
     @Test
@@ -298,7 +298,7 @@ class JobEngineTest {
 
         assertThat(running.await().state()).isEqualTo(JobState.STOPPED);
         assertThat(queued).extracting(JobEngineTest::stateOf).containsOnly(JobState.CANCELLED);
-        assertThat(runner.commands()).containsExactly(command("first"));
+        assertThat(runner.tasks()).containsExactly(command("first"));
         assertThat(stateOf(submit("new"))).isEqualTo(JobState.RUNNING);
     }
 
@@ -400,7 +400,7 @@ class JobEngineTest {
         for (Job job : queued) {
             assertThat(job.await().state()).isEqualTo(JobState.CANCELLED);
         }
-        assertThat(exiting.commands()).hasSize(2);
+        assertThat(exiting.tasks()).hasSize(2);
         assertThatIllegalStateException()
                 .isThrownBy(() -> submit("late"))
                 .withMessageContaining("the program is exiting");

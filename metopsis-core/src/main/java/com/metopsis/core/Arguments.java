@@ -1,12 +1,16 @@
 package com.metopsis.core;
 
+import java.io.File;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.regex.Pattern;
 
 /** Checks and formats the pieces of an argument list. */
 final class Arguments {
@@ -23,6 +27,10 @@ final class Arguments {
     static final String STANDARD_OUTPUT = PIPE_PROTOCOL + "1";
 
     private static final String FILE_PROTOCOL = "file:";
+
+    /** Such as {@code https:}. A single letter is a drive. */
+    private static final Pattern PROTOCOL = Pattern.compile("[A-Za-z][A-Za-z0-9+.,-]+:");
+
     private static final int NANOSECOND_DIGITS = 9;
     private static final int MICROSECOND_DIGITS = 6;
 
@@ -31,6 +39,23 @@ final class Arguments {
     /** The prefix stops FFmpeg from reading a name such as {@code -a.mp4} or {@code a:b.mp4} as something else. */
     static String file(Path file) {
         return FILE_PROTOCOL + requireText(file.toString(), "The file name");
+    }
+
+    /** With {@code /} on Windows too: FFmpeg's HLS output doesn't understand backslashes. */
+    static String portableFile(Path file) {
+        return file(file).replace(File.separatorChar, '/');
+    }
+
+    /** The file that FFmpeg reads for this source; empty for an address. */
+    static Optional<Path> fileOf(String source) {
+        try {
+            if (source.startsWith(FILE_PROTOCOL)) {
+                return Optional.of(Path.of(source.substring(FILE_PROTOCOL.length())));
+            }
+            return PROTOCOL.matcher(source).lookingAt() ? Optional.empty() : Optional.of(Path.of(source));
+        } catch (InvalidPathException e) {
+            return Optional.empty();
+        }
     }
 
     /** Text that FFmpeg can read from: anything but the streams that Metopsis needs itself. */

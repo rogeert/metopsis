@@ -26,7 +26,7 @@ public final class FFmpegFailedException extends FFmpegException {
         this.commandLine = new ArrayList<>(commandLine);
     }
 
-    /** The exit code, or empty if Metopsis had to stop the process. */
+    /** The exit code, or empty if Metopsis had to stop the process or something else than FFmpeg failed. */
     public OptionalInt exitCode() {
         return exitCode == null ? OptionalInt.empty() : OptionalInt.of(exitCode);
     }

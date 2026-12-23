@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import com.metopsis.core.FakeTool.Behaviour;
 import com.metopsis.core.RunResult.Ending;
+import java.io.IOException;
 import java.time.Duration;
+import java.util.concurrent.locks.LockSupport;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -323,5 +325,53 @@ class FFmpegRunTest {
 
         assertThat(log).isEmpty();
         assertThat(told.join()).isInstanceOf(FFmpegFailedException.class);
+    }
+
+    @Test
+    void doesTheLastStepBeforeAnyoneHearsOfTheEnd() throws InterruptedException {
+        AtomicReference<Ending> seen = new AtomicReference<>();
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.PROGRESS), NOBODY, ending -> {
+            LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
+            seen.set(ending);
+        })) {
+            while (run.isRunning()) {
+                Thread.sleep(5);
+            }
+            assertThat(seen).hasValue(Ending.COMPLETED);
+        }
+    }
+
+    @Test
+    void failsIfTheLastStepFails() {
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.PROGRESS), NOBODY, ending -> {
+            throw new FFmpegRun.UnfinishedException("disk full", null);
+        })) {
+            assertThatExceptionOfType(FFmpegFailedException.class)
+                    .isThrownBy(run::await)
+                    .withMessageContaining("disk full")
+                    .satisfies(failure -> assertThat(failure.exitCode()).isEmpty());
+        }
+    }
+
+    @Test
+    void leavesOutTheLastStepAfterAFailure() {
+        AtomicReference<Ending> seen = new AtomicReference<>();
+        AtomicBoolean closed = new AtomicBoolean();
+        FFmpegRun.Completion completion = new FFmpegRun.Completion() {
+            @Override
+            public void run(Ending ending) {
+                seen.set(ending);
+            }
+
+            @Override
+            public void close() {
+                closed.set(true);
+            }
+        };
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.EXIT, "9"), NOBODY, completion)) {
+            assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(run::await);
+        }
+        assertThat(seen).hasValue(null);
+        assertThat(closed).isTrue();
     }
 }

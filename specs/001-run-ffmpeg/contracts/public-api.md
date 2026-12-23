@@ -13,13 +13,15 @@ public final class FFmpeg {
     MediaInfo probe(Path file) throws InterruptedException;
     MediaInfo probe(String url) throws InterruptedException;
 
-    RunResult run(FFmpegCommand command) throws InterruptedException;
-    RunResult run(FFmpegCommand command, Consumer<Progress> listener) throws InterruptedException;
-    FFmpegRun start(FFmpegCommand command);
-    FFmpegRun start(FFmpegCommand command, Consumer<Progress> listener);
+    RunResult run(FFmpegTask task) throws InterruptedException;
+    RunResult run(FFmpegTask task, Consumer<Progress> listener) throws InterruptedException;
+    FFmpegRun start(FFmpegTask task);
+    FFmpegRun start(FFmpegTask task, Consumer<Progress> listener);
 }
 
-public final class FFmpegCommand {
+public sealed interface FFmpegTask permits FFmpegCommand, HlsPackage {}   // HlsPackage: see 004-hls
+
+public final class FFmpegCommand implements FFmpegTask {
     static FFmpegCommand of(Input input, Output output, Output... moreOutputs);
     static FFmpegCommand of(List<Input> inputs, List<Output> outputs);
     static FFmpegCommand raw(String... arguments);          // escape hatch

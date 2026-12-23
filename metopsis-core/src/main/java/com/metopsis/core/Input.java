@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * A file or URL that FFmpeg reads, with the options that apply to it.
@@ -55,6 +56,11 @@ public final class Input {
      */
     public Input option(String name, String... values) {
         return new Input(source, startSeconds, durationSeconds, Arguments.withOption(options, name, values));
+    }
+
+    /** The file it reads; empty for an address. */
+    Optional<Path> file() {
+        return Arguments.fileOf(source);
     }
 
     List<String> arguments() {

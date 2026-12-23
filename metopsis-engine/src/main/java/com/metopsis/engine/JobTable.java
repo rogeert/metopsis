@@ -1,6 +1,6 @@
 package com.metopsis.engine;
 
-import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.Progress;
 import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
@@ -49,10 +49,10 @@ final class JobTable {
         this.listeners = listeners;
     }
 
-    Job submit(String name, FFmpegCommand command) {
+    Job submit(String name, FFmpegTask task) {
         return locked(() -> {
             requireOpen();
-            Job added = new Job(this, JobSnapshot.queued(nextId, name), command);
+            Job added = new Job(this, JobSnapshot.queued(nextId, name), task);
             nextId = nextId.next();
             jobs.put(added.id(), added);
             queue.addLast(added);
@@ -175,7 +175,7 @@ final class JobTable {
 
     private RunStart start(Job job) {
         try {
-            return runner.start(job.command(), progress -> report(job, progress));
+            return runner.start(job.task(), progress -> report(job, progress));
         } catch (Throwable e) {
             // Also for an Error: the job has left the queue, so it would never end.
             return new RunStart.NotStarted(JobWorker.unexpected(job.id(), e));

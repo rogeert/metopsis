@@ -35,7 +35,27 @@ enum Flag {
     AUDIO_SAMPLE_RATE("-ar"),
     SUBTITLE_CODEC("-c:s"),
     FORMAT("-f"),
-    DURATION("-t");
+    DURATION("-t"),
+
+    COMPLEX_FILTER("-filter_complex"),
+    AUDIO_FILTER("-af"),
+    HIGHEST_FRAME_RATE("-fpsmax"),
+    HIGHEST_RATE("-maxrate"),
+    RATE_BUFFER("-bufsize"),
+    KEY_FRAMES("-force_key_frames"),
+    SCENE_CUTS("-sc_threshold"),
+    TAGS("-map_metadata"),
+    CHAPTERS("-map_chapters"),
+    TIME_OFFSET("-output_ts_offset"),
+    NEGATIVE_TIMES("-avoid_negative_ts"),
+    MUX_DELAY("-muxdelay"),
+    MUX_PRELOAD("-muxpreload"),
+    HLS_SEGMENT_LENGTH("-hls_time"),
+    HLS_PLAYLIST_TYPE("-hls_playlist_type"),
+    HLS_SEGMENT_TYPE("-hls_segment_type"),
+    HLS_START_FILE("-hls_fmp4_init_filename"),
+    HLS_SEGMENT_FILES("-hls_segment_filename"),
+    HLS_MASTER_FILE("-master_pl_name");
 
     private final String text;
 

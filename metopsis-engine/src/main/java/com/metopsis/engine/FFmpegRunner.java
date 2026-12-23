@@ -1,10 +1,10 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.FFmpeg;
-import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.FFmpegFailedException;
 import com.metopsis.core.FFmpegRun;
-import com.metopsis.core.FFmpegUnavailableException;
+import com.metopsis.core.FFmpegException;
 import com.metopsis.core.Progress;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -20,10 +20,10 @@ final class FFmpegRunner implements Runner {
     }
 
     @Override
-    public RunStart start(FFmpegCommand command, Consumer<Progress> progress) {
+    public RunStart start(FFmpegTask task, Consumer<Progress> progress) {
         try {
-            return new RunStart.Started(new CoreRun(ffmpeg.start(command, progress)));
-        } catch (FFmpegUnavailableException | IllegalArgumentException e) {
+            return new RunStart.Started(new CoreRun(ffmpeg.start(task, progress)));
+        } catch (FFmpegException | IllegalArgumentException e) {
             return new RunStart.NotStarted(new JobFailure(e.getMessage(), OptionalInt.empty()));
         } catch (IllegalStateException e) {
             // Core documents this for one case only: the program is exiting.

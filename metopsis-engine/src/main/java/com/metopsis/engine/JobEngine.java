@@ -1,20 +1,20 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.FFmpeg;
-import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.FFmpegTask;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Runs FFmpeg commands as jobs: a few at once, the others wait for their turn.
+ * Runs FFmpeg commands and HLS packages as jobs: a few at once, the others wait for their turn.
  *
  * <p>Use one engine for the whole program and close it at the end. All methods can be called from any thread. Jobs live
  * in memory, and the engine doesn't keep the program running: when the program exits, its jobs are stopped. So wait for
  * the jobs that matter before {@code main} returns.
  *
  * <p>While FFmpeg is being started, other calls to the engine and its jobs wait. That usually takes a few hundredths of
- * a second.
+ * a second. Replacing a large HLS package takes longer, above all in a network folder.
  */
 public final class JobEngine implements AutoCloseable {
 
@@ -41,14 +41,15 @@ public final class JobEngine implements AutoCloseable {
      * Adds a job. It starts at once if its turn has come, and otherwise after the jobs that were submitted before.
      *
      * @param name what to call the job, for people; several jobs can have the same name
+     * @param task an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its turn comes
      * @throws IllegalArgumentException if the name is blank
      * @throws IllegalStateException if the engine is closed
      */
-    public Job submit(String name, FFmpegCommand command) {
+    public Job submit(String name, FFmpegTask task) {
         if (name.isBlank()) {
             throw new IllegalArgumentException("A job needs a name that isn't blank, so that people can recognise it.");
         }
-        return table.submit(name, Objects.requireNonNull(command, "command"));
+        return table.submit(name, Objects.requireNonNull(task, "task"));
     }
 
     /** All jobs that haven't finished and the last ones that have, in the order in which they were submitted. */

@@ -1,12 +1,14 @@
 package com.metopsis.core;
 
 import com.metopsis.core.RunResult.Ending;
+import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,25 +33,71 @@ public final class FFmpegRun implements AutoCloseable {
     private final ProgressDelivery delivery;
     private final SupervisedProcess process;
 
+    /** Why the last step failed; null if it didn't. Set before anyone hears of the end. */
+    private final AtomicReference<Exception> completionProblem;
+
     /** Whether someone was told how the run ended. */
     private final AtomicBoolean outcomeSeen = new AtomicBoolean();
 
     /** Those who are waiting will be told, even if someone else closes the run first. */
     private final AtomicInteger waiting = new AtomicInteger();
 
-    private FFmpegRun(List<String> commandLine, ProgressDelivery delivery, SupervisedProcess process) {
+    /** What is left to do when FFmpeg has ended properly, as part of the run. */
+    interface Completion extends AutoCloseable {
+
+        /** @param ending either {@link Ending#COMPLETED} or {@link Ending#STOPPED} */
+        void run(Ending ending) throws UnfinishedException;
+
+        /** Called after every ending, also after a failure. Must not throw. */
+        @Override
+        default void close() {}
+    }
+
+    /** Why the last step couldn't be done and what to do, for people. */
+    static final class UnfinishedException extends Exception {
+
+        private static final long serialVersionUID = 1L;
+
+        UnfinishedException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
+
+    private FFmpegRun(
+            List<String> commandLine, ProgressDelivery delivery, SupervisedProcess process,
+            AtomicReference<Exception> completionProblem) {
         this.commandLine = commandLine;
         this.delivery = delivery;
         this.process = process;
+        this.completionProblem = completionProblem;
     }
 
     static FFmpegRun start(List<String> commandLine, Consumer<Progress> listener) {
+        return start(commandLine, listener, ending -> {});
+    }
+
+    static FFmpegRun start(List<String> commandLine, Consumer<Progress> listener, Completion completion) {
         ProgressDelivery delivery = new ProgressDelivery(listener);
         try {
-            return new FFmpegRun(commandLine, delivery, SupervisedProcess.start(commandLine, delivery));
+            AtomicReference<Exception> problem = new AtomicReference<>();
+            SupervisedProcess process = SupervisedProcess.start(
+                    commandLine, delivery, exit -> problem.set(complete(completion, exit)));
+            return new FFmpegRun(commandLine, delivery, process, problem);
         } catch (RuntimeException e) {
             delivery.finish();
             throw e;
+        }
+    }
+
+    /** The problem, or null. */
+    private static Exception complete(Completion completion, ProcessExit exit) {
+        try (completion) {
+            if (!failed(exit) && ending(exit) != Ending.ABORTED) {
+                completion.run(ending(exit));
+            }
+            return null;
+        } catch (UnfinishedException | RuntimeException e) {
+            return e;
         }
     }
 
@@ -131,9 +179,9 @@ public final class FFmpegRun implements AutoCloseable {
 
     private RunResult outcome(ProcessExit exit) {
         outcomeSeen.set(true);
-        if (failed(exit)) {
-            throw failure(exit);
-        }
+        failure(exit).ifPresent(failure -> {
+            throw failure;
+        });
         return new RunResult(ending(exit), exit.elapsed(), delivery.latest(), exit.errors());
     }
 
@@ -148,17 +196,26 @@ public final class FFmpegRun implements AutoCloseable {
         return exit.isClean() ? Ending.STOPPED : Ending.ABORTED;
     }
 
-    private FFmpegFailedException failure(ProcessExit exit) {
-        return new FFmpegFailedException(
-                FailureAdvice.message("FFmpeg failed with exit code " + exit.code() + ".", exit.errors()),
-                OptionalInt.of(exit.code()),
+    private Optional<FFmpegFailedException> failure(ProcessExit exit) {
+        if (failed(exit)) {
+            return Optional.of(new FFmpegFailedException(
+                    FailureAdvice.message("FFmpeg failed with exit code " + exit.code() + ".", exit.errors()),
+                    OptionalInt.of(exit.code()),
+                    exit.errors(),
+                    commandLine));
+        }
+        return Optional.ofNullable(completionProblem.get()).map(problem -> new FFmpegFailedException(
+                problem instanceof UnfinishedException ? problem.getMessage() : "The last step failed: " + problem,
+                OptionalInt.empty(),
                 exit.errors(),
-                commandLine);
+                commandLine,
+                problem));
     }
 
     private void logUnseenFailure(ProcessExit exit) {
-        if (failed(exit) && waiting.get() == 0 && outcomeSeen.compareAndSet(false, true)) {
-            LOG.warn("A run failed, and was closed without asking for its result.", failure(exit));
+        Optional<FFmpegFailedException> failure = failure(exit);
+        if (failure.isPresent() && waiting.get() == 0 && outcomeSeen.compareAndSet(false, true)) {
+            LOG.warn("A run failed, and was closed without asking for its result.", failure.get());
         }
     }
 }

@@ -1,0 +1,160 @@
+package com.metopsis.core;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.EnumSet;
+import java.util.Objects;
+import java.util.Set;
+
+/**
+ * A folder with a film for HLS players, such as those in browsers and phones: the film in several picture sizes, cut
+ * into short segments, with every audio track, every text subtitle track and the playlists that list them.
+ *
+ * <pre>{@code
+ * Path film = Path.of("holiday.mkv");
+ * HlsPackage hls = HlsPackage.of(film, ffmpeg.probe(film), Path.of("holiday-stream"));
+ * ffmpeg.run(hls);
+ * }</pre>
+ *
+ * <p>Run it like a command: with {@link FFmpeg#run(FFmpegTask)} or {@link FFmpeg#start(FFmpegTask)}. A run that is
+ * stopped early leaves a shorter package that can be played. If there is a {@link #masterPlaylist()}, the package is
+ * usable.
+ *
+ * <p>The video becomes H.264 with 8 bits, so the colours of an HDR film look pale. The sound becomes AAC, in stereo or
+ * mono. Titles, places and other tags of the film stay out of the files.
+ *
+ * <p>Packages are immutable: every method returns a new one.
+ */
+public final class HlsPackage implements FFmpegTask {
+
+    private static final Set<HlsSize> DEFAULT_SIZES = EnumSet.range(HlsSize.P1080, HlsSize.P360);
+    private static final Duration DEFAULT_LENGTH = Duration.ofSeconds(6);
+    private static final Duration SHORTEST = Duration.ofSeconds(1);
+    private static final Duration LONGEST = Duration.ofSeconds(60);
+
+    private final Input input;
+    private final MediaInfo info;
+    private final Path folder;
+    private final Settings settings;
+
+    /** What can be chosen. */
+    record Settings(
+            Set<HlsSize> sizes,
+            Duration segmentLength,
+            HlsSegmentFormat format,
+            Preset preset,
+            boolean skipsUnsupportedSubtitles,
+            boolean overwrites) {}
+
+    private HlsPackage(Input input, MediaInfo info, Path folder, Settings settings) {
+        this.input = Objects.requireNonNull(input, "input");
+        this.info = Objects.requireNonNull(info, "info");
+        this.folder = Objects.requireNonNull(folder, "folder");
+        this.settings = settings;
+    }
+
+    /**
+     * A package made from a file.
+     *
+     * @param info what {@link FFmpeg#probe(Path)} says about the file
+     * @param folder where to make it. It may be missing, but not the folder around it
+     * @throws IllegalArgumentException if there is no video besides cover art, if its size is unknown, or if FFmpeg
+     *     would change the name of the folder
+     */
+    public static HlsPackage of(Path film, MediaInfo info, Path folder) {
+        return of(Input.of(film), info, folder);
+    }
+
+    /**
+     * A package made from an address, or from a part of a film.
+     *
+     * @param info what {@link FFmpeg#probe(String)} says about the same input
+     * @param folder where to make it. It may be missing, but not the folder around it
+     * @throws IllegalArgumentException if there is no video besides cover art, if its size is unknown, or if FFmpeg
+     *     would change the name of the folder
+     */
+    public static HlsPackage of(Input input, MediaInfo info, Path folder) {
+        HlsPlan.check(info, folder);
+        return new HlsPackage(input, info, folder, new Settings(
+                DEFAULT_SIZES, DEFAULT_LENGTH, HlsSegmentFormat.FMP4, Preset.MEDIUM, false, false));
+    }
+
+    /**
+     * Sets the picture sizes. Without this, they are {@link HlsSize#P1080}, {@link HlsSize#P720}, {@link HlsSize#P480}
+     * and {@link HlsSize#P360}. The picture is never made larger: a size larger than the film gives the film's own size.
+     */
+    public HlsPackage sizes(HlsSize size, HlsSize... more) {
+        return with(new Settings(
+                EnumSet.of(size, more), settings.segmentLength, settings.format, settings.preset,
+                settings.skipsUnsupportedSubtitles, settings.overwrites));
+    }
+
+    /** Sets how long the segments are, from 1 to 60 seconds. Without this, it is 6 seconds. */
+    public HlsPackage segmentLength(Duration length) {
+        if (length.compareTo(SHORTEST) < 0 || length.compareTo(LONGEST) > 0) {
+            throw new IllegalArgumentException(
+                    "The segments must be 1 to 60 seconds long, but the length is " + length + ".");
+        }
+        return with(new Settings(
+                settings.sizes, length, settings.format, settings.preset, settings.skipsUnsupportedSubtitles,
+                settings.overwrites));
+    }
+
+    /** Sets the file format of the segments. Without this, it is {@link HlsSegmentFormat#FMP4}. */
+    public HlsPackage segmentFormat(HlsSegmentFormat format) {
+        return with(new Settings(
+                settings.sizes, settings.segmentLength, Objects.requireNonNull(format, "format"), settings.preset,
+                settings.skipsUnsupportedSubtitles, settings.overwrites));
+    }
+
+    /** Trades encoding time against size. Without this, it is {@link Preset#MEDIUM}. */
+    public HlsPackage preset(Preset preset) {
+        return with(new Settings(
+                settings.sizes, settings.segmentLength, settings.format, Objects.requireNonNull(preset, "preset"),
+                settings.skipsUnsupportedSubtitles, settings.overwrites));
+    }
+
+    /**
+     * Leaves out subtitles that can't become WebVTT, the only format that HLS has: those made of pictures, as on DVDs and
+     * Blu-ray discs, and formats that FFmpeg can't read. Without this, a film that has any is refused when the run
+     * starts. {@link SubtitleStream#isConvertible()} tells which they are.
+     */
+    public HlsPackage withoutUnsupportedSubtitles() {
+        return with(new Settings(
+                settings.sizes, settings.segmentLength, settings.format, settings.preset, true, settings.overwrites));
+    }
+
+    /**
+     * Deletes an earlier package in the folder at the start of the run. It is gone even if the run then fails. If the
+     * folder has anything else in it, the run fails and nothing is deleted.
+     */
+    public HlsPackage overwrite() {
+        return with(new Settings(
+                settings.sizes, settings.segmentLength, settings.format, settings.preset,
+                settings.skipsUnsupportedSubtitles, true));
+    }
+
+    /** The file whose address players need. It is written last. */
+    public Path masterPlaylist() {
+        return folder.resolve(HlsLayout.MASTER);
+    }
+
+    private HlsPackage with(Settings changed) {
+        return new HlsPackage(input, info, folder, changed);
+    }
+
+    /**
+     * Works out what to make.
+     *
+     * @throws IllegalArgumentException if the film has subtitles that a package can't have
+     */
+    HlsPlan plan() {
+        return HlsPlan.of(input, info, folder, settings);
+    }
+
+    /** Where it is made, for reading only. */
+    @Override
+    public String toString() {
+        return "HLS package " + folder;
+    }
+}

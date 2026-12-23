@@ -1,6 +1,6 @@
 package com.metopsis.engine;
 
-import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.FFmpegTask;
 import java.util.concurrent.CountDownLatch;
 
 /**
@@ -12,17 +12,17 @@ public final class Job {
 
     private final JobTable table;
     private final JobId id;
-    private final FFmpegCommand command;
+    private final FFmpegTask task;
     private final CountDownLatch ended = new CountDownLatch(1);
 
     /** Only the table reads and changes it, under its lock. */
     private JobSnapshot current;
 
-    Job(JobTable table, JobSnapshot first, FFmpegCommand command) {
+    Job(JobTable table, JobSnapshot first, FFmpegTask task) {
         this.table = table;
         this.id = first.id();
         this.current = first;
-        this.command = command;
+        this.task = task;
     }
 
     /** The number of this job. */
@@ -52,8 +52,8 @@ public final class Job {
         table.stop(this);
     }
 
-    FFmpegCommand command() {
-        return command;
+    FFmpegTask task() {
+        return task;
     }
 
     JobSnapshot current() {

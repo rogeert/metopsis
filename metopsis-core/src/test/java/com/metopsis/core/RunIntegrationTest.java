@@ -263,7 +263,7 @@ class RunIntegrationTest {
 
         assertThat(log).content().contains("128x72", "2 channels", "%", "Written so far", "STOPPED");
         assertThat(examples.exitValue()).isZero();
-        for (String file : List.of("movie.mp4", "phone.mp4", "small.mkv", "stopped.mp4")) {
+        for (String file : List.of("movie.mp4", "phone.mp4", "small.mkv", "stopped.mp4", "movie-stream/master.m3u8")) {
             assertThat(ffmpeg.probe(results.resolve(file)).streams()).as(file).hasSize(2);
         }
     }

@@ -1,6 +1,7 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.Progress;
 import com.metopsis.core.RunResult;
 import com.metopsis.core.RunResult.Ending;
@@ -22,25 +23,25 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-/** Runs commands without any process. A run ends when a test says so, or when it is stopped, as with core. */
+/** Runs tasks without any process. A run ends when a test says so, or when it is stopped, as with core. */
 final class FakeRunner implements Runner {
 
     static final JobFailure FAILURE = new JobFailure("FFmpeg failed.\nTry something else.", OptionalInt.of(1));
 
-    private final Function<FFmpegCommand, Optional<RunStart>> refusal;
+    private final Function<FFmpegTask, Optional<RunStart>> refusal;
     private final BlockingQueue<FakeRun> started = new LinkedBlockingQueue<>();
     private final Queue<FakeRun> all = new ConcurrentLinkedQueue<>();
-    private final List<FFmpegCommand> commands = new CopyOnWriteArrayList<>();
+    private final List<FFmpegTask> tasks = new CopyOnWriteArrayList<>();
     private final AtomicInteger running = new AtomicInteger();
     private final AtomicInteger mostRunning = new AtomicInteger();
 
     /** Every start succeeds. */
     FakeRunner() {
-        this(command -> Optional.empty());
+        this(task -> Optional.empty());
     }
 
     /** Some starts end differently. */
-    FakeRunner(Function<FFmpegCommand, Optional<RunStart>> refusal) {
+    FakeRunner(Function<FFmpegTask, Optional<RunStart>> refusal) {
         this.refusal = refusal;
     }
 
@@ -63,9 +64,9 @@ final class FakeRunner implements Runner {
     }
 
     @Override
-    public RunStart start(FFmpegCommand command, Consumer<Progress> progress) {
-        commands.add(command);
-        return refusal.apply(command).orElseGet(() -> {
+    public RunStart start(FFmpegTask task, Consumer<Progress> progress) {
+        tasks.add(task);
+        return refusal.apply(task).orElseGet(() -> {
             mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
             FakeRun run = new FakeRun(progress);
             all.add(run);
@@ -92,8 +93,8 @@ final class FakeRunner implements Runner {
         return !started.isEmpty();
     }
 
-    List<FFmpegCommand> commands() {
-        return commands;
+    List<FFmpegTask> tasks() {
+        return tasks;
     }
 
     int running() {

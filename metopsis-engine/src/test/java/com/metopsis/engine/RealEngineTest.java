@@ -7,8 +7,17 @@ import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegCommand;
 import com.metopsis.core.FFmpegUnavailableException;
 import java.io.IOException;
+import com.metopsis.core.HlsPackage;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import com.metopsis.core.MediaInfo;
+import com.metopsis.core.MediaStream;
+import com.metopsis.core.SubtitleStream;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.stream.Collectors;
@@ -106,6 +115,54 @@ class RealEngineTest {
             assertThat(end.failure().orElseThrow().message()).contains("Could not start");
             assertThat(end.failure().orElseThrow().exitCode()).isEmpty();
         }
+    }
+
+    @Test
+    void makesAnHlsPackageAsOneJob() throws InterruptedException {
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            HlsPackage hls = packageOf("film.mkv", engine);
+            JobSnapshot end = engine.submit("package", hls).await();
+
+            assertThat(end.state()).isEqualTo(JobState.COMPLETED);
+            assertThat(end.progress().orElseThrow().time()).isEqualTo(Duration.ofSeconds(1));
+            assertThat(hls.masterPlaylist()).isRegularFile();
+        }
+    }
+
+    /** One problem with a folder must not hold up the others. */
+    @Test
+    void goesOnAfterAPackageThatCannotBeMade() throws Exception {
+        try (JobEngine engine = JobEngine.create(ffmpeg, EngineSettings.defaults().withMaxRunning(1))) {
+            HlsPackage hls = packageOf("film.mkv", engine);
+            Files.createDirectory(folder.resolve("package"));
+            Files.writeString(folder.resolve("package").resolve("notes.txt"), "keep me");
+            Job refused = engine.submit("package", hls);
+            Path film = folder.resolve("film.mkv");
+            Job withPictures = engine.submit(
+                    "subtitles", HlsPackage.of(film, withDvdSubtitles(ffmpeg.probe(film)), folder.resolve("other")));
+            Job next = engine.submit("next", quick(file("next.mkv")));
+
+            JobSnapshot end = refused.await();
+            assertThat(end.state()).isEqualTo(JobState.FAILED);
+            assertThat(end.failure().orElseThrow().message()).contains("isn't empty");
+            assertThat(end.failure().orElseThrow().exitCode()).isEmpty();
+            assertThat(withPictures.await().failure().orElseThrow().message()).contains("dvd_subtitle");
+            assertThat(next.await().state()).isEqualTo(JobState.COMPLETED);
+            assertThat(folder.resolve("package").resolve("notes.txt")).hasContent("keep me");
+        }
+    }
+
+    private HlsPackage packageOf(String film, JobEngine engine) throws InterruptedException {
+        engine.submit("film", quick(file(film))).await();
+        Path source = folder.resolve(film);
+        return HlsPackage.of(source, ffmpeg.probe(source), folder.resolve("package"));
+    }
+
+    private static MediaInfo withDvdSubtitles(MediaInfo film) {
+        List<MediaStream> streams = new ArrayList<>(film.streams());
+        streams.add(new SubtitleStream(2, Optional.of("dvd_subtitle"), Set.of(), Map.of(), Map.of()));
+        return new MediaInfo(film.formatName(), film.duration(), film.sizeBytes(), film.bitRate(), streams,
+                film.chapters(), film.tags(), film.properties(), film.rawJson());
     }
 
     @Test

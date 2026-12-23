@@ -92,7 +92,7 @@ class JobRacesTest {
             }
             // The second can only have started when the first ended before the stop.
             boolean endedFirst = running.snapshot().state() == JobState.COMPLETED;
-            assertThat(runner.commands()).hasSizeBetween(1, endedFirst ? 2 : 1);
+            assertThat(runner.tasks()).hasSizeBetween(1, endedFirst ? 2 : 1);
         }
         assertThat(runner.running()).isZero();
     }
@@ -175,6 +175,6 @@ class JobRacesTest {
         assertThat(allEnded).isTrue();
         assertThat(jobs).extracting(Job::id).doesNotHaveDuplicates().hasSize(1000);
         assertThat(runner.mostRunning()).isEqualTo(3);
-        assertThat(runner.commands()).hasSize(1000);
+        assertThat(runner.tasks()).hasSize(1000);
     }
 }

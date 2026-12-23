@@ -10,7 +10,7 @@ import java.util.stream.Stream;
  * <p>Commands are immutable, so they can be kept, shared and run again. Building one starts nothing. An existing output
  * file is kept, and the run fails, unless {@link #overwrite()} is called.
  */
-public final class FFmpegCommand {
+public final class FFmpegCommand implements FFmpegTask {
 
     private static final List<String> FIXED_ARGUMENTS = List.of(
             Flag.HIDE_BANNER.text(),

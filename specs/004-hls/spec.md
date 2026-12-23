@@ -48,7 +48,7 @@ HlsPackage hls = HlsPackage.of(film, info, folder)
         .segmentLength(Duration.ofSeconds(4))
         .segmentFormat(HlsSegmentFormat.MPEG_TS)
         .preset(Preset.SLOW)
-        .withoutPictureSubtitles()
+        .withoutUnsupportedSubtitles()
         .overwrite();
 ```
 
@@ -74,7 +74,7 @@ Four new types in `com.metopsis.core`. Everything else is package-private. The e
 
 `HlsPackage` has `of(Path, MediaInfo, Path)`, `of(Input, MediaInfo, Path)`, the six settings above, and `masterPlaylist()`, the path to give to players.
 
-`SubtitleCodec` gets `DVB` and `XSUB`, two more formats made of pictures.
+`SubtitleStream` gets `isConvertible()`: whether FFmpeg can turn the subtitles into another text format.
 
 ## The folder
 
@@ -104,13 +104,13 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 | Box | 3840 x 2160 | 2560 x 1440 | 1920 x 1080 | 1280 x 720 | 854 x 480 | 640 x 360 | 426 x 240 |
 | Limit in Mbit/s | 16 | 9 | 6 | 3.5 | 1.5 | 0.8 | 0.4 |
 
-**Video**: the first video stream that isn't cover art. Without one, or if its size is unknown, the run is refused. It becomes H.264, `yuv420p`, with constant quality 23 and about the limit above, over a buffer of twice the limit. A single segment can be slightly above it.
+**Video**: the first video stream that isn't cover art. Without one, or if its size is unknown, it is refused. It becomes H.264, `yuv420p`, with constant quality 23 and about the limit above, over a buffer of twice the limit. A single segment can be slightly above it. It has at most 60 frames per second: recordings of a screen or a browser have times in milliseconds, which FFmpeg takes for 1000 frames per second and would fill up to that.
 
 **HDR**: the colours of an HDR film look pale, because they aren't converted yet. The log has a warning that names the format.
 
-**Audio**: every track becomes AAC with 128 kbit/s, in mono or stereo; more channels are mixed to stereo. Sound that starts late gets silence before it, so that it is cut like the picture. The first track that the film marks as default is the default, otherwise the first of all.
+**Audio**: every track becomes AAC with 128 kbit/s, in mono or stereo; more channels are mixed to stereo. More than 48 kHz become 48 kHz, because phones needn't play more. Sound that starts late gets silence before it, so that it is cut like the picture. The first track that the film marks as default is the default, otherwise the first of all. A track with nothing in it, such as sound that is over before a part starts, is left out of the master playlist with a warning in the log.
 
-**Subtitles**: every text track becomes one WebVTT file, which its playlist lists as one segment. None is the default, all may be chosen automatically, and tracks marked as forced stay forced. Subtitles from before the start of a part are left out. Tracks made of pictures (DVD, Blu-ray, DVB, XSUB) can't be converted: the run is refused with a message that names them and says to call `withoutPictureSubtitles()`.
+**Subtitles**: every text track becomes one WebVTT file, which its playlist lists as one segment. None is the default, all may be chosen automatically, and tracks marked as forced stay forced. Subtitles from before the start of a part are left out. A cue that begins before the start and goes on after it is kept. FFmpeg can't convert tracks made of pictures (DVD, Blu-ray, DVB) and some text formats (teletext, TTML): the run is refused with a message that names them and says to call `withoutUnsupportedSubtitles()`. Only formats on a fixed list count as convertible, so an unknown one is refused too, before anything is touched.
 
 **Names of tracks**: the title in the film if it has one, otherwise the English name of the language, otherwise "Audio 1". A `"` becomes `'`, control characters become spaces, and names are unique within a group. Languages get the shortest code there is, as HLS asks for: `eng` becomes `en`, both `ger` and `deu` become `de`, and `fil` stays. Text that is no language code is left out.
 
@@ -118,7 +118,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 
 **Segments**: 6 seconds unless asked otherwise, from 1 to 60 seconds. Every size has a key frame at each boundary, so all sizes are cut at the same times.
 
-**Times**: every track starts at 10 s, because a track that started at 0 would be moved by FFmpeg so that no time is below zero, and each by a different amount. MPEG-TS gets no extra delay. Each WebVTT file has `X-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000`.
+**Times**: every track starts at 10 s, because a track that started at 0 would be moved by FFmpeg so that no time is below zero, and each by a different amount. Subtitles of a part can be further below zero, if key frames are far apart. So FFmpeg may not move those, and times below zero are removed afterwards. MPEG-TS gets no extra delay. Each WebVTT file has `X-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000`.
 
 **The master playlist**
 
@@ -132,7 +132,8 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 - It is made if it is missing; its parent must exist. If it has anything in it, the run fails and says so.
 - With `overwrite()`, the files of an earlier package are deleted first, also those of one that failed. If the folder has anything else in it, the run fails and nothing is deleted. Only names that this library makes count as a package, each at its own level. Links count as something else and are never followed.
 - Everything is checked before anything is deleted, and `master.m3u8` goes first. The old package is gone even if the new run then fails.
-- An input inside the folder is refused.
+- An input inside the folder is refused, also one that is given as text.
+- Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. If the program is killed, the file stays but locks nobody out.
 - A path with `%d` or `%05d` in it is refused, because FFmpeg would replace that.
 - Making and clearing the folder is part of starting. In the engine, other calls wait for that, which can be long for a large package in a network folder.
 
@@ -144,8 +145,11 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 
 **Errors**
 
-- `IllegalArgumentException` from `run` and `start`: the film or the settings don't fit, such as subtitles made of pictures or a film without a picture. A job fails with it when its turn comes.
-- `FFmpegFailedException` without an exit code: from `run` and `start` if the folder can't be used, from `run` and `await` if the playlists can't be written.
+What no later setting can change is refused by `of`. What a setting can still change, or what depends on the disk, is refused by `run` and `start`.
+
+- `IllegalArgumentException` from `of`: no video besides cover art, a picture of unknown size, or `%d` in the path of the folder.
+- `IllegalArgumentException` from `run` and `start`: subtitles that can't be converted. A job fails with it when its turn comes.
+- `FFmpegFailedException` without an exit code: from `run` and `start` if the folder can't be used, from `run` and `await` if the playlists can't be written or the input gave no picture, such as a part after the end of the film.
 
 ## What the experiments showed
 
@@ -171,7 +175,8 @@ All by the reviewer on 2026-12-23.
 | Question | Decision | Why |
 | --- | --- | --- |
 | How does a package fit in with runs and jobs? | A sealed type above `FFmpegCommand` and `HlsPackage`. | A command that secretly carries more steps would make its `arguments()` and `equals` untrue. A task that anyone can implement would be the start of a workflow system. Playlists written before the run would be there after a failure too, with bit rates that are wrong. |
-| Subtitles made of pictures | Refuse unless `withoutPictureSubtitles()` was called. | Leaving them out silently loses content. |
+| Subtitles that can't become WebVTT | Refuse unless `withoutUnsupportedSubtitles()` was called. One setting for pictures and unreadable text. A list of what works, not of what doesn't. | Leaving them out silently loses content. The caller has one question: may they be left out? An unknown format that failed later would do so after `overwrite()` had deleted the old package. |
+| When is a film refused that can't fit? | At once, by `of`. | The mistake shows where it is made, not when a job's turn comes hours later. |
 | Default sizes | At most `P1080`. | 2160 lines in H.264 are slow and very large. |
 | `overwrite()` | Deletes the earlier package, and only that. | Replacing files by name mixes old and new segments. Not offering it makes callers write their own, more dangerous delete. |
 | Subtitles as one file or in pieces | One file. | It is valid HLS and needs no segmenter of our own. |
@@ -211,7 +216,7 @@ Encryption, DRM, live streams, signed links, hardware encoders, adding tracks to
 ### User Story 4 - From the engine and the CLI (Priority: P2)
 
 1. **Given** a job engine, **Then** a package is one job with one progress, and can wait, be stopped and fail like any other. If its folder can't be used, only that job fails and the next one starts.
-2. **Given** the menu, **When** a film is picked, **Then** "For streaming (HLS)" is one of the goals and makes a folder next to the film. If the film has subtitles made of pictures, it says that they are left out.
+2. **Given** the menu, **When** a film is picked, **Then** "For streaming (HLS)" is one of the goals and makes a folder next to the film. If the film has subtitles that streaming can't have, it says how many are left out.
 3. **Given** a script, **Then** `metopsis start film.mkv folder --hls` does the same.
 
 ## Success Criteria

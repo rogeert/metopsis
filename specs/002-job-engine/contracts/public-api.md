@@ -1,13 +1,13 @@
 # Public API: metopsis-engine
 
-All in `com.metopsis.engine`. `FFmpeg`, `FFmpegCommand` and `Progress` are from core. Null arguments throw `NullPointerException`.
+All in `com.metopsis.engine`. `FFmpeg`, `FFmpegTask` (a command or an HLS package) and `Progress` are from core. Null arguments throw `NullPointerException`.
 
 ```java
 public final class JobEngine implements AutoCloseable {
     static JobEngine create(FFmpeg ffmpeg);                          // with EngineSettings.defaults()
     static JobEngine create(FFmpeg ffmpeg, EngineSettings settings);
 
-    Job submit(String name, FFmpegCommand command);                  // IllegalStateException if closed, IllegalArgumentException for a blank name
+    Job submit(String name, FFmpegTask task);                        // IllegalStateException if closed, IllegalArgumentException for a blank name
     List<JobSnapshot> snapshots();                                   // in the order of submission
     Optional<Job> find(JobId id);                                    // empty if unknown or dropped
     void stopAll();                                                  // does not wait for the end
