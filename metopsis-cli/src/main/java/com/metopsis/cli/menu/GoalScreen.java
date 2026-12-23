@@ -1,5 +1,6 @@
 package com.metopsis.cli.menu;
 
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.Request;
@@ -22,6 +23,7 @@ final class GoalScreen implements Screen {
     private final List<Goal> goals;
     private final Selection selection = new Selection();
     private final Map<Goal, Path> freeNames = new HashMap<>();
+    private EncodeOn encodeOn;
 
     /** With the settings of an old job, if this repeats one. */
     GoalScreen(Menu menu, List<Picked> inputs, Optional<Before> before) {
@@ -29,6 +31,7 @@ final class GoalScreen implements Screen {
         this.inputs = inputs;
         this.before = before;
         this.goals = Goal.fitting(inputs);
+        this.encodeOn = before.map(old -> old.settings().encodeOn()).orElse(EncodeOn.PROCESSOR);
         before.ifPresent(old -> selection.set(indexOf(old)));
         if (inputs.size() == 1) {
             goals.forEach(this::findFreeName);
@@ -51,6 +54,10 @@ final class GoalScreen implements Screen {
     /** Empty for "Choose myself". */
     private Optional<Goal> goal() {
         return selection.index() < goals.size() ? Optional.of(goals.get(selection.index())) : Optional.empty();
+    }
+
+    private boolean canUseGraphicsCard() {
+        return goal().filter(goal -> goal.settings().canUseGraphicsCard()).isPresent();
     }
 
     @Override
@@ -110,6 +117,10 @@ final class GoalScreen implements Screen {
                 body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()) + name + " exists already and stays as it is."));
             }
         }
+        if (canUseGraphicsCard() && encodeOn == EncodeOn.GRAPHICS_CARD) {
+            body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()))
+                    .add(Ink.RUNNING, "On the graphics card: much faster, larger file."));
+        }
         if (goal.makesFolder()) {
             body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()) + "Players open the file master.m3u8 in it."));
             int leftOut = inputs.stream().mapToInt(input -> input.media().unsupportedSubtitles()).sum();
@@ -132,7 +143,10 @@ final class GoalScreen implements Screen {
         if (inputs.size() == 1 && goal().isPresent()) {
             hints.add(new Hint("C", "name"));
         }
-        hints.add(new Hint("X", "FFmpeg options"));
+        if (canUseGraphicsCard()) {
+            hints.add(new Hint("G", encodeOn == EncodeOn.PROCESSOR ? "graphics card" : "processor"));
+        }
+        hints.add(new Hint("X", "FFmpeg"));
         hints.add(Hint.BACK);
         return hints;
     }
@@ -146,10 +160,13 @@ final class GoalScreen implements Screen {
             menu.show(new FileScreen(menu));
         } else if (key == Key.Special.ENTER) {
             goal().ifPresentOrElse(
-                    goal -> new NewJobs(menu).add(inputs, goal.ending(), goal.settings()),
-                    () -> menu.show(new ChooseScreen(menu, inputs, before, this)));
+                    goal -> new NewJobs(menu).add(inputs, goal.ending(), goal.settings().on(encodeOn)),
+                    () -> menu.show(new ChooseScreen(menu, inputs, before, encodeOn, this)));
         } else if (key.isLetter('c') && inputs.size() == 1) {
-            goal().ifPresent(goal -> menu.show(new NameScreen(menu, inputs.getFirst(), goal, nameFor(goal), this)));
+            goal().ifPresent(goal -> menu.show(new NameScreen(
+                    menu, inputs.getFirst(), goal, goal.settings().on(encodeOn), nameFor(goal), this)));
+        } else if (key.isLetter('g') && canUseGraphicsCard()) {
+            encodeOn = encodeOn == EncodeOn.PROCESSOR ? EncodeOn.GRAPHICS_CARD : EncodeOn.PROCESSOR;
         } else if (key.isLetter('x')) {
             menu.show(new OptionsScreen(menu, inputs, before, this));
         }

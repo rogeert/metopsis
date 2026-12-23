@@ -7,6 +7,7 @@ import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.client.StartOptions;
 import com.metopsis.cli.client.StartResult;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
@@ -113,8 +114,28 @@ class CommandsTest {
         assertThat(out.toString()).contains("Subtitle tracks left out", "format: 2");
     }
 
+    @Test
+    void encodesOnTheGraphicsCard() {
+        run("start", "a.mkv", "b.mp4", "--graphics-card", "--video", "h265");
+        assertThat(added().settings()).isEqualTo(new Settings.Codecs(
+                Picture.H265, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC, EncodeOn.GRAPHICS_CARD));
+
+        run("start", "a.mkv", "b", "--graphics-card", "--hls");
+        assertThat(added().settings()).isEqualTo(new Settings.Streaming(EncodeOn.GRAPHICS_CARD));
+    }
+
+    @Test
+    void saysHowToDoWithoutAGraphicsCard() {
+        service.refuseSubmit = Optional.of(Refusal.NO_GRAPHICS_CARD);
+
+        assertThat(run("start", "a.mkv", "b.mp4", "--graphics-card")).isEqualTo(1);
+        assertThat(err.toString()).contains("Use the processor. For that, leave out --graphics-card.", "FFmpeg said: ");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
+        "start a.mkv b.mp4 --graphics-card --video copy", "start a.mkv b.mp4 --graphics-card --video none",
+        "start a.mkv b.mp4 --graphics-card -- -an",
         "start a.mkv b --hls --video h264", "start a.mkv b --hls -- -an", "start a.mkv b --hls --audio none",
         "start a.mkv", "start a.mkv b.mp4 c.mp4", "start a.mkv b.mp4 --video vp9",
         "start a b --video none --audio none",

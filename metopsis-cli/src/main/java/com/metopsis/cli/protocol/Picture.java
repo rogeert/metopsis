@@ -9,5 +9,10 @@ public enum Picture {
     /** Taken over unchanged. */
     COPY,
     /** Left out. */
-    NONE
+    NONE;
+
+    /** Whether it is made anew, so that quality and speed can be chosen. */
+    public boolean isEncoded() {
+        return this == H264 || this == H265;
+    }
 }

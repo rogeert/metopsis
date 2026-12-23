@@ -28,6 +28,7 @@ final class Explanations {
             case NO_FOLDER -> "This folder doesn't exist: " + detail;
             case INVALID -> "This can't be used: " + detail;
             case UNKNOWN_ADDRESS -> "This kind of address can't be used. Name a file by its path.";
+            case NO_GRAPHICS_CARD -> "No NVIDIA graphics card can encode this now. Use the processor.";
             case INTERNAL -> "Something unexpected happened. The log of the service says more.";
         };
     }

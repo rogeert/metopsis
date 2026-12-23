@@ -43,6 +43,21 @@ ffmpeg.run(hls);
 
 All audio tracks and text subtitles come along. Sizes, segment length, format and speed can be chosen. The engine takes a package like any command.
 
+### On the graphics card
+
+A graphics card encodes much faster than the processor, usually into a larger file. Ask once, and use the answer everywhere:
+
+```java
+VideoEncoder encoder = ffmpeg.graphicsCardOrProcessor(VideoCodec.H264);
+System.out.println(encoder.usesGraphicsCard() ? "Graphics card" : "Processor");
+
+ffmpeg.run(FFmpegCommand.of(
+        Input.of(film),
+        Output.of(target).videoEncoder(encoder).crf(23).pixelFormat(PixelFormat.YUV420P)));
+```
+
+`HlsPackage` has `videoEncoder(encoder)` too. `ffmpeg.graphicsCard(codec)` throws if the card can't be used, and says why. Metopsis can use NVIDIA cards, for H.264, H.265 and AV1. It was tried on one card, with FFmpeg 9.1 on Windows.
+
 ### Many jobs
 
 `metopsis-engine` runs a few commands at once and lets the others wait for their turn:
@@ -68,7 +83,7 @@ The folder `metopsis-cli/target/metopsis` is the whole program. Copy it anywhere
 
 Pick a file, pick a goal, and the job runs. The jobs go on when the menu is closed, because a service in the background does the work; it starts by itself. It can only be used by you, and keeps its files in `.metopsis` in your home folder, or in the folder that `METOPSIS_HOME` names.
 
-For scripts there are commands: `metopsis start in.mkv out.mp4 --wait`, `metopsis start in.mkv folder --hls`, `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis service stop`. `metopsis --help` tells more.
+For scripts there are commands: `metopsis start in.mkv out.mp4 --wait`, `metopsis start in.mkv folder --hls`, `metopsis start in.mkv out.mp4 --graphics-card`, `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis service stop`. `metopsis --help` tells more. In the menu, `G` on the list of goals switches to the graphics card.
 
 ## Requirements
 

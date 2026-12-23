@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import com.metopsis.cli.InstalledFFmpeg;
 import com.metopsis.cli.TestMedia;
 import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.NewJob;
@@ -18,9 +19,11 @@ import com.metopsis.cli.protocol.Sound;
 import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegCommand;
 import com.metopsis.core.MediaInfo;
+import com.metopsis.core.VideoCodec;
 import com.metopsis.engine.EngineSettings;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobState;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -36,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** With a real FFmpeg, one job at a time. */
 @Timeout(60)
@@ -59,7 +64,7 @@ class ServiceJobsTest {
     void start() throws InterruptedException {
         ffmpeg = InstalledFFmpeg.orSkip();
         engine = JobEngine.create(ffmpeg, new EngineSettings(1, 2));
-        jobs = new ServiceJobs(engine, new InputProbe(ffmpeg));
+        jobs = new ServiceJobs(engine, new InputProbe(ffmpeg), ffmpeg::graphicsCard);
         film = TestMedia.film(ffmpeg, folder.resolve("film.mkv"), "320x180", 10);
     }
 
@@ -269,6 +274,49 @@ class ServiceJobsTest {
         assertRefused(
                 Refusal.UNREADABLE_INPUT,
                 () -> jobs.add(job(folder.resolve("none.mkv"), "stream", IfTaken.NUMBER, STREAMING)));
+    }
+
+    @ParameterizedTest
+    @EnumSource(names = {"H264", "H265"})
+    void encodesOnTheGraphicsCard(Picture picture) throws Exception {
+        InstalledFFmpeg.cardOrSkip(ffmpeg, JobCommand.codecOf(picture));
+        Settings settings = new Settings.Codecs(
+                picture, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC, EncodeOn.GRAPHICS_CARD);
+
+        long number = jobs.add(job(film, "card.mkv", IfTaken.NUMBER, settings)).number();
+
+        assertThat(awaitEnd(number).reason()).isEmpty();
+        assertThat(jobs.details(number).settings()).isEqualTo(settings);
+        // Only Matroska files name the encoder.
+        assertThat(Files.readString(folder.resolve("card.mkv"), StandardCharsets.ISO_8859_1)).contains("_nvenc");
+    }
+
+    @Test
+    void makesAFolderForStreamingOnTheGraphicsCard() throws Exception {
+        InstalledFFmpeg.cardOrSkip(ffmpeg, VideoCodec.H264);
+
+        long number = jobs.add(
+                job(film, "stream", IfTaken.NUMBER, new Settings.Streaming(EncodeOn.GRAPHICS_CARD))).number();
+
+        assertThat(awaitEnd(number).reason()).isEmpty();
+        assertThat(folder.resolve("stream/master.m3u8")).exists();
+    }
+
+    /** The probe fails like FFmpeg without a card. */
+    @Test
+    void refusesTheGraphicsCardIfThereIsNone() {
+        jobs = new ServiceJobs(engine, new InputProbe(ffmpeg), codec -> {
+            ffmpeg.probe(folder.resolve("none"));
+            throw new AssertionError(codec);
+        });
+        Settings codecs = new Settings.Codecs(
+                Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC, EncodeOn.GRAPHICS_CARD);
+
+        assertRefused(Refusal.NO_GRAPHICS_CARD, () -> jobs.add(job(film, "new.mp4", IfTaken.NUMBER, codecs)));
+        assertRefused(
+                Refusal.NO_GRAPHICS_CARD,
+                () -> jobs.add(job(film, "new", IfTaken.NUMBER, new Settings.Streaming(EncodeOn.GRAPHICS_CARD))));
+        assertThat(jobs.list("run").jobs()).isEmpty();
     }
 
     /** "Trip 2.5" has no ending. */

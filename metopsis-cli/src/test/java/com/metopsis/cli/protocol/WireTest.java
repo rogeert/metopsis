@@ -25,7 +25,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 class WireTest {
 
     private static final Settings CODECS =
-            new Settings.Codecs(Picture.H265, Quality.SMALL, PictureSize.PHONE, Sound.OPUS);
+            new Settings.Codecs(Picture.H265, Quality.SMALL, PictureSize.PHONE, Sound.OPUS, EncodeOn.GRAPHICS_CARD);
     private static final JobRow ROW = new JobRow(
             7, "höl iday 你.mkv", JobState.RUNNING, Optional.of(Duration.ofMillis(90_500)),
             Optional.of(Duration.ofSeconds(3)), Optional.of(1.5), Optional.of(5_000_000_000L),
@@ -41,7 +41,7 @@ class WireTest {
                 new Request.Submit(new NewJob("a", "b", IfTaken.REPLACE,
                         new Settings.Options(List.of("-vf", "", "scale=1:2")), Optional.of(Duration.ofNanos(1)))),
                 new Request.Submit(new NewJob(
-                        "a", "b", IfTaken.REFUSE, new Settings.Streaming(), Optional.empty())),
+                        "a", "b", IfTaken.REFUSE, new Settings.Streaming(EncodeOn.GRAPHICS_CARD), Optional.empty())),
                 new Request.Jobs(),
                 new Request.Details("run", 7),
                 new Request.StopJob("run", Long.MAX_VALUE),

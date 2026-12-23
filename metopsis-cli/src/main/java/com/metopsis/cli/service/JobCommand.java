@@ -14,9 +14,11 @@ import com.metopsis.core.MediaInfo;
 import com.metopsis.core.Output;
 import com.metopsis.core.PixelFormat;
 import com.metopsis.core.VideoCodec;
+import com.metopsis.core.VideoEncoder;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** Turns the choices of a person into a command for FFmpeg. */
 final class JobCommand {
@@ -43,8 +45,19 @@ final class JobCommand {
 
     private JobCommand() {}
 
-    static FFmpegCommand of(String input, Path output, Settings.Codecs codecs, boolean replace) {
-        return orReplace(FFmpegCommand.of(inputOf(input), outputOf(output, codecs)), replace);
+    /** The codec of an encoded picture. */
+    static VideoCodec codecOf(Picture picture) {
+        return switch (picture) {
+            case H264 -> VideoCodec.H264;
+            case H265 -> VideoCodec.H265;
+            case COPY, NONE -> throw new IllegalArgumentException(picture + " isn't encoded.");
+        };
+    }
+
+    /** @param card empty for the processor */
+    static FFmpegCommand of(
+            String input, Path output, Settings.Codecs codecs, Optional<VideoEncoder> card, boolean replace) {
+        return orReplace(FFmpegCommand.of(inputOf(input), outputOf(output, codecs, card)), replace);
     }
 
     /** @throws IllegalArgumentException if FFmpeg options can't be used; the message says which */
@@ -55,10 +68,13 @@ final class JobCommand {
     /**
      * A folder for streaming.
      *
+     * @param card empty for the processor
      * @throws IllegalArgumentException if the input has no picture or the folder can't be used; the message says why
      */
-    static HlsPackage streaming(String input, MediaInfo media, Path folder, boolean replace) {
-        HlsPackage hls = HlsPackage.of(inputOf(input), media, folder).withoutUnsupportedSubtitles();
+    static HlsPackage streaming(
+            String input, MediaInfo media, Path folder, Optional<VideoEncoder> card, boolean replace) {
+        HlsPackage onProcessor = HlsPackage.of(inputOf(input), media, folder).withoutUnsupportedSubtitles();
+        HlsPackage hls = card.map(onProcessor::videoEncoder).orElse(onProcessor);
         return replace ? hls.overwrite() : hls;
     }
 
@@ -79,10 +95,10 @@ final class JobCommand {
         return FFmpegCommand.raw(arguments.toArray(String[]::new));
     }
 
-    private static Output outputOf(Path file, Settings.Codecs codecs) {
+    private static Output outputOf(Path file, Settings.Codecs codecs, Optional<VideoEncoder> card) {
         Output output = Output.of(file);
         if (codecs.picture() != Picture.NONE) {
-            output = withPicture(output.option(MAP, FIRST_PICTURE), codecs);
+            output = withPicture(output.option(MAP, FIRST_PICTURE), codecs, card);
         }
         if (codecs.sound() != Sound.NONE) {
             output = withSound(output.option(MAP, ALL_SOUND), codecs.sound());
@@ -90,20 +106,24 @@ final class JobCommand {
         return output;
     }
 
-    private static Output withPicture(Output output, Settings.Codecs codecs) {
+    private static Output withPicture(Output output, Settings.Codecs codecs, Optional<VideoEncoder> card) {
         String size = codecs.size() == PictureSize.PHONE ? PHONE_SIZE : EVEN_SIZE;
         return switch (codecs.picture()) {
-            case H264 -> output.videoCodec(VideoCodec.H264)
+            case H264 -> encodedBy(card, output, VideoCodec.H264)
                     .crf(h264Crf(codecs.quality()))
                     .pixelFormat(PixelFormat.YUV420P)
                     .option(FILTER, size);
-            case H265 -> output.videoCodec(VideoCodec.H265)
+            case H265 -> encodedBy(card, output, VideoCodec.H265)
                     .crf(h265Crf(codecs.quality()))
                     .option(FILTER, size)
                     .option(VIDEO_TAG, APPLE_H265);
             case COPY -> output.copyVideo();
             case NONE -> output;
         };
+    }
+
+    private static Output encodedBy(Optional<VideoEncoder> card, Output output, VideoCodec codec) {
+        return card.map(encoder -> output.videoEncoder(encoder)).orElseGet(() -> output.videoCodec(codec));
     }
 
     private static Output withSound(Output output, Sound sound) {

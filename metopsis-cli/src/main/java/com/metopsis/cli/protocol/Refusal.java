@@ -28,6 +28,8 @@ public enum Refusal {
     INVALID,
     /** The input is an address that may lead to a file, such as {@code file://}. */
     UNKNOWN_ADDRESS,
+    /** The job needs a graphics card, but none can encode now. The detail is what FFmpeg said. */
+    NO_GRAPHICS_CARD,
     /** Something unexpected happened. The log of the service says more. */
     INTERNAL
 }

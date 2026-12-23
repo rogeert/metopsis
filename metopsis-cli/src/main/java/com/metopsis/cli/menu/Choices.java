@@ -1,5 +1,6 @@
 package com.metopsis.cli.menu;
 
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
 import com.metopsis.cli.protocol.Quality;
@@ -51,10 +52,6 @@ final class Choices {
         return picture == Picture.NONE ? SOUND_ENDING : FILM_ENDING;
     }
 
-    static boolean needsQuality(Picture picture) {
-        return picture == Picture.H264 || picture == Picture.H265;
-    }
-
     static String describe(Picture picture) {
         return switch (picture) {
             case H264 -> "H.264, plays everywhere";
@@ -72,6 +69,13 @@ final class Choices {
         };
     }
 
+    static String describe(EncodeOn encodeOn) {
+        return switch (encodeOn) {
+            case PROCESSOR -> "Processor, smaller file";
+            case GRAPHICS_CARD -> "Graphics card, faster";
+        };
+    }
+
     static String describe(Sound sound) {
         return switch (sound) {
             case AAC -> "AAC, plays everywhere";
@@ -85,14 +89,19 @@ final class Choices {
     /** The settings of a job in a few words, such as {@code H.264, normal quality; AAC}. */
     static String describe(Settings settings) {
         return switch (settings) {
-            case Settings.Streaming() -> "Streaming (HLS), a folder in several sizes";
+            case Settings.Streaming _ -> "Streaming (HLS), a folder in several sizes" + onCard(settings);
             case Settings.Options options -> "FFmpeg options: " + OptionLine.join(options.arguments());
             case Settings.Codecs codecs -> firstWord(describe(codecs.picture()))
-                    + (needsQuality(codecs.picture())
+                    + (codecs.picture().isEncoded()
                             ? ", " + codecs.quality().name().toLowerCase(Locale.ROOT) + " quality" : "")
                     + (codecs.size() == PictureSize.PHONE ? ", at most 720 lines" : "")
+                    + onCard(settings)
                     + "; " + firstWord(describe(codecs.sound()));
         };
+    }
+
+    private static String onCard(Settings settings) {
+        return settings.encodeOn() == EncodeOn.GRAPHICS_CARD ? ", on the graphics card" : "";
     }
 
     private static String firstWord(String description) {

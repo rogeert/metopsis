@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.client.StartResult;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Greeting;
 import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.Settings;
@@ -99,7 +100,7 @@ class ScreensTest {
     void ownSettings() throws IOException {
         driver.start();
         driver.menu.show(new ChooseScreen(
-                driver.menu, List.of(film()), Optional.empty(), new HomeScreen(driver.menu)));
+                driver.menu, List.of(film()), Optional.empty(), EncodeOn.PROCESSOR, new HomeScreen(driver.menu)));
         assertScreen("own-settings", driver.pass());
     }
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.metopsis.cli.FakeService;
 import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.NewJob;
@@ -210,6 +211,68 @@ class MenuTest {
     }
 
     @Test
+    void switchesToTheGraphicsCard() {
+        openFilms().type("hol").press(ENTER).type("g");
+        assertThat(driver.screen()).contains("On the graphics card: much faster, larger file.", "processor");
+        driver.type("g");
+        assertThat(driver.screen()).doesNotContain("On the graphics card:");
+
+        driver.type("g").press(DOWN, ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::settings)
+                .isEqualTo(Goal.SMALLER.settings().on(EncodeOn.GRAPHICS_CARD));
+    }
+
+    @Test
+    void offersTheGraphicsCardOnlyForEncodedPictures() {
+        openFilms().type("hol").press(ENTER).type("g").press(DOWN, DOWN, DOWN);
+        assertThat(driver.screen()).doesNotContain("On the graphics card:", "graphics card");
+
+        driver.press(ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(Goal.SOUND_OF_FILM.settings());
+    }
+
+    @Test
+    void keepsTheGraphicsCardForAnotherNameAndForOwnSettings() {
+        openFilms().type("hol").press(ENTER).type("gc").press(ENTER);
+        assertThat(added().getFirst().settings()).isEqualTo(Goal.EVERYWHERE.settings().on(EncodeOn.GRAPHICS_CARD));
+
+        driver.type("n").press(new Key.Pasted(film.toString())).type("g").press(UP, ENTER);
+        assertThat(driver.screen()).contains("Encode on", "Graphics card, faster");
+        driver.press(DOWN, DOWN, Key.Special.RIGHT);
+        assertThat(driver.screen()).contains("Processor, smaller file");
+        driver.press(Key.Special.RIGHT, DOWN, DOWN, DOWN, ENTER);
+        assertThat(added().getLast().settings()).isEqualTo(Goal.EVERYWHERE.settings().on(EncodeOn.GRAPHICS_CARD));
+    }
+
+    @Test
+    void runsAJobOnTheGraphicsCardAgain() {
+        service.settings = Goal.SMALLER.settings().on(EncodeOn.GRAPHICS_CARD);
+        driver.addJob(JobState.STOPPED, "holiday.mkv", 0.5);
+        driver.start().press(DOWN, ENTER);
+        assertThat(driver.screen()).contains("normal quality, on the graphics card; AAC");
+
+        driver.type("r");
+        assertThat(driver.screen()).contains("What do you want?", "On the graphics card:");
+        driver.press(ENTER);
+
+        assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(service.settings);
+    }
+
+    @Test
+    void takesTheProcessorAfterARefusalWithOneKey() {
+        openFilms().type("hol").press(ENTER).type("g");
+        service.refusal = Optional.of(Refusal.NO_GRAPHICS_CARD);
+        driver.press(ENTER);
+        assertThat(driver.screen()).contains("No NVIDIA graphics card can encode this now. Use the processor.");
+
+        driver.type("g").press(ENTER);
+
+        assertThat(added().getLast().settings()).isEqualTo(Goal.EVERYWHERE.settings());
+    }
+
+    @Test
     void takesAnotherNameForAFolderAndReplacesItOnlyAfterYes() {
         openFilms().type("hol").press(ENTER, DOWN, DOWN, DOWN, DOWN).type("c").type(" 2");
         service.refusal = Optional.of(Refusal.OUTPUT_EXISTS);
@@ -253,7 +316,7 @@ class MenuTest {
 
         driver.press(Key.Special.LEFT);
         assertThat(driver.screen()).contains("No picture", "holiday-2.m4a", "only for H.264");
-        driver.press(DOWN, DOWN, DOWN, DOWN, ENTER);
+        driver.press(DOWN, DOWN, DOWN, DOWN, DOWN, ENTER);
 
         assertThat(added()).singleElement().satisfies(job -> {
             assertThat(job.output()).isEqualTo(output("holiday.m4a"));
@@ -351,7 +414,7 @@ class MenuTest {
         driver.start().press(DOWN).type("r").press(ENTER);
         assertThat(driver.screen()).contains("FLAC", "High", "holiday-2.mkv");
 
-        driver.press(DOWN, DOWN, DOWN, DOWN, ENTER);
+        driver.press(DOWN, DOWN, DOWN, DOWN, DOWN, ENTER);
         assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(service.settings);
         assertThat(added().getFirst().output()).endsWith("holiday.mkv");
     }

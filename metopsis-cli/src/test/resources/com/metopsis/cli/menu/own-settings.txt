@@ -7,13 +7,13 @@
 
    Quality     ◂ Normal                      ▸
 
+   Encode on   ◂ Processor, smaller file     ▸
+
    Sound       ◂ AAC, plays everywhere       ▸
 
    File name     holiday-2.mp4
 
    Start
-
-
 
 
 

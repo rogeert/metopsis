@@ -1,6 +1,7 @@
 package com.metopsis.cli.menu;
 
 import com.metopsis.cli.protocol.Locations;
+import com.metopsis.cli.protocol.Settings;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
@@ -12,13 +13,16 @@ final class NameScreen implements Screen {
     private final Menu menu;
     private final Picked input;
     private final Goal goal;
+    private final Settings settings;
     private final TextField name;
     private final Screen previous;
 
-    NameScreen(Menu menu, Picked input, Goal goal, String name, Screen previous) {
+    /** @param settings those of the goal, with what the user chose besides */
+    NameScreen(Menu menu, Picked input, Goal goal, Settings settings, String name, Screen previous) {
         this.menu = menu;
         this.input = input;
         this.goal = goal;
+        this.settings = settings;
         this.name = new TextField(name);
         this.previous = previous;
     }
@@ -46,7 +50,7 @@ final class NameScreen implements Screen {
             menu.show(previous);
         } else if (key == Key.Special.ENTER) {
             output(menu, input, name.text(), goal.ending()).ifPresent(
-                    output -> new NewJobs(menu).addNamed(input, output, goal.settings()));
+                    output -> new NewJobs(menu).addNamed(input, output, settings));
         } else {
             name.onKey(key);
         }

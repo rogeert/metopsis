@@ -5,10 +5,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.metopsis.cli.InstalledFFmpeg;
 import com.metopsis.cli.TestMedia;
 import com.metopsis.core.FFmpeg;
+import com.metopsis.core.FFmpegCommand;
 import com.metopsis.core.HlsPackage;
 import com.metopsis.core.Input;
 import com.metopsis.core.MediaInfo;
+import com.metopsis.core.Output;
+import com.metopsis.core.VideoCodec;
+import com.metopsis.core.VideoEncoder;
 import com.metopsis.engine.JobEngine;
+import com.metopsis.engine.JobSnapshot;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -45,6 +50,19 @@ class FailureReasonTest {
             }
             assertThat(reason(engine, HlsPackage.of(film, media, folder.resolve("none/stream"))))
                     .isEqualTo("The folder around it is gone");
+        }
+    }
+
+    @Test
+    void explainsThatAPictureIsTooSmallForTheGraphicsCard() throws Exception {
+        FFmpeg ffmpeg = InstalledFFmpeg.orSkip();
+        VideoEncoder card = InstalledFFmpeg.cardOrSkip(ffmpeg, VideoCodec.H264);
+        Path film = TestMedia.film(ffmpeg, folder.resolve("film.mkv"), "96x54", 1);
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            JobSnapshot end = engine.submit("film", FFmpegCommand.of(
+                    Input.of(film), Output.of(folder.resolve("new.mp4")).videoEncoder(card))).await();
+            assertThat(FailureReason.of(end))
+                    .isEqualTo("The picture is too small for the graphics card. Use the processor");
         }
     }
 

@@ -8,6 +8,12 @@ import java.util.stream.Stream;
 /** Says in one line, for people who don't know FFmpeg, why a job failed. */
 enum FailureReason {
     DISK_FULL("No space left on device", "The disk is full"),
+    CARD_BUSY("OpenEncodeSessionEx failed", "The graphics card is busy. Try again later, or on the processor"),
+    TOO_SMALL_FOR_CARD(
+            "Frame Dimension less than the minimum",
+            "The picture is too small for the graphics card. Use the processor"),
+    /** The first one of the card also logs this. */
+    NOT_ON_THIS_CARD("No capable devices found", "The graphics card can't encode this film. Use the processor"),
     EXISTS("already exists", "A file with this name exists"),
     NO_ACCESS("Permission denied", "The file can't be opened or written"),
     MISSING("No such file or directory", "The file or its folder is gone"),

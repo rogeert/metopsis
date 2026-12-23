@@ -3,7 +3,8 @@ package com.metopsis.engine;
 /**
  * How an engine works. Start with {@link #defaults()} and change what you need.
  *
- * @param maxRunning how many jobs may run at once, at least 1
+ * @param maxRunning how many jobs may run at once, at least 1. On a graphics card, its driver limits how many videos it
+ *     encodes at once, and every size of an HLS package counts
  * @param keptFinished how many finished jobs the engine still lists, at least 0
  */
 public record EngineSettings(int maxRunning, int keptFinished) {

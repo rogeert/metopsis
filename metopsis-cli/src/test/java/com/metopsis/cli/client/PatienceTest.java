@@ -1,0 +1,35 @@
+package com.metopsis.cli.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.metopsis.cli.protocol.EncodeOn;
+import com.metopsis.cli.protocol.IfTaken;
+import com.metopsis.cli.protocol.NewJob;
+import com.metopsis.cli.protocol.Picture;
+import com.metopsis.cli.protocol.PictureSize;
+import com.metopsis.cli.protocol.Quality;
+import com.metopsis.cli.protocol.Request;
+import com.metopsis.cli.protocol.Settings;
+import com.metopsis.cli.protocol.Sound;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
+/** How long the client waits for an answer. */
+class PatienceTest {
+
+    private static final Settings CODECS =
+            new Settings.Codecs(Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC);
+
+    @Test
+    void waitsLongerIfTheServiceAsksFFmpegFirst() {
+        assertThat(ServiceClient.patienceFor(new Request.Jobs())).hasSeconds(5);
+        assertThat(ServiceClient.patienceFor(submit(CODECS))).hasSeconds(5);
+        assertThat(ServiceClient.patienceFor(new Request.Probe("a.mkv"))).hasSeconds(35);
+        assertThat(ServiceClient.patienceFor(submit(new Settings.Streaming()))).hasSeconds(35);
+        assertThat(ServiceClient.patienceFor(submit(CODECS.on(EncodeOn.GRAPHICS_CARD)))).hasSeconds(35);
+    }
+
+    private static Request.Submit submit(Settings settings) {
+        return new Request.Submit(new NewJob("a.mkv", "b", IfTaken.NUMBER, settings, Optional.empty()));
+    }
+}

@@ -1,15 +1,19 @@
 package com.metopsis.cli.service;
 
 import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Settings;
+import com.metopsis.core.FFmpegFailedException;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.MediaInfo;
 import com.metopsis.core.Progress;
+import com.metopsis.core.VideoCodec;
+import com.metopsis.core.VideoEncoder;
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobId;
@@ -44,13 +48,21 @@ final class ServiceJobs {
 
     private final JobEngine engine;
     private final InputProbe inputs;
+    private final GraphicsCard card;
     private final Map<Long, Entry> entries = new LinkedHashMap<>();
     private long lastNumber;
     private boolean closing;
 
-    ServiceJobs(JobEngine engine, InputProbe inputs) {
+    /** Finds the encoder of the graphics card, or fails. */
+    interface GraphicsCard {
+
+        VideoEncoder encoderFor(VideoCodec codec) throws InterruptedException;
+    }
+
+    ServiceJobs(JobEngine engine, InputProbe inputs, GraphicsCard card) {
         this.engine = engine;
         this.inputs = inputs;
+        this.card = card;
         engine.addListener(this::logEnd);
     }
 
@@ -194,13 +206,30 @@ final class ServiceJobs {
         String input = wish.input();
         boolean replace = wish.ifTaken() == IfTaken.REPLACE;
         return switch (wish.settings()) {
-            case Settings.Codecs codecs -> output -> JobCommand.of(input, output, codecs, replace);
+            case Settings.Codecs codecs -> {
+                Optional<VideoEncoder> encoder = codecs.encodeOn() == EncodeOn.GRAPHICS_CARD
+                        ? encoderOnCard(JobCommand.codecOf(codecs.picture())) : Optional.empty();
+                yield output -> JobCommand.of(input, output, codecs, encoder, replace);
+            }
             case Settings.Options options -> output -> JobCommand.of(input, output, options, replace);
-            case Settings.Streaming() -> {
+            case Settings.Streaming(EncodeOn encodeOn) -> {
                 MediaInfo media = inputs.read(input);
-                yield output -> JobCommand.streaming(input, media, output, replace);
+                Optional<VideoEncoder> encoder = encodeOn == EncodeOn.GRAPHICS_CARD
+                        ? encoderOnCard(VideoCodec.H264) : Optional.empty();
+                yield output -> JobCommand.streaming(input, media, output, encoder, replace);
             }
         };
+    }
+
+    /** Never empty. */
+    private Optional<VideoEncoder> encoderOnCard(VideoCodec codec) throws RefusedException, InterruptedException {
+        try {
+            return Optional.of(card.encoderFor(codec));
+        } catch (FFmpegFailedException e) {
+            LOG.info("The graphics card can't be used. {}", e.getMessage());
+            // The first error is the cause, and the others follow from it.
+            throw new RefusedException(Refusal.NO_GRAPHICS_CARD, e.errors().stream().findFirst().orElse(""));
+        }
     }
 
     private static FFmpegTask taskFor(TaskMaker maker, Path output) throws RefusedException {

@@ -11,6 +11,7 @@ import com.metopsis.cli.protocol.Sound;
 import com.metopsis.core.FFmpegCommand;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class JobCommandTest {
@@ -96,7 +97,7 @@ class JobCommandTest {
     }
 
     private static List<String> arguments(Settings.Codecs codecs) {
-        return withoutFixed(JobCommand.of("old.mkv", OUTPUT, codecs, false));
+        return withoutFixed(JobCommand.of("old.mkv", OUTPUT, codecs, Optional.empty(), false));
     }
 
     private static List<String> withoutFixed(FFmpegCommand command) {

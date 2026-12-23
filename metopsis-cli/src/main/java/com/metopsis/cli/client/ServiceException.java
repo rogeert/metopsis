@@ -13,6 +13,7 @@ public final class ServiceException extends Exception {
     private final Problem problem;
     private final transient Optional<Greeting> service;
     private final Refusal refusal;
+    private final String detail;
 
     /** A problem with a service that may have said who it is. */
     public ServiceException(Problem problem, String message, Optional<Greeting> service, Throwable cause) {
@@ -20,6 +21,7 @@ public final class ServiceException extends Exception {
         this.problem = problem;
         this.service = service;
         this.refusal = null;
+        this.detail = "";
     }
 
     /** A problem without a service. */
@@ -33,11 +35,17 @@ public final class ServiceException extends Exception {
         this.problem = Problem.REFUSED;
         this.service = Optional.empty();
         this.refusal = refused.reason();
+        this.detail = refused.detail();
     }
 
     /** Whether the service refused for this reason. */
     public boolean isFor(Refusal reason) {
         return refusal == reason;
+    }
+
+    /** What the refusal was about, such as a name or what FFmpeg said; can be empty. */
+    public String detail() {
+        return detail;
     }
 
     /** What kind of problem it is. */

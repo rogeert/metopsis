@@ -3,6 +3,7 @@ package com.metopsis.cli.client;
 import com.metopsis.cli.Program;
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.Deadline;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Greeting;
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.cli.protocol.NewJob;
@@ -29,7 +30,7 @@ import java.util.Optional;
 public final class ServiceClient implements Connection {
 
     private static final Duration PATIENCE = Duration.ofSeconds(5);
-    private static final Duration PATIENCE_FOR_PROBING = Duration.ofSeconds(35);
+    private static final Duration PATIENCE_FOR_FFMPEG = Duration.ofSeconds(35);
 
     private final Home home;
     private final ServiceStarter starter;
@@ -104,8 +105,7 @@ public final class ServiceClient implements Connection {
         checkFolder();
         try (SocketChannel channel = SocketChannel.open(StandardProtocolFamily.UNIX)) {
             channel.connect(UnixDomainSocketAddress.of(home.socket()));
-            Duration limit = readsInput(request) ? PATIENCE_FOR_PROBING : PATIENCE;
-            Deadline deadline = new Deadline(channel, limit);
+            Deadline deadline = new Deadline(channel, patienceFor(request));
             try (deadline) {
                 return talk(channel, request);
             } catch (IOException e) {
@@ -116,10 +116,13 @@ public final class ServiceClient implements Connection {
         }
     }
 
-    /** The service then waits for a disk or a network. */
-    private static boolean readsInput(Request<?> request) {
-        return request instanceof Request.Probe
-                || request instanceof Request.Submit(NewJob job) && job.settings() instanceof Settings.Streaming;
+    /** Longer if the service first asks FFmpeg, which waits for a disk, a network or the graphics card. */
+    static Duration patienceFor(Request<?> request) {
+        boolean asksFFmpeg = request instanceof Request.Probe
+                || request instanceof Request.Submit(NewJob job)
+                        && (job.settings() instanceof Settings.Streaming
+                                || job.settings().encodeOn() == EncodeOn.GRAPHICS_CARD);
+        return asksFFmpeg ? PATIENCE_FOR_FFMPEG : PATIENCE;
     }
 
     private static <A extends Answer> A talk(SocketChannel channel, Request<A> request)

@@ -1,5 +1,6 @@
 package com.metopsis.cli.menu;
 
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
@@ -26,6 +27,7 @@ final class ChooseScreen implements Screen {
     private enum Field {
         PICTURE("Picture"),
         QUALITY("Quality"),
+        ENCODE_ON("Encode on"),
         SOUND("Sound"),
         NAME("File name"),
         START("Start");
@@ -48,13 +50,15 @@ final class ChooseScreen implements Screen {
     private boolean isNamed;
     private Picture picture;
     private Quality quality = Quality.NORMAL;
+    private EncodeOn encodeOn;
     private Sound sound = Sound.AAC;
     private PictureSize size = PictureSize.ORIGINAL;
 
-    ChooseScreen(Menu menu, List<Picked> inputs, Optional<Before> before, Screen previous) {
+    ChooseScreen(Menu menu, List<Picked> inputs, Optional<Before> before, EncodeOn encodeOn, Screen previous) {
         this.menu = menu;
         this.inputs = inputs;
         this.previous = previous;
+        this.encodeOn = encodeOn;
         this.picture = Choices.pictures(inputs).getFirst();
         this.before = before.filter(old -> old.settings() instanceof Settings.Codecs);
         if (before.isPresent() && before.get().settings() instanceof Settings.Codecs codecs) {
@@ -126,13 +130,17 @@ final class ChooseScreen implements Screen {
         String label = "   " + Texts.fit(field.label, LABEL_WIDTH);
         return switch (field) {
             case PICTURE -> choice(label, Choices.describe(picture), field);
-            case QUALITY -> Choices.needsQuality(picture)
-                    ? choice(label, Choices.describe(quality), field)
-                    : Line.of(Ink.DIM, label + "  only for H.264 and H.265");
+            case QUALITY -> ifEncoded(label, Choices.describe(quality), field);
+            case ENCODE_ON -> ifEncoded(label, Choices.describe(encodeOn), field);
             case SOUND -> choice(label, Choices.describe(sound), field);
             case NAME -> nameLine(label);
             case START -> Line.of(Ink.DONE, "   " + field.label);
         };
+    }
+
+    private Line ifEncoded(String label, String value, Field field) {
+        return picture.isEncoded()
+                ? choice(label, value, field) : Line.of(Ink.DIM, label + "  only for H.264 and H.265");
     }
 
     private Line choice(String label, String value, Field field) {
@@ -159,7 +167,7 @@ final class ChooseScreen implements Screen {
     private List<Hint> hints() {
         List<Hint> hints = new ArrayList<>();
         hints.add(new Hint(menu.look().symbols().upDown(), "move"));
-        if (field() == Field.PICTURE || field() == Field.QUALITY || field() == Field.SOUND) {
+        if (field() != Field.NAME && field() != Field.START) {
             hints.add(new Hint(menu.look().symbols().leftRight(), "change"));
         }
         hints.add(new Hint("Enter", field() == Field.START ? "start" : "next"));
@@ -192,6 +200,7 @@ final class ChooseScreen implements Screen {
         switch (field()) {
             case PICTURE -> picture = next(Choices.pictures(inputs), picture, step);
             case QUALITY -> quality = next(QUALITIES, quality, step);
+            case ENCODE_ON -> encodeOn = next(List.of(EncodeOn.values()), encodeOn, step);
             case SOUND -> sound = next(sounds(), sound, step);
             case NAME, START -> {
                 return;
@@ -205,7 +214,7 @@ final class ChooseScreen implements Screen {
     }
 
     private void start() {
-        Settings settings = new Settings.Codecs(picture, quality, size, sound);
+        Settings settings = new Settings.Codecs(picture, quality, size, sound).on(encodeOn);
         String ending = ending();
         if (isNamed) {
             Picked input = inputs.getFirst();

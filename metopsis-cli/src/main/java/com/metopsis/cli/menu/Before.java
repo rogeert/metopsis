@@ -1,5 +1,6 @@
 package com.metopsis.cli.menu;
 
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.Settings;
 import java.util.Optional;
@@ -15,9 +16,9 @@ record Before(Settings settings, Optional<String> ending) {
         return new Before(settings, Locations.endingOf(Locations.nameOf(output)));
     }
 
-    /** Whether this goal does the same. */
+    /** Whether this goal does the same, on the graphics card or not. */
     boolean isLike(Goal goal) {
-        return goal.settings().equals(settings)
+        return goal.settings().equals(settings.on(EncodeOn.PROCESSOR))
                 && (goal.makesFolder() || ending.map(goal.ending()::endsWith).orElse(true));
     }
 }

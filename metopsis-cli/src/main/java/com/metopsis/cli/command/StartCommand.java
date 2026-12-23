@@ -5,6 +5,7 @@ import com.metopsis.cli.client.LengthOptions;
 import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.Locations;
@@ -81,6 +82,11 @@ final class StartCommand implements Callable<Integer> {
     @Option(names = "--hls", description = "Makes a folder for streaming, with the film in several sizes.")
     private boolean streaming;
 
+    @Option(
+            names = "--graphics-card",
+            description = "Encodes on an NVIDIA graphics card: much faster, larger file. Fails without one.")
+    private boolean onGraphicsCard;
+
     @Option(names = "--replace", description = "Replaces the output if it exists. A folder only if it is from --hls.")
     private boolean replace;
 
@@ -93,6 +99,9 @@ final class StartCommand implements Callable<Integer> {
         String source = fullPath(input);
         String target = fullPath(output);
         Settings settings = settings();
+        if (onGraphicsCard) {
+            settings = onGraphicsCard(settings);
+        }
         Connection service = session.started();
         Answer.Probed probed = service.ask(new Request.Probe(source));
         NewJob job = new NewJob(
@@ -104,6 +113,13 @@ final class StartCommand implements Callable<Integer> {
         } catch (ServiceException e) {
             if (e.isFor(Refusal.OUTPUT_EXISTS)) {
                 session.sayProblem(e.getMessage() + " Choose another name, or add --replace.");
+                return ExitCode.FAILED.number();
+            }
+            if (e.isFor(Refusal.NO_GRAPHICS_CARD)) {
+                session.sayProblem(e.getMessage() + " For that, leave out --graphics-card.");
+                if (!e.detail().isBlank()) {
+                    session.sayProblem("FFmpeg said: " + e.detail());
+                }
                 return ExitCode.FAILED.number();
             }
             throw e;
@@ -125,6 +141,14 @@ final class StartCommand implements Callable<Integer> {
         } catch (InvalidPathException e) {
             throw new ParameterException(spec.commandLine(), "This can't be a file: " + location, e);
         }
+    }
+
+    private Settings onGraphicsCard(Settings settings) {
+        if (!settings.canUseGraphicsCard()) {
+            throw new ParameterException(
+                    spec.commandLine(), "--graphics-card only works with --hls, or with --video h264 or h265.");
+        }
+        return settings.on(EncodeOn.GRAPHICS_CARD);
     }
 
     private Settings settings() {

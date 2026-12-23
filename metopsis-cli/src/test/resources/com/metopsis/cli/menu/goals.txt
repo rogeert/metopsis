@@ -21,4 +21,4 @@
 
 
  ──────────────────────────────────────────────────────────────────────────────
-  ↑↓  move   Enter  start   C  name   X  FFmpeg options   Esc  back
+  ↑↓  move   Enter  start   C  name   G  graphics card   X  FFmpeg   Esc  back
