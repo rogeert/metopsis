@@ -43,6 +43,11 @@ public final class ServiceException extends Exception {
         return refusal == reason;
     }
 
+    /** Whether the same job could be added for the processor. */
+    public boolean isAboutGraphicsCard() {
+        return refusal != null && refusal.isAboutGraphicsCard();
+    }
+
     /** What the refusal was about, such as a name or what FFmpeg said; can be empty. */
     public String detail() {
         return detail;

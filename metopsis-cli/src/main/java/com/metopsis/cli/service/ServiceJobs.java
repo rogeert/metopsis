@@ -226,7 +226,8 @@ final class ServiceJobs {
         try {
             return Optional.of(card.encoderFor(codec));
         } catch (FFmpegFailedException e) {
-            LOG.info("The graphics card can't be used. {}", e.getMessage());
+            // Not the message, whose advice is for programs that use the library.
+            LOG.info("The graphics card can't encode {}: {}", codec, String.join("; ", e.errors()));
             // The first error is the cause, and the others follow from it.
             throw new RefusedException(refusalFor(e.errors()), e.errors().stream().findFirst().orElse(""));
         }

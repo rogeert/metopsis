@@ -265,7 +265,7 @@ class MenuTest {
         openFilms().type("hol").press(ENTER).type("g");
         service.refusal = Optional.of(Refusal.NO_GRAPHICS_CARD);
         driver.press(ENTER);
-        assertThat(driver.screen()).contains("No NVIDIA graphics card can encode this now. Use the processor.");
+        assertThat(driver.screen()).contains("No NVIDIA card can encode this now. G takes the processor.");
 
         driver.type("g").press(ENTER);
 

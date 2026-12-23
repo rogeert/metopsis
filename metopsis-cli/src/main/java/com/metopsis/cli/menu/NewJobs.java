@@ -1,6 +1,7 @@
 package com.metopsis.cli.menu;
 
 import com.metopsis.cli.client.LengthOptions;
+import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.Locations;
@@ -115,7 +116,7 @@ final class NewJobs {
                     } else {
                         menu.showHome(added.getFirst().number());
                     }
-                    menu.sayProblem(about(input.location(), problem.getMessage()));
+                    menu.sayProblem(about(input.location(), problem.getMessage() + wayOut(problem, before)));
                 });
     }
 
@@ -140,9 +141,17 @@ final class NewJobs {
                     if (problem.isFor(Refusal.OUTPUT_EXISTS)) {
                         askToReplace(input, output, settings);
                     } else {
-                        menu.sayProblem(problem.getMessage());
+                        menu.sayProblem(problem.getMessage() + wayOut(problem, before));
                     }
                 });
+    }
+
+    /** What to do on the screen that is shown again. */
+    private static String wayOut(ServiceException problem, Screen shown) {
+        if (!problem.isAboutGraphicsCard()) {
+            return "";
+        }
+        return shown instanceof GoalScreen ? " G takes the processor." : " Use the processor.";
     }
 
     private void askToReplace(Picked input, Path output, Settings settings) {

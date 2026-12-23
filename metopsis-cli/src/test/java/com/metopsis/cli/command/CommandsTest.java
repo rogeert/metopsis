@@ -126,14 +126,14 @@ class CommandsTest {
 
     @ParameterizedTest
     @CsvSource({
-        "NO_GRAPHICS_CARD, No NVIDIA graphics card", "GRAPHICS_CARD_BUSY, is busy", "NO_CARD_IN_FFMPEG, This FFmpeg"
+        "NO_GRAPHICS_CARD, No NVIDIA card", "GRAPHICS_CARD_BUSY, is busy", "NO_CARD_IN_FFMPEG, This FFmpeg"
     })
     void saysHowToDoWithoutAGraphicsCard(Refusal refusal, String reason) {
         service.refuseSubmit = Optional.of(refusal);
 
         assertThat(run("start", "a.mkv", "b.mp4", "--graphics-card")).isEqualTo(1);
         assertThat(err.toString())
-                .contains(reason, "se the processor. For that, leave out --graphics-card.", "FFmpeg said: ");
+                .contains(reason, "Leave out --graphics-card to use the processor.", "FFmpeg said: ");
     }
 
     @ParameterizedTest

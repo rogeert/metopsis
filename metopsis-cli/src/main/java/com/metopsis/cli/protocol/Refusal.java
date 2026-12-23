@@ -35,5 +35,10 @@ public enum Refusal {
     /** FFmpeg was built without the encoders for the graphics card. */
     NO_CARD_IN_FFMPEG,
     /** Something unexpected happened. The log of the service says more. */
-    INTERNAL
+    INTERNAL;
+
+    /** Whether the same job could be added for the processor. */
+    public boolean isAboutGraphicsCard() {
+        return this == NO_GRAPHICS_CARD || this == GRAPHICS_CARD_BUSY || this == NO_CARD_IN_FFMPEG;
+    }
 }

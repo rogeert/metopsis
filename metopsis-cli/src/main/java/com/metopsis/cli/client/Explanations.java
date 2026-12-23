@@ -28,9 +28,9 @@ final class Explanations {
             case NO_FOLDER -> "This folder doesn't exist: " + detail;
             case INVALID -> "This can't be used: " + detail;
             case UNKNOWN_ADDRESS -> "This kind of address can't be used. Name a file by its path.";
-            case NO_GRAPHICS_CARD -> "No NVIDIA graphics card can encode this now. Use the processor.";
-            case GRAPHICS_CARD_BUSY -> "The graphics card is busy. Try again later, or use the processor.";
-            case NO_CARD_IN_FFMPEG -> "This FFmpeg can't use graphics cards. Use the processor.";
+            case NO_GRAPHICS_CARD -> "No NVIDIA card can encode this now.";
+            case GRAPHICS_CARD_BUSY -> "The graphics card is busy. Try again later.";
+            case NO_CARD_IN_FFMPEG -> "This FFmpeg can't use graphics cards.";
             case INTERNAL -> "Something unexpected happened. The log of the service says more.";
         };
     }
