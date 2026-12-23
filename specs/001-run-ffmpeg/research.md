@@ -14,6 +14,10 @@ Tested on 2026-12-23 with FFmpeg 9.1 and Java 25 on Windows 11, using small gene
 
 **Decision**: `q`, then terminate where the system supports it, then kill all descendants and the process itself.
 
+**Which processes may be killed**: Windows uses process IDs again. After a parent has ended, `Process.descendants()` in Java 25 also lists programs whose own, older parent once had the same ID. An early version of this code killed unrelated programs that way. So children are only looked up while the process that Metopsis started is running, each must run the same program as its parent and not be older, and it is only killed if its start time and program are still the same. If that can't be proven, it is left alone, even if an FFmpeg stays behind, for example after its launcher was killed from outside before Metopsis saw the child. A wrapper script with another name than the real program, such as `run-ffmpeg` or `ffmpeg.cmd`, has no proven children either: asking politely with `q` still works if the wrapper passes its input on, but killing then ends only the wrapper.
+
+**When a process is gone**: On Windows, `ProcessHandle.isAlive()` and `onExit()` say that a child has ended up to 7 ms before it lets go of its files (measured: 15 of 15 files still locked). After the end of its output, 0 of 15 were locked. So closing a run also waits for the end of the output, at most 5 seconds.
+
 **Rejected**: Terminate first (broken files on Windows). Native code to tie FFmpeg to the JVM (a different solution per system, for a rare case).
 
 ## Passing arguments on Windows

@@ -21,6 +21,14 @@ enum LogLevel {
         return name().toLowerCase(Locale.ROOT);
     }
 
+    static LogLevel ofFfmpegName(String name) {
+        return valueOf(name.toUpperCase(Locale.ROOT));
+    }
+
+    boolean isAtLeastAsSevereAs(LogLevel other) {
+        return compareTo(other) <= 0;
+    }
+
     /** The value for {@link Flag#LOG_LEVEL}. */
     String argument() {
         return WITH_LEVEL_PREFIX + ffmpegName();

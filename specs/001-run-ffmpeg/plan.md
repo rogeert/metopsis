@@ -50,7 +50,9 @@ FFmpeg ──► BinaryFinder             finds the executables, checks the vers
   ├─ probe ──► SupervisedProcess ──► JsonReader ──► MediaInfoMapper ──► MediaInfo
   │
   └─ start ──► SupervisedProcess ──► FFmpegRun ──► RunResult
+                 ├─ ShutdownGuard       stops the process when the JVM exits
                  ├─ StopSequence        q, terminate, kill the tree
+                 │    └─ OwnProcesses   which processes are proven ours
                  ├─ ProgressParser      stdout into Progress
                  ├─ ProgressDelivery    latest value to the listener
                  ├─ LogCollector        stderr: errors, fatal lines
@@ -59,13 +61,15 @@ FFmpeg ──► BinaryFinder             finds the executables, checks the vers
 
 FFmpeg's own words are defined once each:
 
-- `Flag`: an enum of the FFmpeg and ffprobe flags that Metopsis writes.
+- `Flag`: an enum of the FFmpeg and ffprobe flags that Metopsis writes or rejects.
 - `ProbeKey`: an enum of the JSON keys that it reads.
 - `LogLevel`: an enum of FFmpeg's log levels.
 - Each public enum holds its own FFmpeg names, not visible to callers.
 - Other fixed values, such as `METOPSIS_FFMPEG_HOME` and the grace periods, are named constants in the class that uses them.
 
 `FailureAdvice` turns known FFmpeg errors into the "what to do" part of a message.
+
+`OutputReader` is the seam between a process and what reads its stdout: `ProgressDelivery` for FFmpeg, a plain collector for ffprobe.
 
 ### Patterns, and why
 
@@ -83,14 +87,14 @@ There is deliberately no builder, no factory interface and no plug-in point: non
 
 ### Threads of a run
 
-Two ordinary daemon threads read stdout and stderr. Two virtual threads call the listener and wait for the end. The result is set only after both streams are read to the end and the listener has had its last update, or 5 seconds have passed. A thread for the stop sequence exists only while stopping.
+Two ordinary daemon threads read stdout and stderr. Two virtual threads call the listener and wait for the end. The result is set only after both streams are read to the end, for at most 5 seconds each once the processes are gone, and the listener has had its last update, or 5 seconds have passed. A thread for the stop sequence exists only while stopping.
 
 `stop()` may be called from inside the listener. `close()` called there waits for the processes, but not for the listener. `await()` called there throws, because it would wait for itself.
 
 ### Small print
 
 - All text from the tools is read as UTF-8.
-- Descendants are listed before anything is killed, because they can't be found once their parent is gone.
+- Descendants are listed only while their parent runs, and kept with their start times. `OwnProcesses` decides, over plain data, which are proven ours and may be killed. In doubt nothing is killed.
 - During JVM shutdown the grace period is 3 seconds, so an exit is never held up for long.
 
 ## Test approach
@@ -128,7 +132,7 @@ specs/001-run-ffmpeg/
 
 ```text
 metopsis-core/
-├── pom.xml                                   adds slf4j-api
+├── pom.xml                                   adds slf4j-api, and slf4j-simple for the tests
 └── src/
     ├── main/java/com/metopsis/core/          public types and package-private classes
     └── test/
