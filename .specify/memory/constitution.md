@@ -34,6 +34,10 @@ An error message states what failed, with which input, and what the caller can d
 
 Work is done in small pieces. Each piece is reviewed by the owner before the next one starts.
 
+### IX. No Magic Strings or Numbers
+
+Where a type or a named constant can hold a value, it MUST be used. Callers get enums or typed methods for every known set of values, and text only for open sets and escape hatches. Inside the library, each FFmpeg flag, ffprobe key and environment variable name is defined once. Exact argument tests are the exception: they keep literal text on purpose.
+
 ## Technical Constraints
 
 - Java 25 or newer, without preview features.
@@ -44,6 +48,7 @@ Work is done in small pieces. Each piece is reviewed by the owner before the nex
 ## Development Workflow
 
 - `mvnw verify` MUST pass before a piece is handed over for review.
+- The `reviewer` agent MUST review a piece before it goes to the owner. Valid findings are fixed; rejected ones are reported with the reason.
 - The handover lists the decisions the owner should review.
 - Commits and pushes happen only when the owner asks for them.
 
@@ -51,4 +56,4 @@ Work is done in small pieces. Each piece is reviewed by the owner before the nex
 
 This constitution takes precedence over other project guidance. A change to it needs the owner's approval and a new version number: major for a removed or redefined principle, minor for an added one, patch for wording. Specs, plans and reviews check their work against it.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
+**Version**: 1.1.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-23
