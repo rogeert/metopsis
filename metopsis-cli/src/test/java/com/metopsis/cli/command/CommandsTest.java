@@ -228,6 +228,16 @@ class CommandsTest {
                 .isEqualTo(new Settings.Join(EncodeOn.GRAPHICS_CARD));
     }
 
+    @Test
+    void saysWhichFilmCantBeJoined() {
+        service.refusal = Optional.of(Refusal.UNREADABLE_INPUT);
+
+        assertThat(run("join", "gone.mkv", "a.mkv", "--output", "c.mp4")).isEqualTo(1);
+
+        assertThat(err.toString()).startsWith("gone.mkv: ");
+        assertThat(service.requests(Request.Submit.class)).isEmpty();
+    }
+
     private static String full(String name) {
         return Path.of(name).toAbsolutePath().toString();
     }

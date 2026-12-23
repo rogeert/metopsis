@@ -69,7 +69,15 @@ final class JobOptions {
         Connection service = session.started();
         List<MediaSummary> media = new ArrayList<>();
         for (String source : sources) {
-            media.add(service.ask(new Request.Probe(source)).media());
+            try {
+                media.add(service.ask(new Request.Probe(source)).media());
+            } catch (ServiceException e) {
+                if (sources.size() > 1 && e.isFor(Refusal.UNREADABLE_INPUT)) {
+                    session.sayProblem(Locations.nameOf(source) + ": " + e.getMessage());
+                    return ExitCode.FAILED.number();
+                }
+                throw e;
+            }
         }
         NewJob job = new NewJob(
                 sources, target, replace ? IfTaken.REPLACE : IfTaken.REFUSE, settings,
