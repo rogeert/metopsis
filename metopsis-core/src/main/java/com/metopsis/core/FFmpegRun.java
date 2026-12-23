@@ -1,7 +1,6 @@
 package com.metopsis.core;
 
 import com.metopsis.core.RunResult.Ending;
-import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;

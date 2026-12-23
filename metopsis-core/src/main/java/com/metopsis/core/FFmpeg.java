@@ -1,6 +1,5 @@
 package com.metopsis.core;
 
-import com.metopsis.core.RunResult.Ending;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
