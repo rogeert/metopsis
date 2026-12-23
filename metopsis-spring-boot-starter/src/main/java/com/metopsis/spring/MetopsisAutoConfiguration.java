@@ -30,9 +30,11 @@ import org.springframework.context.annotation.Bean;
 @EnableConfigurationProperties(MetopsisProperties.class)
 public final class MetopsisAutoConfiguration {
 
+    static final String FFMPEG_BEAN = "metopsisFFmpeg";
+
     MetopsisAutoConfiguration() {}
 
-    @Bean
+    @Bean(FFMPEG_BEAN)
     @ConditionalOnMissingBean
     FFmpeg metopsisFFmpeg(MetopsisProperties properties) {
         Path home = properties.ffmpeg().home();

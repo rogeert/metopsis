@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
+import com.metopsis.engine.JobListener;
 import com.metopsis.spring.Recorder.Store;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -89,6 +90,18 @@ class JobEngineLifecycleTest {
         application.withUserConfiguration(MetopsisAutoConfigurationTest.OwnEngine.class).run(context -> {
             submitQuick(context).await();
             context.getBean(Store.class).await(COMPLETED);
+        });
+    }
+
+    /** Such an application may be older than its use of the starter. */
+    @Test
+    void acceptsListenersThatAreAlreadyConnected() {
+        application.withUserConfiguration(ConnectsByItself.class).run(context -> {
+            submitQuick(context).await();
+            Store store = context.getBean(Store.class);
+            store.await(COMPLETED);
+
+            assertThat(store.states()).containsExactly(QUEUED, RUNNING, COMPLETED);
         });
     }
 
@@ -186,6 +199,17 @@ class JobEngineLifecycleTest {
 
     private Job submitSlow(ApplicationContext context) {
         return context.getBean(JobEngine.class).submit("slow", InstalledFFmpeg.slow(folder.resolve("slow.mpg")));
+    }
+
+    /** Adds a listener itself, and has it under a second name too. */
+    @Configuration(proxyBeanMethods = false)
+    static class ConnectsByItself {
+
+        @Bean
+        JobListener alias(Recorder recorder, JobEngine engine) {
+            engine.addListener(recorder);
+            return recorder;
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

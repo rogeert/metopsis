@@ -2,6 +2,8 @@ package com.metopsis.spring;
 
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobListener;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -19,6 +21,8 @@ final class JobEngineLifecycle implements SmartLifecycle {
      */
     static final int PHASE = DEFAULT_PHASE - 4096;
 
+    private static final Logger LOG = LoggerFactory.getLogger(JobEngineLifecycle.class);
+
     private final JobEngine engine;
     private final ObjectProvider<JobListener> listeners;
     private final ApplicationContext context;
@@ -33,8 +37,17 @@ final class JobEngineLifecycle implements SmartLifecycle {
     /** Asks for the listeners only now, because they may have the engine injected. */
     @Override
     public void start() {
-        listeners.orderedStream().forEach(engine::addListener);
+        listeners.orderedStream().forEach(this::connect);
         isConnected = true;
+    }
+
+    /** An application may have added it already, or have one listener under two bean names. Then nothing is missing. */
+    private void connect(JobListener listener) {
+        try {
+            engine.addListener(listener);
+        } catch (IllegalArgumentException alreadyAdded) {
+            LOG.debug("{} was already added to the job engine.", listener);
+        }
     }
 
     /** A context that is only stopped can start again, but a closed engine can't. */

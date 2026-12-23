@@ -67,8 +67,8 @@ To start without FFmpeg, set metopsis.enabled=false. Then there are no FFmpeg an
 - **FR-003**: `metopsis.enabled=false` switches everything off, also without FFmpeg. Only `true` and `false` are meant: Spring Boot takes any other value as `false`.
 - **FR-004**: Settings are typed and described in the metadata for editors. The defaults are equal to those of the engine; a test compares them. A number the engine refuses stops the start with a message that names the property.
 - **FR-005**: When the context closes, the engine's jobs are stopped as `JobEngine.close()` does and no FFmpeg of the engine is left. Listeners get the last changes while the beans they use are alive. If the start fails, no FFmpeg of the engine is left either.
-- **FR-006**: Every `JobListener` bean is told about jobs without a call to `addListener`, also if it has the engine injected.
-- **FR-007**: Without FFmpeg the start fails with the text above.
+- **FR-006**: Every `JobListener` bean is told about jobs without a call to `addListener`, also if it has the engine injected. One that was already added is not added again.
+- **FR-007**: Without FFmpeg the start fails with the text above. An `FFmpeg` that the application makes itself gets no such advice, because the properties don't change it.
 - **FR-008**: Core and engine don't change and know nothing of Spring. The build allows the starter only the engine and `spring-boot-starter` as compile dependencies.
 - **FR-009**: The auto-configuration is found only through the `AutoConfiguration.imports` file and scans no packages. The failure analyzer is registered in `META-INF/spring.factories`, the only place where Spring Boot looks for it.
 - **FR-010**: Works with Spring Boot 4.0 to 4.2.
@@ -93,4 +93,4 @@ Core names its environment variable in a message only if it reads it itself. Wit
 ## Left out on purpose
 
 - Metrics, and beans for the recipes or the graphics card: recipes are static, and the card depends on the codec.
-- Storing jobs in a database, REST endpoints and uploads: every application has its own. The showcase in `examples/` shows one way; it isn't part of the library.
+- Storing jobs in a database, REST endpoints and uploads: every application has its own.

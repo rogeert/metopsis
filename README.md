@@ -124,7 +124,7 @@ class Films {
 }
 ```
 
-To follow the jobs, declare a bean that is a `JobListener`. It is connected by itself (don't call `addListener` for it), and can use your other beans until the last change:
+To follow the jobs, declare a bean that is a `JobListener`. It is connected by itself, and can use your other beans until the last change:
 
 ```java
 @Component
@@ -140,11 +140,12 @@ class JobLog implements JobListener {
 | Property | Default | What it does |
 | --- | --- | --- |
 | `metopsis.enabled` | `true` | `false` adds nothing to the application. |
-| `metopsis.ffmpeg.home` | the `PATH` | The folder of FFmpeg. The environment variable `METOPSIS_FFMPEG_HOME` works too. |
+| `metopsis.ffmpeg.home` | the `PATH` | The folder of FFmpeg. The environment variable `METOPSIS_FFMPEG_HOME` works too, without quotes in its value. |
 | `metopsis.engine.max-running` | `2` | How many jobs may run at once. |
 | `metopsis.engine.kept-finished` | `100` | How many finished jobs the engine still lists. |
 
-- Without FFmpeg, the application doesn't start and says what to do. For tests on such a computer, set `metopsis.enabled=false` or replace the `FFmpeg` bean.
+- Without FFmpeg, the application doesn't start and says what to do. For tests on such a computer, set `metopsis.enabled=false` or replace the `FFmpeg` bean with a mock.
+- An application without a web server ends when its `main` does, and its jobs with it. Wait for them with `await()`, or set `spring.main.keep-alive=true`.
 - An `FFmpeg` or `JobEngine` bean of your own replaces that of the starter.
 - When the application ends, jobs are stopped. That usually takes a moment, but can take about 25 seconds; allow for it, for example with `terminationGracePeriodSeconds` in Kubernetes.
 - Listeners hear of jobs that are submitted once the application has started, not of earlier ones, such as from `@PostConstruct`.
