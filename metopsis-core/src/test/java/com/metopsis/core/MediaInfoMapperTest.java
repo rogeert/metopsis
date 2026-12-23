@@ -20,21 +20,23 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** The files were written by ffprobe 9.1. */
 class MediaInfoMapperTest {
 
+    private static final Input FILE = Input.of(Films.FILE);
+
     private static MediaInfo read(String file) throws IOException, ParseException {
         try (InputStream json = MediaInfoMapperTest.class.getResourceAsStream(file)) {
-            return MediaInfoMapper.map(new String(json.readAllBytes(), StandardCharsets.UTF_8));
+            return MediaInfoMapper.map(FILE, new String(json.readAllBytes(), StandardCharsets.UTF_8));
         }
     }
 
     /** A file with one stream. */
     private static MediaStream stream(String values) throws ParseException {
-        return MediaInfoMapper.map("{\"streams\":[{\"index\":0," + values + "}],\"format\":{\"format_name\":\"x\"}}")
+        return MediaInfoMapper.map(FILE, "{\"streams\":[{\"index\":0," + values + "}],\"format\":{\"format_name\":\"x\"}}")
                 .streams()
                 .getFirst();
     }
 
     private static MediaInfo format(String values) throws ParseException {
-        return MediaInfoMapper.map("{\"format\":{" + values + "}}");
+        return MediaInfoMapper.map(FILE, "{\"format\":{" + values + "}}");
     }
 
     @Test
@@ -217,7 +219,7 @@ class MediaInfoMapperTest {
     void knowsEveryDispositionThatFfprobeReports() throws IOException, ParseException {
         String json = read("movie.json").rawJson().replaceAll("\": 0(?=[,\\s])", "\": 1");
 
-        assertThat(MediaInfoMapper.map(json).audioStreams().getFirst().dispositions())
+        assertThat(MediaInfoMapper.map(FILE, json).audioStreams().getFirst().dispositions())
                 .containsExactlyInAnyOrder(Disposition.values());
     }
 
@@ -240,6 +242,6 @@ class MediaInfoMapperTest {
                 "", "{}", "{\"format\":{}}", "{\"streams\":[{}],\"format\":{\"format_name\":\"x\"}}", "{\"format\":"
             })
     void rejectsAnAnswerThatIsNotComplete(String json) {
-        assertThatExceptionOfType(ParseException.class).isThrownBy(() -> MediaInfoMapper.map(json));
+        assertThatExceptionOfType(ParseException.class).isThrownBy(() -> MediaInfoMapper.map(FILE, json));
     }
 }

@@ -13,6 +13,7 @@ import java.util.OptionalLong;
  * <p>This record may gain components until version 1.0. Take it from {@link FFmpeg#probe(java.nio.file.Path)} instead
  * of creating it.
  *
+ * @param input what was probed
  * @param formatName FFmpeg's names for the format, such as {@code matroska,webm}; see {@link #mayBe(Container)}
  * @param duration the length; empty if unknown
  * @param sizeBytes the size of the file; empty if unknown
@@ -24,6 +25,7 @@ import java.util.OptionalLong;
  * @param rawJson ffprobe's complete answer
  */
 public record MediaInfo(
+        Input input,
         String formatName,
         Optional<Duration> duration,
         OptionalLong sizeBytes,
@@ -38,6 +40,7 @@ public record MediaInfo(
 
     /** Copies the collections and checks that nothing is null. */
     public MediaInfo {
+        Objects.requireNonNull(input, "input");
         Objects.requireNonNull(formatName, "formatName");
         Objects.requireNonNull(duration, "duration");
         Objects.requireNonNull(sizeBytes, "sizeBytes");

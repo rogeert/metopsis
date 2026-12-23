@@ -67,6 +67,15 @@ class InputTest {
     }
 
     @Test
+    void isEqualIfItReadsTheSame() {
+        assertThat(MOVIE.startAt(Duration.ofSeconds(1)))
+                .isEqualTo(Input.of(Path.of("movie.mkv")).startAt(Duration.ofSeconds(1)))
+                .hasSameHashCodeAs(Input.of(Path.of("movie.mkv")).startAt(Duration.ofSeconds(1)))
+                .isNotEqualTo(MOVIE)
+                .hasToString("-ss 1 -i file:movie.mkv");
+    }
+
+    @Test
     void rejectsImpossibleTimes() {
         assertThatIllegalArgumentException().isThrownBy(() -> MOVIE.startAt(Duration.ofMillis(-1)));
         assertThatIllegalArgumentException().isThrownBy(() -> MOVIE.duration(Duration.ZERO));

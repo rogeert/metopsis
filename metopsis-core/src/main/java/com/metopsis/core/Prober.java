@@ -39,14 +39,15 @@ final class Prober {
                 target);
     }
 
-    MediaInfo probe(String target) throws InterruptedException {
+    MediaInfo probe(Input input) throws InterruptedException {
         List<String> commandLine = new ArrayList<>(List.of(ffprobe.toString()));
-        commandLine.addAll(arguments(target));
-        return read(target, commandLine);
+        commandLine.addAll(arguments(input.source()));
+        return read(input, commandLine);
     }
 
     /** Runs a complete command line, so that tests can use another program. */
-    MediaInfo read(String target, List<String> commandLine) throws InterruptedException {
+    MediaInfo read(Input input, List<String> commandLine) throws InterruptedException {
+        String target = input.source();
         CapturedProcess answer;
         try {
             answer = CapturedProcess.run(commandLine, limit);
@@ -69,7 +70,7 @@ final class Prober {
                     commandLine);
         }
         try {
-            return MediaInfoMapper.map(answer.output());
+            return MediaInfoMapper.map(input, answer.output());
         } catch (ParseException e) {
             throw new FFmpegFailedException(
                     "Metopsis could not understand what ffprobe said about " + target + "\nReason: " + e.getMessage()

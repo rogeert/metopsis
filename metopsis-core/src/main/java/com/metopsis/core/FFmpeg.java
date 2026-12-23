@@ -62,7 +62,7 @@ public final class FFmpeg {
      * @throws InterruptedException if the thread is interrupted; ffprobe is stopped first
      */
     public MediaInfo probe(Path file) throws InterruptedException {
-        return prober.probe(Arguments.file(file));
+        return prober.probe(Input.of(file));
     }
 
     /**
@@ -72,7 +72,7 @@ public final class FFmpeg {
      * @throws InterruptedException if the thread is interrupted; ffprobe is stopped first
      */
     public MediaInfo probe(String url) throws InterruptedException {
-        return prober.probe(Arguments.source(url));
+        return prober.probe(Input.of(url));
     }
 
     /**

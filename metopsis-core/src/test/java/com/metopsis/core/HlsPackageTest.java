@@ -62,6 +62,15 @@ class HlsPackageTest {
     }
 
     @Test
+    void takesTheFilmFromWhatWasProbed() {
+        MediaInfo film = Films.info(Films.video(0, 1920, 1080));
+
+        assertThat(HlsPackage.of(film, Path.of("stream")).plan())
+                .usingRecursiveComparison()
+                .isEqualTo(HlsPackage.of(Films.FILE, film, Path.of("stream")).plan());
+    }
+
+    @Test
     void refusesAnEncoderForAnotherCodec() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> DEFAULTS.videoEncoder(VideoEncoder.onProcessor(VideoCodec.H265)))

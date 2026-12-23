@@ -1,5 +1,6 @@
 package com.metopsis.core;
 
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -13,8 +14,14 @@ final class Films {
 
     private Films() {}
 
+    static final Path FILE = Path.of("film.mkv");
+
     static MediaInfo info(MediaStream... streams) {
-        return new MediaInfo("matroska,webm", Optional.of(Duration.ofSeconds(20)), OptionalLong.empty(),
+        return of(Input.of(FILE), streams);
+    }
+
+    static MediaInfo of(Input input, MediaStream... streams) {
+        return new MediaInfo(input, "matroska,webm", Optional.of(Duration.ofSeconds(20)), OptionalLong.empty(),
                 OptionalLong.empty(), List.of(streams), List.of(), Map.of(), Map.of(), "{}");
     }
 

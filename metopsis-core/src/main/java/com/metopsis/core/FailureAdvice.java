@@ -33,6 +33,10 @@ enum FailureAdvice {
             "No capable devices found",
             "The graphics card can't encode this video. For H.264, many allow at most 4096 pixels in width, and only 8"
                     + " bits: call pixelFormat(YUV420P), choose H265, or encode on the processor with videoCodec(...)."),
+    /** Failures of the ones above can end with this too. */
+    NOTHING_THERE(
+            "Output file is empty|Nothing was written into output file",
+            "Nothing is there at the wanted time. Choose an earlier one."),
     NO_STREAM(
             "Stream map '.*' matches no streams",
             "Check with probe(...) what the input has, or use mapIfPresent(...) for streams that may be missing."),

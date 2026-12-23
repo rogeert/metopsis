@@ -12,8 +12,8 @@ import java.util.function.Consumer;
  * into short segments, with every audio track, every text subtitle track and the playlists that list them.
  *
  * <pre>{@code
- * Path film = Path.of("holiday.mkv");
- * HlsPackage hls = HlsPackage.of(film, ffmpeg.probe(film), Path.of("holiday-stream"));
+ * MediaInfo film = ffmpeg.probe(Path.of("holiday.mkv"));
+ * HlsPackage hls = HlsPackage.of(film, Path.of("holiday-stream"));
  * ffmpeg.run(hls);
  * }</pre>
  *
@@ -82,6 +82,18 @@ public final class HlsPackage implements FFmpegTask {
         this.info = Objects.requireNonNull(info, "info");
         this.folder = Objects.requireNonNull(folder, "folder");
         this.settings = settings;
+    }
+
+    /**
+     * A package made from what was probed.
+     *
+     * @param film what {@link FFmpeg#probe(Path)} or {@link FFmpeg#probe(String)} says
+     * @param folder where to make it. It may be missing, but not the folder around it
+     * @throws IllegalArgumentException if there is no video besides cover art, if its size is unknown, or if FFmpeg
+     *     would change the name of the folder
+     */
+    public static HlsPackage of(MediaInfo film, Path folder) {
+        return of(film.input(), film, folder);
     }
 
     /**

@@ -10,6 +10,7 @@ enum Flag {
     PROGRESS("-progress"),
     REPLACE_OUTPUT("-y"),
     KEEP_OUTPUT("-n"),
+    STOP_ON("-abort_on"),
     READ_STDIN("-stdin"),
     IGNORE_STDIN("-nostdin"),
 

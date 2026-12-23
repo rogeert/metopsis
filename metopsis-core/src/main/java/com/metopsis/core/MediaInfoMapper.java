@@ -31,9 +31,10 @@ final class MediaInfoMapper {
     /**
      * Reads ffprobe's complete answer.
      *
+     * @param input what ffprobe was asked about
      * @throws ParseException if it isn't JSON, or lacks what every answer has
      */
-    static MediaInfo map(String json) throws ParseException {
+    static MediaInfo map(Input input, String json) throws ParseException {
         ProbeValues root = new ProbeValues(JsonReader.readObject(json));
         ProbeValues format = root.object(ProbeKey.FORMAT);
         String formatName = format.text(ProbeKey.FORMAT_NAME)
@@ -43,6 +44,7 @@ final class MediaInfoMapper {
             throw new ParseException("A stream has no " + ProbeKey.INDEX.text(), 0);
         }
         return new MediaInfo(
+                input,
                 formatName,
                 format.seconds(ProbeKey.DURATION),
                 format.number(ProbeKey.SIZE),

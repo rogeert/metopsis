@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Timeout;
 @Timeout(60)
 class ProberTest {
 
-    private static final String TARGET = "file:none.mkv";
+    private static final Input TARGET = Input.of(Path.of("none.mkv"));
 
     private final Prober prober = new Prober(Path.of("ffprobe"));
 
@@ -39,6 +39,7 @@ class ProberTest {
         MediaInfo info = prober.read(TARGET, FakeTool.command(Behaviour.ECHO, json.split("(?<=:)")));
 
         assertThat(info.mayBe(Container.MP3)).isTrue();
+        assertThat(info.input()).isEqualTo(TARGET);
     }
 
     @Test

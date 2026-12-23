@@ -162,7 +162,7 @@ class RealEngineTest {
     private static MediaInfo withDvdSubtitles(MediaInfo film) {
         List<MediaStream> streams = new ArrayList<>(film.streams());
         streams.add(new SubtitleStream(2, Optional.of("dvd_subtitle"), Set.of(), Map.of(), Map.of()));
-        return new MediaInfo(film.formatName(), film.duration(), film.sizeBytes(), film.bitRate(), streams,
+        return new MediaInfo(film.input(), film.formatName(), film.duration(), film.sizeBytes(), film.bitRate(), streams,
                 film.chapters(), film.tags(), film.properties(), film.rawJson());
     }
 

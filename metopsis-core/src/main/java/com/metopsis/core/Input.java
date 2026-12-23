@@ -63,6 +63,11 @@ public final class Input {
         return Arguments.fileOf(source);
     }
 
+    /** What it reads, as FFmpeg gets it. */
+    String source() {
+        return source;
+    }
+
     List<String> arguments() {
         List<String> arguments = new ArrayList<>();
         if (startSeconds != null) {
@@ -74,5 +79,21 @@ public final class Input {
         arguments.addAll(options);
         arguments.addAll(List.of(Flag.INPUT.text(), source));
         return arguments;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof Input input && arguments().equals(input.arguments());
+    }
+
+    @Override
+    public int hashCode() {
+        return arguments().hashCode();
+    }
+
+    /** The arguments, separated by spaces. For reading only: they aren't quoted for a shell. */
+    @Override
+    public String toString() {
+        return String.join(" ", arguments());
     }
 }
