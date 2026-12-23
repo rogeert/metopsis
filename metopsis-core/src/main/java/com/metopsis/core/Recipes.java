@@ -1,10 +1,10 @@
 package com.metopsis.core;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
 
 /**
  * Ready-made commands for what people want most often from a film.
@@ -12,6 +12,7 @@ import java.util.List;
  * <pre>{@code
  * MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
  * ffmpeg.run(Recipes.audioOnly(film, Path.of("holiday.mp3")));
+ * ffmpeg.run(Recipes.thumbnail(film, Path.of("holiday.jpg")));
  * }</pre>
  *
  * <p>Each one is a normal command: it can be started, given to a job engine, and told to {@link
@@ -19,9 +20,6 @@ import java.util.List;
  * refused, because FFmpeg would destroy it.
  */
 public final class Recipes {
-
-    /** Without it, FFmpeg reports success for a file with nothing in it. */
-    private static final String EMPTY_OUTPUT = "empty_output";
 
     private Recipes() {}
 
@@ -43,36 +41,77 @@ public final class Recipes {
     public static FFmpegCommand audioOnly(MediaInfo film, Path target) {
         SoundFormat format = SoundFormat.of(target);
         AudioStream sound = MainStreams.sound(film)
-                .orElseThrow(() -> new IllegalArgumentException("There is no sound in " + nameOf(film) + "."));
-        return command(List.of(film.input()), List.of(format.put(sound, Output.of(target).map(sound))), target);
+                .orElseThrow(() -> new IllegalArgumentException("There is no sound in " + RecipeCommand.nameOf(film) + "."));
+        return RecipeCommand.of(
+                List.of(film.input()), List.of(format.put(sound, Output.of(target).map(sound))), List.of(target));
     }
 
-    private static FFmpegCommand command(List<Input> inputs, List<Output> outputs, Path target) {
-        inputs.forEach(input -> input.file().ifPresent(file -> checkIsAnother(file, target)));
-        return FFmpegCommand.of(inputs, outputs).option(Flag.STOP_ON.text(), EMPTY_OUTPUT);
+    /**
+     * Makes one picture of a film, from a tenth of its length, because films often start black. The target ends in {@code
+     * .jpg}, {@code .jpeg}, {@code .png} or {@code .webp}.
+     *
+     * <p>The picture is as large as the film, and upright. The colours of an HDR film look pale. A picture has no length,
+     * so there is no percentage.
+     *
+     * @param film what {@link FFmpeg#probe(Path)} says about it
+     * @throws IllegalArgumentException if there is no film besides a cover, the target has another ending, or it is the
+     *     film itself
+     */
+    public static FFmpegCommand thumbnail(MediaInfo film, Path target) {
+        return Thumbnails.one(film, Optional.empty(), OptionalInt.empty(), target);
     }
 
-    private static void checkIsAnother(Path input, Path target) {
-        if (isSame(input, target)) {
-            throw new IllegalArgumentException(
-                    "The target is the input itself: " + target + "\nChoose another name, so that it isn't destroyed.");
-        }
+    /**
+     * Makes one picture of a film, like {@link #thumbnail(MediaInfo, Path)}.
+     *
+     * @param at the time of the picture in the film
+     * @throws IllegalArgumentException also if the time isn't in the film
+     */
+    public static FFmpegCommand thumbnail(MediaInfo film, Duration at, Path target) {
+        return Thumbnails.one(film, Optional.of(at), OptionalInt.empty(), target);
     }
 
-    /** Also if one file has two names. */
-    private static boolean isSame(Path one, Path other) {
-        if (one.toAbsolutePath().normalize().equals(other.toAbsolutePath().normalize())) {
-            return true;
-        }
-        try {
-            return Files.exists(one) && Files.exists(other) && Files.isSameFile(one, other);
-        } catch (IOException e) {
-            throw new UncheckedIOException("Can't tell whether these are the same file: " + one + " and " + other, e);
-        }
+    /**
+     * Makes one picture of a film, like {@link #thumbnail(MediaInfo, Path)}.
+     *
+     * @param at the time of the picture in the film
+     * @param maxWidth the largest width in pixels, at least 16. A smaller film isn't made larger
+     * @throws IllegalArgumentException also if the time isn't in the film
+     */
+    public static FFmpegCommand thumbnail(MediaInfo film, Duration at, int maxWidth, Path target) {
+        return Thumbnails.one(film, Optional.of(at), OptionalInt.of(maxWidth), target);
     }
 
-    /** The file name, or the whole address. */
-    private static String nameOf(MediaInfo film) {
-        return film.input().file().map(file -> file.getFileName().toString()).orElseGet(() -> film.input().source());
+    /**
+     * Makes several pictures that are spread evenly over a film. They get numbers: {@code holiday.jpg} becomes {@code
+     * holiday-1.jpg}, {@code holiday-2.jpg} and so on, as {@link #thumbnailFiles(int, Path)} says. Everything else is like
+     * {@link #thumbnail(MediaInfo, Path)}.
+     *
+     * @param count how many, from 1 to 20
+     * @throws IllegalArgumentException also if the length of the film is unknown, or too short for so many
+     */
+    public static FFmpegCommand thumbnails(MediaInfo film, int count, Path target) {
+        return Thumbnails.several(film, count, OptionalInt.empty(), target);
+    }
+
+    /**
+     * Makes several pictures, like {@link #thumbnails(MediaInfo, int, Path)}.
+     *
+     * @param count how many, from 1 to 20
+     * @param maxWidth the largest width in pixels, at least 16. A smaller film isn't made larger
+     * @throws IllegalArgumentException also if the length of the film is unknown, or too short for so many
+     */
+    public static FFmpegCommand thumbnails(MediaInfo film, int count, int maxWidth, Path target) {
+        return Thumbnails.several(film, count, OptionalInt.of(maxWidth), target);
+    }
+
+    /**
+     * The files that {@link #thumbnails(MediaInfo, int, Path)} makes, in their order. The numbers have as many digits as the
+     * last one, so that the files sort well.
+     *
+     * @param count how many, from 1 to 20
+     */
+    public static List<Path> thumbnailFiles(int count, Path target) {
+        return Thumbnails.files(count, target);
     }
 }

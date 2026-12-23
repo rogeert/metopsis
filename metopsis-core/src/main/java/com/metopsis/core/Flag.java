@@ -40,6 +40,9 @@ enum Flag {
     FORMAT("-f"),
     DURATION("-t"),
     VIDEO_FRAMES("-frames:v"),
+    THREADS("-threads"),
+    PICTURE_QUALITY("-q:v"),
+    VIDEO_FILTER("-vf"),
 
     FIRST_PICTURE_NUMBER("-start_number"),
     FIRST_PART_NUMBER("-segment_start_number"),

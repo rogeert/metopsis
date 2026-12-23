@@ -11,8 +11,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * What an HLS package will have, worked out for one film.
@@ -34,8 +32,6 @@ record HlsPlan(
      * start. Subtitles can, if a part of a film is used, so for them FFmpeg may not move anything.
      */
     static final Duration START = Duration.ofSeconds(10);
-
-    private static final Logger LOG = LoggerFactory.getLogger(HlsPlan.class);
 
     private static final int QUALITY = 23;
     private static final int AUDIO_KBPS = 128;
@@ -74,9 +70,7 @@ record HlsPlan(
 
     static HlsPlan of(Input input, MediaInfo info, Path folder, HlsPackage.Settings settings) {
         VideoStream film = filmOf(info);
-        HdrFormat.of(film).ifPresent(format -> LOG.warn(
-                "The film for {} is in {}. Its colours will look pale, because Metopsis can't convert them yet.",
-                folder, format));
+        HdrFormat.warnAbout(film, folder);
         return new HlsPlan(
                 input,
                 folder,
@@ -93,11 +87,7 @@ record HlsPlan(
      * @throws IllegalArgumentException if the film or the folder can't be used
      */
     static void check(MediaInfo info, Path folder) {
-        VideoStream film = filmOf(info);
-        if (film.width() <= 0 || film.height() <= 0) {
-            throw new IllegalArgumentException("ffprobe found no width and height for the video, stream "
-                    + film.index() + ". The file may be damaged or incomplete.");
-        }
+        ShownSize.of(filmOf(info));
         if (NUMBER_GIVEN_BY_FFMPEG.matcher(folder.toString()).find()) {
             throw new IllegalArgumentException("FFmpeg would put a number in place of the %d in the folder \"" + folder
                     + "\". Choose a path without it.");
@@ -105,9 +95,7 @@ record HlsPlan(
     }
 
     private static VideoStream filmOf(MediaInfo info) {
-        return info.videoStreams().stream()
-                .filter(Predicate.not(VideoStream::isCoverArt))
-                .findFirst()
+        return MainStreams.film(info)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "An HLS package needs a video, but the input has none. Cover art doesn't count."));
     }
@@ -240,25 +228,5 @@ record HlsPlan(
                 .option(Flag.TAGS.text(), NONE)
                 .option(Flag.CHAPTERS.text(), NONE)
                 .option(Flag.TIME_OFFSET.text(), Arguments.seconds(START));
-    }
-
-    /** Films with more colours than ordinary screens show. */
-    private enum HdrFormat {
-        HDR10("smpte2084"),
-        HLG("arib-std-b67");
-
-        private static final String TRANSFER = "color_transfer";
-
-        private final String ffprobeName;
-
-        HdrFormat(String ffprobeName) {
-            this.ffprobeName = ffprobeName;
-        }
-
-        static Optional<HdrFormat> of(VideoStream film) {
-            return Stream.of(values())
-                    .filter(format -> format.ffprobeName.equals(film.properties().get(TRANSFER)))
-                    .findFirst();
-        }
     }
 }

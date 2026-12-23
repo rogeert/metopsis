@@ -14,9 +14,6 @@ import java.util.Set;
  */
 record HlsPicture(HlsSize size, Dimensions dimensions) {
 
-    private static final String PIXEL_SHAPE = "sample_aspect_ratio";
-    private static final String RATIO_SEPARATOR = ":";
-
     /**
      * Width and height in square pixels.
      */
@@ -24,28 +21,13 @@ record HlsPicture(HlsSize size, Dimensions dimensions) {
 
     /** What is made of the wanted sizes, the largest first. Never larger than the film, and none twice. */
     static List<HlsPicture> of(VideoStream film, Set<HlsSize> sizes) {
-        double width = film.width() * pixelShape(film);
-        double height = film.height();
-        boolean isTurned = film.rotation() == Rotation.CLOCKWISE_90 || film.rotation() == Rotation.CLOCKWISE_270;
-        double shownWidth = isTurned ? height : width;
-        double shownHeight = isTurned ? width : height;
+        ShownSize shown = ShownSize.of(film);
 
         // A smaller size replaces a larger one that gives the same.
         Map<Dimensions, HlsSize> pictures = new LinkedHashMap<>();
         sizes.stream().sorted(Comparator.naturalOrder())
-                .forEach(size -> pictures.put(fit(shownWidth, shownHeight, size), size));
+                .forEach(size -> pictures.put(fit(shown.width(), shown.height(), size), size));
         return pictures.entrySet().stream().map(entry -> new HlsPicture(entry.getValue(), entry.getKey())).toList();
-    }
-
-    /** How wide one pixel is compared to its height. */
-    private static double pixelShape(VideoStream film) {
-        String[] ratio = film.properties().getOrDefault(PIXEL_SHAPE, "").split(RATIO_SEPARATOR);
-        if (ratio.length != 2) {
-            return 1;
-        }
-        double shape = Double.parseDouble(ratio[0]) / Double.parseDouble(ratio[1]);
-        // ffprobe writes 0:1 if it doesn't know.
-        return Double.isFinite(shape) && shape > 0 ? shape : 1;
     }
 
     private static Dimensions fit(double width, double height, HlsSize size) {

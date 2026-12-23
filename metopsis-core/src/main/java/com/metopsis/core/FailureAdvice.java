@@ -35,7 +35,7 @@ enum FailureAdvice {
                     + " bits: call pixelFormat(YUV420P), choose H265, or encode on the processor with videoCodec(...)."),
     /** Failures of the ones above can end with this too. */
     NOTHING_THERE(
-            "Output file is empty|Nothing was written into output file",
+            "Empty output stream|Output file is empty|Nothing was written into output file",
             "Nothing is there at the wanted time. Choose an earlier one."),
     NO_STREAM(
             "Stream map '.*' matches no streams",
