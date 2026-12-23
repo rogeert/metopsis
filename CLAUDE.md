@@ -1,0 +1,24 @@
+# Metopsis
+
+FFmpeg library for Java 25 that must be easy to add to any project, plus a CLI service. No server, no website.
+
+## Modules
+
+`metopsis-cli` → `metopsis-engine` → `metopsis-core`, with `metopsis-bom` listing core and engine.
+
+- core: FFmpeg/ffprobe wrapper. Its only compile dependency may be `slf4j-api`.
+- engine: job engine. Its only compile dependency may be core.
+- cli: background service with a menu. May use third-party libraries once code needs them.
+- bom: has no parent, so it never leaks third-party versions. Keep its version equal to the parent's.
+
+The build enforces the core and engine rules. Do not add a module or loosen a rule without asking.
+
+## Build
+
+`./mvnw verify` (Windows: `.\mvnw verify`). Compiler warnings fail the build. No preview features.
+
+## Way of working
+
+- The owner reviews every piece before the next one starts. Finish one piece, report the decisions, then stop.
+- Follow the principles in `.specify/memory/constitution.md`.
+- Commit or push only when the owner asks. Commits carry the owner's Git identity only: no `Co-Authored-By` or other attribution lines, in commits or pull requests (also set in `.claude/settings.json`).
