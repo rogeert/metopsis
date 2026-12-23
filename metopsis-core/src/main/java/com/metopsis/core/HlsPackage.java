@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * A folder with a film for HLS players, such as those in browsers and phones: the film in several picture sizes, cut
@@ -46,6 +47,33 @@ public final class HlsPackage implements FFmpegTask {
             boolean skipsUnsupportedSubtitles,
             boolean overwrites) {}
 
+    /** Changes single settings by name, so that no method has to repeat the others. */
+    private static final class SettingsBuilder {
+
+        private Set<HlsSize> sizes = DEFAULT_SIZES;
+        private Duration segmentLength = DEFAULT_LENGTH;
+        private HlsSegmentFormat format = HlsSegmentFormat.FMP4;
+        private Preset preset = Preset.MEDIUM;
+        private boolean skipsUnsupportedSubtitles;
+        private boolean overwrites;
+
+        /** Starts with the defaults. */
+        SettingsBuilder() {}
+
+        SettingsBuilder(Settings settings) {
+            sizes = settings.sizes;
+            segmentLength = settings.segmentLength;
+            format = settings.format;
+            preset = settings.preset;
+            skipsUnsupportedSubtitles = settings.skipsUnsupportedSubtitles;
+            overwrites = settings.overwrites;
+        }
+
+        Settings build() {
+            return new Settings(sizes, segmentLength, format, preset, skipsUnsupportedSubtitles, overwrites);
+        }
+    }
+
     private HlsPackage(Input input, MediaInfo info, Path folder, Settings settings) {
         this.input = Objects.requireNonNull(input, "input");
         this.info = Objects.requireNonNull(info, "info");
@@ -75,8 +103,7 @@ public final class HlsPackage implements FFmpegTask {
      */
     public static HlsPackage of(Input input, MediaInfo info, Path folder) {
         HlsPlan.check(info, folder);
-        return new HlsPackage(input, info, folder, new Settings(
-                DEFAULT_SIZES, DEFAULT_LENGTH, HlsSegmentFormat.FMP4, Preset.MEDIUM, false, false));
+        return new HlsPackage(input, info, folder, new SettingsBuilder().build());
     }
 
     /**
@@ -84,9 +111,8 @@ public final class HlsPackage implements FFmpegTask {
      * and {@link HlsSize#P360}. The picture is never made larger: a size larger than the film gives the film's own size.
      */
     public HlsPackage sizes(HlsSize size, HlsSize... more) {
-        return with(new Settings(
-                EnumSet.of(size, more), settings.segmentLength, settings.format, settings.preset,
-                settings.skipsUnsupportedSubtitles, settings.overwrites));
+        Set<HlsSize> chosen = EnumSet.of(size, more);
+        return with(changed -> changed.sizes = chosen);
     }
 
     /** Sets how long the segments are, from 1 to 60 seconds. Without this, it is 6 seconds. */
@@ -95,23 +121,19 @@ public final class HlsPackage implements FFmpegTask {
             throw new IllegalArgumentException(
                     "The segments must be 1 to 60 seconds long, but the length is " + length + ".");
         }
-        return with(new Settings(
-                settings.sizes, length, settings.format, settings.preset, settings.skipsUnsupportedSubtitles,
-                settings.overwrites));
+        return with(changed -> changed.segmentLength = length);
     }
 
     /** Sets the file format of the segments. Without this, it is {@link HlsSegmentFormat#FMP4}. */
     public HlsPackage segmentFormat(HlsSegmentFormat format) {
-        return with(new Settings(
-                settings.sizes, settings.segmentLength, Objects.requireNonNull(format, "format"), settings.preset,
-                settings.skipsUnsupportedSubtitles, settings.overwrites));
+        Objects.requireNonNull(format, "format");
+        return with(changed -> changed.format = format);
     }
 
     /** Trades encoding time against size. Without this, it is {@link Preset#MEDIUM}. */
     public HlsPackage preset(Preset preset) {
-        return with(new Settings(
-                settings.sizes, settings.segmentLength, settings.format, Objects.requireNonNull(preset, "preset"),
-                settings.skipsUnsupportedSubtitles, settings.overwrites));
+        Objects.requireNonNull(preset, "preset");
+        return with(changed -> changed.preset = preset);
     }
 
     /**
@@ -120,8 +142,7 @@ public final class HlsPackage implements FFmpegTask {
      * starts. {@link SubtitleStream#isConvertible()} tells which they are.
      */
     public HlsPackage withoutUnsupportedSubtitles() {
-        return with(new Settings(
-                settings.sizes, settings.segmentLength, settings.format, settings.preset, true, settings.overwrites));
+        return with(changed -> changed.skipsUnsupportedSubtitles = true);
     }
 
     /**
@@ -129,9 +150,7 @@ public final class HlsPackage implements FFmpegTask {
      * folder has anything else in it, the run fails and nothing is deleted.
      */
     public HlsPackage overwrite() {
-        return with(new Settings(
-                settings.sizes, settings.segmentLength, settings.format, settings.preset,
-                settings.skipsUnsupportedSubtitles, true));
+        return with(changed -> changed.overwrites = true);
     }
 
     /** The file whose address players need. It is written last. */
@@ -139,8 +158,10 @@ public final class HlsPackage implements FFmpegTask {
         return folder.resolve(HlsLayout.MASTER);
     }
 
-    private HlsPackage with(Settings changed) {
-        return new HlsPackage(input, info, folder, changed);
+    private HlsPackage with(Consumer<SettingsBuilder> change) {
+        SettingsBuilder changed = new SettingsBuilder(settings);
+        change.accept(changed);
+        return new HlsPackage(input, info, folder, changed.build());
     }
 
     /**
