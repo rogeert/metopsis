@@ -43,12 +43,14 @@ final class Service {
     private final Greeting greeting;
     private final CountDownLatch askedToStop = new CountDownLatch(1);
 
-    Service(FFmpeg ffmpeg, EngineSettings settings) {
+    /** Loads the list of jobs. Only the holder of the lock may call this. */
+    Service(FFmpeg ffmpeg, EngineSettings settings, Home home) throws IOException, JobListFile.NewerVersionException {
         this.ffmpeg = ffmpeg;
         this.settings = settings;
         this.engine = JobEngine.create(ffmpeg, settings);
         this.inputs = new InputProbe(ffmpeg);
-        this.jobs = new ServiceJobs(engine, inputs, ffmpeg::graphicsCard);
+        this.jobs = new ServiceJobs(
+                engine, settings, inputs, ffmpeg::graphicsCard, new JobListFile(home.jobs()));
         this.greeting = new Greeting(
                 Wire.VERSION, UUID.randomUUID().toString(), ProcessHandle.current().pid(), Instant.now());
     }
@@ -63,13 +65,18 @@ final class Service {
             try (OutputStream state = Files.newOutputStream(home.state())) {
                 Wire.sendGreeting(state, greeting);
             }
+            // When the system ends this process, core stops FFmpeg. Then no other job may take its turn.
+            Runtime.getRuntime().addShutdownHook(new Thread(jobs::startNoMore, "start no more"));
+            jobs.begin();
             Thread.ofPlatform().name("connections").daemon().start(() -> accept(server));
             LOG.info("The service runs: version {}, process {}, FFmpeg {}, {} jobs at once.",
                     greeting.version(), greeting.process(), ffmpeg.version(), settings.maxRunning());
             askedToStop.await();
             LOG.info("The service was asked to stop.");
             // Closed while the socket is still open, so that clients can see that it is stopping.
+            jobs.end();
             engine.close();
+            jobs.saveLast();
             // Before the socket closes. A client that finds the file but no service would think of a crash.
             Files.deleteIfExists(home.state());
         }
@@ -133,6 +140,7 @@ final class Service {
                     yield jobs.stop(number);
                 }
                 case Request.StopAll() -> jobs.stopAll();
+                case Request.Clear() -> jobs.clear();
             };
         } catch (RefusedException e) {
             return e.answer();

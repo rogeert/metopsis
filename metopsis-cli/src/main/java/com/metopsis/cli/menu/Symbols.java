@@ -10,14 +10,14 @@ public enum Symbols {
             List.of("▏", "▎", "▍", "▌", "▋", "▊", "▉"),
             List.of("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"),
             List.of("╸"),
-            "◆", "█", "━", "━", "▌", "●", "○", "✓", "×", "■", "─", "▏", "↑↓", "←→", "◂", "▸"),
+            "◆", "█", "━", "━", "▌", "●", "○", "✓", "×", "!", "■", "─", "▏", "↑↓", "←→", "◂", "▸"),
     /** Only characters that every font has. */
     PLAIN(
             List.of("|", "/", "-", "\\"),
             List.of(),
             List.of("_", ".", "-", "=", "+", "*", "#"),
             List.of(),
-            "*", "#", "#", "-", ">", "*", "o", "+", "x", "#", "-", "_", "Up/Down", "Left/Right", "<", ">");
+            "*", "#", "#", "-", ">", "*", "o", "+", "x", "!", "#", "-", "_", "Up/Down", "Left/Right", "<", ">");
 
     private final List<String> spinner;
     private final List<String> partialBlocks;
@@ -32,6 +32,7 @@ public enum Symbols {
     private final String waiting;
     private final String done;
     private final String failed;
+    private final String interrupted;
     private final String stopped;
     private final String rule;
     private final String cursor;
@@ -54,6 +55,7 @@ public enum Symbols {
             String waiting,
             String done,
             String failed,
+            String interrupted,
             String stopped,
             String rule,
             String cursor,
@@ -74,6 +76,7 @@ public enum Symbols {
         this.waiting = waiting;
         this.done = done;
         this.failed = failed;
+        this.interrupted = interrupted;
         this.stopped = stopped;
         this.rule = rule;
         this.cursor = cursor;
@@ -138,6 +141,10 @@ public enum Symbols {
 
     String failed() {
         return failed;
+    }
+
+    String interrupted() {
+        return interrupted;
     }
 
     String stopped() {

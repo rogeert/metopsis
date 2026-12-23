@@ -18,7 +18,7 @@ public interface Connection {
     /**
      * Starts the service unless it runs already, and waits until it answers.
      *
-     * @return what was found; a crash is only reported once
+     * @return what was found
      * @throws ServiceException if it can't be started; the message says why
      */
     StartResult start() throws ServiceException;
@@ -29,9 +29,6 @@ public interface Connection {
     /** Whether the process of this service has ended. It goes on for a moment after its last answer. */
     boolean isGone(Greeting service);
 
-    /** Whether the last service ended without being asked to, and nobody has been told yet. */
+    /** Whether the last service ended without being asked to. */
     boolean hasCrashed();
-
-    /** Call this when the user has been told about a crash, so that it isn't reported again. */
-    void forgetCrash();
 }

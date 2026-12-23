@@ -34,6 +34,8 @@ public enum Refusal {
     GRAPHICS_CARD_BUSY,
     /** FFmpeg was built without the encoders for the graphics card. */
     NO_CARD_IN_FFMPEG,
+    /** The list of jobs can't be saved, so no new job is taken. */
+    LIST_NOT_SAVED,
     /** Something unexpected happened. The log of the service says more. */
     INTERNAL;
 

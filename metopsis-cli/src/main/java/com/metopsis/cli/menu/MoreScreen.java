@@ -16,7 +16,8 @@ final class MoreScreen implements Screen {
 
     private enum Item {
         STOP_ALL("Stop all jobs", "running ones end early, waiting ones are cancelled"),
-        STOP_SERVICE("Stop the service", "stops all jobs and forgets the list"),
+        CLEAR("Clear finished jobs", "takes them off the list; their files stay"),
+        STOP_SERVICE("Stop the service", "running jobs end early, waiting ones are cancelled"),
         HELP("Help", "all keys and commands"),
         QUIT("Quit", "the jobs go on");
 
@@ -86,6 +87,7 @@ final class MoreScreen implements Screen {
         } else if (key == Key.Special.ENTER) {
             switch (item()) {
                 case STOP_ALL -> askToStopAll();
+                case CLEAR -> askToClear();
                 case STOP_SERVICE -> askToStopService();
                 case HELP -> menu.show(new HelpScreen(menu, this));
                 case QUIT -> menu.close();
@@ -110,11 +112,26 @@ final class MoreScreen implements Screen {
                 () -> unfinished() > 0));
     }
 
+    private void askToClear() {
+        long finished = menu.jobs().size() - unfinished();
+        if (finished == 0) {
+            menu.say(Line.of(Ink.DIM, " No job has finished."));
+            return;
+        }
+        menu.ask(new Question(
+                (finished == 1 ? "Take the finished job" : "Take all " + finished + " finished jobs")
+                        + " off the list? The files stay.",
+                "clear",
+                "keep them",
+                () -> menu.ask(new Request.Clear(), _ -> menu.showHome()),
+                () -> true));
+    }
+
     private void askToStopService() {
         String jobs = unfinished() == 0
                 ? "" : " and its " + (unfinished() == 1 ? "unfinished job" : unfinished() + " unfinished jobs");
         menu.ask(new Question(
-                "Stop the service" + jobs + "? The list is forgotten.",
+                "Stop the service" + jobs + "?",
                 "stop",
                 "keep it",
                 () -> menu.stopService(() -> menu.show(ChoiceScreen.stopped(menu))),

@@ -247,7 +247,7 @@ function details() {
   if (["failed", "stopped", "cancelled"].includes(j.state)) hints.unshift(["R", "run again"]);
   return foot(out, [], hints);
 }
-const MORE = [["Stop all jobs", "running ones end early, waiting ones are cancelled"], ["Stop the service", "stops all jobs and forgets the list"], ["Help", "all keys and commands"], ["Quit", "the jobs go on"]];
+const MORE = [["Stop all jobs", "running ones end early, waiting ones are cancelled"], ["Stop the service", "running jobs end early, waiting ones are cancelled"], ["Help", "all keys and commands"], ["Quit", "the jobs go on"]];
 function more() {
   const out = header([["More", "dim"]]);
   out.push([]);

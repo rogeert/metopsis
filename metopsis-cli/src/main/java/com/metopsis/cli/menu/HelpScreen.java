@@ -12,7 +12,7 @@ final class HelpScreen implements Screen {
             new Hint("Esc", "one step back"),
             new Hint("N", "new job"),
             new Hint("S", "stop the selected job"),
-            new Hint("R", "run a job again that failed or was stopped"),
+            new Hint("R", "run a job again that failed, was stopped or interrupted"),
             new Hint("Q", "close the menu; the jobs go on"));
     private static final List<String> COMMANDS =
             List.of("metopsis start holiday.mkv holiday.mp4", "metopsis list", "metopsis stop 7", "metopsis --help");

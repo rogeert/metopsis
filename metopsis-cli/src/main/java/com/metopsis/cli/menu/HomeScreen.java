@@ -1,7 +1,7 @@
 package com.metopsis.cli.menu;
 
 import com.metopsis.cli.protocol.JobRow;
-import com.metopsis.engine.JobState;
+import com.metopsis.cli.protocol.JobStatus;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -63,7 +63,7 @@ final class HomeScreen implements Screen {
 
     private Shown shown() {
         List<JobRow> active = menu.jobs().stream().filter(Menu::isActive).toList();
-        List<JobRow> waiting = menu.jobs().stream().filter(job -> job.state() == JobState.QUEUED).toList();
+        List<JobRow> waiting = menu.jobs().stream().filter(job -> job.state() == JobStatus.WAITING).toList();
         List<JobRow> finished =
                 menu.jobs().stream().filter(job -> job.state().isFinished()).toList().reversed();
         int room = menu.bodyRows() - FIXED_LINES;

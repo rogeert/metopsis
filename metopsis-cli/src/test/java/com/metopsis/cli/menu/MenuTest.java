@@ -7,6 +7,7 @@ import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Picture;
@@ -16,7 +17,6 @@ import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
-import com.metopsis.engine.JobState;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -133,7 +133,7 @@ class MenuTest {
     @Test
     void runsAJobWithoutEndingAgainWithTheUsualOne() {
         service.output = "/films/result";
-        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.addJob(JobStatus.FAILED, "holiday.mkv", 0);
         driver.start().press(DOWN).type("r").press(DOWN, DOWN, DOWN, DOWN, DOWN, DOWN);
 
         assertThat(driver.screen()).doesNotContain("holidayresult");
@@ -142,7 +142,7 @@ class MenuTest {
 
     @Test
     void aSlowDiskIsNotTakenForAServiceThatHangs() {
-        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.addJob(JobStatus.FAILED, "holiday.mkv", 0);
         driver.start().press(DOWN);
         service.lateDetails = Optional.of(new ServiceException(Problem.TOO_SLOW, "This takes very long."));
 
@@ -152,9 +152,9 @@ class MenuTest {
 
     @Test
     void aServiceThatHangsWhileItEndsIsReported() {
-        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        driver.addJob(JobStatus.RUNNING, "holiday.mkv", 0.5);
         service.isSlowToEnd = true;
-        driver.start().press(UP, ENTER, DOWN, ENTER).type("y");
+        driver.start().press(UP, ENTER, DOWN, DOWN, ENTER).type("y");
         service.problem = Optional.of(new ServiceException(
                 Problem.NO_ANSWER, "The service doesn't answer.", service.service(), null));
 
@@ -249,7 +249,7 @@ class MenuTest {
     @Test
     void runsAJobOnTheGraphicsCardAgain() {
         service.settings = Goal.SMALLER.settings().on(EncodeOn.GRAPHICS_CARD);
-        driver.addJob(JobState.STOPPED, "holiday.mkv", 0.5);
+        driver.addJob(JobStatus.STOPPED, "holiday.mkv", 0.5);
         driver.start().press(DOWN, ENTER);
         assertThat(driver.screen()).contains("normal quality, on the graphics card; AAC");
 
@@ -291,7 +291,7 @@ class MenuTest {
         Files.write(stream.resolve("video-360p").resolve("00000.m4s"), new byte[4_000_000]);
         service.settings = new Settings.Streaming();
         service.output = stream.toString();
-        driver.addJob(JobState.COMPLETED, "holiday.mkv", 1);
+        driver.addJob(JobStatus.COMPLETED, "holiday.mkv", 1);
         driver.start().press(DOWN, ENTER);
         assertThat(driver.pass().screen()).contains("5.0 MB");
     }
@@ -300,7 +300,7 @@ class MenuTest {
     void runsAJobForStreamingAgain() {
         service.settings = new Settings.Streaming();
         service.output = "/films/on.the.web";
-        driver.addJob(JobState.STOPPED, "holiday.mkv", 0.5);
+        driver.addJob(JobStatus.STOPPED, "holiday.mkv", 0.5);
         driver.start().press(DOWN, ENTER);
         assertThat(driver.screen()).contains("The folder ends early, but plays.", "Streaming (HLS)");
 
@@ -354,7 +354,7 @@ class MenuTest {
 
     @Test
     void stopsOnlyAfterYes() {
-        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        driver.addJob(JobStatus.RUNNING, "holiday.mkv", 0.5);
         driver.start().press(DOWN).type("s").press(ENTER).type("n");
         assertThat(service.requests(Request.StopJob.class)).isEmpty();
 
@@ -365,10 +365,10 @@ class MenuTest {
 
     @Test
     void theQuestionGoesWhenTheJobEndsByItself() {
-        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        driver.addJob(JobStatus.RUNNING, "holiday.mkv", 0.5);
         driver.start().press(DOWN).type("s");
 
-        driver.change(0, JobState.COMPLETED);
+        driver.change(0, JobStatus.COMPLETED);
         driver.pass();
 
         assertThat(driver.screen()).doesNotContain("Stop holiday.mkv").contains("holiday.mkv is done");
@@ -376,11 +376,11 @@ class MenuTest {
 
     @Test
     void theSelectionStaysOnItsJob() {
-        driver.addJob(JobState.RUNNING, "first.mkv", 0.5);
-        driver.addJob(JobState.RUNNING, "second.mkv", 0.5);
+        driver.addJob(JobStatus.RUNNING, "first.mkv", 0.5);
+        driver.addJob(JobStatus.RUNNING, "second.mkv", 0.5);
         driver.start().press(DOWN);
 
-        driver.change(0, JobState.COMPLETED);
+        driver.change(0, JobStatus.COMPLETED);
         driver.pass().type("r");
 
         assertThat(driver.screen()).containsPattern("▌ +1 +first.mkv");
@@ -388,7 +388,7 @@ class MenuTest {
 
     @Test
     void runsAFailedJobAgainAfterTheGoalIsConfirmed() {
-        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.addJob(JobStatus.FAILED, "holiday.mkv", 0);
         driver.start().press(DOWN).type("r");
 
         assertThat(driver.screen()).contains("What do you want?");
@@ -398,7 +398,7 @@ class MenuTest {
     @Test
     void runsAJobAgainWithItsOwnOptions() {
         service.settings = new Settings.Options(List.of("-an"));
-        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.addJob(JobStatus.FAILED, "holiday.mkv", 0);
         driver.start().press(DOWN).type("r");
         assertThat(driver.screen()).contains("FFmpeg options", "-an");
 
@@ -410,7 +410,7 @@ class MenuTest {
     void runsAJobAgainWithItsSoundAndEnding() {
         service.output = "/films/holiday.mkv";
         service.settings = new Settings.Codecs(Picture.H264, Quality.HIGH, PictureSize.ORIGINAL, Sound.FLAC);
-        driver.addJob(JobState.STOPPED, "holiday.mkv", 0.5);
+        driver.addJob(JobStatus.STOPPED, "holiday.mkv", 0.5);
         driver.start().press(DOWN).type("r").press(ENTER);
         assertThat(driver.screen()).contains("FLAC", "High", "holiday-2.mkv");
 
@@ -421,7 +421,7 @@ class MenuTest {
 
     @Test
     void aLateAnswerDoesNotTakeOverTheScreen() {
-        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.addJob(JobStatus.FAILED, "holiday.mkv", 0);
         driver.start().press(DOWN);
         driver.holdAnswers = true;
         driver.type("r");
@@ -443,6 +443,19 @@ class MenuTest {
     }
 
     @Test
+    void clearsFinishedJobsAfterAQuestion() {
+        driver.addJob(JobStatus.COMPLETED, "done.mkv", 1);
+        driver.addJob(JobStatus.RUNNING, "holiday.mkv", 0.5);
+        driver.start().press(UP, ENTER, DOWN, ENTER);
+        assertThat(driver.screen()).contains("Take the finished job off the list? The files stay.");
+
+        driver.type("y");
+        assertThat(driver.pass().screen()).contains("holiday.mkv").doesNotContain("done.mkv");
+        driver.press(UP, ENTER, DOWN, ENTER);
+        assertThat(driver.screen()).contains("No job has finished.");
+    }
+
+    @Test
     void reportsACrashOnlyOnce() {
         driver.start();
         service.isRunning = false;
@@ -454,9 +467,9 @@ class MenuTest {
 
     @Test
     void waitsUntilTheServiceHasFinishedItsFiles() {
-        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        driver.addJob(JobStatus.RUNNING, "holiday.mkv", 0.5);
         service.isSlowToEnd = true;
-        driver.start().press(UP, ENTER, DOWN, ENTER).type("y");
+        driver.start().press(UP, ENTER, DOWN, DOWN, ENTER).type("y");
         assertThat(driver.pass().screen()).contains("Stopping the job and finishing its file");
 
         service.isRunning = false;
@@ -476,7 +489,7 @@ class MenuTest {
 
     @Test
     void stopsTheServiceAndDoesNotStartItAgain() {
-        driver.start().press(UP, ENTER, DOWN, ENTER).type("y");
+        driver.start().press(UP, ENTER, DOWN, DOWN, ENTER).type("y");
 
         assertThat(service.requests(Request.StopService.class)).containsExactly(new Request.StopService(true));
         assertThat(driver.pass(Duration.ofMinutes(1)).screen()).contains("The service isn't running");
@@ -495,7 +508,7 @@ class MenuTest {
 
     @Test
     void standsStillIfNothingMovesOrMovementIsOff() {
-        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.5);
+        driver.addJob(JobStatus.RUNNING, "holiday.mkv", 0.5);
         String before = driver.start().screen();
 
         assertThat(driver.pass(Duration.ofMillis(125)).screen()).isEqualTo(before);
@@ -503,8 +516,8 @@ class MenuTest {
 
     @Test
     void countsJobsThatGoOnWhenItCloses() {
-        driver.addJob(JobState.RUNNING, "a.mkv", 0.5);
-        driver.addJob(JobState.QUEUED, "b.mkv", 0);
+        driver.addJob(JobStatus.RUNNING, "a.mkv", 0.5);
+        driver.addJob(JobStatus.WAITING, "b.mkv", 0);
         driver.start().type("q");
 
         assertThat(driver.menu.isClosed()).isTrue();
@@ -520,7 +533,7 @@ class MenuTest {
 
     @Test
     void namesCannotSendCommandsToTheTerminal() {
-        driver.addJob(JobState.RUNNING, "evil\u001b[2J\u202Egnp.mkv", 0.5);
+        driver.addJob(JobStatus.RUNNING, "evil\u001b[2J\u202Egnp.mkv", 0.5);
 
         assertThat(driver.start().screen()).doesNotContain("\u001b", "\u202E").contains("evil");
     }

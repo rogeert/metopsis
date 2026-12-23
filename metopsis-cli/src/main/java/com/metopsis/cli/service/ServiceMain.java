@@ -62,8 +62,7 @@ public final class ServiceMain {
             EngineSettings settings =
                     maxRunning.equals(NOT_NAMED) ? defaults : defaults.withMaxRunning(Integer.parseInt(maxRunning));
             FFmpeg ffmpeg = ffmpegFolder.equals(NOT_NAMED) ? FFmpeg.find() : FFmpeg.in(Path.of(ffmpegFolder));
-            new Service(ffmpeg, settings).run(home);
-            return ServiceExit.ENDED;
+            return run(home, ffmpeg, settings, log);
         } catch (FFmpegUnavailableException e) {
             log.error("FFmpeg can't be used.", e);
             return ServiceExit.NO_FFMPEG;
@@ -74,5 +73,21 @@ public final class ServiceMain {
             log.error("The service failed.", e);
             return ServiceExit.FAILED;
         }
+    }
+
+    private static ServiceExit run(Home home, FFmpeg ffmpeg, EngineSettings settings, Logger log)
+            throws IOException, InterruptedException {
+        Service service;
+        try {
+            service = new Service(ffmpeg, settings, home);
+        } catch (JobListFile.NewerVersionException e) {
+            log.error("The list {} can't be used.", home.jobs(), e);
+            return ServiceExit.NEWER_LIST;
+        } catch (IOException e) {
+            log.error("The list {} can't be read.", home.jobs(), e);
+            return ServiceExit.UNREADABLE_LIST;
+        }
+        service.run(home);
+        return ServiceExit.ENDED;
     }
 }

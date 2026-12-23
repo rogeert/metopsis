@@ -19,7 +19,7 @@ public final class Wire {
     private static final int MARK = 0x4D545053;
 
     /** Raise it whenever a message changes, so that a service from before isn't asked what it can't understand. */
-    private static final int PROTOCOL = 2;
+    private static final int PROTOCOL = 3;
 
     /** What programs compare to know whether they understand each other. */
     public static final String VERSION = Program.VERSION + ", protocol " + PROTOCOL;

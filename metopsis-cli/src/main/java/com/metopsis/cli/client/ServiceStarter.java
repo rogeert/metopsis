@@ -69,9 +69,7 @@ final class ServiceStarter {
                     throw e;
                 }
                 if (started == null) {
-                    if (result == StartResult.WAS_RUNNING) {
-                        result = connection.hasCrashed() ? StartResult.STARTED_AFTER_CRASH : StartResult.STARTED;
-                    }
+                    result = StartResult.STARTED;
                     started = launch();
                 } else if (!started.isAlive()) {
                     ServiceExit exit = ServiceExit.of(started.exitValue());

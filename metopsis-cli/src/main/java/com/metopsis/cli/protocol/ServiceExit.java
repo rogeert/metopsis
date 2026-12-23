@@ -19,7 +19,11 @@ public enum ServiceExit {
     /** Its folder can't be written. */
     NO_ACCESS(14),
     /** Its socket can't be made, for example because the path is too long for the system. */
-    NO_SOCKET(15);
+    NO_SOCKET(15),
+    /** The saved list of jobs is from a newer version. */
+    NEWER_LIST(16),
+    /** The saved list of jobs can't be read. */
+    UNREADABLE_LIST(17);
 
     private final int code;
 

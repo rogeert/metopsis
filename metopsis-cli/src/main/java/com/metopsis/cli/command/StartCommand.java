@@ -8,6 +8,7 @@ import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Picture;
@@ -17,7 +18,6 @@ import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
-import com.metopsis.engine.JobState;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -129,7 +129,7 @@ final class StartCommand implements Callable<Integer> {
             session.say("Subtitle tracks left out, because streaming can't have their format: " + leftOut);
         }
         String name = Locations.nameOf(source);
-        String effect = added.state() == JobState.QUEUED ? " is waiting: " : " started: ";
+        String effect = added.state() == JobStatus.WAITING ? " is waiting: " : " started: ";
         session.say("Job " + added.number() + effect + name);
         return wait ? waitFor(session, service, added.number()) : ExitCode.DONE.number();
     }
@@ -192,7 +192,7 @@ final class StartCommand implements Callable<Integer> {
 
     private int waitFor(Session session, Connection service, long number)
             throws ServiceException, InterruptedException {
-        String run = service.ask(new Request.Jobs()).run();
+        String run = runOf(service);
         Thread interrupted = new Thread(() -> session.sayProblem("Job " + number + " goes on in the background."));
         Runtime.getRuntime().addShutdownHook(interrupted);
         try {
@@ -213,8 +213,11 @@ final class StartCommand implements Callable<Integer> {
                 Thread.sleep(PAUSE_MILLIS);
             }
         } catch (ServiceException e) {
-            if (e.problem() == Problem.NOT_RUNNING) {
-                session.sayProblem("The service has ended, and job " + number + " with it.");
+            // Unknown: the next service is running already, or somebody has cleared the list.
+            if (e.problem() == Problem.NOT_RUNNING || e.isFor(Refusal.UNKNOWN_JOB) && !run.equals(runOf(service))) {
+                session.sayProblem("The service has ended before job " + number + " did. To see what became of it:"
+                        + " metopsis service start, then metopsis status " + number
+                        + ". Jobs that were waiting go on then.");
                 return ExitCode.FAILED.number();
             }
             session.sayProblem("Job " + number + " may still be running.");
@@ -224,10 +227,14 @@ final class StartCommand implements Callable<Integer> {
         }
     }
 
+    private static String runOf(Connection service) throws ServiceException {
+        return service.ask(new Request.Jobs()).run();
+    }
+
     private static int sayEnd(Session session, Answer.JobDetails details) {
         JobRow job = details.row();
         String text = "Job " + job.number() + " " + JobTexts.state(job.state()) + ": ";
-        if (job.state() == JobState.COMPLETED) {
+        if (job.state() == JobStatus.COMPLETED) {
             session.say(text + details.output());
             return ExitCode.DONE.number();
         }

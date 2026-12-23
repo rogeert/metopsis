@@ -83,7 +83,9 @@ The folder `metopsis-cli/target/metopsis` is the whole program. Copy it anywhere
 
 Pick a file, pick a goal, and the job runs. The jobs go on when the menu is closed, because a service in the background does the work; it starts by itself. It can only be used by you, and keeps its files in `.metopsis` in your home folder, or in the folder that `METOPSIS_HOME` names.
 
-For scripts there are commands: `metopsis start in.mkv out.mp4 --wait`, `metopsis start in.mkv folder --hls`, `metopsis start in.mkv out.mp4 --graphics-card`, `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis service stop`. `metopsis --help` tells more. In the menu, `G` on the list of goals switches to the graphics card.
+The list of jobs survives the end of the service and a restart of the PC. When Metopsis starts again, jobs that were waiting go on. A job that was running is shown as interrupted, and only runs again if you say so. If you stop the service yourself, waiting jobs are cancelled. The list holds the names, addresses and FFmpeg options of the jobs as you gave them, also passwords in them, in a folder that only you can open. `metopsis clear` takes finished jobs off it; a damaged list that was put aside, `jobs-damaged.dat`, you delete yourself.
+
+For scripts there are commands: `metopsis start in.mkv out.mp4 --wait`, `metopsis start in.mkv folder --hls`, `metopsis start in.mkv out.mp4 --graphics-card`, `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis clear`, `metopsis service stop`. `metopsis --help` tells more. In the menu, `G` on the list of goals switches to the graphics card.
 
 ## Requirements
 

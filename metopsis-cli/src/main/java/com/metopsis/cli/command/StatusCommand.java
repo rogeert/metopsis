@@ -6,6 +6,7 @@ import com.metopsis.cli.menu.Texts;
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.Request;
+import com.metopsis.cli.protocol.Writer;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
@@ -46,6 +47,12 @@ final class StatusCommand implements Callable<Integer> {
         if (JobTexts.isMoving(job)) {
             session.say("Progress: " + JobTexts.percent(job)
                     + job.timeLeft().map(left -> ", about " + Texts.duration(left) + " left").orElse(""));
+        }
+        switch (details.writer()) {
+            case Writer.Process(long id) -> session.say(
+                    "Its FFmpeg is still writing the output: process " + id + ". Metopsis leaves it alone.");
+            case Writer.Unknown() -> session.say("FFmpeg may still be writing the output. Check it yourself.");
+            case Writer.Nobody() -> { }
         }
         session.say("Input:    " + details.input());
         session.say("Output:   " + details.output());

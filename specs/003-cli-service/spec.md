@@ -198,7 +198,8 @@ Without a known length there is no percentage in it. For a job that waits: `Take
 
 ```text
 ▌  Stop all jobs         running ones end early, waiting ones are cancelled
-   Stop the service      stops all jobs and forgets the list
+   Clear finished jobs   takes them off the list; their files stay
+   Stop the service      running jobs end early, waiting ones are cancelled
    Help                  all keys and commands
    Quit                  the jobs go on
 
@@ -232,18 +233,17 @@ It doesn't answer:
 ```text
  The service doesn't answer. It is process 18244, started today at 09:14.
  Wait a moment. If that doesn't help, end this process in the Task Manager;
- its jobs are lost then, and FFmpeg may go on running.
+ its running jobs are interrupted then, and FFmpeg may go on.
 
  > Try again
    Quit
 ```
 
-It ended without being asked to. This shows in an open menu, or once in the next one:
+It ended without being asked to. This shows in an open menu:
 
 ```text
- The service has ended unexpectedly. The list of jobs is lost, and files that
- were being written may be incomplete.
- If FFmpeg is still running, it isn't under control any more: check it yourself.
+ The service has ended unexpectedly. Jobs that were running are interrupted.
+ The others are kept, and go on when the service is started again.
  The log: C:\Users\roger\.metopsis\service-0.log
 
  > Start the service again
@@ -340,6 +340,7 @@ Wait for them, or stop them too: metopsis service stop --stop-jobs
 | `metopsis list` | All jobs, in the order in which they were added. |
 | `metopsis status [number]` | The service, or one job. |
 | `metopsis stop <number>` or `--all` | Stops jobs, without asking. |
+| `metopsis clear` | Takes all finished jobs off the list. Their files stay. |
 | `metopsis service start` | `--ffmpeg <folder>`, `--jobs <number>` at once. Fine if it already runs. With `--ffmpeg`, or another `--jobs` than it uses, it says that they have no effect and ends with exit code 1. |
 | `metopsis service stop` | `--stop-jobs` to do it even if jobs aren't finished. |
 
@@ -428,11 +429,11 @@ On Windows, the start script is a `.cmd` file. After Ctrl+C in `--wait`, Windows
 - **FR-012**: Text from outside, such as file names and FFmpeg's messages, MUST be cleaned of control characters, line breaks and characters that turn the direction of text before it is shown or logged.
 - **FR-013**: The service MUST write a log of at most 3 MB. It holds starts, ends and problems, and jobs by their number, but no names, options, addresses or messages of FFmpeg, because they can contain passwords.
 - **FR-014**: A service of another version MUST still be recognised, asked for its state and stopped.
-- **FR-015**: The job list starts empty with every service. Saving it later MUST only need a change in the class that keeps the jobs of the service. So that class, not the engine, gives out the job numbers.
+- **FR-015**: The job list survives the end of the service; see [spec 006](../006-saved-jobs/spec.md), which replaced "The job list starts empty with every service".
 - **FR-016**: Failures MUST be explained in words for users of the program, not with core's advice for Java programmers.
 - **FR-017**: A request that names a job MUST only reach a job of the same run of the service, so that job 7 is never mistaken for another job 7 after a restart.
 - **FR-018**: Stopping the service MUST be answered at once. While it stops, it MUST still tell its state, and whoever wants to start it MUST wait for the end and then start a new one.
-- **FR-019**: A service that ended without being asked to MUST be reported by the next menu or command, once.
+- **FR-019**: If jobs were interrupted because a service ended without being asked to, whoever starts the next one MUST be told.
 
 ## Success Criteria
 

@@ -1,11 +1,13 @@
 package com.metopsis.engine;
 
+import com.metopsis.core.FFmpegProcess;
 import com.metopsis.core.FFmpegCommand;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.Progress;
 import com.metopsis.core.RunResult;
 import com.metopsis.core.RunResult.Ending;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -25,6 +27,8 @@ import java.util.function.Function;
 
 /** Runs tasks without any process. A run ends when a test says so, or when it is stopped, as with core. */
 final class FakeRunner implements Runner {
+
+    static final FFmpegProcess PROCESS = new FFmpegProcess(4711, Instant.EPOCH);
 
     static final JobFailure FAILURE = new JobFailure("FFmpeg failed.\nTry something else.", OptionalInt.of(1));
 
@@ -115,6 +119,11 @@ final class FakeRunner implements Runner {
 
         private FakeRun(Consumer<Progress> progress) {
             this.progress = progress;
+        }
+
+        @Override
+        public Optional<FFmpegProcess> process() {
+            return Optional.of(PROCESS);
         }
 
         void report(int seconds) {

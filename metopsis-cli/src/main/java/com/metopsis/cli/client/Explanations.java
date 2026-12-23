@@ -31,6 +31,7 @@ final class Explanations {
             case NO_GRAPHICS_CARD -> "No NVIDIA card can encode this now.";
             case GRAPHICS_CARD_BUSY -> "The graphics card is busy. Try again later.";
             case NO_CARD_IN_FFMPEG -> "This FFmpeg can't use graphics cards.";
+            case LIST_NOT_SAVED -> "The list of jobs can't be saved, so no new job is added. The disk may be full.";
             case INTERNAL -> "Something unexpected happened. The log of the service says more.";
         };
     }
@@ -51,6 +52,14 @@ final class Explanations {
                     Problem.NOT_STARTED,
                     "Metopsis can't open its connection in " + home.folder() + ". The path may be too long, or on a"
                             + " network drive. Name a short folder on this computer in " + Home.VARIABLE + ".");
+            case NEWER_LIST -> new ServiceException(
+                    Problem.NOT_STARTED,
+                    "The saved list of jobs is from a newer version of Metopsis: " + home.jobs() + ". Use that version,"
+                            + " or move the file away to start with an empty list.");
+            case UNREADABLE_LIST -> new ServiceException(
+                    Problem.NOT_STARTED,
+                    "The saved list of jobs can't be read: " + home.jobs() + ". Another program may have it open. Try"
+                            + " again, or move the file away to start with an empty list.");
             case ENDED, FAILED, ALREADY_RUNNING -> new ServiceException(
                     Problem.NOT_STARTED, "The service didn't start. Its log may say why: " + home.log());
         };

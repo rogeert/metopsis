@@ -5,7 +5,5 @@ public enum StartResult {
     /** It was running already. */
     WAS_RUNNING,
     /** It has been started. */
-    STARTED,
-    /** It has been started, and the last one had ended without being asked to. */
-    STARTED_AFTER_CRASH
+    STARTED
 }

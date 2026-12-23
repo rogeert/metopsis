@@ -2,11 +2,12 @@ package com.metopsis.cli.menu;
 
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
-import com.metopsis.engine.JobState;
+import com.metopsis.cli.protocol.Writer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -59,10 +60,10 @@ final class DetailsScreen implements Screen {
     private void onDetails(Answer.JobDetails news) {
         details = Optional.of(news);
         JobRow job = news.row();
-        if (job.state() == JobState.RUNNING) {
+        if (job.state() == JobStatus.RUNNING) {
             job.time().ifPresent(time -> speeds.add(menu.now().toInstant(), time));
         }
-        if (job.state() == JobState.COMPLETED && !hasAskedForSizes) {
+        if (job.state() == JobStatus.COMPLETED && !hasAskedForSizes) {
             hasAskedForSizes = true;
             menu.run(
                     () -> Locations.isAddress(news.input()) ? OptionalLong.empty() : sizeOf(news.input()),
@@ -121,9 +122,12 @@ final class DetailsScreen implements Screen {
         switch (job.state()) {
             case RUNNING -> addProgress(body, job);
             case FAILED -> addErrors(
-                    body, "It failed at " + when(job) + (known.errors().isEmpty() ? ":" : ". FFmpeg says:"),
+                    body,
+                    "It failed" + job.finishedAt().map(end -> " " + jobLines.at(end)).orElse("")
+                            + (known.errors().isEmpty() ? ":" : ". FFmpeg says:"),
                     known.errors());
             case COMPLETED -> addCompleted(body, job, known.errors());
+            case INTERRUPTED -> addInterrupted(body, job, known);
             default -> body.add(Line.of(Ink.PLAIN, "   ")
                     .addAll(jobLines.state(job))
                     .add(Ink.DIM, ended(job, known.settings() instanceof Settings.Streaming ? "folder" : "file")));
@@ -141,7 +145,7 @@ final class DetailsScreen implements Screen {
     /** @param result what the job makes: a file or a folder */
     private String ended(JobRow job, String result) {
         return switch (job.state()) {
-            case QUEUED -> "It starts when a running job has ended.";
+            case WAITING -> "It starts when a running job has ended.";
             case STOPPED -> when(job) + ", after " + jobLines.took(job) + ". The " + result + " ends early, but plays.";
             case ABORTED -> when(job) + ". FFmpeg did not finish the " + result + "; it may not play.";
             case CANCELLED -> "before it started. Nothing was written.";
@@ -178,6 +182,29 @@ final class DetailsScreen implements Screen {
             body.add(Line.empty());
             body.add(fact("Size", before + Texts.size(outputSize.getAsLong()) + (before.isEmpty() ? "" : " now")));
         }
+    }
+
+    private void addInterrupted(List<Line> body, JobRow job, Answer.JobDetails known) {
+        boolean isFolder = known.settings() instanceof Settings.Streaming;
+        String text = switch (known.writer()) {
+            case Writer.Process(long id) -> "The service ended, but FFmpeg is still writing the "
+                    + (isFolder ? "folder" : "file") + ": process " + id + ". Metopsis leaves it alone. "
+                    + (isFolder ? "The folder can't be played, even when it is done."
+                            : "Wait for it before you use the file.");
+            case Writer.Unknown() -> "The service ended before the job did. " + stateOfOutput(isFolder)
+                    + " FFmpeg may still be writing it: check that yourself.";
+            case Writer.Nobody() -> "The service ended before the job did. " + stateOfOutput(isFolder);
+        };
+        body.add(Line.of(Ink.PLAIN, "   ").addAll(jobLines.state(job)));
+        Texts.wrap(text, menu.width() - 6).forEach(line -> body.add(Line.of(Ink.PLAIN, "     " + line)));
+        job.startedAt().ifPresent(start -> {
+            body.add(Line.empty());
+            body.add(fact("Started", Texts.day(start, menu.now()) + " at " + Texts.time(start, menu.zone())));
+        });
+    }
+
+    private static String stateOfOutput(boolean isFolder) {
+        return isFolder ? "The folder can't be played." : "The file may be incomplete.";
     }
 
     private void addErrors(List<Line> body, String title, List<String> errors) {

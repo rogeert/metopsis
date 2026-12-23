@@ -47,6 +47,16 @@ class FFmpegRunTest {
     }
 
     @Test
+    void namesItsProcess() {
+        try (FFmpegRun run = start(Behaviour.QUIT_ON_Q)) {
+            FFmpegProcess process = run.process().orElseThrow();
+
+            assertThat(process.id()).isEqualTo(run.handle().pid());
+            assertThat(run.handle().info().startInstant()).contains(process.startedAt());
+        }
+    }
+
+    @Test
     void keepsTheErrorsOfARunThatCompletes() throws InterruptedException {
         try (FFmpegRun run = start(Behaviour.FLOOD)) {
             RunResult result = run.await();

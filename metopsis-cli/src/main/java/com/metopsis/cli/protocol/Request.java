@@ -46,6 +46,9 @@ public sealed interface Request<A extends Answer> {
      */
     record StopJob(String run, long number) implements Request<Answer.JobsStopping> {}
 
+    /** Takes all finished jobs off the list. Their files stay. */
+    record Clear() implements Request<Answer.Cleared> {}
+
     /** Stops all jobs. */
     record StopAll() implements Request<Answer.JobsStopping> {}
 }

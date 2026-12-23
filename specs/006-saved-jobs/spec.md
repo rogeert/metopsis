@@ -22,11 +22,11 @@ Someone adds five films, the PC restarts for an update, and they open Metopsis t
    9  concert.mkv           ━━                           4 %  12 min left
 
    NEXT
-  10  interview.wav         ○ waiting    next
+  10  interview.wav         ○ waiting      next
 
    FINISHED
 ▌  8  holiday.mkv           ! interrupted  started yesterday
-   7  intro.mov             ✓ done       yesterday, took 2 min
+   7  intro.mov             ✓ done         yesterday, took 2 min
 
    More ...
 
@@ -40,19 +40,21 @@ The details of the interrupted job:
 ```text
    holiday.mkv
 
-   ! interrupted  The service ended before the job did. The file may be incomplete.
+   ! interrupted
+     The service ended before the job did. The file may be incomplete.
 
    Started    yesterday at 23:14
    From       C:\Videos\holiday.mkv
    To         C:\Videos\holiday.mp4
-   Settings   H.264, normal quality, AAC
+   Settings   H.264, normal quality; AAC
 ```
 
 If its FFmpeg still runs, because only the service was ended:
 
 ```text
-   ! interrupted  The service ended, but FFmpeg is still writing the file:
-     process 18244. Metopsis leaves it alone. Wait for it before you use the file.
+   ! interrupted
+     The service ended, but FFmpeg is still writing the file: process 18244.
+     Metopsis leaves it alone. Wait for it before you use the file.
 ```
 
 A streaming folder says "The folder can't be played", because Metopsis itself writes its main file at the end.
@@ -134,7 +136,7 @@ More rules:
 - A process is the saved one only if its ID and its start time match, with 2 seconds of tolerance, because Linux works the start out from a clock in whole seconds.
 - The service reports an unexpected end only if a job was interrupted. Otherwise every restart of a Windows PC would look like a crash.
 
-New in the libraries: `FFmpegRun.process()` and `Job.process()`, for looking only.
+New in the libraries: `FFmpegRun.process()` and `Job.process()`. They give an `FFmpegProcess`, which is only an ID and a start time. The reviewer had ruled for a `ProcessHandle`, but that can end a process, and a test forbids the engine to use such classes.
 
 ## Limits
 

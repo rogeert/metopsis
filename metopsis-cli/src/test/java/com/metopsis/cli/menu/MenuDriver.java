@@ -3,7 +3,7 @@ package com.metopsis.cli.menu;
 import com.metopsis.cli.FakeService;
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.cli.protocol.JobRow;
-import com.metopsis.engine.JobState;
+import com.metopsis.cli.protocol.JobStatus;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -99,8 +99,8 @@ final class MenuDriver {
                 .collect(Collectors.joining("\n", "", "\n"));
     }
 
-    void addJob(JobState state, String name, double part) {
-        boolean hasStarted = state != JobState.QUEUED && state != JobState.CANCELLED;
+    void addJob(JobStatus state, String name, double part) {
+        boolean hasStarted = state != JobStatus.WAITING && state != JobStatus.CANCELLED;
         Duration length = Duration.ofMinutes(10);
         Optional<Instant> started = Optional.of(NOON.minusSeconds(95)).filter(_ -> hasStarted);
         service.jobs.add(new JobRow(
@@ -110,10 +110,11 @@ final class MenuDriver {
                 hasStarted ? Optional.of(12_300_000L) : Optional.empty(),
                 started,
                 state.isFinished() ? Optional.of(NOON.minusSeconds(5)) : Optional.empty(),
-                state == JobState.FAILED ? Optional.of("The input is damaged or not a media file") : Optional.empty()));
+                state == JobStatus.FAILED
+                        ? Optional.of("The input is damaged or not a media file") : Optional.empty()));
     }
 
-    void change(int index, JobState state) {
+    void change(int index, JobStatus state) {
         JobRow job = service.jobs.get(index);
         service.jobs.set(index, new JobRow(
                 job.number(), job.name(), state, job.length(), job.time(), job.speed(), job.sizeBytes(),
@@ -121,14 +122,14 @@ final class MenuDriver {
     }
 
     void addOneOfEach() {
-        addJob(JobState.COMPLETED, "intro.mov", 1);
-        addJob(JobState.FAILED, "broken.avi", 0);
-        addJob(JobState.STOPPED, "too long.mkv", 0.4);
-        addJob(JobState.ABORTED, "hung.mkv", 0.4);
-        addJob(JobState.CANCELLED, "never.mkv", 0);
-        addJob(JobState.RUNNING, "holiday.mkv", 0.42);
-        addJob(JobState.STOPPING, "concert.mkv", 0.8);
-        addJob(JobState.QUEUED, "interview.wav", 0);
+        addJob(JobStatus.COMPLETED, "intro.mov", 1);
+        addJob(JobStatus.FAILED, "broken.avi", 0);
+        addJob(JobStatus.STOPPED, "too long.mkv", 0.4);
+        addJob(JobStatus.ABORTED, "hung.mkv", 0.4);
+        addJob(JobStatus.CANCELLED, "never.mkv", 0);
+        addJob(JobStatus.RUNNING, "holiday.mkv", 0.42);
+        addJob(JobStatus.STOPPING, "concert.mkv", 0.8);
+        addJob(JobStatus.WAITING, "interview.wav", 0);
     }
 
     private final class TestClock extends Clock {

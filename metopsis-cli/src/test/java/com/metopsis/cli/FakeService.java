@@ -7,6 +7,7 @@ import com.metopsis.cli.client.StartResult;
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.Greeting;
 import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
@@ -15,7 +16,7 @@ import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
-import com.metopsis.engine.JobState;
+import com.metopsis.cli.protocol.Writer;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -40,6 +41,11 @@ public final class FakeService implements Connection {
     public Settings settings =
             new Settings.Codecs(Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC);
     public String output = "/films/holiday.mp4";
+    public String run = RUN;
+    public Writer writer = new Writer.Nobody();
+    public int interrupted;
+    public Optional<String> damagedList = Optional.empty();
+    public boolean isListSaved = true;
     public boolean isRunning = true;
     public boolean isSlowToEnd;
     private boolean isStopping;
@@ -51,6 +57,9 @@ public final class FakeService implements Connection {
 
     /** Happens once, for the next question about details. */
     public Optional<ServiceException> lateDetails = Optional.empty();
+
+    /** The run of the service after {@link #lateDetails}. */
+    public String runAfterProblem = RUN;
 
     public int checksUntilGone;
 
@@ -76,6 +85,7 @@ public final class FakeService implements Connection {
         if (request instanceof Request.Details && lateDetails.isPresent()) {
             ServiceException late = lateDetails.get();
             lateDetails = Optional.empty();
+            run = runAfterProblem;
             throw late;
         }
         if (request instanceof Request.Submit && refuseSubmit.isPresent()) {
@@ -102,12 +112,18 @@ public final class FakeService implements Connection {
             case Request.FreeName(String _, String wanted) ->
                     new Answer.Name("/films/" + Path.of(wanted).getFileName().toString().replace(".", "-2."));
             case Request.Submit(var job) -> new Answer.Added(
-                    numberOfNext > 0 ? numberOfNext : jobs.size() + 1, job.output(), JobState.QUEUED);
-            case Request.Jobs() -> new Answer.JobList(RUN, List.copyOf(jobs), List.of());
+                    numberOfNext > 0 ? numberOfNext : jobs.size() + 1, job.output(), JobStatus.WAITING);
+            case Request.Jobs() -> new Answer.JobList(
+                    run, List.copyOf(jobs), List.of(), interrupted, damagedList, isListSaved);
             case Request.Details(String _, long number) -> new Answer.JobDetails(
                     jobs.stream().filter(job -> job.number() == number).findFirst().orElseThrow(),
-                    "/films/holiday.mkv", output, settings, List.copyOf(errors));
+                    "/films/holiday.mkv", output, settings, List.copyOf(errors), writer);
             case Request.StopJob _ -> new Answer.JobsStopping(1, 0);
+            case Request.Clear() -> {
+                int before = jobs.size();
+                jobs.removeIf(job -> job.state().isFinished());
+                yield new Answer.Cleared(before - jobs.size());
+            }
             case Request.StopAll() -> new Answer.JobsStopping(1, 1);
         };
     }
@@ -115,7 +131,8 @@ public final class FakeService implements Connection {
     @Override
     public StartResult start() {
         isRunning = true;
-        return hasCrashed ? StartResult.STARTED_AFTER_CRASH : startResult;
+        hasCrashed = false;
+        return startResult;
     }
 
     @Override
@@ -131,10 +148,5 @@ public final class FakeService implements Connection {
     @Override
     public boolean hasCrashed() {
         return hasCrashed;
-    }
-
-    @Override
-    public void forgetCrash() {
-        hasCrashed = false;
     }
 }

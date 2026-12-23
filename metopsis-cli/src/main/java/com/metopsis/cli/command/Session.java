@@ -6,15 +6,16 @@ import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.client.StartOptions;
 import com.metopsis.cli.client.StartResult;
 import com.metopsis.cli.menu.Texts;
+import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.Request;
 import java.util.function.Function;
 import picocli.CommandLine;
 
 /** The service and the two outputs, for all commands. */
 final class Session {
 
-    private static final String CRASHED =
-            "The last service ended unexpectedly. Its list of jobs is lost, and files that were being written may be"
-                    + " incomplete.";
+    private static final String HOW_TO_SEE_JOBS =
+            "To see the list of jobs: metopsis service start. Jobs that were waiting go on then.";
 
     private final Function<StartOptions, Connection> connections;
     private final CommandLine commandLine;
@@ -41,10 +42,28 @@ final class Session {
 
     private StartResult start(Connection connection) throws ServiceException {
         StartResult result = connection.start();
-        if (result == StartResult.STARTED_AFTER_CRASH) {
-            sayProblem(CRASHED);
+        if (result == StartResult.STARTED) {
+            sayWhatWasFound(connection.ask(new Request.Jobs()));
         }
         return result;
+    }
+
+    private void sayWhatWasFound(Answer.JobList list) {
+        if (list.interrupted() > 0) {
+            sayProblem("The last service ended unexpectedly. "
+                    + (list.interrupted() == 1 ? "1 job was" : list.interrupted() + " jobs were")
+                    + " interrupted: metopsis list");
+        }
+        sayWhatIsWrong(list);
+    }
+
+    /** Problems with the saved list. */
+    void sayWhatIsWrong(Answer.JobList list) {
+        list.damagedList().ifPresent(copy ->
+                sayProblem("The saved list of jobs was damaged, so it started empty. The damaged file: " + copy));
+        if (!list.isSaved()) {
+            sayProblem("The list of jobs can't be saved, so no job starts. The disk may be full.");
+        }
     }
 
     /** Names of files can hold anything, also commands for the terminal. */
@@ -60,10 +79,9 @@ final class Session {
 
     /** Explains a problem with the service. */
     int fail(ServiceException problem) {
-        boolean hasCrashed = problem.problem() == Problem.NOT_RUNNING && connection().hasCrashed();
-        sayProblem(hasCrashed ? CRASHED : problem.getMessage());
-        if (hasCrashed) {
-            connection().forgetCrash();
+        sayProblem(problem.getMessage());
+        if (problem.problem() == Problem.NOT_RUNNING) {
+            sayProblem(HOW_TO_SEE_JOBS);
         }
         return ExitCode.of(problem.problem()).number();
     }

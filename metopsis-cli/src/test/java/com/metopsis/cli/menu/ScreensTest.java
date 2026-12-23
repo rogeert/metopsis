@@ -1,5 +1,7 @@
 package com.metopsis.cli.menu;
 
+import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.Writer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.metopsis.cli.client.Problem;
@@ -7,9 +9,9 @@ import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.client.StartResult;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Greeting;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.Settings;
-import com.metopsis.engine.JobState;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -75,7 +77,7 @@ class ScreensTest {
 
     @Test
     void askBeforeStopping() throws IOException {
-        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.42);
+        driver.addJob(JobStatus.RUNNING, "holiday.mkv", 0.42);
         assertScreen("ask-to-stop", driver.start().press(DOWN).type("s"));
     }
 
@@ -125,13 +127,13 @@ class ScreensTest {
 
     @Test
     void detailsWhileRunning() throws IOException {
-        driver.addJob(JobState.RUNNING, "holiday.mkv", 0.42);
+        driver.addJob(JobStatus.RUNNING, "holiday.mkv", 0.42);
         assertScreen("details-running", driver.start().press(DOWN, ENTER));
     }
 
     @Test
     void detailsOfAFailure() throws IOException {
-        driver.addJob(JobState.FAILED, "holiday.mkv", 0);
+        driver.addJob(JobStatus.FAILED, "holiday.mkv", 0);
         driver.service.errors.add("[in#0] Error opening input: Invalid data found when processing input");
         driver.service.errors.add("Error opening input files: Invalid data found when processing input");
         assertScreen("details-failed", driver.start().press(DOWN, ENTER));
@@ -140,7 +142,7 @@ class ScreensTest {
     @Test
     void allJobs() throws IOException {
         for (int i = 1; i <= 40; i++) {
-            driver.addJob(JobState.COMPLETED, "film " + i + ".mkv", 1);
+            driver.addJob(JobStatus.COMPLETED, "film " + i + ".mkv", 1);
         }
         assertScreen("home-many", driver.start());
         assertScreen("all-jobs", driver.press(Key.Special.UP, Key.Special.UP, ENTER));
@@ -156,7 +158,7 @@ class ScreensTest {
 
     @Test
     void help() throws IOException {
-        assertScreen("help", driver.start().press(Key.Special.UP, ENTER, DOWN, DOWN, ENTER));
+        assertScreen("help", driver.start().press(Key.Special.UP, ENTER, DOWN, DOWN, DOWN, ENTER));
     }
 
     @Test
@@ -176,10 +178,48 @@ class ScreensTest {
     }
 
     @Test
-    void crashBeforeTheMenuOpened() {
-        driver.service.startResult = StartResult.STARTED_AFTER_CRASH;
-        assertThat(driver.start().screen()).contains("The list of jobs is lost");
-        assertThat(driver.press(ENTER).screen()).contains("Nothing to do yet");
+    void interruptedJobs() {
+        driver.service.startResult = StartResult.STARTED;
+        driver.service.interrupted = 1;
+        driver.service.jobs.add(interrupted(8));
+        assertThat(driver.start().screen())
+                .contains("! interrupted", "1 job was interrupted: choose it and press R.");
+        assertThat(driver.press(DOWN).screen()).contains("R  run again").doesNotContain("ended unexpectedly");
+
+        assertThat(driver.press(ENTER).screen())
+                .contains("The service ended before the job did. The file may be incomplete.")
+                .contains("Started    today at 09:00");
+        driver.service.writer = new Writer.Process(18244);
+        assertThat(driver.pass().screen()).contains("FFmpeg is still writing the file", "18244");
+        driver.service.writer = new Writer.Unknown();
+        assertThat(driver.pass().screen()).contains("may still be writing it: check that yourself");
+        driver.service.writer = new Writer.Nobody();
+        driver.service.settings = new Settings.Streaming();
+        assertThat(driver.pass().screen()).contains("The folder can't be played.");
+    }
+
+    /** The service was running already, so somebody else has been told. */
+    @Test
+    void interruptedJobsAreReportedOnlyByWhoStartsTheService() {
+        driver.service.interrupted = 2;
+        assertThat(driver.start().screen()).doesNotContain("ended unexpectedly");
+    }
+
+    @Test
+    void damagedAndUnsavedList() {
+        driver.service.startResult = StartResult.STARTED;
+        driver.service.damagedList = Optional.of("/home/jobs-damaged.dat");
+        assertThat(driver.start().screen()).contains("The saved list was damaged", "Kept: jobs-damaged.dat");
+        driver.press(DOWN);
+        driver.service.isListSaved = false;
+        assertThat(driver.pass().screen()).contains("The list can't be saved, so no job starts.");
+    }
+
+    private JobRow interrupted(long number) {
+        return new JobRow(
+                number, "holiday.mkv", JobStatus.INTERRUPTED, Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.of(driver.service.startedAt), Optional.of(driver.service.startedAt),
+                Optional.empty());
     }
 
     @Test

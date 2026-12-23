@@ -1,8 +1,8 @@
 package com.metopsis.cli.menu;
 
 import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.Request;
-import com.metopsis.engine.JobState;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -16,7 +16,7 @@ final class JobLines {
     private static final int BAR_WIDTH = 26;
     private static final int SHORTEST_NAME = 12;
     private static final int SHORTEST_BAR = 6;
-    private static final int STATE_WIDTH = 13;
+    private static final int STATE_WIDTH = 15;
 
     /** Number, gaps, percentage and the time left. */
     private static final int OTHER_WIDTH = USUAL_WIDTH - NAME_WIDTH - BAR_WIDTH;
@@ -46,9 +46,9 @@ final class JobLines {
     Line counts() {
         List<JobRow> jobs = menu.jobs();
         long running = jobs.stream().filter(Menu::isActive).count();
-        long waiting = jobs.stream().filter(job -> job.state() == JobState.QUEUED).count();
-        long done = jobs.stream().filter(job -> job.state() == JobState.COMPLETED).count();
-        long failed = jobs.stream().filter(job -> job.state() == JobState.FAILED).count();
+        long waiting = jobs.stream().filter(job -> job.state() == JobStatus.WAITING).count();
+        long done = jobs.stream().filter(job -> job.state() == JobStatus.COMPLETED).count();
+        long failed = jobs.stream().filter(job -> job.state() == JobStatus.FAILED).count();
         Line line = Line.of(Ink.RUNNING, symbols().running() + " " + running + " running")
                 .add(Ink.WAITING, "   " + symbols().waiting() + " " + waiting + " waiting")
                 .add(Ink.DONE, "   " + symbols().done() + " " + done + " done");
@@ -63,14 +63,14 @@ final class JobLines {
         return switch (job.state()) {
             case RUNNING -> line.addAll(progress(job, barWidth()));
             case STOPPING -> line.addAll(finishing());
-            case QUEUED -> line.addAll(state(job)).add(Ink.DIM, isNext(job) ? "next" : "");
+            case WAITING -> line.addAll(state(job)).add(Ink.DIM, isNext(job) ? "next" : "");
             default -> line.addAll(state(job)).add(Ink.DIM, Texts.shorten(ended(job), rest));
         };
     }
 
     private boolean isNext(JobRow job) {
         return menu.jobs().stream()
-                .filter(other -> other.state() == JobState.QUEUED)
+                .filter(other -> other.state() == JobStatus.WAITING)
                 .findFirst()
                 .filter(job::equals)
                 .isPresent();
@@ -96,7 +96,7 @@ final class JobLines {
     /** The state as sign and word. */
     Line state(JobRow job) {
         return switch (job.state()) {
-            case QUEUED -> state(Ink.WAITING, symbols().waiting(), "waiting");
+            case WAITING -> state(Ink.WAITING, symbols().waiting(), "waiting");
             case RUNNING -> state(Ink.RUNNING, symbols().running(), "running");
             case STOPPING -> finishing();
             case COMPLETED -> state(Ink.DONE, symbols().done(), "done");
@@ -104,6 +104,7 @@ final class JobLines {
             case STOPPED -> state(Ink.STOPPED, symbols().stopped(), "stopped");
             case ABORTED -> state(Ink.STOPPED, symbols().stopped(), "aborted");
             case CANCELLED -> state(Ink.STOPPED, symbols().stopped(), "cancelled");
+            case INTERRUPTED -> state(Ink.WAITING, symbols().interrupted(), "interrupted");
         };
     }
 
@@ -118,6 +119,7 @@ final class JobLines {
             case STOPPED -> when + ", after " + took(job);
             case FAILED -> job.reason().orElse(when);
             case CANCELLED -> "before it started";
+            case INTERRUPTED -> job.startedAt().map(start -> "started " + when(start)).orElse("");
             default -> when;
         };
     }
@@ -126,6 +128,12 @@ final class JobLines {
     String when(Instant instant) {
         boolean isToday = instant.atZone(menu.zone()).toLocalDate().equals(menu.now().toLocalDate());
         return isToday ? Texts.time(instant, menu.zone()) : Texts.day(instant, menu.now());
+    }
+
+    /** Such as {@code at 14:52} or {@code yesterday at 14:52}. */
+    String at(Instant instant) {
+        String time = Texts.time(instant, menu.zone());
+        return when(instant).equals(time) ? "at " + time : when(instant) + " at " + time;
     }
 
     String took(JobRow job) {
@@ -142,23 +150,25 @@ final class JobLines {
                     .add(Ink.STRONG, name + " failed: " + Texts.clean(job.reason().orElse("")));
             case CANCELLED -> Line.of(Ink.STOPPED, " " + symbols().stopped() + " ")
                     .add(Ink.STRONG, name + " was taken off the list.");
+            case INTERRUPTED -> Line.of(Ink.WAITING, " " + symbols().interrupted() + " ")
+                    .add(Ink.STRONG, name + " was interrupted.");
             default -> Line.of(Ink.STOPPED, " " + symbols().stopped() + " ").add(Ink.STRONG, name + " was stopped.");
         };
     }
 
     static boolean canStop(JobRow job) {
-        return job.state() == JobState.RUNNING || job.state() == JobState.QUEUED;
+        return job.state() == JobStatus.RUNNING || job.state() == JobStatus.WAITING;
     }
 
     static boolean canRunAgain(JobRow job) {
-        return job.state().isFinished() && job.state() != JobState.COMPLETED;
+        return job.state().isFinished() && job.state() != JobStatus.COMPLETED;
     }
 
     /** Asks whether to stop a job. The question goes away if the job ends before it is answered. */
     void askToStop(JobRow job) {
         String name = Texts.shorten(job.name(), nameWidth());
         String text;
-        if (job.state() == JobState.QUEUED) {
+        if (job.state() == JobStatus.WAITING) {
             text = "Take " + name + " off the list? It hasn't started, so nothing is lost.";
         } else {
             String position = job.percent().isEmpty() ? "" : " at " + (int) menu.shownPercent(job) + " %";

@@ -1,5 +1,6 @@
 package com.metopsis.cli.command;
 
+import com.metopsis.cli.protocol.Answer;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.metopsis.cli.FakeService;
@@ -11,6 +12,7 @@ import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Picture;
@@ -20,7 +22,6 @@ import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
-import com.metopsis.engine.JobState;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
@@ -58,13 +59,13 @@ class CommandsTest {
         return service.requests(Request.Submit.class).getLast().job();
     }
 
-    private void addJob(JobState state) {
-        boolean hasStarted = state != JobState.QUEUED;
+    private void addJob(JobStatus state) {
+        boolean hasStarted = state != JobStatus.WAITING;
         service.jobs.add(new JobRow(
                 service.jobs.size() + 1, "holiday.mkv", state, Optional.of(Duration.ofMinutes(10)),
                 Optional.of(Duration.ofMinutes(6)).filter(_ -> hasStarted), Optional.of(2.0), Optional.empty(),
                 Optional.of(TIME).filter(_ -> hasStarted), Optional.of(TIME).filter(_ -> state.isFinished()),
-                Optional.of("The disk is full").filter(_ -> state == JobState.FAILED)));
+                Optional.of("The disk is full").filter(_ -> state == JobStatus.FAILED)));
     }
 
     @Test
@@ -169,33 +170,33 @@ class CommandsTest {
 
     @ParameterizedTest
     @CsvSource({"COMPLETED, 0", "FAILED, 1", "STOPPED, 1", "CANCELLED, 1", "ABORTED, 1"})
-    void waitsForTheEnd(JobState end, int exitCode) {
+    void waitsForTheEnd(JobStatus end, int exitCode) {
         service.numberOfNext = 1;
         addJob(end);
 
         assertThat(run("start", "a.mkv", "b.mp4", "--wait")).isEqualTo(exitCode);
 
-        assertThat(end == JobState.COMPLETED ? out.toString() : err.toString())
+        assertThat(end == JobStatus.COMPLETED ? out.toString() : err.toString())
                 .contains("Job 1 " + end.name().toLowerCase(Locale.ROOT) + ": ");
     }
 
     @Test
     void listsJobs() {
-        addJob(JobState.COMPLETED);
-        addJob(JobState.RUNNING);
-        addJob(JobState.QUEUED);
+        addJob(JobStatus.COMPLETED);
+        addJob(JobStatus.RUNNING);
+        addJob(JobStatus.WAITING);
 
         assertThat(run("list")).isZero();
 
         assertThat(out.toString().lines()).containsExactly(
-                " 1  completed      -  holiday.mkv",
-                " 2  running     60 %  holiday.mkv",
-                " 3  waiting        -  holiday.mkv");
+                " 1  completed        -  holiday.mkv",
+                " 2  running       60 %  holiday.mkv",
+                " 3  waiting          -  holiday.mkv");
     }
 
     @Test
     void showsOneJobAndTheService() {
-        addJob(JobState.RUNNING);
+        addJob(JobStatus.RUNNING);
 
         assertThat(run("status", "1")).isZero();
         assertThat(run("status")).isZero();
@@ -246,15 +247,47 @@ class CommandsTest {
 
         assertThat(run("list")).isEqualTo(exitCode);
 
-        assertThat(err.toString().strip()).isEqualTo("what happened");
+        assertThat(err.toString()).startsWith("what happened");
         assertThat(out.toString()).isEmpty();
     }
 
     @Test
-    void reportsACrash() {
-        service.startResult = StartResult.STARTED_AFTER_CRASH;
+    void reportsInterruptedJobsWhenItStartsTheService() {
+        service.interrupted = 2;
         assertThat(run("start", "a.mkv", "b.mp4")).isZero();
-        assertThat(err.toString()).contains("ended unexpectedly");
+        assertThat(err.toString()).isEmpty();
+
+        service.startResult = StartResult.STARTED;
+        assertThat(run("start", "a.mkv", "b.mp4")).isZero();
+        assertThat(err.toString()).contains("ended unexpectedly. 2 jobs were interrupted: metopsis list");
+    }
+
+    @Test
+    void saysWhatIsWrongWithTheList() {
+        service.damagedList = Optional.of("/home/jobs-damaged.dat");
+        service.isListSaved = false;
+        assertThat(run("list")).isZero();
+        assertThat(err.toString()).contains(
+                "was damaged, so it started empty. The damaged file: /home/jobs-damaged.dat",
+                "can't be saved, so no job starts");
+    }
+
+    @Test
+    void clearsTheList() {
+        assertThat(run("clear")).isZero();
+        assertThat(service.requests(Request.Clear.class)).hasSize(1);
+        assertThat(out.toString()).contains("off the list");
+        service.isRunning = false;
+        assertThat(run("clear")).isEqualTo(3);
+        assertThat(err.toString()).contains("metopsis service start");
+    }
+
+    @Test
+    void waitingEndsWithTheService() {
+        service.lateDetails = Optional.of(new ServiceException(new Answer.Refused(Refusal.UNKNOWN_JOB, "1")));
+        service.runAfterProblem = "another run";
+        assertThat(run("start", "a.mkv", "b.mp4", "--wait")).isEqualTo(1);
+        assertThat(err.toString()).contains("The service has ended before job", "metopsis status");
     }
 
     @Test
@@ -276,7 +309,7 @@ class CommandsTest {
     @ParameterizedTest
     @CsvSource({"NO_ANSWER", "TOO_SLOW"})
     void waitingSurvivesALateAnswer(Problem problem) {
-        addJob(JobState.COMPLETED);
+        addJob(JobStatus.COMPLETED);
         service.numberOfNext = 1;
         service.lateDetails = Optional.of(new ServiceException(problem, "late"));
 

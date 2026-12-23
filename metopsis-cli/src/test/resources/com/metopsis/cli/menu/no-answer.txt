@@ -3,8 +3,8 @@
 
    The service doesn't answer. Wait a moment and try again.
    It is process 4711, started today at 09:00. If waiting doesn't help, end
-   this process yourself; its jobs are lost then, and FFmpeg may go on
-   running.
+   this process yourself; its running jobs are interrupted then, and FFmpeg
+   may go on.
 
 ▌  Try again
    Quit

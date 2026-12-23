@@ -69,6 +69,19 @@ class JobEngineTest {
     }
 
     @Test
+    void namesTheProcessOnlyWhileTheJobRuns() throws InterruptedException {
+        Job running = submit("film");
+        Job waiting = submit("next");
+
+        assertThat(running.process()).contains(FakeRunner.PROCESS);
+        assertThat(waiting.process()).isEmpty();
+        runner.next().complete();
+        running.await();
+        assertThat(running.process()).isEmpty();
+        assertThat(waiting.process()).contains(FakeRunner.PROCESS);
+    }
+
+    @Test
     void runsAFewAtOnceInTheOrderOfSubmission() throws InterruptedException {
         engine = runner.engine(EngineSettings.defaults());
         List<Job> jobs = IntStream.rangeClosed(1, 5).mapToObj(i -> submit("film" + i)).toList();

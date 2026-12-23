@@ -4,12 +4,12 @@ import com.metopsis.cli.client.LengthOptions;
 import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.IfTaken;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
-import com.metopsis.engine.JobState;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -171,7 +171,7 @@ final class NewJobs {
             text = added.size() + " jobs added.";
         } else {
             String name = Texts.shorten(Locations.nameOf(inputs.getFirst().location()), menu.width() / 2);
-            text = name + (first.state() == JobState.QUEUED ? " waits for its turn." : " has started.");
+            text = name + (first.state() == JobStatus.WAITING ? " waits for its turn." : " has started.");
         }
         menu.showHome(first.number());
         menu.say(Line.of(Ink.DONE, " " + menu.look().symbols().done() + " ").add(Ink.STRONG, text));

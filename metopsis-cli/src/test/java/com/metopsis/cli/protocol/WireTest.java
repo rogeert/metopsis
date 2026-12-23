@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIOException;
 
-import com.metopsis.engine.JobState;
+import com.metopsis.cli.protocol.JobStatus;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
@@ -33,7 +33,7 @@ class WireTest {
     private static final Settings CODECS =
             new Settings.Codecs(Picture.H265, Quality.SMALL, PictureSize.PHONE, Sound.OPUS, EncodeOn.GRAPHICS_CARD);
     private static final JobRow ROW = new JobRow(
-            7, "höl iday 你.mkv", JobState.RUNNING, Optional.of(Duration.ofMillis(90_500)),
+            7, "höl iday 你.mkv", JobStatus.RUNNING, Optional.of(Duration.ofMillis(90_500)),
             Optional.of(Duration.ofSeconds(3)), Optional.of(1.5), Optional.of(5_000_000_000L),
             Optional.of(Instant.ofEpochMilli(1_800_000_000_123L)), Optional.empty(), Optional.empty());
 
@@ -51,7 +51,8 @@ class WireTest {
                 new Request.Jobs(),
                 new Request.Details("run", 7),
                 new Request.StopJob("run", Long.MAX_VALUE),
-                new Request.StopAll());
+                new Request.StopAll(),
+                new Request.Clear());
     }
 
     static Stream<Answer> answers() {
@@ -62,9 +63,12 @@ class WireTest {
                         Optional.empty(), Optional.of(new MediaSummary.Frame(1920, 1080, true)), 2, 1,
                         Optional.of(1L))),
                 new Answer.Name("a-2.mp4"),
-                new Answer.Added(7, "a.mp4", JobState.QUEUED),
-                new Answer.JobList("run", List.of(ROW, ROW), List.of("a.mp4")),
-                new Answer.JobDetails(ROW, "a", "b", CODECS, List.of("one", "two")),
+                new Answer.Added(7, "a.mp4", JobStatus.WAITING),
+                new Answer.JobList("run", List.of(ROW, ROW), List.of("a.mp4"), 1, Optional.of("b.dat"), false),
+                new Answer.JobDetails(ROW, "a", "b", CODECS, List.of("one", "two"), new Writer.Nobody()),
+                new Answer.JobDetails(ROW, "a", "b", CODECS, List.of(), new Writer.Unknown()),
+                new Answer.JobDetails(ROW, "a", "b", CODECS, List.of(), new Writer.Process(7)),
+                new Answer.Cleared(4),
                 new Answer.JobsStopping(1, 2),
                 new Answer.Refused(Refusal.OUTPUT_EXISTS, "a.mp4"));
     }
@@ -126,8 +130,8 @@ class WireTest {
             digest.update(Arrays.toString(type.getEnumConstants()).getBytes(StandardCharsets.UTF_8));
         }
         assertThat(seen).contains(Settings.Options.class, Picture.class, JobRow.class);
-        assertThat(Wire.VERSION).endsWith(", protocol 2");
-        assertThat(hex(digest.digest())).isEqualTo("294307fef42096643ec94a03af529b0513cb20f7565bf12f9b21ee4fd08dee49");
+        assertThat(Wire.VERSION).endsWith(", protocol 3");
+        assertThat(hex(digest.digest())).isEqualTo("db11a601f7d3e7f9a4d5a961a99afc0644cca1847ff44d8ee44f349fae547780");
     }
 
     /** All kinds of messages, and what is in them. */

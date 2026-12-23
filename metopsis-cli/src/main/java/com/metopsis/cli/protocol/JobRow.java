@@ -1,6 +1,6 @@
 package com.metopsis.cli.protocol;
 
-import com.metopsis.engine.JobState;
+import com.metopsis.cli.protocol.JobStatus;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
@@ -13,12 +13,13 @@ import java.util.Optional;
  * @param length how long the result will be; empty if unknown
  * @param time how much of it has been written; empty before the first progress
  * @param speed how fast it goes compared to playing; empty while unknown
+ * @param finishedAt when it ended; for an interrupted job, when that was noticed
  * @param reason why it failed, in one line; empty unless it failed
  */
 public record JobRow(
         long number,
         String name,
-        JobState state,
+        JobStatus state,
         Optional<Duration> length,
         Optional<Duration> time,
         Optional<Double> speed,

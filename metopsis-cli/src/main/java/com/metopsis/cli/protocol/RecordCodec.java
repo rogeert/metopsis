@@ -22,11 +22,12 @@ import java.util.Optional;
  *
  * <p>Everything read is checked, because it can come from another version or be damaged.
  */
-final class RecordCodec {
+public final class RecordCodec {
 
     private RecordCodec() {}
 
-    static void write(DataOutputStream out, Type type, Object value) throws IOException {
+    /** Writes a value of this type. */
+    public static void write(DataOutputStream out, Type type, Object value) throws IOException {
         Class<?> raw = rawClass(type);
         if (raw == String.class) {
             writeText(out, (String) value);
@@ -68,7 +69,8 @@ final class RecordCodec {
         }
     }
 
-    static Object read(DataInputStream in, Type type) throws IOException {
+    /** Reads a value of this type. */
+    public static Object read(DataInputStream in, Type type) throws IOException {
         Class<?> raw = rawClass(type);
         if (raw == String.class) {
             return readText(in);

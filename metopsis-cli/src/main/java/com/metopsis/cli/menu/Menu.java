@@ -8,8 +8,9 @@ import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.Greeting;
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.JobStatus;
+import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.Request;
-import com.metopsis.engine.JobState;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,6 +32,9 @@ final class Menu {
 
     /** Between two hints. */
     private static final String GAP = "  ";
+
+    private static final Answer.JobList NO_JOBS =
+            new Answer.JobList("", List.of(), List.of(), 0, Optional.empty(), true);
 
     private static final int MIN_COLUMNS = 50;
     private static final int MAX_COLUMNS = 110;
@@ -65,7 +69,11 @@ final class Menu {
     private Line message = Line.empty();
     private Instant messageEnds = Instant.MIN;
 
-    private Answer.JobList jobs = new Answer.JobList("", List.of(), List.of());
+    private Answer.JobList jobs = NO_JOBS;
+
+    /** What was found when this menu started the service, until a key is pressed. */
+    private Optional<Line> finding = Optional.empty();
+    private boolean hasStartedService;
     private boolean isWatching;
     private boolean isAsking;
 
@@ -230,13 +238,10 @@ final class Menu {
 
     private void onStarted(StartResult result) {
         isWatching = true;
-        jobs = new Answer.JobList("", List.of(), List.of());
+        jobs = NO_JOBS;
+        hasStartedService = result == StartResult.STARTED;
         shownPercents.clear();
-        if (result == StartResult.STARTED_AFTER_CRASH) {
-            show(ChoiceScreen.crashedBefore(this));
-        } else {
-            showHome();
-        }
+        showHome();
     }
 
     /** Stops the service with all jobs. When its last file is finished, something else follows. */
@@ -292,7 +297,6 @@ final class Menu {
         if (problem.problem() != Problem.NOT_RUNNING) {
             show(ChoiceScreen.problem(this, problem));
         } else if (connection.hasCrashed()) {
-            connection.forgetCrash();
             show(ChoiceScreen.crashed(this));
         } else {
             show(ChoiceScreen.stopped(this));
@@ -315,6 +319,7 @@ final class Menu {
     // What the terminal does.
 
     void onKey(Key key) {
+        finding = Optional.empty();
         if (key == Key.Special.INTERRUPT) {
             close();
         } else if (question.isPresent()) {
@@ -359,7 +364,7 @@ final class Menu {
     }
 
     static boolean isActive(JobRow job) {
-        return job.state() == JobState.RUNNING || job.state() == JobState.STOPPING;
+        return job.state() == JobStatus.RUNNING || job.state() == JobStatus.STOPPING;
     }
 
     private void moveBar(JobRow job) {
@@ -373,6 +378,10 @@ final class Menu {
             return;
         }
         Map<Long, JobRow> before = jobs().stream().collect(Collectors.toMap(JobRow::number, job -> job));
+        if (hasStartedService) {
+            hasStartedService = false;
+            finding = findingIn(news);
+        }
         boolean isSameRun = news.run().equals(jobs.run());
         jobs = news;
         shownPercents.keySet().removeIf(number -> job(number).isEmpty());
@@ -384,6 +393,24 @@ final class Menu {
                     .forEach(job -> say(new JobLines(this).ending(job)));
         }
         screen.onJobs();
+    }
+
+    private Optional<Line> findingIn(Answer.JobList list) {
+        if (list.damagedList().isPresent()) {
+            return Optional.of(warning("The saved list was damaged and starts empty. Kept: "
+                    + Locations.nameOf(list.damagedList().get())));
+        }
+        return switch (list.interrupted()) {
+            case 0 -> Optional.empty();
+            case 1 -> Optional.of(warning(
+                    "The service ended unexpectedly. 1 job was interrupted: choose it and press R."));
+            default -> Optional.of(warning("The service ended unexpectedly. " + list.interrupted()
+                    + " jobs were interrupted: choose one, press R."));
+        };
+    }
+
+    private Line warning(String text) {
+        return Line.of(Ink.WAITING, " " + Texts.shorten(text, width() - 2));
     }
 
     void resize(int newColumns, int newRows) {
@@ -413,7 +440,13 @@ final class Menu {
     }
 
     private Line messageOf(Page page) {
-        return clock.instant().isBefore(messageEnds) ? message : page.message();
+        if (clock.instant().isBefore(messageEnds)) {
+            return message;
+        }
+        if (!jobs.isSaved()) {
+            return warning("The list can't be saved, so no job starts. The disk may be full.");
+        }
+        return finding.orElse(page.message());
     }
 
     private Line header(Line corner) {

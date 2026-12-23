@@ -1,5 +1,9 @@
 package com.metopsis.cli.client;
 
+import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.Writer;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -9,6 +13,7 @@ import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.Greeting;
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.cli.protocol.IfTaken;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.PrivateFolder;
 import com.metopsis.cli.protocol.Refusal;
@@ -16,7 +21,6 @@ import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Wire;
 import com.metopsis.cli.service.ServiceMain;
-import com.metopsis.engine.JobState;
 import java.io.OutputStream;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
@@ -117,26 +121,85 @@ class RealServiceTest {
     }
 
     @Test
-    void reportsACrashOnce() throws Exception {
-        crash();
+    void noticesAServiceThatWasKilled() throws Exception {
+        kill(launch());
+
         assertThat(client.hasCrashed()).isTrue();
-        assertThat(client.start()).isEqualTo(StartResult.STARTED_AFTER_CRASH);
-        assertThat(client.start()).isEqualTo(StartResult.WAS_RUNNING);
-        client.forgetCrash();
-        assertThat(client.service()).as("the file of a running service stays").isPresent();
+        assertThat(client.start()).isEqualTo(StartResult.STARTED);
+        assertThat(client.hasCrashed()).isFalse();
+        assertThat(client.ask(new Request.Jobs()).interrupted()).isZero();
+    }
+
+    /** FFmpeg goes on for the 6 seconds that its film takes, and nobody ends it. */
+    @Test
+    void jobsSurviveAServiceThatWasKilled() throws Exception {
+        Path film = TestMedia.film(InstalledFFmpeg.orSkip(), folder.resolve("film.mkv"), "320x180", 6);
+        Settings realTime = new Settings.Options(List.of("-vf", "realtime", "-preset", "ultrafast"));
+        Process service = launch();
+        for (String output : List.of("1.mkv", "2.mkv", "3.mkv")) {
+            client.ask(new Request.Submit(new NewJob(
+                    film.toString(), folder.resolve(output).toString(), IfTaken.REFUSE, realTime, Optional.empty())));
+        }
+        kill(service);
+
+        client.start();
+
+        Answer.JobList list = client.ask(new Request.Jobs());
+        assertThat(list.interrupted()).isEqualTo(2);
+        assertThat(list.jobs()).extracting(JobRow::state)
+                .containsExactly(JobStatus.INTERRUPTED, JobStatus.INTERRUPTED, JobStatus.RUNNING);
+        assertThat(details(list, 1).writer()).isInstanceOf(Writer.Process.class);
+        while (!details(list, 1).writer().equals(new Writer.Nobody())
+                || !details(list, 2).writer().equals(new Writer.Nobody())
+                || !details(list, 3).row().state().isFinished()) {
+            Thread.sleep(100);
+        }
+        assertThat(details(list, 3).row().state()).isEqualTo(JobStatus.COMPLETED);
+        assertThat(details(list, 1).row().state()).isEqualTo(JobStatus.INTERRUPTED);
+    }
+
+    private Answer.JobDetails details(Answer.JobList list, long number) throws ServiceException {
+        return client.ask(new Request.Details(list.run(), number));
+    }
+
+    /** Only Linux and macOS can ask a process to end. That is what they do when they shut down. */
+    @Test
+    @DisabledOnOs(OS.WINDOWS)
+    void jobsSurviveTheShutdownOfTheSystem() throws Exception {
+        Path film = TestMedia.film(InstalledFFmpeg.orSkip(), folder.resolve("film.mkv"), "320x180", 6);
+        Process service = launch();
+        Settings slow = new Settings.Options(List.of(TestMedia.slowOptions()));
+        for (String output : List.of("1.mkv", "2.mkv", "3.mkv")) {
+            client.ask(new Request.Submit(new NewJob(
+                    film.toString(), folder.resolve(output).toString(), IfTaken.REFUSE, slow, Optional.empty())));
+        }
+        service.destroy();
+        service.waitFor();
+
+        client.start();
+
+        assertThat(client.ask(new Request.Jobs()).jobs()).extracting(JobRow::state)
+                .containsExactly(JobStatus.INTERRUPTED, JobStatus.INTERRUPTED, JobStatus.RUNNING);
     }
 
     @Test
-    void doesNotReportACrashThatTheUserKnows() throws Exception {
-        crash();
-        client.forgetCrash();
+    void saysWhyAListCantBeUsed() throws Exception {
+        PrivateFolder.prepare(home.folder());
+        byte[] newer = {'M', 'T', 'P', 'J', 0, 0, 0, 99};
+        Files.write(home.jobs(), newer);
 
-        assertThat(client.hasCrashed()).isFalse();
-        assertThat(client.start()).isEqualTo(StartResult.STARTED);
+        assertThatExceptionOfType(ServiceException.class).isThrownBy(client::start)
+                .withMessageContaining("from a newer version of Metopsis: " + home.jobs());
+        assertThat(home.jobs()).hasBinaryContent(newer);
+
+        Files.write(home.jobs(), new byte[] {1, 2, 3});
+        client.start();
+        assertThat(client.ask(new Request.Jobs()).damagedList())
+                .contains(home.folder().resolve("jobs-damaged.dat").toString());
     }
 
-    /** Starts a service without jobs and ends it by force, through the handle of the process that was started here. */
-    private void crash() throws Exception {
+    /** Starts a service whose process this test holds. */
+    private Process launch() throws Exception {
         PrivateFolder.prepare(home.folder());
         ProcessBuilder builder = new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
@@ -149,13 +212,20 @@ class RealServiceTest {
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                 .start();
         try {
-            while (client.service().isEmpty()) {
+            while (!isAnswering()) {
                 assertThat(process.isAlive()).isTrue();
                 Thread.sleep(20);
             }
-        } finally {
-            process.destroyForcibly().waitFor();
+            return process;
+        } catch (Exception | AssertionError e) {
+            kill(process);
+            throw e;
         }
+    }
+
+    /** Ends exactly this process, and not what it started. */
+    private static void kill(Process process) throws InterruptedException {
+        process.destroyForcibly().waitFor();
     }
 
     @Test
@@ -195,7 +265,7 @@ class RealServiceTest {
         Answer.Added added = client.ask(new Request.Submit(new NewJob(
                 film.toString(), folder.resolve("new.mp4").toString(), IfTaken.NUMBER,
                 new Settings.Options(List.of(TestMedia.slowOptions())), probed.media().length())));
-        assertThat(added.state()).isEqualTo(JobState.RUNNING);
+        assertThat(added.state()).isEqualTo(JobStatus.RUNNING);
         assertThatExceptionOfType(ServiceException.class)
                 .isThrownBy(() -> client.ask(new Request.Probe(folder.resolve("none.mkv").toString())))
                 .withMessage("FFmpeg can't read it: No such file or directory");
@@ -258,6 +328,15 @@ class RealServiceTest {
         SocketChannel channel = SocketChannel.open(StandardProtocolFamily.UNIX);
         channel.connect(UnixDomainSocketAddress.of(home.socket()));
         return channel;
+    }
+
+    private boolean isAnswering() {
+        try {
+            client.ask(new Request.State());
+            return true;
+        } catch (ServiceException e) {
+            return false;
+        }
     }
 
     private Problem problemOf(Request<?> request) {

@@ -17,11 +17,8 @@ import java.io.OutputStream;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
 import java.nio.channels.Channels;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
 import java.nio.channels.SocketChannel;
 import java.nio.file.Files;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.Optional;
 
@@ -65,19 +62,6 @@ public final class ServiceClient implements Connection {
     @Override
     public boolean isGone(Greeting service) {
         return !isAlive(service);
-    }
-
-    /** Only while no service runs, because the file could belong to the next one. */
-    @Override
-    public void forgetCrash() {
-        try (FileChannel file = FileChannel.open(home.lock(), StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                FileLock lock = file.tryLock()) {
-            if (lock != null) {
-                Files.deleteIfExists(home.state());
-            }
-        } catch (IOException e) {
-            // Then it is reported once more, which does no harm.
-        }
     }
 
     /** A service that is only waiting for a disk must not be blamed, so another question finds out. */

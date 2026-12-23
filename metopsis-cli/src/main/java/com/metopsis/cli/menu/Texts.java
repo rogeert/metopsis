@@ -142,7 +142,7 @@ public final class Texts {
     }
 
     /** Such as {@code today}, {@code yesterday}, {@code 19 Dec} or {@code 4 May 2024}. */
-    static String day(Instant instant, ZonedDateTime now) {
+    public static String day(Instant instant, ZonedDateTime now) {
         LocalDate day = instant.atZone(now.getZone()).toLocalDate();
         LocalDate today = now.toLocalDate();
         if (day.equals(today)) {

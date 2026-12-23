@@ -23,7 +23,8 @@ import picocli.CommandLine.Spec;
         mixinStandardHelpOptions = true,
         versionProvider = MetopsisCommand.Version.class,
         subcommands = {
-            StartCommand.class, ListCommand.class, StatusCommand.class, StopCommand.class, ServiceCommand.class
+            StartCommand.class, ListCommand.class, StatusCommand.class, StopCommand.class, ClearCommand.class,
+            ServiceCommand.class
         },
         description = "Converts films and sound with FFmpeg, in the background. Without a command it opens the menu.")
 public final class MetopsisCommand implements Callable<Integer> {

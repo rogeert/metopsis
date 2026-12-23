@@ -5,7 +5,7 @@
    Esc      one step back
    N        new job
    S        stop the selected job
-   R        run a job again that failed or was stopped
+   R        run a job again that failed, was stopped or interrupted
    Q        close the menu; the jobs go on
 
    Without the menu, for scripts

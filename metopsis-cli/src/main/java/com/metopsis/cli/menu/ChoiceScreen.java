@@ -35,7 +35,8 @@ final class ChoiceScreen implements Screen {
         return new ChoiceScreen(
                 menu,
                 "service stopped",
-                List.of("The service isn't running, so there are no jobs."),
+                List.of("The service isn't running. Start it to see the list of jobs. Jobs that were waiting go on"
+                        + " then."),
                 List.of(new Choice("Start the service", menu::startService), quit(menu)));
     }
 
@@ -47,17 +48,10 @@ final class ChoiceScreen implements Screen {
                 List.of(new Choice("Start the service again", menu::startService), quit(menu)));
     }
 
-    /** The service has been started again already. */
-    static ChoiceScreen crashedBefore(Menu menu) {
-        return new ChoiceScreen(
-                menu, "new list", crashText(menu), List.of(new Choice("Go on", menu::showHome), quit(menu)));
-    }
-
     private static List<String> crashText(Menu menu) {
         return List.of(
-                "The service has ended unexpectedly. The list of jobs is lost, and files that were being written may"
-                        + " be incomplete.",
-                "If FFmpeg is still running, it isn't under control any more: check it yourself.",
+                "The service has ended unexpectedly. Jobs that were running are interrupted. The others are kept, and"
+                        + " go on when the service is started again.",
                 "The log: " + menu.home().log());
     }
 
@@ -81,8 +75,8 @@ final class ChoiceScreen implements Screen {
         if (problem.problem() == Problem.NO_ANSWER) {
             Optional<Greeting> service = problem.service();
             service.ifPresent(greeting -> text.add("It is process " + greeting.process() + ", started "
-                    + startOf(menu, greeting) + ". If waiting doesn't help, end this process yourself; its jobs are"
-                    + " lost then, and FFmpeg may go on running."));
+                    + startOf(menu, greeting) + ". If waiting doesn't help, end this process yourself; its"
+                    + " running jobs are interrupted then, and FFmpeg may go on."));
         }
         return new ChoiceScreen(
                 menu, "problem", text, List.of(new Choice("Try again", menu::startService), quit(menu)));

@@ -1,7 +1,8 @@
 package com.metopsis.cli.protocol;
 
-import com.metopsis.engine.JobState;
+import com.metopsis.cli.protocol.JobStatus;
 import java.util.List;
+import java.util.Optional;
 
 /** What the service answers. */
 public sealed interface Answer {
@@ -34,15 +35,25 @@ public sealed interface Answer {
      *
      * @param output the file it makes, which can have another name than the wanted one
      */
-    record Added(long number, String output, JobState state) implements Answer {}
+    record Added(long number, String output, JobStatus state) implements Answer {}
 
     /**
      * All jobs, in the order in which they were added.
      *
      * @param run the run of the service that gave out the numbers
      * @param unfinishedFiles the full paths of the files that are being written now
+     * @param interrupted how many jobs were interrupted when the service before this one ended
+     * @param damagedList where the saved list was put because it was damaged; empty if it wasn't
+     * @param isSaved whether the list could be saved the last time; if not, no job starts
      */
-    record JobList(String run, List<JobRow> jobs, List<String> unfinishedFiles) implements Answer {
+    record JobList(
+            String run,
+            List<JobRow> jobs,
+            List<String> unfinishedFiles,
+            int interrupted,
+            Optional<String> damagedList,
+            boolean isSaved)
+            implements Answer {
 
         /** Copies the lists. */
         public JobList {
@@ -55,8 +66,10 @@ public sealed interface Answer {
      * Everything about one job.
      *
      * @param errors what FFmpeg reported
+     * @param writer who may still be writing the output although the job isn't running
      */
-    record JobDetails(JobRow row, String input, String output, Settings settings, List<String> errors)
+    record JobDetails(
+            JobRow row, String input, String output, Settings settings, List<String> errors, Writer writer)
             implements Answer {
 
         /** Copies the list. */
@@ -72,6 +85,13 @@ public sealed interface Answer {
      * @param cancelled how many had not started
      */
     record JobsStopping(int stopping, int cancelled) implements Answer {}
+
+    /**
+     * Finished jobs were taken off the list.
+     *
+     * @param jobs how many
+     */
+    record Cleared(int jobs) implements Answer {}
 
     /** The service didn't do it. */
     record Refused(Refusal reason, String detail) implements Answer {}

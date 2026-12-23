@@ -43,6 +43,11 @@ public record Home(Path folder) {
         return folder.resolve("service.state");
     }
 
+    /** The saved list of jobs. Only the service may open it: on Windows, an open file can't be replaced. */
+    public Path jobs() {
+        return folder.resolve("jobs.dat");
+    }
+
     /** The newest part of the log. */
     public Path log() {
         return folder.resolve("service-0.log");

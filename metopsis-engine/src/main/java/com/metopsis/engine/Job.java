@@ -1,6 +1,8 @@
 package com.metopsis.engine;
 
+import com.metopsis.core.FFmpegProcess;
 import com.metopsis.core.FFmpegTask;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 
 /**
@@ -50,6 +52,14 @@ public final class Job {
      */
     public void stop() {
         table.stop(this);
+    }
+
+    /**
+     * Which process FFmpeg is while the job runs; empty before and after that, or if the system doesn't tell. With it, a
+     * program that was ended in the middle can find out later whether FFmpeg still goes on.
+     */
+    public Optional<FFmpegProcess> process() {
+        return table.process(this);
     }
 
     FFmpegTask task() {

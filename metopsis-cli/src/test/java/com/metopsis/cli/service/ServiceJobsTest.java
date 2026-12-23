@@ -9,6 +9,7 @@ import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
@@ -22,7 +23,6 @@ import com.metopsis.core.MediaInfo;
 import com.metopsis.core.VideoCodec;
 import com.metopsis.engine.EngineSettings;
 import com.metopsis.engine.JobEngine;
-import com.metopsis.engine.JobState;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -46,6 +46,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 @Timeout(60)
 class ServiceJobsTest {
 
+    private static final EngineSettings SETTINGS = new EngineSettings(1, 2);
     private static final Settings SLOW = new Settings.Options(List.of(TestMedia.slowOptions()));
     private static final Settings COPY =
             new Settings.Codecs(Picture.COPY, Quality.NORMAL, PictureSize.ORIGINAL, Sound.COPY);
@@ -61,18 +62,26 @@ class ServiceJobsTest {
     private Path film;
 
     @BeforeEach
-    void start() throws InterruptedException {
+    void start() throws Exception {
         ffmpeg = InstalledFFmpeg.orSkip();
-        engine = JobEngine.create(ffmpeg, new EngineSettings(1, 2));
-        jobs = new ServiceJobs(engine, new InputProbe(ffmpeg), ffmpeg::graphicsCard);
+        engine = JobEngine.create(ffmpeg, SETTINGS);
+        jobs = jobs(ffmpeg::graphicsCard);
         film = TestMedia.film(ffmpeg, folder.resolve("film.mkv"), "320x180", 10);
     }
 
     @AfterEach
-    void stop() {
-        if (engine != null) {
+    void stop() throws InterruptedException {
+        if (jobs != null) {
+            jobs.end();
             engine.close();
         }
+    }
+
+    private ServiceJobs jobs(ServiceJobs.GraphicsCard card) throws Exception {
+        ServiceJobs made = new ServiceJobs(
+                engine, SETTINGS, new InputProbe(ffmpeg), card, new JobListFile(folder.resolve("jobs.dat")));
+        made.begin();
+        return made;
     }
 
     @Test
@@ -81,7 +90,7 @@ class ServiceJobsTest {
 
         JobRow row = awaitEnd(added.number());
 
-        assertThat(row.state()).isEqualTo(JobState.COMPLETED);
+        assertThat(row.state()).isEqualTo(JobStatus.COMPLETED);
         assertThat(row.name()).isEqualTo("film.mkv");
         assertThat(ffmpeg.probe(folder.resolve("film.mp4")).videoStreams()).hasSize(1);
         assertThat(jobs.details(1).output()).isEqualTo(folder.resolve("film.mp4").toString());
@@ -152,7 +161,7 @@ class ServiceJobsTest {
 
         Answer.Added added = jobs.add(job(film, "old.mp4", IfTaken.REPLACE, COPY));
 
-        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobState.COMPLETED);
+        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobStatus.COMPLETED);
         assertThat(Files.size(folder.resolve("old.mp4"))).isGreaterThan(1000);
     }
 
@@ -165,8 +174,8 @@ class ServiceJobsTest {
         assertThat(jobs.list("").unfinishedFiles()).containsExactly(folder.resolve("a.mp4").toString());
         assertThat(jobs.stopAll()).isEqualTo(new Answer.JobsStopping(1, 1));
 
-        assertThat(awaitEnd(running).state()).isEqualTo(JobState.STOPPED);
-        assertThat(awaitEnd(waiting).state()).isEqualTo(JobState.CANCELLED);
+        assertThat(awaitEnd(running).state()).isEqualTo(JobStatus.STOPPED);
+        assertThat(awaitEnd(waiting).state()).isEqualTo(JobStatus.CANCELLED);
         assertThat(ffmpeg.probe(folder.resolve("a.mp4")).videoStreams()).hasSize(1);
         assertThat(folder.resolve("b.mp4")).doesNotExist();
         assertThat(jobs.stop(running)).isEqualTo(new Answer.JobsStopping(0, 0));
@@ -217,7 +226,7 @@ class ServiceJobsTest {
     void makesAFolderForStreaming() throws Exception {
         Answer.Added added = jobs.add(job(film, "film-stream", IfTaken.NUMBER, STREAMING));
 
-        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobState.COMPLETED);
+        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobStatus.COMPLETED);
         assertThat(ffmpeg.probe(folder.resolve("film-stream").resolve("master.m3u8")).audioStreams()).isNotEmpty();
         assertThat(jobs.add(job(film, "film-stream", IfTaken.NUMBER, STREAMING)).output()).endsWith("film-stream-2");
     }
@@ -229,7 +238,7 @@ class ServiceJobsTest {
 
         assertRefused(Refusal.OUTPUT_EXISTS, () -> jobs.add(job(film, "film-stream", IfTaken.REFUSE, STREAMING)));
         long again = jobs.add(job(film, "film-stream", IfTaken.REPLACE, STREAMING)).number();
-        assertThat(awaitEnd(again).state()).isEqualTo(JobState.COMPLETED);
+        assertThat(awaitEnd(again).state()).isEqualTo(JobStatus.COMPLETED);
 
         Path mine = Files.writeString(stream.resolve("notes.txt"), "mine");
         long refused = jobs.add(job(film, "film-stream", IfTaken.REPLACE, STREAMING)).number();
@@ -304,8 +313,9 @@ class ServiceJobsTest {
 
     /** The probe fails like FFmpeg without a card. */
     @Test
-    void refusesTheGraphicsCardIfThereIsNone() {
-        jobs = new ServiceJobs(engine, new InputProbe(ffmpeg), codec -> {
+    void refusesTheGraphicsCardIfThereIsNone() throws Exception {
+        jobs.end();
+        jobs = jobs(codec -> {
             ffmpeg.probe(folder.resolve("none"));
             throw new AssertionError(codec);
         });
@@ -337,7 +347,7 @@ class ServiceJobsTest {
                 "-f", "lavfi", "-i", "testsrc2=s=" + size + ":r=5:d=1", "-c:v", "ffv1", input.toString()));
         Settings phone = new Settings.Codecs(Picture.H264, Quality.NORMAL, PictureSize.PHONE, Sound.AAC);
         Answer.Added added = jobs.add(job(input, "phone.mp4", IfTaken.NUMBER, phone));
-        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobState.COMPLETED);
+        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobStatus.COMPLETED);
         MediaInfo result = ffmpeg.probe(Path.of(added.output()));
         return result.videoStreams().getFirst().width() + "x" + result.videoStreams().getFirst().height();
     }

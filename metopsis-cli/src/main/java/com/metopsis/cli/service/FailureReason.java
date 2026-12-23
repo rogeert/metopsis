@@ -1,5 +1,6 @@
 package com.metopsis.cli.service;
 
+import com.metopsis.cli.protocol.Answer;
 import com.metopsis.engine.JobFailure;
 import com.metopsis.engine.JobSnapshot;
 import java.util.List;
@@ -37,7 +38,9 @@ enum FailureReason {
     FOLDER_REFUSED("can't be used: ", "The folder can't be used. Something in it may be open");
 
     private static final String UNKNOWN = "FFmpeg gave no reason";
-    private static final String NOT_BY_FFMPEG = "It failed for a reason that only the log of the service has";
+    static final String NOT_BY_FFMPEG = "It failed for a reason that only the log of the service has";
+
+    static final String CHANGED_MEANWHILE = "A file with this name was made or changed meanwhile";
 
     private final Pattern sign;
     private final String text;
@@ -49,6 +52,18 @@ enum FailureReason {
 
     boolean isIn(List<String> errors) {
         return errors.stream().anyMatch(error -> sign.matcher(error).find());
+    }
+
+    /** Why a job couldn't be started when its turn came. */
+    static String of(Answer.Refused refused) {
+        return switch (refused.reason()) {
+            case NO_GRAPHICS_CARD -> "No NVIDIA card can encode this now. Use the processor";
+            case NO_CARD_IN_FFMPEG -> "This FFmpeg can't use graphics cards. Use the processor";
+            case GRAPHICS_CARD_BUSY -> CARD_BUSY.text;
+            case UNREADABLE_INPUT -> "FFmpeg can't read the input: " + refused.detail();
+            case INVALID, UNKNOWN_ADDRESS -> "This can't be used: " + refused.detail();
+            default -> NOT_BY_FFMPEG;
+        };
     }
 
     static String of(JobSnapshot job) {

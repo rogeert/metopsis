@@ -3,10 +3,12 @@ package com.metopsis.engine;
 import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.FFmpegFailedException;
+import com.metopsis.core.FFmpegProcess;
 import com.metopsis.core.FFmpegRun;
 import com.metopsis.core.FFmpegException;
 import com.metopsis.core.Progress;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Consumer;
 
@@ -36,6 +38,11 @@ final class FFmpegRunner implements Runner {
         @Override
         public void stop() {
             run.stop();
+        }
+
+        @Override
+        public Optional<FFmpegProcess> process() {
+            return run.process();
         }
 
         @Override

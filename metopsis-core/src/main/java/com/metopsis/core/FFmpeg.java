@@ -171,7 +171,7 @@ public final class FFmpeg {
         try {
             FFmpegRun run =
                     FFmpegRun.start(commandLine, listener, new HlsCompletion(new HlsPlaylists(plan), lock));
-            lock.isWrittenBy(run.process());
+            lock.isWrittenBy(run.handle());
             return run;
         } catch (RuntimeException e) {
             lock.close();

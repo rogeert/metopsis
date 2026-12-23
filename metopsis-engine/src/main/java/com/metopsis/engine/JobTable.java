@@ -1,5 +1,6 @@
 package com.metopsis.engine;
 
+import com.metopsis.core.FFmpegProcess;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.Progress;
 import java.util.ArrayDeque;
@@ -89,6 +90,10 @@ final class JobTable {
 
     JobSnapshot snapshot(Job job) {
         return locked(job::current);
+    }
+
+    Optional<FFmpegProcess> process(Job job) {
+        return locked(() -> Optional.ofNullable(running.get(job)).flatMap(ActiveRun::process));
     }
 
     void stop(Job job) {
