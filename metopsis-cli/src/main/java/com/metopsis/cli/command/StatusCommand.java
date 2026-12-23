@@ -52,8 +52,8 @@ final class StatusCommand implements Callable<Integer> {
         if (job.state() == JobStatus.INTERRUPTED) {
             session.say(Texts.interruption(details.writer(), details.settings() instanceof Settings.Streaming));
         }
-        session.say("Input:    " + details.input());
-        session.say("Output:   " + details.output());
+        details.inputs().forEach(input -> session.say("Input:    " + input));
+        details.outputs().forEach(output -> session.say("Output:   " + output));
         details.errors().forEach(error -> session.say("FFmpeg:   " + error));
     }
 }

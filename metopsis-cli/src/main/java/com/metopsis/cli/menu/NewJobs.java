@@ -73,7 +73,7 @@ final class NewJobs {
         menu.ask(
                 new Request.Details(menu.run(), number),
                 old -> look(
-                        List.of(old.input()),
+                        old.inputs(),
                         inputs -> {
                             // The user can have gone elsewhere meanwhile.
                             if (menu.isShowing(waiting)) {
@@ -188,6 +188,6 @@ final class NewJobs {
     private static NewJob jobFor(Picked input, Path output, IfTaken ifTaken, Settings settings) {
         return new NewJob(
                 input.location(), output.toString(), ifTaken, settings,
-                LengthOptions.lengthOfResult(settings, input.media().length()));
+                LengthOptions.lengthOfResult(settings, List.of(input.media())));
     }
 }

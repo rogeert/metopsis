@@ -151,7 +151,8 @@ final class Service {
                 case Request.State() -> jobs.state(settings.maxRunning(), ffmpeg.version());
                 case Request.StopService(boolean stopJobs) -> new Answer.ServiceStopping(jobs.beginClosing(stopJobs));
                 case Request.Probe(String input) -> new Answer.Probed(inputs.summary(input));
-                case Request.FreeName(String input, String output) -> jobs.freeName(input, output);
+                case Request.FreeName(var inputs, String output, var settings) ->
+                        jobs.freeName(inputs, output, settings);
                 case Request.Submit(var job) -> jobs.add(job);
                 case Request.Jobs() -> jobs.list(greeting.run());
                 case Request.Details(String run, long number) -> {

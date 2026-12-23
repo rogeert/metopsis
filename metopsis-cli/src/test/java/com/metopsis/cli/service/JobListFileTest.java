@@ -1,5 +1,7 @@
 package com.metopsis.cli.service;
 
+import com.metopsis.cli.protocol.Cut;
+import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
@@ -62,18 +64,35 @@ class JobListFileTest {
      */
     @Test
     void readsAFileOfVersion1() throws Exception {
-        try (InputStream saved = JobListFileTest.class.getResourceAsStream("jobs-version-1.hex")) {
+        putInPlace("jobs-version-1.hex");
+        byte[] old = Files.readAllBytes(path);
+
+        assertThat(file.load().list()).isEqualTo(listOf(settingsOfVersion1(), 1));
+        assertThat(path).as("reading changes nothing").hasBinaryContent(old);
+    }
+
+    /** The same for version 2, whose jobs can have several inputs and outputs. */
+    @Test
+    void readsAFileOfVersion2() throws Exception {
+        putInPlace("jobs-version-2.hex");
+        byte[] saved = Files.readAllBytes(path);
+
+        assertThat(file.load().list()).isEqualTo(everything());
+        file.save(everything());
+        assertThat(path).as("still written like this").hasBinaryContent(saved);
+    }
+
+    private void putInPlace(String name) throws IOException {
+        try (InputStream saved = JobListFileTest.class.getResourceAsStream(name)) {
             String hex = new String(saved.readAllBytes(), StandardCharsets.US_ASCII).replaceAll("\\s", "");
             Files.write(path, HexFormat.of().parseHex(hex));
         }
-
-        assertThat(file.load().list()).isEqualTo(everything());
     }
 
     @Test
     void noticesEveryChangedBit() throws Exception {
         file.save(new SavedList(
-                3, List.of(job(3, JobStatus.WAITING, new SavedList.Making.Streaming(EncodeOn.PROCESSOR)))));
+                3, List.of(job(3, JobStatus.WAITING, new SavedList.Making.Streaming(EncodeOn.PROCESSOR), 2))));
         byte[] good = Files.readAllBytes(path);
         for (int bit = 0; bit < good.length * Byte.SIZE; bit++) {
             byte[] bad = good.clone();
@@ -146,6 +165,22 @@ class JobListFileTest {
 
     /** With every kind of settings and every constant that can be saved. */
     private static SavedList everything() {
+        List<SavedList.Making> settings = new ArrayList<>(settingsOfVersion1());
+        settings.add(new SavedList.Making.Audio());
+        settings.add(new SavedList.Making.OnePicture(Optional.empty(), Optional.of(640L)));
+        settings.add(new SavedList.Making.OnePicture(Optional.of(Duration.ofMillis(1500)), Optional.empty()));
+        settings.add(new SavedList.Making.Pictures(20, Optional.of(320L)));
+        for (Cut cut : Cut.values()) {
+            settings.add(new SavedList.Making.Trim(
+                    Duration.ofSeconds(1), Optional.of(Duration.ofSeconds(2)), cut, EncodeOn.PROCESSOR));
+        }
+        settings.add(new SavedList.Making.Trim(
+                Duration.ZERO, Optional.empty(), Cut.EXACT, EncodeOn.GRAPHICS_CARD));
+        settings.add(new SavedList.Making.Join(EncodeOn.PROCESSOR));
+        return listOf(settings, 3);
+    }
+
+    private static List<SavedList.Making> settingsOfVersion1() {
         List<SavedList.Making> settings = new ArrayList<>();
         for (Picture picture : Picture.values()) {
             settings.add(codecs(picture, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC));
@@ -163,11 +198,15 @@ class JobListFileTest {
             settings.add(new SavedList.Making.Streaming(encodeOn));
         }
         settings.add(new SavedList.Making.Options(List.of("-vf", "", "drawtext=text='ü'")));
+        return settings;
+    }
+
+    private static SavedList listOf(List<SavedList.Making> settings, int files) {
         List<SavedList.Job> jobs = new ArrayList<>();
         for (JobStatus status : JobStatus.values()) {
-            jobs.add(job(jobs.size() + 1, status, settings.getFirst()));
+            jobs.add(job(jobs.size() + 1, status, settings.getFirst(), files));
         }
-        settings.forEach(making -> jobs.add(job(jobs.size() + 1, JobStatus.WAITING, making)));
+        settings.forEach(making -> jobs.add(job(jobs.size() + 1, JobStatus.WAITING, making, files)));
         return new SavedList(99, jobs);
     }
 
@@ -175,12 +214,14 @@ class JobListFileTest {
         return new SavedList.Making.Codecs(picture, quality, size, sound, EncodeOn.PROCESSOR);
     }
 
-    private static SavedList.Job job(long number, JobStatus status, SavedList.Making settings) {
+    private static SavedList.Job job(
+            long number, JobStatus status, SavedList.Making settings, int files) {
         boolean isEven = number % 2 == 0;
         Instant time = Instant.parse("2026-12-23T12:00:00.123Z");
         return new SavedList.Job(
-                number, "/films/a.mkv", "/films/a.mp4", isEven, settings, Optional.of(Duration.ofSeconds(9)),
-                Optional.of("/real/a.mkv").filter(_ -> isEven), "/real/a.mp4",
+                number, names("/films/", ".mkv", files), "/films/a.mp4", isEven, settings,
+                Optional.of(Duration.ofSeconds(9)), isEven ? names("/real/", ".mkv", files) : List.of(),
+                names("/real/", ".mp4", files),
                 Optional.of(new SavedList.Mark(7, time)).filter(_ -> isEven), status,
                 Optional.of(time).filter(_ -> isEven), Optional.of(time), Optional.of(Duration.ofMillis(1500)),
                 Optional.of(12L), Optional.of("The disk is full").filter(_ -> isEven), List.of("one", "two"),
@@ -189,5 +230,10 @@ class JobListFileTest {
                     case 1 -> new SavedList.Writer.Unknown();
                     default -> new SavedList.Writer.Process(4711, time);
                 });
+    }
+
+    /** Such as {@code /films/a.mkv} and {@code /films/b.mkv}. */
+    private static List<String> names(String folder, String ending, int count) {
+        return Stream.of("a", "b", "c").limit(count).map(name -> folder + name + ending).toList();
     }
 }

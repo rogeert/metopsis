@@ -9,7 +9,7 @@ import java.util.Optional;
  * One line in the list of jobs.
  *
  * @param number the number the service gave the job
- * @param name the name of its input, without the folder
+ * @param name the name of its input, without the folder; for several, of the first one and how many more
  * @param length how long the result will be; empty if unknown
  * @param time how much of it has been written; empty before the first progress
  * @param speed how fast it goes compared to playing; empty while unknown

@@ -182,7 +182,8 @@ class MenuTest {
 
     @Test
     void refusesAFileWithoutPictureAndSound() {
-        service.media = new MediaSummary(Optional.empty(), Optional.empty(), 0, 0, Optional.empty());
+        service.media = new MediaSummary(
+                Optional.empty(), Optional.empty(), 0, 0, 0, Optional.empty(), Optional.empty());
 
         assertThat(openFilms().type("hol").press(ENTER).screen())
                 .contains("Which file?", "holiday.mkv: It has neither a picture nor sound.");
@@ -190,7 +191,8 @@ class MenuTest {
 
     @Test
     void offersOnlyWhatFitsTheFile() {
-        service.media = new MediaSummary(Optional.empty(), Optional.empty(), 1, 0, Optional.empty());
+        service.media = new MediaSummary(
+                Optional.empty(), Optional.empty(), 1, 0, 0, Optional.empty(), Optional.empty());
 
         openFilms().press(ENTER);
 
@@ -693,7 +695,8 @@ class MenuTest {
                 service.media = new MediaSummary(
                         service.media.length(),
                         Optional.of(new MediaSummary.Frame(1920, 1080, true)).filter(_ -> random.nextBoolean()),
-                        random.nextInt(3), random.nextInt(2), Optional.empty());
+                        random.nextInt(3), 1, random.nextInt(2), Optional.empty(),
+                        Optional.of(".mkv").filter(_ -> random.nextBoolean()));
             }
             driver.press(keys.get(random.nextInt(keys.size())));
             if (random.nextInt(5) == 0) {

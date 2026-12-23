@@ -1,13 +1,16 @@
 package com.metopsis.cli.client;
 
+import com.metopsis.cli.protocol.MediaSummary;
 import com.metopsis.cli.protocol.Settings;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
-/** Knows which FFmpeg options make the result shorter or longer than the input. */
+/** Knows how long a result will be, and which FFmpeg options make it shorter or longer than the input. */
 public final class LengthOptions {
 
     private static final Set<String> OPTIONS = Set.of(
@@ -26,10 +29,25 @@ public final class LengthOptions {
 
     private LengthOptions() {}
 
-    /** The length of the result; empty if it can't be told. */
-    public static Optional<Duration> lengthOfResult(Settings settings, Optional<Duration> lengthOfInput) {
-        return settings instanceof Settings.Options(List<String> arguments) && areIn(arguments)
-                ? Optional.empty() : lengthOfInput;
+    /** The length of the result; empty if it can't be told, or for pictures. */
+    public static Optional<Duration> lengthOfResult(Settings settings, List<MediaSummary> inputs) {
+        Optional<Duration> first = inputs.getFirst().length();
+        return switch (settings) {
+            case Settings.Options(List<String> arguments) -> areIn(arguments) ? Optional.empty() : first;
+            case Settings.OnePicture _, Settings.Pictures _ -> Optional.empty();
+            case Settings.Trim(Duration from, Optional<Duration> to, _, _) -> endOf(to, first)
+                    .map(end -> end.minus(from))
+                    .filter(Duration::isPositive);
+            case Settings.Join _ -> inputs.stream()
+                    .map(MediaSummary::length)
+                    .reduce(Optional.of(Duration.ZERO), (sum, next) -> sum.flatMap(known -> next.map(known::plus)));
+            case Settings.Codecs _, Settings.Streaming _, Settings.Audio _ -> first;
+        };
+    }
+
+    /** The wanted end or that of the film, whichever comes first. */
+    private static Optional<Duration> endOf(Optional<Duration> wanted, Optional<Duration> length) {
+        return Stream.concat(wanted.stream(), length.stream()).min(Comparator.naturalOrder());
     }
 
     /** Whether one of these can change the length. If in doubt, yes: no percentage is better than a wrong one. */

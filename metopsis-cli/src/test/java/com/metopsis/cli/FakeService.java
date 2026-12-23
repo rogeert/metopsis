@@ -36,10 +36,13 @@ public final class FakeService implements Connection {
 
     public StartResult startResult = StartResult.WAS_RUNNING;
     public MediaSummary media = new MediaSummary(
-            Optional.of(Duration.ofSeconds(1234)), Optional.of(new MediaSummary.Frame(1920, 1080, false)), 1, 0,
-            Optional.of(700_000_000L));
+            Optional.of(Duration.ofSeconds(1234)), Optional.of(new MediaSummary.Frame(1920, 1080, false)), 1, 0, 0,
+            Optional.of(700_000_000L), Optional.of(".mkv"));
     public Settings settings =
             new Settings.Codecs(Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC);
+    public List<String> inputs = List.of("/films/holiday.mkv");
+    /** Empty for only {@link #output}. */
+    public List<String> outputs = List.of();
     public String output = "/films/holiday.mp4";
     public String run = RUN;
     public int kept;
@@ -117,15 +120,17 @@ public final class FakeService implements Connection {
                 yield new Answer.ServiceStopping(1);
             }
             case Request.Probe _ -> new Answer.Probed(media);
-            case Request.FreeName(String _, String wanted) ->
+            case Request.FreeName(var _, String wanted, var _) ->
                     new Answer.Name("/films/" + Path.of(wanted).getFileName().toString().replace(".", "-2."));
             case Request.Submit(var job) -> new Answer.Added(
-                    numberOfNext > 0 ? numberOfNext : jobs.size() + 1, job.output(), JobStatus.WAITING);
+                    numberOfNext > 0 ? numberOfNext : jobs.size() + 1, job.output(), List.of(job.output()),
+                    JobStatus.WAITING);
             case Request.Jobs() -> new Answer.JobList(
                     run, List.copyOf(jobs), List.of(), interrupted, damagedList, isListSaved);
             case Request.Details(String _, long number) -> new Answer.JobDetails(
                     jobs.stream().filter(job -> job.number() == number).findFirst().orElseThrow(),
-                    "/films/holiday.mkv", output, settings, List.copyOf(errors), writer);
+                    inputs, output, outputs.isEmpty() ? List.of(output) : outputs, settings,
+                    List.copyOf(errors), writer);
             case Request.StopJob _ -> new Answer.JobsStopping(1, 0, isListSaved);
             case Request.Clear() -> {
                 int before = jobs.size();

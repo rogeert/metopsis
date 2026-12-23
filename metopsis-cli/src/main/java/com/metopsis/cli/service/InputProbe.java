@@ -6,6 +6,7 @@ import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegFailedException;
 import com.metopsis.core.MediaInfo;
+import com.metopsis.core.Rotation;
 import com.metopsis.core.SubtitleStream;
 import com.metopsis.core.VideoStream;
 import java.nio.file.InvalidPathException;
@@ -28,7 +29,7 @@ final class InputProbe {
     }
 
     MediaSummary summary(String input) throws RefusedException, InterruptedException {
-        return summaryOf(read(input));
+        return summaryOf(input, read(input));
     }
 
     MediaInfo read(String input) throws RefusedException, InterruptedException {
@@ -54,22 +55,31 @@ final class InputProbe {
         return name < 0 ? error : error.substring(name + input.length() + 2);
     }
 
-    static MediaSummary summaryOf(MediaInfo media) {
-        Optional<VideoStream> film =
-                media.videoStreams().stream().filter(stream -> !stream.isCoverArt()).findFirst();
+    static MediaSummary summaryOf(String input, MediaInfo media) {
+        Optional<VideoStream> film = filmIn(media);
         OptionalLong size = media.sizeBytes();
         return new MediaSummary(
                 media.duration(),
                 film.map(InputProbe::frameOf),
                 media.audioStreams().size(),
+                media.subtitleStreams().size(),
                 Math.toIntExact(media.subtitleStreams().stream()
                         .filter(Predicate.not(SubtitleStream::isConvertible))
                         .count()),
-                size.isPresent() ? Optional.of(size.getAsLong()) : Optional.empty());
+                size.isPresent() ? Optional.of(size.getAsLong()) : Optional.empty(),
+                FastCut.endingFor(input, media, film.isPresent()));
+    }
+
+    /** The moving picture; empty for sound only, even with a cover. */
+    static Optional<VideoStream> filmIn(MediaInfo media) {
+        return media.videoStreams().stream().filter(stream -> !stream.isCoverArt()).findFirst();
     }
 
     private static MediaSummary.Frame frameOf(VideoStream film) {
         boolean hdr = Optional.ofNullable(film.properties().get(TRANSFER)).filter(HDR_TRANSFERS::contains).isPresent();
-        return new MediaSummary.Frame(film.width(), film.height(), hdr);
+        boolean isOnItsSide = film.rotation() == Rotation.CLOCKWISE_90 || film.rotation() == Rotation.CLOCKWISE_270;
+        return isOnItsSide
+                ? new MediaSummary.Frame(film.height(), film.width(), hdr)
+                : new MediaSummary.Frame(film.width(), film.height(), hdr);
     }
 }

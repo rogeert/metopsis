@@ -33,9 +33,16 @@ public sealed interface Answer {
     /**
      * The job was added.
      *
-     * @param output the file it makes, which can have another name than the wanted one
+     * @param output its output, which can have another name than the wanted one
+     * @param outputs the files or the folder it makes. For several pictures, these are others than the output
      */
-    record Added(long number, String output, JobStatus state) implements Answer {}
+    record Added(long number, String output, List<String> outputs, JobStatus state) implements Answer {
+
+        /** Copies the list. */
+        public Added {
+            outputs = List.copyOf(outputs);
+        }
+    }
 
     /**
      * All jobs, in the order in which they were added.
@@ -65,15 +72,25 @@ public sealed interface Answer {
     /**
      * Everything about one job.
      *
+     * @param output the output that was wanted, or the numbered name it got
+     * @param outputs the files or the folder it makes. For several pictures, these are others than the output
      * @param errors what FFmpeg reported
      * @param writer who may still be writing the output although the job isn't running
      */
     record JobDetails(
-            JobRow row, String input, String output, Settings settings, List<String> errors, Writer writer)
+            JobRow row,
+            List<String> inputs,
+            String output,
+            List<String> outputs,
+            Settings settings,
+            List<String> errors,
+            Writer writer)
             implements Answer {
 
-        /** Copies the list. */
+        /** Copies the lists. */
         public JobDetails {
+            inputs = List.copyOf(inputs);
+            outputs = List.copyOf(outputs);
             errors = List.copyOf(errors);
         }
     }

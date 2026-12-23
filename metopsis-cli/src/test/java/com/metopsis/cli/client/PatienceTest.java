@@ -2,6 +2,7 @@ package com.metopsis.cli.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.metopsis.cli.protocol.Cut;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.NewJob;
@@ -11,6 +12,7 @@ import com.metopsis.cli.protocol.Quality;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -28,6 +30,13 @@ class PatienceTest {
         assertThat(ServiceClient.patienceFor(new Request.Probe("a.mkv"))).hasSeconds(45);
         assertThat(ServiceClient.patienceFor(submit(new Settings.Streaming()))).hasSeconds(45);
         assertThat(ServiceClient.patienceFor(submit(new Settings.Options(List.of("-an"))))).hasSeconds(45);
+        for (Settings recipe : List.of(
+                new Settings.Audio(), new Settings.OnePicture(Optional.empty(), Optional.empty()),
+                new Settings.Pictures(2, Optional.empty()),
+                new Settings.Trim(Duration.ZERO, Optional.empty(), Cut.FAST, EncodeOn.PROCESSOR),
+                new Settings.Join(EncodeOn.PROCESSOR))) {
+            assertThat(ServiceClient.patienceFor(submit(recipe))).as("%s", recipe).hasSeconds(45);
+        }
         assertThat(ServiceClient.patienceFor(submit(CODECS.on(EncodeOn.GRAPHICS_CARD)))).hasSeconds(45);
     }
 

@@ -43,6 +43,9 @@ final class JobCommand {
     private static final String VIDEO_TAG = "-tag:v";
     private static final String APPLE_H265 = "hvc1";
 
+    /** At a low rate, FFmpeg 9.1 never finishes some recordings of a voice in AAC. */
+    private static final int USUAL_SAMPLE_RATE = 48_000;
+
     private JobCommand() {}
 
     /** The codec of an encoded picture. */
@@ -128,7 +131,7 @@ final class JobCommand {
 
     private static Output withSound(Output output, Sound sound) {
         return switch (sound) {
-            case AAC -> output.audioCodec(AudioCodec.AAC);
+            case AAC -> output.audioCodec(AudioCodec.AAC).audioSampleRate(USUAL_SAMPLE_RATE);
             case OPUS -> output.audioCodec(AudioCodec.OPUS);
             case FLAC -> output.audioCodec(AudioCodec.FLAC);
             case COPY -> output.copyAudio();

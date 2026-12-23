@@ -26,7 +26,8 @@ class JobCommandTest {
     void playsEverywhere() {
         assertThat(arguments(codecs(Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC)))
                 .containsExactly("-i", "file:old.mkv", "-c:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p",
-                        "-c:a", "aac", "-map", "0:V:0?", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-map", "0:a?",
+                        "-c:a", "aac", "-ar", "48000", "-map", "0:V:0?",
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-map", "0:a?",
                         "file:new.mp4");
     }
 

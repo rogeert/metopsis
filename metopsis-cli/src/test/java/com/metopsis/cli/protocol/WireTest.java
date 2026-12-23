@@ -2,6 +2,7 @@ package com.metopsis.cli.protocol;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIOException;
 
 import com.metopsis.cli.protocol.JobStatus;
@@ -42,12 +43,23 @@ class WireTest {
                 new Request.State(),
                 new Request.StopService(true),
                 new Request.Probe("C:\\a b.mkv"),
-                new Request.FreeName("a.mkv", "a.mp4"),
+                new Request.FreeName(List.of("a.mkv", "b.mkv"), "a.mp4", new Settings.Join(EncodeOn.PROCESSOR)),
                 new Request.Submit(new NewJob("a", "b", IfTaken.NUMBER, CODECS, Optional.empty())),
                 new Request.Submit(new NewJob("a", "b", IfTaken.REPLACE,
                         new Settings.Options(List.of("-vf", "", "scale=1:2")), Optional.of(Duration.ofNanos(1)))),
                 new Request.Submit(new NewJob(
                         "a", "b", IfTaken.REFUSE, new Settings.Streaming(EncodeOn.GRAPHICS_CARD), Optional.empty())),
+                new Request.Submit(new NewJob("a", "b", IfTaken.REFUSE, new Settings.Audio(), Optional.empty())),
+                new Request.Submit(new NewJob("a", "b", IfTaken.REFUSE,
+                        new Settings.OnePicture(Optional.of(Duration.ofMillis(1)), Optional.of(640L)),
+                        Optional.empty())),
+                new Request.Submit(new NewJob(
+                        "a", "b", IfTaken.REFUSE, new Settings.Pictures(20, Optional.empty()), Optional.empty())),
+                new Request.Submit(new NewJob("a", "b", IfTaken.REFUSE,
+                        new Settings.Trim(Duration.ZERO, Optional.of(Duration.ofSeconds(9)), Cut.EXACT,
+                                EncodeOn.GRAPHICS_CARD), Optional.empty())),
+                new Request.Submit(new NewJob(List.of("a", "b", "a"), "c", IfTaken.REFUSE,
+                        new Settings.Join(EncodeOn.PROCESSOR), Optional.empty())),
                 new Request.Jobs(),
                 new Request.Details("run", 7),
                 new Request.StopJob("run", Long.MAX_VALUE),
@@ -60,14 +72,18 @@ class WireTest {
                 new Answer.ServiceState(true, 1, 2, 3, 4, "9.1"),
                 new Answer.ServiceStopping(3),
                 new Answer.Probed(new MediaSummary(
-                        Optional.empty(), Optional.of(new MediaSummary.Frame(1920, 1080, true)), 2, 1,
-                        Optional.of(1L))),
+                        Optional.empty(), Optional.of(new MediaSummary.Frame(1920, 1080, true)), 2, 3, 1,
+                        Optional.of(1L), Optional.of(".mkv"))),
                 new Answer.Name("a-2.mp4"),
-                new Answer.Added(7, "a.mp4", JobStatus.WAITING),
+                new Answer.Added(7, "a.jpg", List.of("a-1.jpg", "a-2.jpg"), JobStatus.WAITING),
                 new Answer.JobList("run", List.of(ROW, ROW), List.of("a.mp4"), 1, Optional.of("b.dat"), false),
-                new Answer.JobDetails(ROW, "a", "b", CODECS, List.of("one", "two"), new Writer.Nobody()),
-                new Answer.JobDetails(ROW, "a", "b", CODECS, List.of(), new Writer.Unknown()),
-                new Answer.JobDetails(ROW, "a", "b", CODECS, List.of(), new Writer.Process(7)),
+                new Answer.JobDetails(
+                        ROW, List.of("a", "c"), "b", List.of("b-1", "b-2"), CODECS, List.of("one", "two"),
+                        new Writer.Nobody()),
+                new Answer.JobDetails(
+                        ROW, List.of("a"), "b", List.of("b"), CODECS, List.of(), new Writer.Unknown()),
+                new Answer.JobDetails(
+                        ROW, List.of("a"), "b", List.of("b"), CODECS, List.of(), new Writer.Process(7)),
                 new Answer.Cleared(4, 1, true),
                 new Answer.JobsStopping(1, 2, false),
                 new Answer.Refused(Refusal.OUTPUT_EXISTS, "a.mp4"));
@@ -83,6 +99,14 @@ class WireTest {
     @MethodSource("answers")
     void answersArriveUnchanged(Answer answer) throws IOException {
         assertThat(Wire.receiveAnswer(new ByteArrayInputStream(bytesOf(answer)))).isEqualTo(answer);
+    }
+
+    @Test
+    void onlyAJoinHasSeveralInputs() {
+        for (List<String> inputs : List.of(List.<String>of(), List.of("a", "b"))) {
+            assertThatIllegalArgumentException().isThrownBy(
+                    () -> new NewJob(inputs, "c", IfTaken.REFUSE, new Settings.Audio(), Optional.empty()));
+        }
     }
 
     @Test
@@ -130,8 +154,8 @@ class WireTest {
             digest.update(Arrays.toString(type.getEnumConstants()).getBytes(StandardCharsets.UTF_8));
         }
         assertThat(seen).contains(Settings.Options.class, Picture.class, JobRow.class);
-        assertThat(Wire.VERSION).endsWith(", protocol 3");
-        assertThat(hex(digest.digest())).isEqualTo("cc80258c0ac0eb2333a78a65fc31485ea6530deaa142e6478ef0fafd5240c4c4");
+        assertThat(Wire.VERSION).endsWith(", protocol 4");
+        assertThat(hex(digest.digest())).isEqualTo("4b807be7edcc42967df3bb00197f2a50fd2bc6625f9942a0295aee2f86082649");
     }
 
     /** All kinds of messages, and what is in them. */

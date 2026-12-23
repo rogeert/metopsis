@@ -35,7 +35,8 @@ final class JobListFile {
 
     /** "MTPJ". */
     private static final int MARK = 0x4D54504A;
-    private static final int VERSION = 1;
+    private static final int FIRST_VERSION = 1;
+    private static final int VERSION = 2;
     private static final int MARK_AND_VERSION_BYTES = 2 * Integer.BYTES;
 
     private static final String NEW_ENDING = ".new";
@@ -102,7 +103,7 @@ final class JobListFile {
         if (version > VERSION) {
             throw new NewerVersionException(version);
         }
-        if (version < VERSION
+        if (version < FIRST_VERSION
                 || in.available() < Integer.BYTES + Long.BYTES
                 || in.readInt() != in.available() - Long.BYTES) {
             throw new DamagedMessageException("a version or a length that can't be right");
@@ -112,7 +113,9 @@ final class JobListFile {
             throw new DamagedMessageException("another checksum");
         }
         try {
-            return (SavedList) RecordCodec.read(in, SavedList.class);
+            return version == FIRST_VERSION
+                    ? ((SavedListV1) RecordCodec.read(in, SavedListV1.class)).toPresent()
+                    : (SavedList) RecordCodec.read(in, SavedList.class);
         } catch (DateTimeException | ArithmeticException e) {
             throw new DamagedMessageException("a time that can't be right", e);
         }

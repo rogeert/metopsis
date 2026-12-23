@@ -8,6 +8,7 @@ import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Settings;
+import com.metopsis.core.FFmpegCommand;
 import com.metopsis.core.FFmpegFailedException;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.MediaInfo;
@@ -25,7 +26,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,13 +36,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The jobs of the service, with what the engine doesn't know about them: number, input, output, settings and length.
+ * The jobs of the service, with what the engine doesn't know about them: number, inputs, output, settings and length.
  *
  * <p>The list is saved whenever it changes, so that it survives the end of the service. That is why the queue is here
  * and not in the engine: the file must say that a job was started before FFmpeg is. Otherwise a crash in between could
@@ -237,10 +239,12 @@ final class ServiceJobs {
     /** The slow part comes first and without the lock: it asks the disk, and perhaps FFmpeg. */
     private void prepareAndStart(ListedJob job) throws InterruptedException {
         try {
-            FFmpegTask task = job.task().isPresent()
+            // A film can have changed while the recipe for it was waiting.
+            FFmpegTask task = job.task().isPresent() && !job.wish().settings().isRecipe()
                     ? job.task().get() : taskFor(makerFor(job.wish()), job.output(), job.replaces());
             // Last, because asking the graphics card can take a while.
-            if (!FileMark.of(existingFor(job.wish(), job.output())).equals(job.before())) {
+            List<Path> existing = existingFor(job.wish().inputs(), job.wish().settings(), job.output());
+            if (!FileMark.of(existing).equals(job.before())) {
                 fail(job, FailureReason.CHANGED_MEANWHILE);
                 return;
             }
@@ -300,20 +304,22 @@ final class ServiceJobs {
         if (wanted.getParent() == null || !Files.isDirectory(wanted.getParent())) {
             throw new RefusedException(Refusal.NO_FOLDER, String.valueOf(wanted.getParent()));
         }
-        Optional<FileIdentity> input = identityOf(wish.input());
+        Map<String, FileIdentity> inputs = identitiesOf(wish.inputs());
         requireSaving();
         boolean mayNumber = wish.ifTaken() == IfTaken.NUMBER;
         if (!mayNumber) {
-            checkOutput(wish, wanted, input);
+            checkOutput(wish, wanted, inputs.values());
         }
+        // Before reading them, because an unfinished file can't be read.
+        requireFinished(inputs);
         TaskMaker maker = makerFor(wish);
         while (true) {
-            Path output = mayNumber ? firstFree(wish, wanted, input) : wanted;
+            Path output = mayNumber ? firstFree(wish.inputs(), wish.settings(), wanted, inputs.values()) : wanted;
             Optional<SavedList.Mark> before = markOf(wish, output);
             boolean replaces = wish.ifTaken() == IfTaken.REPLACE && before.isPresent();
             FFmpegTask task = taskFor(maker, output, replaces);
-            Optional<Answer.Added> added =
-                    addIfStillFree(wish, task, output, input, FileIdentity.of(output), before);
+            List<FileIdentity> outputs = filesOf(wish.settings(), output).stream().map(FileIdentity::of).toList();
+            Optional<Answer.Added> added = addIfStillFree(wish, task, output, inputs, outputs, before);
             if (added.isPresent()) {
                 return added.get();
             }
@@ -321,6 +327,16 @@ final class ServiceJobs {
                 throw new RefusedException(Refusal.OUTPUT_IN_USE, wanted.toString());
             }
             // Another client took this name meanwhile.
+        }
+    }
+
+    /** No job may still be writing an input. */
+    private synchronized void requireFinished(Map<String, FileIdentity> inputs) throws RefusedException {
+        List<FileIdentity> written = inUse().stream().flatMap(job -> job.outputFiles().stream()).toList();
+        for (Map.Entry<String, FileIdentity> input : inputs.entrySet()) {
+            if (written.stream().anyMatch(input.getValue()::overlaps)) {
+                throw new RefusedException(Refusal.INPUT_UNFINISHED, input.getKey());
+            }
         }
     }
 
@@ -332,7 +348,7 @@ final class ServiceJobs {
 
     private static Optional<SavedList.Mark> markOf(NewJob wish, Path output) throws RefusedException {
         try {
-            return FileMark.of(existingFor(wish, output));
+            return FileMark.of(existingFor(wish.inputs(), wish.settings(), output));
         } catch (IOException e) {
             throw new RefusedException(Refusal.INVALID, output.toString());
         }
@@ -340,25 +356,23 @@ final class ServiceJobs {
 
     /** Empty if a job uses the output by now. */
     private synchronized Optional<Answer.Added> addIfStillFree(
-            NewJob wish, FFmpegTask task, Path output, Optional<FileIdentity> input, FileIdentity outputFile,
+            NewJob wish, FFmpegTask task, Path output, Map<String, FileIdentity> inputs, List<FileIdentity> outputs,
             Optional<SavedList.Mark> before)
             throws RefusedException {
         if (closing) {
             throw new RefusedException(Refusal.STOPPING, "");
         }
-        if (input.isPresent()
-                && inUse().stream().map(ListedJob::outputFile).anyMatch(input.get()::overlaps)) {
-            throw new RefusedException(Refusal.INPUT_UNFINISHED, wish.input());
-        }
+        requireFinished(inputs);
         Set<FileIdentity> inUse = filesInUse();
-        if (inUse.stream().anyMatch(outputFile::contains)) {
+        if (outputs.stream().anyMatch(file -> inUse.stream().anyMatch(file::contains))) {
             return Optional.empty();
         }
         // Another name wouldn't help.
-        if (inUse.stream().anyMatch(used -> used.contains(outputFile))) {
+        if (outputs.stream().anyMatch(file -> inUse.stream().anyMatch(used -> used.contains(file)))) {
             throw new RefusedException(Refusal.OUTPUT_IN_USE, output.toString());
         }
-        ListedJob job = new ListedJob(lastNumber + 1, wish, output, input, outputFile, before);
+        ListedJob job = new ListedJob(
+                lastNumber + 1, wish, output, List.copyOf(inputs.values()), outputs, before);
         job.prepared(task);
         boolean isItsTurn = hasFreeTurn() && firstWaiting().isEmpty();
         jobs.put(job.number(), job);
@@ -375,39 +389,39 @@ final class ServiceJobs {
             throw new RefusedException(Refusal.LIST_NOT_SAVED, "");
         }
         LOG.info("Job {} was added.", job.number());
-        return Optional.of(new Answer.Added(job.number(), output.toString(), job.status()));
+        return Optional.of(new Answer.Added(job.number(), output.toString(), textsOf(job.outputs()), job.status()));
     }
 
     /** The name the output would get if the job was added now. */
-    Answer.Name freeName(String input, String output) throws RefusedException {
-        Path wanted = fullPath(output);
-        Predicate<Path> isTaken = isTakenByJobs(identityOf(input));
+    Answer.Name freeName(List<String> inputs, String output, Settings settings) throws RefusedException {
         return new Answer.Name(
-                NumberedNames.firstFree(wanted, path -> exists(path) || isTaken.test(path)).toString());
+                firstFree(inputs, settings, fullPath(output), identitiesOf(inputs).values()).toString());
     }
 
     /** Checks a name that the user chose. */
-    private void checkOutput(NewJob wish, Path output, Optional<FileIdentity> input) throws RefusedException {
-        requireUnused(output, input);
-        List<Path> existing = existingFor(wish, output);
+    private void checkOutput(NewJob wish, Path output, Collection<FileIdentity> inputs) throws RefusedException {
+        for (Path file : filesOf(wish.settings(), output)) {
+            requireUnused(file, inputs);
+        }
+        List<Path> existing = existingFor(wish.inputs(), wish.settings(), output);
         if (existing.isEmpty()) {
             return;
         }
         if (wish.ifTaken() == IfTaken.REFUSE) {
             throw new RefusedException(Refusal.OUTPUT_EXISTS, existing.getFirst().toString());
         }
-        requireReplaceable(existing, input);
+        requireReplaceable(existing, inputs);
         if (wish.settings() instanceof Settings.Streaming && !Files.isDirectory(output)) {
             throw new RefusedException(Refusal.NOT_A_FOLDER, output.toString());
         }
     }
 
-    private void requireUnused(Path output, Optional<FileIdentity> input) throws RefusedException {
+    private void requireUnused(Path output, Collection<FileIdentity> inputs) throws RefusedException {
         FileIdentity identity = FileIdentity.of(output);
-        if (input.filter(identity::equals).isPresent()) {
+        if (inputs.contains(identity)) {
             throw new RefusedException(Refusal.OUTPUT_IS_INPUT, output.toString());
         }
-        if (input.filter(identity::overlaps).isPresent()) {
+        if (inputs.stream().anyMatch(identity::overlaps)) {
             throw new RefusedException(Refusal.INPUT_INSIDE_OUTPUT, output.toString());
         }
         if (filesInUse().stream().anyMatch(identity::overlaps)) {
@@ -416,7 +430,8 @@ final class ServiceJobs {
     }
 
     /** An existing file can also be the input, or in use, under another name. */
-    private void requireReplaceable(List<Path> existing, Optional<FileIdentity> input) throws RefusedException {
+    private void requireReplaceable(List<Path> existing, Collection<FileIdentity> inputs)
+            throws RefusedException {
         Set<FileIdentity> inUse = filesInUse();
         List<Path> folders = existing.stream().map(file -> file.toAbsolutePath().getParent()).distinct().toList();
         for (Path folder : folders) {
@@ -425,7 +440,7 @@ final class ServiceJobs {
                 throw new RefusedException(Refusal.OUTPUT_IN_USE, folder.toString());
             }
         }
-        refuse(Refusal.OUTPUT_IS_INPUT, SameFiles.anyOf(input.stream().toList(), existing));
+        refuse(Refusal.OUTPUT_IS_INPUT, SameFiles.anyOf(inputs, existing));
         refuse(Refusal.OUTPUT_IN_USE, SameFiles.anyOf(inUse, existing));
     }
 
@@ -436,14 +451,13 @@ final class ServiceJobs {
     }
 
     /** What exists of the files that such a job would make. With FFmpeg options, these can be several. */
-    private static List<Path> existingFor(NewJob wish, Path output) throws RefusedException {
-        Set<Path> existing = new LinkedHashSet<>();
-        if (exists(output)) {
-            existing.add(output);
-        }
-        if (wish.settings() instanceof Settings.Options options) {
+    private static List<Path> existingFor(List<String> inputs, Settings settings, Path output)
+            throws RefusedException {
+        Set<Path> existing = new LinkedHashSet<>(
+                filesOf(settings, output).stream().filter(ServiceJobs::exists).toList());
+        if (settings instanceof Settings.Options options) {
             try {
-                existing.addAll(JobCommand.of(wish.input(), output, options, false).existingOutputs());
+                existing.addAll(JobCommand.of(inputs.getFirst(), output, options, false).existingOutputs());
             } catch (IllegalArgumentException e) {
                 throw new RefusedException(Refusal.INVALID, e.getMessage());
             } catch (UncheckedIOException e) {
@@ -452,6 +466,28 @@ final class ServiceJobs {
             }
         }
         return List.copyOf(existing);
+    }
+
+    /** The files or the folder that such a job makes. */
+    private static List<Path> filesOf(Settings settings, Path output) throws RefusedException {
+        try {
+            return RecipeCommands.filesOf(settings, output);
+        } catch (IllegalArgumentException e) {
+            throw new RefusedException(Refusal.INVALID, e.getMessage());
+        }
+    }
+
+    private static List<String> textsOf(List<Path> files) {
+        return files.stream().map(Path::toString).toList();
+    }
+
+    /** By the name that the user gave, without addresses. */
+    private static Map<String, FileIdentity> identitiesOf(List<String> inputs) throws RefusedException {
+        Map<String, FileIdentity> identities = new LinkedHashMap<>();
+        for (String input : inputs) {
+            identityOf(input).ifPresent(identity -> identities.put(input, identity));
+        }
+        return identities;
     }
 
     /** Empty for an address. */
@@ -472,7 +508,7 @@ final class ServiceJobs {
     }
 
     private TaskMaker makerFor(NewJob wish) throws RefusedException, InterruptedException {
-        String input = wish.input();
+        String input = wish.inputs().getFirst();
         return switch (wish.settings()) {
             case Settings.Codecs codecs -> {
                 Optional<VideoEncoder> encoder = codecs.encodeOn() == EncodeOn.GRAPHICS_CARD
@@ -486,7 +522,44 @@ final class ServiceJobs {
                         ? encoderOnCard(VideoCodec.H264) : Optional.empty();
                 yield (output, replace) -> JobCommand.streaming(input, media, output, encoder, replace);
             }
+            case Settings.Audio _, Settings.OnePicture _, Settings.Pictures _, Settings.Trim _, Settings.Join _ ->
+                    recipeMaker(wish);
         };
+    }
+
+    private TaskMaker recipeMaker(NewJob wish) throws RefusedException, InterruptedException {
+        List<MediaInfo> media = readAll(wish.inputs());
+        boolean hasPicture = InputProbe.filmIn(media.getFirst()).isPresent();
+        Optional<VideoEncoder> encoder = wish.settings().encodeOn() == EncodeOn.GRAPHICS_CARD && hasPicture
+                ? encoderOnCard(VideoCodec.H264) : Optional.empty();
+        return (output, replace) -> {
+            FFmpegCommand command = RecipeCommands.of(wish.settings(), media, output, encoder);
+            return replace ? command.overwrite() : command;
+        };
+    }
+
+    /** Each input once, even if it is wanted several times. */
+    private List<MediaInfo> readAll(List<String> names) throws RefusedException, InterruptedException {
+        Map<String, MediaInfo> known = new HashMap<>();
+        for (String name : names) {
+            if (!known.containsKey(name)) {
+                known.put(name, readOneOf(names, name));
+            }
+        }
+        return names.stream().map(known::get).toList();
+    }
+
+    /** With several inputs, the user must know which one can't be read. */
+    private MediaInfo readOneOf(List<String> names, String name) throws RefusedException, InterruptedException {
+        try {
+            return inputs.read(name);
+        } catch (RefusedException e) {
+            Answer.Refused refused = e.answer();
+            if (names.size() == 1 || refused.reason() != Refusal.UNREADABLE_INPUT) {
+                throw e;
+            }
+            throw new RefusedException(refused.reason(), Locations.nameOf(name) + ": " + refused.detail());
+        }
     }
 
     /** Never empty. */
@@ -516,23 +589,25 @@ final class ServiceJobs {
         }
     }
 
-    private Path firstFree(NewJob wish, Path wanted, Optional<FileIdentity> input) throws RefusedException {
-        List<Path> inTheWay = existingFor(wish, wanted);
+    private Path firstFree(
+            List<String> inputs, Settings settings, Path wanted, Collection<FileIdentity> inputFiles)
+            throws RefusedException {
+        List<Path> inTheWay = existingFor(inputs, settings, wanted);
         // Another output among the options. A number in the name of this one wouldn't help, and the search never end.
-        Optional<Path> always = existingFor(wish, NumberedNames.second(wanted)).stream()
+        Optional<Path> always = existingFor(inputs, settings, NumberedNames.second(wanted)).stream()
                 .filter(inTheWay::contains)
                 .findFirst();
         if (always.isPresent()) {
             throw new RefusedException(Refusal.OUTPUT_EXISTS, always.get().toString());
         }
-        Predicate<Path> isTaken = isTakenByJobs(input);
-        return NumberedNames.firstFree(wanted, path -> isTaken.test(path) || !existingFor(wish, path).isEmpty());
-    }
-
-    private Predicate<Path> isTakenByJobs(Optional<FileIdentity> input) {
         Set<FileIdentity> taken = new HashSet<>(filesInUse());
-        input.ifPresent(taken::add);
-        return path -> taken.stream().anyMatch(FileIdentity.of(path)::contains);
+        taken.addAll(inputFiles);
+        return NumberedNames.firstFree(
+                wanted,
+                path -> !existingFor(inputs, settings, path).isEmpty()
+                        || filesOf(settings, path).stream()
+                                .map(FileIdentity::of)
+                                .anyMatch(file -> taken.stream().anyMatch(file::contains)));
     }
 
     /** All that jobs read or write now or later. */
@@ -566,7 +641,10 @@ final class ServiceJobs {
         return new Answer.JobList(
                 run,
                 jobs.values().stream().map(ListedJob::row).toList(),
-                inUse().stream().filter(job -> !job.isWaiting()).map(job -> job.output().toString()).toList(),
+                inUse().stream()
+                        .filter(job -> !job.isWaiting())
+                        .flatMap(job -> textsOf(job.outputs()).stream())
+                        .toList(),
                 interrupted,
                 damagedList.map(Path::toString),
                 isSaved);
@@ -575,8 +653,8 @@ final class ServiceJobs {
     synchronized Answer.JobDetails details(long number) throws RefusedException {
         ListedJob job = find(number);
         return new Answer.JobDetails(
-                job.row(), job.wish().input(), job.output().toString(), job.wish().settings(), job.errors(),
-                job.writer());
+                job.row(), job.wish().inputs(), job.output().toString(), textsOf(job.outputs()), job.wish().settings(),
+                job.errors(), job.writer());
     }
 
     synchronized Answer.JobsStopping stop(long number) throws RefusedException {

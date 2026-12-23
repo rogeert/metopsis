@@ -1,5 +1,7 @@
 package com.metopsis.cli.service;
 
+import com.metopsis.cli.protocol.Cut;
+import java.util.Arrays;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -107,7 +109,8 @@ class ServiceJobsTest {
 
         assertThat(jobs.add(job(film, "a.mp4", IfTaken.NUMBER, SLOW)).output()).endsWith("a-2.mp4");
         assertThat(jobs.add(job(film, "a.mp4", IfTaken.NUMBER, SLOW)).output()).endsWith("a-3.mp4");
-        assertThat(jobs.freeName(film.toString(), folder.resolve("a.mp4").toString()).output()).endsWith("a-4.mp4");
+        assertThat(jobs.freeName(List.of(film.toString()), folder.resolve("a.mp4").toString(), COPY).output())
+                .endsWith("a-4.mp4");
         assertThat(jobs.add(job(film, "film.mkv", IfTaken.NUMBER, SLOW)).output()).endsWith("film-2.mkv");
         assertThat(folder.resolve("a.mp4")).hasContent("mine");
     }
@@ -430,15 +433,177 @@ class ServiceJobsTest {
         assertThat(jobs.list("run").jobs()).isEmpty();
     }
 
+    @Test
+    void makesWhatTheRecipesSay() throws Exception {
+        Path other = TestMedia.film(ffmpeg, folder.resolve("other.mp4"), "160x120", 2);
+        Settings exact = part(1, 3, Cut.EXACT);
+        long sound = jobs.add(job(film, "a.mp3", IfTaken.NUMBER, new Settings.Audio())).number();
+        long picture = jobs.add(job(film, "b.jpg", IfTaken.NUMBER,
+                new Settings.OnePicture(Optional.of(Duration.ofSeconds(4)), Optional.of(100L)))).number();
+        assertThat(awaitEnd(sound).reason()).isEmpty();
+        assertThat(awaitEnd(picture).reason()).isEmpty();
+        long part = jobs.add(job(film, "c.mp4", IfTaken.NUMBER, exact)).number();
+        assertThat(awaitEnd(part).reason()).isEmpty();
+        assertThat(jobs.details(part).settings()).isEqualTo(exact);
+        assertThat(awaitEnd(jobs.add(job(film, "d.mkv", IfTaken.NUMBER, part(8, null, Cut.FAST))).number()).reason())
+                .isEmpty();
+        NewJob join = join("e.mp4", film, other, film);
+        Answer.Added joined = jobs.add(join);
+        assertThat(awaitEnd(joined.number()).reason()).isEmpty();
+
+        assertThat(jobs.details(joined.number()).row().name()).isEqualTo("film.mkv and 2 more");
+        assertThat(jobs.details(joined.number()).inputs()).isEqualTo(join.inputs());
+        assertThat(ffmpeg.probe(folder.resolve("a.mp3")).videoStreams()).isEmpty();
+        assertThat(ffmpeg.probe(folder.resolve("b.jpg")).videoStreams().getFirst().width()).isEqualTo(100);
+        assertThat(lengthOf("c.mp4")).isBetween(1.9, 2.1);
+        assertThat(lengthOf("d.mkv")).isBetween(1.9, 10.1);
+        assertThat(lengthOf("e.mp4")).isBetween(21.9, 22.2);
+    }
+
+    private double lengthOf(String name) throws Exception {
+        return ffmpeg.probe(folder.resolve(name)).duration().orElseThrow().toMillis() / 1000.0;
+    }
+
+    private static Settings part(int from, Integer to, Cut cut) {
+        return new Settings.Trim(
+                Duration.ofSeconds(from), Optional.ofNullable(to).map(Duration::ofSeconds), cut, EncodeOn.PROCESSOR);
+    }
+
+    private NewJob join(String output, Path... films) {
+        return new NewJob(Arrays.stream(films).map(Path::toString).toList(), folder.resolve(output).toString(),
+                IfTaken.REPLACE, new Settings.Join(EncodeOn.PROCESSOR), Optional.empty());
+    }
+
+    @Test
+    void neverReplacesOneOfSeveralPicturesUnasked() throws Exception {
+        Path mine = Files.writeString(folder.resolve("p-3.jpg"), "mine");
+        Files.writeString(folder.resolve("p.jpg"), "not in the way");
+        Settings three = new Settings.Pictures(3, Optional.empty());
+
+        assertThatExceptionOfType(RefusedException.class)
+                .isThrownBy(() -> jobs.add(job(film, "p.jpg", IfTaken.REFUSE, three)))
+                .satisfies(e -> assertThat(e.answer())
+                        .isEqualTo(new Answer.Refused(Refusal.OUTPUT_EXISTS, mine.toString())));
+        assertThat(jobs.freeName(List.of(film.toString()), folder.resolve("p.jpg").toString(), three).output())
+                .endsWith("p-2.jpg");
+        Answer.Added numbered = jobs.add(job(film, "p.jpg", IfTaken.NUMBER, three));
+        assertThat(numbered.outputs()).containsExactly(
+                file("p-2-1.jpg"), file("p-2-2.jpg"), file("p-2-3.jpg"));
+        assertThat(awaitEnd(numbered.number()).reason()).isEmpty();
+        assertThat(numbered.outputs()).allSatisfy(name -> assertThat(Path.of(name)).isNotEmptyFile());
+        assertThat(mine).hasContent("mine");
+
+        assertThat(awaitEnd(jobs.add(job(film, "p.jpg", IfTaken.REPLACE, three)).number()).reason()).isEmpty();
+        assertThat(Files.size(mine)).isGreaterThan(100);
+        assertThat(folder.resolve("p.jpg")).hasContent("not in the way");
+    }
+
+    private String file(String name) {
+        return folder.resolve(name).toString();
+    }
+
+    @Test
+    void protectsEveryInputAndOutput() throws Exception {
+        Path second = Files.copy(film, folder.resolve("second.mkv"));
+        Path other = Files.copy(film, folder.resolve("other.mkv"));
+        jobs.add(job(other, "running.mkv", IfTaken.NUMBER, SLOW));
+        assertRefused(Refusal.OUTPUT_IS_INPUT, () -> jobs.add(join("second.mkv", film, second)));
+
+        jobs.add(join("all.mp4", film, second));
+        jobs.add(job(other, "p.jpg", IfTaken.REFUSE, new Settings.Pictures(3, Optional.empty())));
+
+        assertRefused(Refusal.OUTPUT_IN_USE, () -> jobs.add(job(other, "second.mkv", IfTaken.REPLACE, COPY)));
+        assertRefused(Refusal.OUTPUT_IN_USE, () -> jobs.add(job(other, "p-2.jpg", IfTaken.REPLACE, COPY)));
+        assertThat(jobs.add(job(other, "p-2.jpg", IfTaken.NUMBER, COPY)).output()).endsWith("p-2-2.jpg");
+        assertThatExceptionOfType(RefusedException.class)
+                .isThrownBy(() -> jobs.add(join("new.mp4", other, folder.resolve("all.mp4"))))
+                .satisfies(e -> assertThat(e.answer())
+                        .isEqualTo(new Answer.Refused(Refusal.INPUT_UNFINISHED, file("all.mp4"))));
+    }
+
+    @Test
+    void saysWhichFilmCantBeRead() throws Exception {
+        assertThatExceptionOfType(RefusedException.class)
+                .isThrownBy(() -> jobs.add(join("new.mp4", film, folder.resolve("none.mkv"))))
+                .satisfies(e -> {
+                    assertThat(e.answer().reason()).isEqualTo(Refusal.UNREADABLE_INPUT);
+                    assertThat(e.answer().detail()).startsWith("none.mkv: ");
+                });
+        assertRefused(Refusal.INVALID, () -> jobs.add(job(film, "a.txt", IfTaken.NUMBER, new Settings.Audio())));
+        assertRefused(Refusal.INVALID, () -> jobs.add(
+                job(film, "a.txt", IfTaken.NUMBER, new Settings.Pictures(3, Optional.empty()))));
+        assertRefused(Refusal.INVALID, () -> jobs.add(job(film, "a.mp4", IfTaken.NUMBER, part(10, 12, Cut.EXACT))));
+    }
+
+    @Test
+    void looksAgainAtAFilmThatHadToWait() throws Exception {
+        Path changed = Files.copy(film, folder.resolve("changed.mkv"));
+        Path deleted = Files.copy(film, folder.resolve("deleted.mkv"));
+        long running = jobs.add(job(film, "running.mkv", IfTaken.NUMBER, SLOW)).number();
+        long shorter = jobs.add(job(changed, "part.mp4", IfTaken.NUMBER, part(5, 7, Cut.EXACT))).number();
+        long gone = jobs.add(join("new.mp4", film, deleted)).number();
+        Files.delete(changed);
+        TestMedia.film(ffmpeg, changed, "320x180", 2);
+        Files.delete(deleted);
+        jobs.stop(running);
+
+        assertThat(awaitEnd(shorter).reason().orElseThrow()).contains("changed.mkv ends at 0:02");
+        assertThat(awaitEnd(gone).reason().orElseThrow()).startsWith("FFmpeg can't read the input: deleted.mkv: ");
+        assertThat(folder.resolve("new.mp4")).doesNotExist();
+    }
+
+    /** Only a picture is encoded on the card. */
+    @Test
+    void asksNoGraphicsCardForSound() throws Exception {
+        Path sound = folder.resolve("sound.mp3");
+        ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", "sine=d=5", sound.toString()));
+        jobs.end();
+        jobs = jobs(codec -> {
+            throw new AssertionError(codec);
+        });
+
+        long number = jobs.add(job(sound, "part.mp3", IfTaken.NUMBER, part(1, 3, Cut.EXACT).on(EncodeOn.GRAPHICS_CARD)))
+                .number();
+
+        assertThat(awaitEnd(number).reason()).isEmpty();
+    }
+
+    @Test
+    void joinsOnTheGraphicsCard() throws Exception {
+        InstalledFFmpeg.cardOrSkip(ffmpeg, VideoCodec.H264);
+        NewJob join = new NewJob(List.of(film.toString(), film.toString()), file("card.mkv"), IfTaken.NUMBER,
+                new Settings.Join(EncodeOn.GRAPHICS_CARD), Optional.empty());
+
+        assertThat(awaitEnd(jobs.add(join).number()).reason()).isEmpty();
+        assertThat(Files.readString(folder.resolve("card.mkv"), StandardCharsets.ISO_8859_1)).contains("_nvenc");
+    }
+
+    /** A voice recorder uses 16 kHz and mono. FFmpeg 9.1 never finishes this at that rate. */
+    @Test
+    void finishesTheRecordingOfAVoice() throws Exception {
+        Path voice = folder.resolve("voice.wav");
+        ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i",
+                "aevalsrc='sin(2764*t)*between(t,1,1.2)+between(t,1.6,1.6005)+(random(0)*2-1)*between(t,2,2.2)'"
+                        + ":d=3:s=16000",
+                voice.toString()));
+        Settings sound = new Settings.Codecs(Picture.NONE, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC);
+
+        long number = jobs.add(job(voice, "voice.m4a", IfTaken.REFUSE, sound)).number();
+
+        assertThat(awaitEnd(number).state()).isEqualTo(JobStatus.COMPLETED);
+    }
+
     /** "Trip 2.5" has no ending. */
     @Test
     void numbersStandBeforeTheEndingOnly() throws Exception {
         Files.createDirectory(folder.resolve("Trip 2.5-stream"));
         Files.createDirectory(folder.resolve("Dr. Who"));
 
-        assertThat(jobs.freeName(film.toString(), folder.resolve("Trip 2.5-stream").toString()).output())
+        assertThat(jobs.freeName(
+                List.of(film.toString()), folder.resolve("Trip 2.5-stream").toString(), STREAMING).output())
                 .endsWith("Trip 2.5-stream-2");
-        assertThat(jobs.freeName(film.toString(), folder.resolve("Dr. Who").toString()).output())
+        assertThat(jobs.freeName(
+                List.of(film.toString()), folder.resolve("Dr. Who").toString(), STREAMING).output())
                 .endsWith("Dr. Who-2");
     }
 

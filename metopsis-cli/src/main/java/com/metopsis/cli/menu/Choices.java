@@ -1,5 +1,6 @@
 package com.metopsis.cli.menu;
 
+import com.metopsis.cli.protocol.Cut;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
@@ -9,6 +10,7 @@ import com.metopsis.cli.protocol.Sound;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /** Which pictures and sounds can be chosen together, and what they are called. */
 final class Choices {
@@ -91,6 +93,15 @@ final class Choices {
         return switch (settings) {
             case Settings.Streaming _ -> "Streaming (HLS), a folder in several sizes" + onCard(settings);
             case Settings.Options options -> "FFmpeg options: " + OptionLine.join(options.arguments());
+            case Settings.Audio _ -> "Only the sound";
+            case Settings.OnePicture(var at, var maxWidth) -> "One picture"
+                    + at.map(time -> " at " + Texts.position(time)).orElse("") + describeWidth(maxWidth);
+            case Settings.Pictures(int count, var maxWidth) -> count + (count == 1 ? " picture" : " pictures")
+                    + describeWidth(maxWidth);
+            case Settings.Trim(var from, var to, var cut, _) -> "Part from " + Texts.position(from) + " to "
+                    + to.map(Texts::position).orElse("the end") + (cut == Cut.FAST ? ", very fast" : ", exact")
+                    + onCard(settings);
+            case Settings.Join _ -> "Joined into one film" + onCard(settings);
             case Settings.Codecs codecs -> firstWord(describe(codecs.picture()))
                     + (codecs.picture().isEncoded()
                             ? ", " + codecs.quality().name().toLowerCase(Locale.ROOT) + " quality" : "")
@@ -98,6 +109,10 @@ final class Choices {
                     + onCard(settings)
                     + "; " + firstWord(describe(codecs.sound()));
         };
+    }
+
+    private static String describeWidth(Optional<Long> maxWidth) {
+        return maxWidth.map(width -> ", at most " + width + " pixels wide").orElse("");
     }
 
     private static String onCard(Settings settings) {

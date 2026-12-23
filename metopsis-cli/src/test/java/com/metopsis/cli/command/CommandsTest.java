@@ -85,7 +85,7 @@ class CommandsTest {
         run("start", "https://example.com/a.m3u8", "b.mkv", "--video", "h265", "--quality", "small", "--audio", "opus",
                 "--replace");
 
-        assertThat(added().input()).isEqualTo("https://example.com/a.m3u8");
+        assertThat(added().inputs()).containsExactly("https://example.com/a.m3u8");
         assertThat(added().ifTaken()).isEqualTo(IfTaken.REPLACE);
         assertThat(added().settings())
                 .isEqualTo(new Settings.Codecs(Picture.H265, Quality.SMALL, PictureSize.ORIGINAL, Sound.OPUS));
@@ -105,7 +105,8 @@ class CommandsTest {
     @Test
     void makesAFolderForStreaming() {
         service.media = new MediaSummary(
-                service.media.length(), service.media.picture(), 1, 2, service.media.sizeBytes());
+                service.media.length(), service.media.picture(), 1, 3, 2, service.media.sizeBytes(),
+                Optional.empty());
 
         assertThat(run("start", "a.mkv", "a-stream", "--hls", "--replace")).isZero();
 

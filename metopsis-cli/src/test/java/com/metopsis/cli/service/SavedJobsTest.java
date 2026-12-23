@@ -336,8 +336,8 @@ class SavedJobsTest {
             long number = jobs.size() + 1;
             String output = folder.resolve(number + ".mkv").toString();
             jobs.add(new SavedList.Job(
-                    number, film.toString(), output, false, SavedList.Making.of(COPY), Optional.empty(),
-                    Optional.empty(), output, Optional.empty(), JobStatus.RUNNING, Optional.of(start),
+                    number, List.of(film.toString()), output, false, SavedList.Making.of(COPY), Optional.empty(),
+                    List.of(), List.of(output), Optional.empty(), JobStatus.RUNNING, Optional.of(start),
                     Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), List.of(), writer));
         }
         new JobListFile(list).save(new SavedList(4, jobs));
@@ -399,7 +399,7 @@ class SavedJobsTest {
         runs.removeLast().end();
         SavedList.Job good = new JobListFile(list).load().list().jobs().getFirst();
         new JobListFile(list).save(new SavedList(1, List.of(new SavedList.Job(
-                1, good.input(), "\0", false, good.settings(), good.length(), good.inputFile(), good.outputFile(),
+                1, good.inputs(), "\0", false, good.settings(), good.length(), good.inputFiles(), good.outputFiles(),
                 good.before(), good.status(), good.startedAt(), good.finishedAt(), good.time(), good.sizeBytes(),
                 good.reason(), good.errors(), good.writer()))));
         byte[] bytes = Files.readAllBytes(list);
@@ -438,6 +438,29 @@ class SavedJobsTest {
         assertThat(failed.state()).isEqualTo(JobStatus.FAILED);
         assertThat(failed.reason().orElseThrow()).startsWith("FFmpeg can't read the input: ");
         assertThat(folder.resolve("stream")).doesNotExist();
+    }
+
+    @Test
+    void recipesGoOnAfterARestart() throws Exception {
+        ServiceJobs first = start(list);
+        first.add(job("running.mkv", IfTaken.REFUSE, SLOW));
+        first.add(new NewJob(
+                List.of(film.toString(), film.toString()), folder.resolve("all.mp4").toString(), IfTaken.REFUSE,
+                new Settings.Join(EncodeOn.PROCESSOR), Optional.of(Duration.ofSeconds(20))));
+        first.add(job("p.jpg", IfTaken.REFUSE, new Settings.Pictures(2, Optional.of(100L))));
+        List<Answer.JobDetails> before = List.of(first.details(2), first.details(3));
+        runs.removeLast().end();
+
+        ServiceJobs second = start(list);
+
+        for (Answer.JobDetails old : before) {
+            assertThat(awaitEnd(second, old.row().number()).state()).isEqualTo(JobStatus.COMPLETED);
+            Answer.JobDetails now = second.details(old.row().number());
+            assertThat(now.inputs()).isEqualTo(old.inputs());
+            assertThat(now.outputs()).isEqualTo(old.outputs());
+            assertThat(now.settings()).isEqualTo(old.settings());
+            assertThat(old.outputs()).allSatisfy(output -> assertThat(Path.of(output)).isNotEmptyFile());
+        }
     }
 
     @Test

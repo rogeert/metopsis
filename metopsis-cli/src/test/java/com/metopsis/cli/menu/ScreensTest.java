@@ -102,7 +102,8 @@ class ScreensTest {
     void streaming() throws IOException {
         MediaSummary media = driver.service.media;
         driver.service.media = new MediaSummary(
-                media.length(), Optional.of(new MediaSummary.Frame(3840, 2160, true)), 2, 1, media.sizeBytes());
+                media.length(), Optional.of(new MediaSummary.Frame(3840, 2160, true)), 2, 1, 1, media.sizeBytes(),
+                Optional.empty());
         driver.start();
         driver.menu.show(new GoalScreen(driver.menu, List.of(film()), Optional.empty()));
         assertScreen("streaming", driver.press(DOWN, DOWN, DOWN, DOWN));

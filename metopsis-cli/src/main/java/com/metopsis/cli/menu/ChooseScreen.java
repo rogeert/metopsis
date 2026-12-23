@@ -84,7 +84,9 @@ final class ChooseScreen implements Screen {
         Path wanted = input.output(ending());
         name.set(Optional.ofNullable(freeNames.get(wanted)).orElse(wanted.getFileName().toString()));
         if (askedFor.add(wanted)) {
-            menu.askIfPossible(new Request.FreeName(input.location(), wanted.toString()), answer -> {
+            Request.FreeName request = new Request.FreeName(
+                    List.of(input.location()), wanted.toString(), new Settings.Codecs(picture, quality, size, sound));
+            menu.askIfPossible(request, answer -> {
                 freeNames.put(wanted, Locations.nameOf(answer.output()));
                 update();
             });

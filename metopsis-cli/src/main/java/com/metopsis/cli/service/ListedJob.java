@@ -27,8 +27,9 @@ final class ListedJob {
 
     /** The identities are worked out once, because a disk that doesn't answer may not hold up others later. */
     private final Path output;
-    private final Optional<FileIdentity> inputFile;
-    private final FileIdentity outputFile;
+    private final List<Path> outputs;
+    private final List<FileIdentity> inputFiles;
+    private final List<FileIdentity> outputFiles;
 
     private final Optional<SavedList.Mark> before;
 
@@ -48,14 +49,16 @@ final class ListedJob {
     /** Whether it was interrupted by the end of an earlier service. That was reported when this one started. */
     private boolean wasInterruptedBefore;
 
+    /** @throws IllegalArgumentException if such settings can't have this output */
     ListedJob(
-            long number, NewJob wish, Path output, Optional<FileIdentity> inputFile, FileIdentity outputFile,
+            long number, NewJob wish, Path output, List<FileIdentity> inputFiles, List<FileIdentity> outputFiles,
             Optional<SavedList.Mark> before) {
         this.number = number;
         this.wish = wish;
         this.output = output;
-        this.inputFile = inputFile;
-        this.outputFile = outputFile;
+        this.outputs = RecipeCommands.filesOf(wish.settings(), output);
+        this.inputFiles = List.copyOf(inputFiles);
+        this.outputFiles = List.copyOf(outputFiles);
         this.before = before;
     }
 
@@ -68,11 +71,11 @@ final class ListedJob {
         ListedJob job = new ListedJob(
                 saved.number(),
                 new NewJob(
-                        saved.input(), saved.output(), saved.replaces() ? IfTaken.REPLACE : IfTaken.REFUSE,
+                        saved.inputs(), saved.output(), saved.replaces() ? IfTaken.REPLACE : IfTaken.REFUSE,
                         saved.settings().settings(), saved.length()),
                 Path.of(saved.output()),
-                saved.inputFile().map(Path::of).map(FileIdentity::new),
-                new FileIdentity(Path.of(saved.outputFile())),
+                identities(saved.inputFiles()),
+                identities(saved.outputFiles()),
                 saved.before());
         if (wasRunning(saved)) {
             job.outcome = Outcome.interrupted(saved.startedAt());
@@ -86,6 +89,14 @@ final class ListedJob {
         return job;
     }
 
+    private static List<FileIdentity> identities(List<String> files) {
+        return files.stream().map(Path::of).map(FileIdentity::new).toList();
+    }
+
+    private static List<String> paths(List<FileIdentity> files) {
+        return files.stream().map(file -> file.path().toString()).toList();
+    }
+
     static boolean wasRunning(SavedList.Job saved) {
         return !saved.status().isFinished() && saved.status() != JobStatus.WAITING;
     }
@@ -94,8 +105,8 @@ final class ListedJob {
         Outcome now = now();
         boolean isNews = now.status() == JobStatus.INTERRUPTED && !wasInterruptedBefore;
         return new SavedList.Job(
-                number, wish.input(), output.toString(), replaces(), SavedList.Making.of(wish.settings()),
-                wish.length(), inputFile.map(file -> file.path().toString()), outputFile.path().toString(), before,
+                number, wish.inputs(), output.toString(), replaces(), SavedList.Making.of(wish.settings()),
+                wish.length(), paths(inputFiles), paths(outputFiles), before,
                 isNews ? JobStatus.RUNNING : now.status(), now.startedAt(), now.finishedAt(), now.time(),
                 now.sizeBytes(), now.reason(), now.errors(), writer);
     }
@@ -106,8 +117,10 @@ final class ListedJob {
 
     /** Never blank, unlike the name of a file or an address can be. */
     String name() {
-        String name = Locations.nameOf(wish.input());
-        return name.isBlank() ? "Job " + number : name;
+        String first = Locations.nameOf(wish.inputs().getFirst());
+        String name = first.isBlank() ? "Job " + number : first;
+        int more = wish.inputs().size() - 1;
+        return more == 0 ? name : name + " and " + more + " more";
     }
 
     NewJob wish() {
@@ -118,12 +131,17 @@ final class ListedJob {
         return output;
     }
 
-    FileIdentity outputFile() {
-        return outputFile;
+    /** The files or the folder it makes. */
+    List<Path> outputs() {
+        return outputs;
+    }
+
+    List<FileIdentity> outputFiles() {
+        return outputFiles;
     }
 
     Stream<FileIdentity> files() {
-        return Stream.concat(Stream.of(outputFile), inputFile.stream());
+        return Stream.concat(outputFiles.stream(), inputFiles.stream());
     }
 
     Optional<SavedList.Mark> before() {

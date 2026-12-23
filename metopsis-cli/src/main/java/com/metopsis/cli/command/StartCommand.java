@@ -107,7 +107,7 @@ final class StartCommand implements Callable<Integer> {
         Answer.Probed probed = service.ask(new Request.Probe(source));
         NewJob job = new NewJob(
                 source, target, replace ? IfTaken.REPLACE : IfTaken.REFUSE, settings,
-                LengthOptions.lengthOfResult(settings, probed.media().length()));
+                LengthOptions.lengthOfResult(settings, List.of(probed.media())));
         Answer.Added added;
         try {
             added = service.ask(new Request.Submit(job));

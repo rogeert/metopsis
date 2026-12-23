@@ -110,6 +110,7 @@ public final class ServiceClient implements Connection {
                 || request instanceof Request.Submit(NewJob job)
                         && (job.settings() instanceof Settings.Streaming
                                 || job.settings() instanceof Settings.Options
+                                || job.settings().isRecipe()
                                 || job.settings().encodeOn() == EncodeOn.GRAPHICS_CARD);
         return canTakeLong ? PATIENCE_FOR_FFMPEG : PATIENCE;
     }

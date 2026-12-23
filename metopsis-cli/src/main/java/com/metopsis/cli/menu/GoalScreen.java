@@ -45,7 +45,8 @@ final class GoalScreen implements Screen {
 
     private void findFreeName(Goal goal) {
         menu.askIfPossible(
-                new Request.FreeName(inputs.getFirst().location(), wantedFor(goal).toString()),
+                new Request.FreeName(
+                        List.of(inputs.getFirst().location()), wantedFor(goal).toString(), goal.settings()),
                 answer -> freeNames.put(goal, Path.of(answer.output())));
     }
 

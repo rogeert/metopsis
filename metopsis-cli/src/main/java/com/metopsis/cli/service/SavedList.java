@@ -1,5 +1,6 @@
 package com.metopsis.cli.service;
 
+import com.metopsis.cli.protocol.Cut;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.Picture;
@@ -15,8 +16,10 @@ import java.util.Optional;
 
 /**
  * The list of jobs as it is saved. These records are only for the file: they must never change, because later versions
- * have to read them. A new version gets records of its own and turns these into them. {@code JobListFileTest} keeps a
- * file of version 1.
+ * have to read them. A new version gets records of its own and turns these into them, as {@link SavedListV1} does for
+ * the first one. {@code JobListFileTest} keeps a file of each version.
+ *
+ * <p>This is version 2: a job can have several inputs and outputs.
  *
  * @param lastNumber the last number that a job got
  */
@@ -34,8 +37,8 @@ public record SavedList(long lastNumber, List<Job> jobs) {
      * One job.
      *
      * @param replaces whether it may replace the output that existed when it was added
-     * @param inputFile the input with all links resolved; empty for an address
-     * @param outputFile the output with all links resolved
+     * @param inputFiles the inputs that are files, with all links resolved
+     * @param outputFiles the files or the folder it makes, with all links resolved
      * @param before what was there under the name of the output when the job was added
      * @param status how far it was. A job that was running when its service ended stays {@code RUNNING} here, so that
      *     the next service knows that it was interrupted
@@ -43,13 +46,13 @@ public record SavedList(long lastNumber, List<Job> jobs) {
      */
     public record Job(
             long number,
-            String input,
+            List<String> inputs,
             String output,
             boolean replaces,
             Making settings,
             Optional<Duration> length,
-            Optional<String> inputFile,
-            String outputFile,
+            List<String> inputFiles,
+            List<String> outputFiles,
             Optional<Mark> before,
             JobStatus status,
             Optional<Instant> startedAt,
@@ -58,7 +61,16 @@ public record SavedList(long lastNumber, List<Job> jobs) {
             Optional<Long> sizeBytes,
             Optional<String> reason,
             List<String> errors,
-            Writer writer) {}
+            Writer writer) {
+
+        /** Copies the lists. */
+        public Job {
+            inputs = List.copyOf(inputs);
+            inputFiles = List.copyOf(inputFiles);
+            outputFiles = List.copyOf(outputFiles);
+            errors = List.copyOf(errors);
+        }
+    }
 
     /** The size and time of a file or folder. */
     public record Mark(long sizeBytes, Instant changedAt) {}
@@ -93,12 +105,32 @@ public record SavedList(long lastNumber, List<Job> jobs) {
         /** See {@link Settings.Streaming}. */
         record Streaming(EncodeOn encodeOn) implements Making {}
 
+        /** See {@link Settings.Audio}. */
+        record Audio() implements Making {}
+
+        /** See {@link Settings.OnePicture}. */
+        record OnePicture(Optional<Duration> at, Optional<Long> maxWidth) implements Making {}
+
+        /** See {@link Settings.Pictures}. */
+        record Pictures(int count, Optional<Long> maxWidth) implements Making {}
+
+        /** See {@link Settings.Trim}. */
+        record Trim(Duration from, Optional<Duration> to, Cut cut, EncodeOn encodeOn) implements Making {}
+
+        /** See {@link Settings.Join}. */
+        record Join(EncodeOn encodeOn) implements Making {}
+
         static Making of(Settings settings) {
             return switch (settings) {
                 case Settings.Codecs(var picture, var quality, var size, var sound, var encodeOn) ->
                         new Codecs(picture, quality, size, sound, encodeOn);
                 case Settings.Options(var arguments) -> new Options(arguments);
                 case Settings.Streaming(var encodeOn) -> new Streaming(encodeOn);
+                case Settings.Audio() -> new Audio();
+                case Settings.OnePicture(var at, var maxWidth) -> new OnePicture(at, maxWidth);
+                case Settings.Pictures(var count, var maxWidth) -> new Pictures(count, maxWidth);
+                case Settings.Trim(var from, var to, var cut, var encodeOn) -> new Trim(from, to, cut, encodeOn);
+                case Settings.Join(var encodeOn) -> new Join(encodeOn);
             };
         }
 
@@ -109,6 +141,11 @@ public record SavedList(long lastNumber, List<Job> jobs) {
                         new Settings.Codecs(picture, quality, size, sound, encodeOn);
                 case Options(var arguments) -> new Settings.Options(arguments);
                 case Streaming(var encodeOn) -> new Settings.Streaming(encodeOn);
+                case Audio() -> new Settings.Audio();
+                case OnePicture(var at, var maxWidth) -> new Settings.OnePicture(at, maxWidth);
+                case Pictures(var count, var maxWidth) -> new Settings.Pictures(count, maxWidth);
+                case Trim(var from, var to, var cut, var encodeOn) -> new Settings.Trim(from, to, cut, encodeOn);
+                case Join(var encodeOn) -> new Settings.Join(encodeOn);
             };
         }
     }

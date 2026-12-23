@@ -65,14 +65,27 @@ final class DetailsScreen implements Screen {
         if (job.state() == JobStatus.COMPLETED && !hasAskedForSizes) {
             hasAskedForSizes = true;
             menu.run(
-                    () -> Locations.isAddress(news.input()) ? OptionalLong.empty() : sizeOf(news.input()),
+                    () -> sizeOf(news.inputs()),
                     size -> inputSize = size,
                     problem -> menu.sayProblem(problem.getMessage()));
             menu.run(
-                    () -> sizeOf(news.output()),
+                    () -> sizeOf(news.outputs()),
                     size -> outputSize = size,
                     problem -> menu.sayProblem(problem.getMessage()));
         }
+    }
+
+    /** All together; empty if one is an address or can't be read. */
+    private static OptionalLong sizeOf(List<String> files) {
+        long sum = 0;
+        for (String file : files) {
+            OptionalLong size = Locations.isAddress(file) ? OptionalLong.empty() : sizeOf(file);
+            if (size.isEmpty()) {
+                return size;
+            }
+            sum += size.getAsLong();
+        }
+        return OptionalLong.of(sum);
     }
 
     /** Of a file, or of all files in a folder. */
@@ -132,9 +145,15 @@ final class DetailsScreen implements Screen {
                     .add(Ink.DIM, ended(job, known.settings() instanceof Settings.Streaming ? "folder" : "file")));
         }
         body.add(Line.empty());
-        body.add(fact("From", Texts.shorten(known.input(), room)));
-        body.add(fact("To", Texts.shorten(known.output(), room)));
+        body.add(fact("From", nameOfAll(known.inputs(), room)));
+        body.add(fact("To", nameOfAll(known.outputs(), room)));
         body.add(fact("Settings", Texts.shorten(Choices.describe(known.settings()), room)));
+    }
+
+    /** The first one, and how many more. */
+    private static String nameOfAll(List<String> files, int room) {
+        String more = files.size() == 1 ? "" : " and " + (files.size() - 1) + " more";
+        return Texts.shorten(files.getFirst(), room - more.length()) + more;
     }
 
     private String when(JobRow job) {

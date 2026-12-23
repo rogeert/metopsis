@@ -1,5 +1,7 @@
 package com.metopsis.cli.protocol;
 
+import java.util.List;
+
 /**
  * What a client can ask the service for.
  *
@@ -23,8 +25,14 @@ public sealed interface Request<A extends Answer> {
     /** What an input contains. This can take a while. */
     record Probe(String input) implements Request<Answer.Probed> {}
 
-    /** The name an output would get now if the wanted one is taken. */
-    record FreeName(String input, String output) implements Request<Answer.Name> {}
+    /** The name an output would get now if the wanted one is taken. The settings say which files are made. */
+    record FreeName(List<String> inputs, String output, Settings settings) implements Request<Answer.Name> {
+
+        /** Copies the list. */
+        public FreeName {
+            inputs = List.copyOf(inputs);
+        }
+    }
 
     /** Adds a job. */
     record Submit(NewJob job) implements Request<Answer.Added> {}

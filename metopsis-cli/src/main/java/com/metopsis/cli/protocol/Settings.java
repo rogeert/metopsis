@@ -1,7 +1,9 @@
 package com.metopsis.cli.protocol;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /** How a job makes its file or folder. */
 public sealed interface Settings {
@@ -13,6 +15,11 @@ public sealed interface Settings {
 
     /** Whether the graphics card can be chosen for this. */
     default boolean canUseGraphicsCard() {
+        return false;
+    }
+
+    /** Whether this is one of the recipes of core. Metopsis must look at their inputs before it can start them. */
+    default boolean isRecipe() {
         return false;
     }
 
@@ -86,6 +93,129 @@ public sealed interface Settings {
         @Override
         public Settings on(EncodeOn other) {
             return new Streaming(other);
+        }
+    }
+
+    /** Only the sound. The ending of the output decides the format. */
+    record Audio() implements Settings {
+
+        @Override
+        public boolean isRecipe() {
+            return true;
+        }
+    }
+
+    /**
+     * One picture of a film.
+     *
+     * @param at its time in the film; empty for a tenth of the length
+     * @param maxWidth empty for the width of the film
+     */
+    record OnePicture(Optional<Duration> at, Optional<Long> maxWidth) implements Settings {
+
+        /** Checks that the time isn't negative and the width is possible. */
+        public OnePicture {
+            Objects.requireNonNull(at, "at");
+            if (at.filter(Duration::isNegative).isPresent()) {
+                throw new IllegalArgumentException("The time of a picture can't be negative.");
+            }
+            checkWidth(maxWidth);
+        }
+
+        @Override
+        public boolean isRecipe() {
+            return true;
+        }
+    }
+
+    /**
+     * Several pictures, spread over a film. Their files have the name of the output with a number.
+     *
+     * @param maxWidth empty for the width of the film
+     */
+    record Pictures(int count, Optional<Long> maxWidth) implements Settings {
+
+        /** Checks that there are some and the width is possible. */
+        public Pictures {
+            if (count < 1) {
+                throw new IllegalArgumentException("At least one picture is needed.");
+            }
+            checkWidth(maxWidth);
+        }
+
+        @Override
+        public boolean isRecipe() {
+            return true;
+        }
+    }
+
+    /**
+     * A part of a film or a sound file.
+     *
+     * @param to empty for the end
+     */
+    record Trim(Duration from, Optional<Duration> to, Cut cut, EncodeOn encodeOn) implements Settings {
+
+        /** Checks that the times are in order, and that a graphics card has work. */
+        public Trim {
+            Objects.requireNonNull(from, "from");
+            Objects.requireNonNull(to, "to");
+            Objects.requireNonNull(cut, "cut");
+            Objects.requireNonNull(encodeOn, "encodeOn");
+            if (from.isNegative()) {
+                throw new IllegalArgumentException("The start can't be negative.");
+            }
+            if (to.filter(end -> end.compareTo(from) <= 0).isPresent()) {
+                throw new IllegalArgumentException("The end must be after the start.");
+            }
+            if (encodeOn == EncodeOn.GRAPHICS_CARD && cut == Cut.FAST) {
+                throw new IllegalArgumentException("A fast cut encodes nothing, so a graphics card can't help.");
+            }
+        }
+
+        @Override
+        public boolean isRecipe() {
+            return true;
+        }
+
+        @Override
+        public boolean canUseGraphicsCard() {
+            return cut == Cut.EXACT;
+        }
+
+        @Override
+        public Settings on(EncodeOn other) {
+            return canUseGraphicsCard() ? new Trim(from, to, cut, other) : this;
+        }
+    }
+
+    /** Several films in one, in the order of the inputs. */
+    record Join(EncodeOn encodeOn) implements Settings {
+
+        /** Checks that it isn't null. */
+        public Join {
+            Objects.requireNonNull(encodeOn, "encodeOn");
+        }
+
+        @Override
+        public boolean isRecipe() {
+            return true;
+        }
+
+        @Override
+        public boolean canUseGraphicsCard() {
+            return true;
+        }
+
+        @Override
+        public Settings on(EncodeOn other) {
+            return new Join(other);
+        }
+    }
+
+    private static void checkWidth(Optional<Long> maxWidth) {
+        if (maxWidth.filter(width -> width < 1 || width > Integer.MAX_VALUE).isPresent()) {
+            throw new IllegalArgumentException("A picture can't have this width: " + maxWidth.get());
         }
     }
 }
