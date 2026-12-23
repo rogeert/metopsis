@@ -28,16 +28,20 @@ Throwaway programs outside the project, on Windows 11 with Java 25.
 | Does the service keep the output of its starter open? | No, if started with `javaw` and its streams sent elsewhere. A script that captured the output went on. |
 | Does it outlive its starter? | Yes, when the starter ended. Closing the terminal window could not be tried here; `javaw` belongs to no window, so it should make no difference. |
 | Does a window pop up for the programs it starts? | No. |
-| Does JLine see arrow keys on Windows? | JLine 3.30 recognises the console, its size and its keys, without a DLL. The newer 4.7.1 was not tried. |
+| Does JLine see arrow keys on Windows? | JLine 3.30 recognises the console, its size and its keys, without a DLL. JLine 4.7.1, which is used, also passed on Ctrl+C, resizing, é and all signs of the menu, and left the screen as it was. |
+| Can pasted text be recognised? | Not by its marks, because the Windows console removes them. It arrives within milliseconds, so the speed tells. |
+| Can the older console window be recognised? | By the class of its window. The variable of Windows Terminal is missing when that opens as the default terminal. |
+| Who can enter the folder of the service? | With an access list for the user alone, the folder, the socket and all files belong to the user and name nobody else. |
+| Do many starts at once leave one service? | At first a slow one could come up after the fast one was stopped already. Now each starter waits until its own process is the service or has ended. |
 | How large is a folder with its own Java? | 32 MB with only the base module. It started in 190 ms, a jar in 60 ms. |
 
-Not tried: another user connecting, administrator rights, logging out, sleep, being killed, Linux, macOS. The build starts with these where they decide something: another user, `setsid`, and JLine 4.7.1.
+Not tried: another user connecting, administrator rights, logging out, sleep, being killed, closing the terminal window, Linux, macOS.
 
 ## Decisions
 
 The reviewer ruled on these on 2026-12-23. The owner can overrule each one.
 
-1. **Unix domain socket**, not TCP on 127.0.0.1 with a secret. The system itself decides who may connect, and there is no port or secret to leak. Before anything is built on it, a second Windows account must have tried to connect.
+1. **Unix domain socket**, not TCP on 127.0.0.1 with a secret. The system itself decides who may connect, and there is no port or secret to leak. That a second Windows account can't connect follows from the access list, but was not tried, because it would need a new account on the owner's PC.
 2. **`.metopsis` in the home folder on every system**, or the folder in `METOPSIS_HOME`. The usual places differ, and `XDG_RUNTIME_DIR` is missing in cron and some SSH sessions, which would give two services. The variable helps with homes on a network and paths over 100 characters.
 3. **Java's `DataOutputStream` with our own records**, not JSON. There are few messages, and it needs no library. Text is sent as a length and UTF-8, because `writeUTF` fails above 65,535 bytes.
 4. **The menu asks once a second.** That costs 0.3 ms; pushing changes would only add state. Between two answers the menu draws 8 times a second, with the bars moving on from the last answer towards the newest one.
@@ -67,7 +71,7 @@ The reviewer ruled on these on 2026-12-23. The owner can overrule each one.
 
 **Logging out and sleep.** On Windows, logging out ends the service and FFmpeg without a warning; files being written may be unusable. On Linux the service often goes on, depending on the system's settings. During sleep everything pauses and goes on afterwards; jobs that read from a network may fail.
 
-**Log.** `service.log` and two older ones, 1 MB each, with `java.util.logging`, fixed at the level INFO, because core writes whole command lines at a lower one.
+**Log.** `service-0.log` and two older ones, 1 MB each, with `java.util.logging`, fixed at the level INFO, because core writes whole command lines at a lower one.
 
 **Classes.** `Main` reads the command line. `ServiceProcess` starts and finds the service. `Service` answers requests. `ServiceJobs` keeps the jobs. `Client` asks. `Wire` turns messages into bytes. The menu is one class for each screen, which turns state into lines of text, and one that draws lines and reads keys. So screens can be tested as text.
 

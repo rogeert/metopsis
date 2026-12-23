@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Waits for the owner. No code yet.
+**Status**: The owner accepted the menu on 2026-12-23 ("yes I like it but I want it on the terminal"). Built; waits for the owner's review.
 
 **Input**: Owner: "The cli I want it to have a menu where I can start, stop, check state jobs. it must be like a service." Decided on 2026-12-23: "Accept, show the menu first". This piece is `metopsis-cli`.
 
@@ -200,10 +200,10 @@ Without a known length there is no percentage in it. For a job that waits: `Take
    Service    ● running since today, 09:14, process 18244
    Version    Metopsis 0.1.0, FFmpeg 9.1
    At once    2 jobs
-   Log        C:\Users\roger\.metopsis\service.log
+   Log        C:\Users\roger\.metopsis\service-0.log
 ```
 
-Both stops ask first. After the user has stopped the service, the menu offers to start it, but doesn't do so by itself.
+Both stops ask first. While the service finishes its last files, the menu says so. After that it offers to start the service, but doesn't do so by itself.
 
 ### When something is wrong
 
@@ -237,7 +237,7 @@ It ended without being asked to. This shows in an open menu, or once in the next
  The service has ended unexpectedly. The list of jobs is lost, and files that
  were being written may be incomplete.
  If FFmpeg is still running, it isn't under control any more: check it yourself.
- The log: C:\Users\roger\.metopsis\service.log
+ The log: C:\Users\roger\.metopsis\service-0.log
 
  > Start the service again
    Quit
@@ -268,8 +268,8 @@ The service is another version, for example after an update:
 
 - The menu uses the 16 colours of the terminal's own theme, so it also fits a light one. Only the bars have more, where the terminal can show them.
 - `NO_COLOR` or `--no-color` turns the colours off, and `--calm` the movement.
-- `--ascii` uses only plain signs: `#` and `-` for bars, `*`, `+` and `x` for the states, `>` for the selection. It is the default where the encoding isn't UTF-8 and in the old Windows console, because a program can't find out which symbols a font has.
-- If it can't move the cursor, `metopsis` says so, lists the commands and ends with exit code 2. A second menu with numbers instead of arrow keys is possible, but proposed to be left out at first.
+- `--ascii` uses only plain signs: `#` and `-` for bars, `*`, `+` and `x` for the states, `>` for the selection. It is the default in the old Windows console, and on other systems where the encoding isn't UTF-8, because a program can't find out which symbols a font has.
+- If it can't move the cursor, `metopsis` says so, lists the commands and ends with exit code 2. There is no second menu with numbers instead of arrow keys.
 
 If input or output isn't a terminal at all, `metopsis` alone prints the help and ends with exit code 2, so that a script never waits for a key.
 
@@ -315,7 +315,7 @@ The service is running (version 0.1.0, process 18244).
 The service is running (version 0.1.0, process 18244).
 
 > metopsis service stop
-The service can't stop: 2 jobs are running and 1 is waiting.
+The service can't stop: 3 jobs haven't finished.
 Wait for them, or stop them too: metopsis service stop --stop-jobs
 
 > metopsis service stop --stop-jobs
@@ -325,11 +325,11 @@ Wait for them, or stop them too: metopsis service stop --stop-jobs
 | Command | What it does |
 | --- | --- |
 | `metopsis` | Opens the menu. `--no-color`: without colours. `--calm`: without movement. `--ascii`: with plain signs. |
-| `metopsis start <input> <output>` | Adds a job. `--video h264\|h265\|copy\|none`, `--quality high\|normal\|small`, `--audio aac\|opus\|copy\|none`, `--replace`, `--wait`. FFmpeg options after `--` take the place of the first three. Without any: H.264, normal, AAC. |
+| `metopsis start <input> <output>` | Adds a job. `--video h264\|h265\|copy\|none`, `--quality high\|normal\|small`, `--audio aac\|opus\|flac\|copy\|none`, `--replace`, `--wait`. FFmpeg options after `--` take the place of the first three, and can't be mixed with them. Without any: H.264, normal, AAC. |
 | `metopsis list` | All jobs, in the order in which they were added. |
 | `metopsis status [number]` | The service, or one job. |
 | `metopsis stop <number>` or `--all` | Stops jobs, without asking. |
-| `metopsis service start` | `--ffmpeg <folder>`, `--jobs <number>` at once. Fine if it already runs, unless these differ. |
+| `metopsis service start` | `--ffmpeg <folder>`, `--jobs <number>` at once. Fine if it already runs. With `--ffmpeg`, or another `--jobs` than it uses, it says that they have no effect and ends with exit code 1. |
 | `metopsis service stop` | `--stop-jobs` to do it even if jobs aren't finished. |
 
 `metopsis --help`, `metopsis <command> --help` and `metopsis --version` work as usual.
@@ -345,6 +345,8 @@ Wait for them, or stop them too: metopsis service stop --stop-jobs
 | 130 | Ctrl+C ended the waiting of `--wait`. The job goes on. |
 
 Results go to the normal output, and problems to the error output.
+
+On Windows, the start script is a `.cmd` file. After Ctrl+C in `--wait`, Windows itself then asks "Terminate batch job (Y/N)?", as for every such file, and the exit code is the one Windows gives.
 
 ## User Scenarios & Testing
 
@@ -407,13 +409,13 @@ Results go to the normal output, and problems to the error output.
 - **FR-004**: Only the user who runs the service MUST be able to connect to it. It MUST refuse to run with administrator rights or as root, and to use a folder that others can enter.
 - **FR-005**: A request MUST be answered within 5 seconds or reported as failed; checking an input may take 30. If adding a job isn't answered, the message MUST say that the job may exist and to look at the list first. One client MUST NOT hold up another.
 - **FR-006**: A damaged, too long or unknown request MUST end only its own connection.
-- **FR-007**: Input and output MUST be made absolute by the client, because the service runs in the Metopsis folder. Text with `://` is an address and stays as it is.
+- **FR-007**: Input and output MUST be made absolute by the client, because the service runs in the Metopsis folder. Text with `://` is an address and stays as it is, but only network protocols are allowed. Others, such as `file:` or `subfile:`, would escape the checks of FR-008.
 - **FR-008**: The output MUST NOT be the input, nor the input or output of a job that hasn't finished, and an unfinished output MUST NOT be an input, also under another spelling or through a link. The service checks this in the same step in which it adds the job.
 - **FR-009**: The percentage MUST come from the length of the input. Without one, or if expert options can change the length, there is none.
 - **FR-010**: The last line of the menu MUST show the keys that work at that moment. No meaning may depend on colour or movement alone.
 - **FR-011**: Stopping something in the menu MUST be confirmed, and only the key Y does it; Enter does nothing there. Commands don't ask.
 - **FR-012**: Text from outside, such as file names and FFmpeg's messages, MUST be cleaned of control characters, line breaks and characters that turn the direction of text before it is shown or logged.
-- **FR-013**: The service MUST write a log of at most 3 MB. It holds starts, ends and problems, but no options, addresses or messages of FFmpeg, because they can contain passwords.
+- **FR-013**: The service MUST write a log of at most 3 MB. It holds starts, ends and problems, and jobs by their number, but no names, options, addresses or messages of FFmpeg, because they can contain passwords.
 - **FR-014**: A service of another version MUST still be recognised, asked for its state and stopped.
 - **FR-015**: The job list starts empty with every service. Saving it later MUST only need a change in the class that keeps the jobs of the service. So that class, not the engine, gives out the job numbers.
 - **FR-016**: Failures MUST be explained in words for users of the program, not with core's advice for Java programmers.
