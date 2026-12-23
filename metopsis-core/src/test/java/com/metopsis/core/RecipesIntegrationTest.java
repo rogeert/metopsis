@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
@@ -123,7 +124,8 @@ class RecipesIntegrationTest {
     })
     void makesThePictureOfTheWantedTime(String film, String name) throws Exception {
         Path target = in(name);
-        Duration at = Duration.ofMillis(3400);
+        // Not exactly 3400: in an MKV with AAC, FFmpeg 6.1 counts from 0.021 s before the film.
+        Duration at = Duration.ofMillis(3410);
 
         ffmpeg.run(Recipes.thumbnail(film(film), at, target));
 
@@ -236,6 +238,33 @@ class RecipesIntegrationTest {
                 "select='gte(t," + time.toSeconds() + ")',scale=2:2,format=gray", "-fps_mode", "passthrough",
                 "-frames:v", "1", "-f", "rawvideo", "grey.raw");
         return Byte.toUnsignedInt(Files.readAllBytes(folder.resolve("grey.raw"))[0]);
+    }
+
+    /** MKV rounds times to milliseconds. These starts are half a picture away from the next one. */
+    @ParameterizedTest
+    @CsvSource({"24000/1001, 3483", "30/1, 1050", "60000/1001, 8000"})
+    void neitherLosesNorDoublesPictures(String rate, long from) throws Exception {
+        Path film = in("film.mkv");
+        // The first line of the picture counts in binary, so that no two pictures are alike after encoding.
+        InstalledFFmpeg.generate(folder, "-f", "lavfi", "-i", "color=black:s=192x64:r=" + rate
+                        + ":d=11,geq=lum='16+219*mod(floor(N/pow(2,floor(X/16))),2)':cb=128:cr=128",
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", film.toString());
+
+        ffmpeg.run(Recipes.trim(ffmpeg.probe(film), Duration.ofMillis(from), Duration.ofMillis(from + 2000), in("p.mp4")));
+
+        InstalledFFmpeg.generate(folder, "-i", in("p.mp4").toString(), "-vf", "scale=12:1:flags=area,format=gray",
+                "-f", "rawvideo", "numbers.raw");
+        byte[] bits = Files.readAllBytes(folder.resolve("numbers.raw"));
+        List<Integer> numbers = new ArrayList<>();
+        for (int start = 0; start < bits.length; start += 12) {
+            int number = 0;
+            for (int bit = 0; bit < 12; bit++) {
+                number += Byte.toUnsignedInt(bits[start + bit]) > 127 ? 1 << bit : 0;
+            }
+            numbers.add(number);
+        }
+        assertThat(numbers).hasSizeGreaterThan(40)
+                .isEqualTo(IntStream.range(0, numbers.size()).mapToObj(i -> numbers.getFirst() + i).toList());
     }
 
     /** H.264 can't have it, and films for browsers and archives do. */

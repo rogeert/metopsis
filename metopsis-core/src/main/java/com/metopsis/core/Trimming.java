@@ -34,7 +34,7 @@ final class Trimming {
         checkIsBefore(StreamEnd.of(source, film.get()), from, pictureOf(source));
         Output output = seek.in(FilmFormat.into(target)).duration(length).map(film.get());
         output = FilmFormat.encodePicture(with(source.audioStreams(), output), encoder)
-                .option(Flag.VIDEO_FILTER.text(), FilmFormat.filtersFor(film.get()));
+                .option(Flag.VIDEO_FILTER.text(), FilmFormat.filtersFor(source, film.get(), seek.jump()));
         if (!source.audioStreams().isEmpty()) {
             output = FilmFormat.encodeSound(output, source.audioStreams()).option(
                     Flag.AUDIO_FILTER.text(),

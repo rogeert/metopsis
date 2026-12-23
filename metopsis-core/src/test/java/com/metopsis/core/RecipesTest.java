@@ -282,8 +282,8 @@ class RecipesTest {
     void looksForTheTimeInMpegTsFromTenSecondsBefore() {
         MediaInfo broadcast = in("mpegts", lasting(Duration.ofSeconds(60)));
 
-        assertThat(argumentsOf(Recipes.thumbnail(broadcast, Duration.ofMillis(17_100), Path.of("p.webp"))))
-                .isEqualTo("-ss 7.1 -threads 1 -noaccurate_seek -i file:film.mkv -map 0:0 -c:v libwebp -ss 10 -vf fps=25:start_time=0 -frames:v 1 -update 1"
+        assertThat(argumentsOf(Recipes.thumbnail(broadcast, Duration.ofMillis(17_200), Path.of("p.webp"))))
+                .isEqualTo("-ss 7.2 -threads 1 -noaccurate_seek -i file:film.mkv -map 0:0 -c:v libwebp -ss 10 -vf fps=25:start_time=0 -frames:v 1 -update 1"
                         + " -threads 1 file:p.webp");
         assertThat(argumentsOf(Recipes.thumbnail(broadcast, Duration.ofSeconds(4), Path.of("p.webp"))))
                 .isEqualTo("-threads 1 -i file:film.mkv -map 0:0 -c:v libwebp -ss 4 -vf fps=25:start_time=0 -frames:v 1 -update 1 -threads 1"
@@ -544,6 +544,8 @@ class RecipesTest {
         "3,     30/1,       30/1",
         "3,     90000/1,    60",
         "25,    50/1,       25",
+        "52.4,  30/1,       60",
+        "31,    30/1,       31",
         "25,    0/0,        25",
         "25,    '',         25",
         ",      '',         30"
@@ -557,11 +559,27 @@ class RecipesTest {
                 .contains(" -vf fps=" + rate + ":start_time=0 ");
     }
 
+    /** A third of a picture earlier, so that rounding can't tip some pictures to the other side. */
+    @ParameterizedTest
+    @CsvSource({
+        "PT1.05S,  0,     true", "PT1.01S, 0, false", "PT1.02S, 0, true", "PT1.03S, 0, false",
+        "PT1S,     0.015, true", "PT1S, 0, false"
+    })
+    void keepsAwayFromHalfPictures(Duration from, String startOfThePicture, boolean isMoved) {
+        VideoStream video = new VideoStream(0, Optional.of("h264"), 1920, 1080, Rotation.NONE, OptionalDouble.of(30),
+                Optional.empty(), OptionalLong.empty(), Set.of(), Map.of(),
+                Map.of("r_frame_rate", "30/1", "start_time", startOfThePicture));
+
+        assertThat(argumentsOf(Recipes.trim(Films.info(video), from, FIVE, Path.of("part.mp4"))))
+                .contains(isMoved ? " -vf settb=AVTB,setpts=PTS-0.011111/TB,fps=30/1:start_time=0 "
+                        : " -vf fps=30/1:start_time=0 ");
+    }
+
     @ParameterizedTest
     @CsvSource({"641, 360", "640, 361"})
     void makesOddSizesEven(int width, int height) {
         assertThat(argumentsOf(Recipes.trim(Films.info(Films.video(0, width, height)), FIVE, SEVEN, Path.of("p.mp4"))))
-                .contains(" -vf fps=25:start_time=0,scale=trunc(iw/2)*2:trunc(ih/2)*2 ");
+                .contains(" -vf fps=25:start_time=0,crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0 ");
     }
 
     @ParameterizedTest

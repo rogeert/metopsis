@@ -126,6 +126,18 @@ class ScreensTest {
     }
 
     @Test
+    void showsTheSelectedGoalInASmallWindow() throws IOException {
+        driver.resize(50, 14);
+        driver.start();
+        driver.menu.show(new GoalScreen(driver.menu, List.of(film()), Optional.empty()));
+
+        assertThat(driver.pass().screen()).containsPattern("▌ +\\S");
+        for (int i = 0; i < Recipe.values().length + Goal.values().length; i++) {
+            assertThat(driver.press(Key.Special.UP).screen()).containsPattern("▌ +\\S");
+        }
+    }
+
+    @Test
     void showsWhatIsTypedAndTheStartInASmallWindow() {
         driver.resize(50, 14);
 

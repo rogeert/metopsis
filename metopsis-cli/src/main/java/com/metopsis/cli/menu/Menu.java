@@ -128,7 +128,7 @@ final class Menu {
 
     /** How many lines a screen has for itself. */
     int bodyRows() {
-        return rows - LINES_ABOVE - LINES_BELOW;
+        return rows - LINES_ABOVE - LINES_BELOW - (isSaying() ? message.size() - 1 : 0);
     }
 
     List<JobRow> jobs() {
@@ -441,14 +441,11 @@ final class Menu {
         lines.add(header(page.corner()));
         lines.add(rule());
         lines.addAll(fitting(page.body()));
-        while (lines.size() < rows - LINES_BELOW) {
+        while (lines.size() < LINES_ABOVE + bodyRows()) {
             lines.add(Line.empty());
         }
-        List<Line> below = question.map(open -> List.of(Line.of(Ink.WAITING, " " + open.text())))
-                .orElseGet(() -> messageOf(page));
-        // A second line covers the last one of the screen for a moment.
-        lines = new ArrayList<>(lines.subList(0, lines.size() + 1 - below.size()));
-        lines.addAll(below);
+        lines.addAll(question.map(open -> List.of(Line.of(Ink.WAITING, " " + open.text())))
+                .orElseGet(() -> messageOf(page)));
         lines.add(rule());
         lines.add(keys(question.map(open -> List.of(new Hint("Y", open.yes()), new Hint("N", open.no())))
                 .orElse(page.hints())));
@@ -468,8 +465,12 @@ final class Menu {
         return lines.subList(0, Math.min(lines.size(), bodyRows()));
     }
 
+    private boolean isSaying() {
+        return question.isEmpty() && clock.instant().isBefore(messageEnds);
+    }
+
     private List<Line> messageOf(Page page) {
-        if (clock.instant().isBefore(messageEnds)) {
+        if (isSaying()) {
             return message;
         }
         if (!jobs.isSaved()) {

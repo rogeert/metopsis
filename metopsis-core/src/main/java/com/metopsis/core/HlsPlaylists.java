@@ -66,7 +66,7 @@ final class HlsPlaylists {
             Files.writeString(folder.resolve(HlsLayout.PLAYLIST), subtitlePlaylist(seconds));
         }
         plan.mediaFolders().stream().filter(name -> !files.containsKey(name)).forEach(name -> LOG.warn(
-                "{} is left out of the package in {}, because it has no sound.", name, plan.folder()));
+                "{} is left out of the package, because it has no sound.", name));
         for (String name : plan.mediaFolders()) {
             Files.delete(plan.folder().resolve(name).resolve(HlsLayout.CODEC_FILE));
         }

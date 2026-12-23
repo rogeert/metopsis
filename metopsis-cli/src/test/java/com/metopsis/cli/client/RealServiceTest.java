@@ -1,5 +1,7 @@
 package com.metopsis.cli.client;
 
+import com.metopsis.cli.protocol.Cut;
+import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.JobRow;
 import com.metopsis.cli.protocol.Writer;
 import com.metopsis.core.FFmpeg;
@@ -312,8 +314,10 @@ class RealServiceTest {
     void theLogNamesNoFileOfARecipe() throws Exception {
         FFmpeg ffmpeg = InstalledFFmpeg.orSkip();
         Path film = folder.resolve("private.mkv");
+        Path text = Files.writeString(folder.resolve("text.srt"), "1\n00:00:00,000 --> 00:00:01,000\nHello\n");
         ffmpeg.run(FFmpegCommand.raw(
-                "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=2", "-c:v", "libx264", "-preset", "ultrafast",
+                "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=2", "-i", text.toString(), "-c:v", "libx264",
+                "-preset", "ultrafast", "-c:s", "srt",
                 "-pix_fmt", "yuv420p", "-vf", "setparams=color_trc=smpte2084", film.toString()));
         client.start();
 
@@ -321,10 +325,15 @@ class RealServiceTest {
         client.ask(new Request.Submit(new NewJob(
                 film.toString(), folder.resolve("secret.jpg").toString(), IfTaken.REFUSE,
                 new Settings.OnePicture(Optional.empty(), Optional.empty()), Optional.empty())));
+        client.ask(new Request.Submit(new NewJob(
+                film.toString(), folder.resolve("secret.mp4").toString(), IfTaken.REFUSE,
+                new Settings.Trim(Duration.ZERO, Optional.empty(), Cut.EXACT, EncodeOn.PROCESSOR), Optional.empty())));
         client.ask(new Request.StopService(true));
 
+        assertThat(probed.media().subtitleTracks()).as("core warns about it").isPositive();
         assertThat(probed.media().picture().orElseThrow().hdr()).as("core warns about it").isTrue();
-        assertThat(home.log()).content().contains("Job 1 was added.").doesNotContain("private", "secret");
+        assertThat(home.log()).content().contains("Job 1 was added.", "Job 2 was added.")
+                .doesNotContain("private", "secret");
     }
 
     @Test

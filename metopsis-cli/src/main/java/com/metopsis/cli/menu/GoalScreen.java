@@ -12,6 +12,10 @@ import java.util.function.Supplier;
 /** Step 2 of a new job: what to do with the files. */
 final class GoalScreen implements Screen {
 
+    /** The question and the input. */
+    private static final int LINES_ABOVE_ENTRIES = 2;
+
+    private static final int FEWEST_ENTRIES = 3;
     private static final int TITLE_WIDTH = 26;
 
     private final Menu menu;
@@ -108,9 +112,13 @@ final class GoalScreen implements Screen {
         body.add(Line.empty());
         body.add(inputLine(menu, inputs));
         body.add(Line.empty());
-        entries.forEach(entry -> body.add(entryLine(entry)));
+        List<Line> result = new ArrayList<>();
+        goal().ifPresent(goal -> addResult(result, goal));
+        int rows = Math.max(FEWEST_ENTRIES, menu.bodyRows() - LINES_ABOVE_ENTRIES - result.size());
+        int first = selection.firstVisible(entries.size(), rows);
+        entries.stream().skip(first).limit(rows).forEach(entry -> body.add(entryLine(entry)));
         body.add(Line.empty());
-        goal().ifPresent(goal -> addResult(body, goal));
+        body.addAll(result);
         return new Page(Line.of(Ink.DIM, "Step 2 of 2"), body, Line.empty(), hints());
     }
 

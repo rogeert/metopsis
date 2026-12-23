@@ -22,7 +22,7 @@ final class ServiceLog {
     private static final String FILE_PATTERN = "service-%g.log";
 
     /** The parts of core that warn about a film with its name. The clients say the same to the user. */
-    private static final List<Logger> NAMING_FILES = Stream.of("HdrFormat", "HlsPlaylists", "LeftOut")
+    private static final List<Logger> NAMING_FILES = Stream.of("HdrFormat", "LeftOut")
             .map(name -> Logger.getLogger(FFmpeg.class.getPackageName() + "." + name)).toList();
 
     private ServiceLog() {}

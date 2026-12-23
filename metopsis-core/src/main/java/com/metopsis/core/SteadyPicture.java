@@ -1,6 +1,8 @@
 package com.metopsis.core;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -17,18 +19,46 @@ final class SteadyPicture {
     private static final double HIGHEST = 240;
 
     private static final String USUAL = "30";
-    private static final String USUAL_FOR_RECORDINGS = "60";
+    private static final int RECORDINGS = 60;
+
+    /** Phones can begin a film slowly, and then get faster than it claims. */
+    private static final double CLEARLY = 0.1;
 
     /** Interlaced films claim two pictures for each one. */
     private static final double INTERLACED = 2;
     private static final double TOLERANCE = 0.001;
 
-    private static final Pattern FRACTION = Pattern.compile("(\\d{1,9})/(\\d{1,9})");
+    /**
+     * The filter moves each picture to the nearest place. If the start is about half a picture away from one, a tenth of a
+     * millisecond decides on the side, and pictures would get lost and doubled. MKV rounds times by more than that.
+     */
+    private static final double THIRD = 1.0 / 3;
+
+    private static final double NANOS = 1e9;
+
+    private static final Pattern RATE = Pattern.compile("(\\d{1,9}(?:\\.\\d{1,20})?)(?:/(\\d{1,9}))?");
 
     private SteadyPicture() {}
 
-    static String filter(VideoStream film) {
-        return "fps=" + rateOf(film) + ":start_time=0";
+    /** @param start where FFmpeg begins to read the film */
+    static String filter(MediaInfo source, VideoStream film, Duration start) {
+        return filter(source, film, start, rateOf(film));
+    }
+
+    /** @param rate how many pictures per second it gets: a number or a fraction */
+    static String filter(MediaInfo source, VideoStream film, Duration start, String rate) {
+        double number = valueOf(rate);
+        double begin = (start.minus(StreamEnd.startOf(film.properties())).plus(StreamEnd.startOf(source.properties())))
+                .toNanos() / NANOS;
+        double pictures = begin * number;
+        double phase = pictures - Math.floor(pictures);
+        String shift = "";
+        if (phase >= THIRD && phase <= 1 - THIRD) {
+            Duration third = Duration.ofNanos(Math.round(THIRD / number * NANOS)).truncatedTo(ChronoUnit.MICROS);
+            // In microseconds, because some formats only count whole pictures.
+            shift = "settb=AVTB,setpts=PTS-" + Arguments.seconds(third) + "/TB,";
+        }
+        return shift + "fps=" + rate + ":start_time=0";
     }
 
     /** Fast enough for each picture, also where the average is lower because some of them stay longer. */
@@ -36,20 +66,25 @@ final class SteadyPicture {
         double average = film.frameRate().orElse(0);
         String claimed = film.properties().getOrDefault(ProbeKey.R_FRAME_RATE.text(), "");
         double highest = valueOf(claimed);
-        if (highest > HIGHEST) {
-            return USUAL_FOR_RECORDINGS;
+        boolean isFasterLater = highest >= LOWEST && average > highest * (1 + CLEARLY) && average <= RECORDINGS;
+        if (highest > HIGHEST || isFasterLater) {
+            return String.valueOf(RECORDINGS);
         }
         boolean isInterlaced = Math.abs(highest / average - INTERLACED) < TOLERANCE;
-        if (highest >= LOWEST && !isInterlaced) {
+        if (highest >= LOWEST && highest >= average && !isInterlaced) {
             return claimed;
         }
         return average >= LOWEST && average <= HIGHEST
                 ? BigDecimal.valueOf(average).stripTrailingZeros().toPlainString() : USUAL;
     }
 
-    private static double valueOf(String fraction) {
-        Matcher parts = FRACTION.matcher(fraction);
-        double value = parts.matches() ? Double.parseDouble(parts.group(1)) / Double.parseDouble(parts.group(2)) : 0;
+    private static double valueOf(String rate) {
+        Matcher parts = RATE.matcher(rate);
+        if (!parts.matches()) {
+            return 0;
+        }
+        double value = Double.parseDouble(parts.group(1))
+                / (parts.group(2) == null ? 1 : Double.parseDouble(parts.group(2)));
         return Double.isFinite(value) ? value : 0;
     }
 }

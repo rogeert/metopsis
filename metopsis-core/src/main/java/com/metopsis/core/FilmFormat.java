@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.OptionalInt;
+import java.time.Duration;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -24,7 +25,7 @@ enum FilmFormat {
     private static final String H265_TAG = "hvc1";
     private static final Set<String> WITH_TAG = Set.of(".mp4", IPOD_ENDING, ".mov");
 
-    private static final String EVEN_SIZE = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+    private static final String EVEN_SIZE = "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0";
 
     private final String ending;
     private final boolean canHoldH264;
@@ -63,10 +64,14 @@ enum FilmFormat {
         return needsTag ? copied.option(Flag.VIDEO_TAG.text(), H265_TAG) : copied;
     }
 
-    /** The filters for a part of a film. H.264 can't have an odd width or height. */
-    static String filtersFor(VideoStream film) {
+    /**
+     * The filters for a part of a film. H.264 can't have an odd width or height.
+     *
+     * @param start where FFmpeg begins to read the film
+     */
+    static String filtersFor(MediaInfo source, VideoStream film, Duration start) {
         boolean isOdd = film.width() % 2 != 0 || film.height() % 2 != 0;
-        return SteadyPicture.filter(film) + (isOdd ? "," + EVEN_SIZE : "");
+        return SteadyPicture.filter(source, film, start) + (isOdd ? "," + EVEN_SIZE : "");
     }
 
     /**

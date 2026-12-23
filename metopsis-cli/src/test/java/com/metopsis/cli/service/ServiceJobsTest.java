@@ -532,7 +532,7 @@ class ServiceJobsTest {
         assertRefused(Refusal.INVALID, () -> jobs.add(job(film, "a.txt", IfTaken.NUMBER, new Settings.Audio())));
         assertRefused(Refusal.INVALID, () -> jobs.add(
                 job(film, "a.txt", IfTaken.NUMBER, new Settings.Pictures(3, Optional.empty()))));
-        assertRefused(Refusal.INVALID, () -> jobs.add(job(film, "a.mp4", IfTaken.NUMBER, part(10, 12, Cut.EXACT))));
+        assertRefused(Refusal.INVALID, () -> jobs.add(job(film, "a.mp4", IfTaken.NUMBER, part(11, 12, Cut.EXACT))));
     }
 
     @Test

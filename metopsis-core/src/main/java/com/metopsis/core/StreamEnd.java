@@ -34,7 +34,7 @@ final class StreamEnd {
                 .map(length -> length.plus(startOf(stream.properties())).minus(startOf(file.properties())));
     }
 
-    private static Duration startOf(Map<String, String> properties) {
+    static Duration startOf(Map<String, String> properties) {
         return seconds(properties, ProbeKey.START_TIME).orElse(Duration.ZERO);
     }
 
