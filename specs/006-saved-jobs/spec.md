@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Decided on 2026-12-23, being built
+**Status**: Built and reviewed on 2026-12-23; waits for the owner
 
 **Input**: The owner accepted the graphics card piece with "Proceed", in answer to: "Once you accept, I suggest making the job list survive a restart of the service, because right now it starts empty every time." This replaces FR-015 of [spec 003](../003-cli-service/spec.md), "The job list starts empty with every service".
 
@@ -132,7 +132,7 @@ More rules:
 
 - A stop that no client asked for isn't "stopped": a job that ran is interrupted, and one that waited is still waiting.
 - When a job is added, the list also keeps whether its output existed, with size and time. If that is different when its turn comes, the job fails with "A file with this name was made, changed or deleted meanwhile." This is looked at last, after the graphics card was asked. An existing output is replaced only if it existed when the job was added and replacing was chosen.
-- A job that a client stopped or took off is saved as such before the answer. If that fails, the answer says that it may come back.
+- A job that a client stopped or took off is saved as such before the answer. If that fails, `metopsis stop` and `metopsis clear` say that it may come back. When the whole service is stopped, it tries 5 times, and only its log tells of a failure.
 - An exit that nobody asked for leaves a job that ran as running in the file, exactly as a kill does. So the next service reports both in the same way.
 - If it isn't known whether an FFmpeg still writes an output, that is saved too, and the output stays in use until the job is cleared.
 - A path that the system can't use at the moment, for example because of another character set, counts as a list that can't be read.
@@ -152,6 +152,10 @@ New in the libraries: `FFmpegRun.process()` and `Job.process()`. They give an `F
 - An interrupted film can look normal in a file manager.
 - When Linux shuts down, FFmpeg can be told before Metopsis. The job then shows as failed.
 - With `-- ...` and a name such as `s-%03d.png`, FFmpeg replaces existing files, although Metopsis promises not to. That was so before this piece.
+
+## Next, as a piece of its own
+
+The key `R`, "run again", keeps the settings of the old job but suggests a name made from the input, next to the input. The reviewer ruled that it should suggest the name and folder of the old job, with a free number if that exists. This also changes failed and stopped jobs. A name with `%` keeps today's suggestion, because FFmpeg would replace the old pictures.
 
 ## Left out
 
