@@ -1,6 +1,5 @@
 package com.metopsis.cli.client;
 
-import com.metopsis.cli.Program;
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.Deadline;
 import com.metopsis.cli.protocol.EncodeOn;
@@ -30,7 +29,9 @@ import java.util.Optional;
 public final class ServiceClient implements Connection {
 
     private static final Duration PATIENCE = Duration.ofSeconds(5);
-    private static final Duration PATIENCE_FOR_FFMPEG = Duration.ofSeconds(35);
+
+    /** The service gives FFmpeg 30 seconds to read an input, and 10 to try the graphics card. */
+    private static final Duration PATIENCE_FOR_FFMPEG = Duration.ofSeconds(45);
 
     private final Home home;
     private final ServiceStarter starter;
@@ -131,10 +132,10 @@ public final class ServiceClient implements Connection {
         OutputStream out = Channels.newOutputStream(channel);
         Greeting greeting = Wire.receiveGreeting(in);
         boolean isForAllVersions = request instanceof Request.State || request instanceof Request.StopService;
-        if (!isForAllVersions && !greeting.version().equals(Program.VERSION)) {
+        if (!isForAllVersions && !greeting.version().equals(Wire.VERSION)) {
             throw new ServiceException(
                     Problem.OTHER_VERSION,
-                    "The service is version " + greeting.version() + ", but this is " + Program.VERSION
+                    "The service is version " + greeting.version() + ", but this is " + Wire.VERSION
                             + ". Restart the service.",
                     Optional.of(greeting),
                     null);

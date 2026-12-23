@@ -1,6 +1,5 @@
 package com.metopsis.cli.service;
 
-import com.metopsis.cli.Program;
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.Deadline;
 import com.metopsis.cli.protocol.Greeting;
@@ -51,7 +50,7 @@ final class Service {
         this.inputs = new InputProbe(ffmpeg);
         this.jobs = new ServiceJobs(engine, inputs, ffmpeg::graphicsCard);
         this.greeting = new Greeting(
-                Program.VERSION, UUID.randomUUID().toString(), ProcessHandle.current().pid(), Instant.now());
+                Wire.VERSION, UUID.randomUUID().toString(), ProcessHandle.current().pid(), Instant.now());
     }
 
     /** Works until a client asks it to stop and all jobs have ended. Only the holder of the lock may call this. */

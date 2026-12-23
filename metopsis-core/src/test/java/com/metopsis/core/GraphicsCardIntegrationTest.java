@@ -75,9 +75,10 @@ class GraphicsCardIntegrationTest {
         }
     }
 
-    @Test
-    void saysWhatToDoIfTheCardCannotEncodeAVideo() throws Exception {
-        VideoEncoder card = encoder(VideoCodec.H264);
+    @ParameterizedTest
+    @EnumSource(names = {"H264", "H265", "AV1"})
+    void saysWhatToDoIfTheCardCannotEncodeAVideo(VideoCodec codec) throws Exception {
+        VideoEncoder card = encoder(codec);
         FFmpegCommand small = FFmpegCommand.of(
                 Input.of(films.resolve("film.mkv")),
                 Output.of(results.resolve("small.mp4")).videoEncoder(card).option("-vf", "scale=96:54"));

@@ -10,7 +10,7 @@ enum FailureReason {
     DISK_FULL("No space left on device", "The disk is full"),
     CARD_BUSY("OpenEncodeSessionEx failed", "The graphics card is busy. Try again later, or on the processor"),
     TOO_SMALL_FOR_CARD(
-            "Frame Dimension less than the minimum",
+            "less than the minimum supported value",
             "The picture is too small for the graphics card. Use the processor"),
     /** The first one of the card also logs this. */
     NOT_ON_THIS_CARD("No capable devices found", "The graphics card can't encode this film. Use the processor"),
@@ -43,6 +43,10 @@ enum FailureReason {
         this.text = text;
     }
 
+    boolean isIn(List<String> errors) {
+        return errors.stream().anyMatch(error -> error.contains(sign));
+    }
+
     static String of(JobSnapshot job) {
         List<String> errors = job.errors();
         // Without an exit code, FFmpeg didn't end the job, so only the message says why.
@@ -51,7 +55,7 @@ enum FailureReason {
                         job.failure().filter(failure -> failure.exitCode().isEmpty()).map(JobFailure::message).stream())
                 .toList();
         for (FailureReason reason : values()) {
-            if (signs.stream().anyMatch(error -> error.contains(reason.sign))) {
+            if (reason.isIn(signs)) {
                 return reason.text;
             }
         }

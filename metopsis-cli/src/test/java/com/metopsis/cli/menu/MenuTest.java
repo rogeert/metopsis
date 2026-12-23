@@ -213,9 +213,9 @@ class MenuTest {
     @Test
     void switchesToTheGraphicsCard() {
         openFilms().type("hol").press(ENTER).type("g");
-        assertThat(driver.screen()).contains("On the graphics card: much faster, larger file.", "processor");
+        assertThat(driver.screen()).contains("Now on the graphics card: much faster, larger file.", "card off");
         driver.type("g");
-        assertThat(driver.screen()).doesNotContain("On the graphics card:");
+        assertThat(driver.screen()).doesNotContain("on the graphics card:");
 
         driver.type("g").press(DOWN, ENTER);
 
@@ -226,7 +226,7 @@ class MenuTest {
     @Test
     void offersTheGraphicsCardOnlyForEncodedPictures() {
         openFilms().type("hol").press(ENTER).type("g").press(DOWN, DOWN, DOWN);
-        assertThat(driver.screen()).doesNotContain("On the graphics card:", "graphics card");
+        assertThat(driver.screen()).doesNotContain("on the graphics card:", "card on");
 
         driver.press(ENTER);
 
@@ -254,7 +254,7 @@ class MenuTest {
         assertThat(driver.screen()).contains("normal quality, on the graphics card; AAC");
 
         driver.type("r");
-        assertThat(driver.screen()).contains("What do you want?", "On the graphics card:");
+        assertThat(driver.screen()).contains("What do you want?", "on the graphics card:");
         driver.press(ENTER);
 
         assertThat(added()).singleElement().extracting(NewJob::settings).isEqualTo(service.settings);

@@ -56,11 +56,46 @@ class FailureAdviceTest {
             value = {
                 "OpenEncodeSessionEx failed: incompatible client key (21): (no details)|takes no more encodes now",
                 "InitializeEncoder failed: invalid param (8): Frame Dimension less than the minimum supported value.|small",
+                "InitializeEncoder failed: Frame dimensions are less than the minimum supported value.|small",
                 "Some other reason|only 8 bits: call pixelFormat(YUV420P)"
             })
     void advisesAboutTheGraphicsCard(String error, String advice) {
         assertThat(FailureAdvice.message("FFmpeg failed.", List.of(error, "No capable devices found")))
                 .contains(error, advice);
+    }
+
+    /** What FFmpeg 9.1 logs if a card can't be opened. */
+    private static List<String> cardErrors(String cause) {
+        return List.of(
+                cause,
+                "Error while opening encoder - maybe incorrect parameters such as bit_rate, rate, width or height.",
+                "Error sending frames to consumers: Unknown error occurred",
+                "Task finished with error: Unknown error occurred",
+                "Terminating thread with error: Unknown error occurred",
+                "Could not open encoder before EOF",
+                "Task finished with error: Invalid argument",
+                "Terminating thread with error: Invalid argument",
+                "Nothing was written into output file, because at least one of its streams received no packets.");
+    }
+
+    @Test
+    void showsTheCauseAlthoughManyErrorsFollowIt() {
+        String noCard = "cuInit(0) failed -> CUDA_ERROR_NO_DEVICE: no CUDA-capable device is detected";
+        assertThat(FailureAdvice.messageOfTrial(VideoCodec.H264, cardErrors(noCard)))
+                .startsWith("No graphics card can encode H264 now.\n  " + noCard)
+                .endsWith("Update the driver, or use graphicsCardOrProcessor(...).");
+
+        assertThat(FailureAdvice.message("FFmpeg failed.", cardErrors("No capable devices found")))
+                .startsWith("FFmpeg failed.\n  No capable devices found")
+                .contains("pixelFormat(YUV420P)");
+    }
+
+    @Test
+    void explainsATrialThatFailedForAnotherReason() {
+        assertThat(FailureAdvice.messageOfTrial(VideoCodec.H264, cardErrors("OpenEncodeSessionEx failed: (21)")))
+                .contains("takes no more encodes now").doesNotContain("Update the driver");
+        assertThat(FailureAdvice.messageOfTrial(VideoCodec.H264, List.of("Unknown encoder 'h264_nvenc'")))
+                .startsWith("This FFmpeg has no encoder called h264_nvenc.");
     }
 
     @Test

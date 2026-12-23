@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -100,6 +101,20 @@ class WireTest {
                 .isEqualTo("00000017" + "0000000f5365727669636553746f7070696e67" + "00000002");
         assertThat(hex(bytesOf(new Answer.Refused(Refusal.STOPPING, "x"))))
                 .isEqualTo("0000001c" + "000000075265667573656400000008" + "53544f5050494e47" + "0000000178");
+    }
+
+    /** If this fails, a message changed: raise the protocol number in {@link Wire}, and put the new value here. */
+    @Test
+    void theProtocolNumberChangesWithTheMessages() throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        for (Request<?> request : requests().toList()) {
+            digest.update(bytesOf(request));
+        }
+        for (Answer answer : answers().toList()) {
+            digest.update(bytesOf(answer));
+        }
+        assertThat(Wire.VERSION).endsWith(", protocol 2");
+        assertThat(hex(digest.digest())).isEqualTo("8b4e619a12e560bea42fd5fa43b78370736e973744d3624aef02e906cbcb5917");
     }
 
     @Test

@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.stream.Stream;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -154,12 +155,20 @@ class HlsPlanTest {
     void asksTheGraphicsCardForKeyFramesThatStartASegment() {
         HlsPackage hls = packageOf(video(640, 360)).videoEncoder(VideoEncoder.onGraphicsCard(VideoCodec.H264));
 
-        assertThat(ownArguments(hls))
-                .containsSubsequence(
-                        "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-preset", "p4", "-pix_fmt",
-                        "yuv420p", "-map", "[out0]", "-fpsmax", "60", "-maxrate", "800k", "-bufsize", "1600k",
-                        "-force_key_frames", "expr:gte(t,n_forced*6)", "-forced-idr", "1")
-                .doesNotContain("-sc_threshold", "-crf", "libx264");
+        List<String> onProcessor = ownArguments(packageOf(video(640, 360)));
+        List<String> expected = new ArrayList<>(onProcessor);
+        replace(expected, List.of("-c:v", "libx264", "-crf", "23", "-preset", "medium"), List.of(
+                "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-preset", "p4"));
+        replace(expected, List.of("-sc_threshold", "0"), List.of("-forced-idr", "1"));
+        assertThat(ownArguments(hls)).containsExactlyElementsOf(expected);
+    }
+
+    private static void replace(List<String> arguments, List<String> old, List<String> changed) {
+        int start = Collections.indexOfSubList(arguments, old);
+        assertThat(start).as("%s in %s", old, arguments).isNotNegative();
+        List<String> place = arguments.subList(start, start + old.size());
+        place.clear();
+        place.addAll(changed);
     }
 
     private static List<String> video(String source, String rate, String buffer, String folder) {

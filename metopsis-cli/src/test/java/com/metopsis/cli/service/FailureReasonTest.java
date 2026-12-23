@@ -13,13 +13,22 @@ import com.metopsis.core.Output;
 import com.metopsis.core.VideoCodec;
 import com.metopsis.core.VideoEncoder;
 import com.metopsis.engine.JobEngine;
+import com.metopsis.engine.JobFailure;
+import com.metopsis.engine.JobId;
 import com.metopsis.engine.JobSnapshot;
+import com.metopsis.engine.JobState;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** With what core really says, so that a changed message there is noticed here. */
 @Timeout(60)
@@ -64,6 +73,23 @@ class FailureReasonTest {
             assertThat(FailureReason.of(end))
                     .isEqualTo("The picture is too small for the graphics card. Use the processor");
         }
+    }
+
+    /** The card logs the second line for almost every failure. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "OpenEncodeSessionEx failed: (21)|The graphics card is busy. Try again later, or on the processor",
+        "Frame dimensions are less than the minimum supported value.|"
+                + "The picture is too small for the graphics card. Use the processor",
+        "Some other reason|The graphics card can't encode this film. Use the processor"
+    })
+    void explainsWhatTheGraphicsCardRefuses(String error, String reason) {
+        JobSnapshot end = new JobSnapshot(
+                new JobId(1), "film", JobState.FAILED, Optional.empty(), Instant.EPOCH, Optional.empty(),
+                Optional.of(Instant.EPOCH), Optional.of(new JobFailure("FFmpeg failed.", OptionalInt.of(1))),
+                List.of(error, "No capable devices found", "Nothing was written into output file"));
+
+        assertThat(FailureReason.of(end)).isEqualTo(reason);
     }
 
     private static String reason(JobEngine engine, HlsPackage hls) throws InterruptedException {

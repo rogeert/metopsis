@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Decided by the reviewer on 2026-12-23; being built
+**Status**: Built and reviewed on 2026-12-23; waits for the owner
 
 **Input**: The piece after HLS, started on 2026-12-23 after the owner accepted HLS and said yes to "Next I'd add encoding on the graphics card. Shall I start with that?". Graphics cards have a part that only encodes video. It is much faster than the processor and leaves the processor free, but needs a larger file for the same quality.
 
@@ -78,6 +78,7 @@ In the menu, `G` on the list of goals switches to the graphics card, and "Choose
 **When the card fails**
 
 - The run fails, also in the engine and the CLI. Nothing starts again on the processor by itself.
+- FFmpeg logs the cause first and about eight errors that follow from it, so the message begins with the cause.
 - The message says what to do if the card takes no more encodes, if the picture is too small, and if the card can't encode this video.
 
 **HLS**
@@ -88,7 +89,7 @@ In the menu, `G` on the list of goals switches to the graphics card, and "Choose
 
 **CLI**
 
-- The processor is the default. "Graphics card" is a demand, checked when the job is added; without a usable card it is refused with the reason.
+- The processor is the default. "Graphics card" is a demand, checked when the job is added; without a usable card it is refused. The menu says in one line whether there is no card, the card is busy or this FFmpeg can't use it. The command also shows what FFmpeg said, and the log of the service has everything.
 - It is offered for H.264, H.265 and streaming. The job details say "on the graphics card".
 - The choice isn't remembered for the next job, but "run again" keeps it.
 
@@ -146,7 +147,7 @@ These clips are generated and noisy, so they don't stand for real films. Real fi
 
 ## Decisions
 
-All by the reviewer on 2026-12-23.
+By the reviewer on 2026-12-23, except for "The card is busy" and "Service from before this piece", which came out of the review of the code.
 
 | Question | Decision | Why |
 | --- | --- | --- |
@@ -157,6 +158,8 @@ All by the reviewer on 2026-12-23.
 | The card fails | Fail with advice. | Starting again in the middle loses the work and hides a job that takes several times as long. The caller can choose the processor. |
 | HLS with some sizes refused | Fail. | A mix would make it unclear what was used. |
 | Jobs at once in the engine | Stays 2. | Two HLS jobs with the default sizes use 8 encodes. |
+| The card is busy when a job is added | It is refused, although it might only have had to wait. | The check is there to say at once what can't work. The text says that it is busy, and to try again later. |
+| Service from before this piece | Program and service compare a protocol number besides the version. | The messages changed, but the version didn't. Without it, every new job failed with a text that wasn't true. |
 | Default in the CLI | The processor; the card is a demand. | A person is there and can choose again. A job that is silently slow is the worse surprise. |
 
 ## Left out

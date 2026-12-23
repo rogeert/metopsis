@@ -228,8 +228,15 @@ final class ServiceJobs {
         } catch (FFmpegFailedException e) {
             LOG.info("The graphics card can't be used. {}", e.getMessage());
             // The first error is the cause, and the others follow from it.
-            throw new RefusedException(Refusal.NO_GRAPHICS_CARD, e.errors().stream().findFirst().orElse(""));
+            throw new RefusedException(refusalFor(e.errors()), e.errors().stream().findFirst().orElse(""));
         }
+    }
+
+    private static Refusal refusalFor(List<String> errors) {
+        if (FailureReason.CARD_BUSY.isIn(errors)) {
+            return Refusal.GRAPHICS_CARD_BUSY;
+        }
+        return FailureReason.NO_ENCODER.isIn(errors) ? Refusal.NO_CARD_IN_FFMPEG : Refusal.NO_GRAPHICS_CARD;
     }
 
     private static FFmpegTask taskFor(TaskMaker maker, Path output) throws RefusedException {

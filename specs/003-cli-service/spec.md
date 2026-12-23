@@ -90,7 +90,7 @@ Typing searches in the names. A whole path or an address such as `https://exampl
    Makes  C:\Videos\holiday-2.mp4
           holiday.mp4 exists already and stays as it is.
  ──────────────────────────────────────────────────────────────────────────────
-  ↑↓  move    Enter  start    C  name    X  FFmpeg options    Esc  back
+  ↑↓  move    Enter  start    C  name    G  card on    X  FFmpeg    Esc  back
 ```
 
 Enter starts the job. The new file goes next to the original, or into the current folder if the input is an address or its folder can't be written. If the name is taken, by a file or by a job that hasn't finished, the service adds `-2`, `-3` and so on, in the same step in which it adds the job.
@@ -123,6 +123,7 @@ All audio tracks are kept. Subtitles are not, except for streaming and with FFmp
 ```text
 ▌  Picture     ◂ H.264, plays everywhere     ▸
    Quality     ◂ Normal                      ▸
+   Encode on   ◂ Processor, smaller file     ▸
    Sound       ◂ AAC, plays everywhere       ▸
    File name     C:\Videos\holiday-2.mp4
    Start
@@ -335,7 +336,7 @@ Wait for them, or stop them too: metopsis service stop --stop-jobs
 | Command | What it does |
 | --- | --- |
 | `metopsis` | Opens the menu. `--no-color`: without colours. `--calm`: without movement. `--ascii`: with plain signs. |
-| `metopsis start <input> <output>` | Adds a job. `--video h264\|h265\|copy\|none`, `--quality high\|normal\|small`, `--audio aac\|opus\|flac\|copy\|none`, `--replace`, `--wait`. FFmpeg options after `--` take the place of the first three, and can't be mixed with them. Without any: H.264, normal, AAC. `--hls` makes a folder for streaming, and can't be mixed with other settings either. |
+| `metopsis start <input> <output>` | Adds a job. `--video h264\|h265\|copy\|none`, `--quality high\|normal\|small`, `--audio aac\|opus\|flac\|copy\|none`, `--replace`, `--wait`. FFmpeg options after `--` take the place of the first three, and can't be mixed with them. Without any: H.264, normal, AAC. `--hls` makes a folder for streaming, and can't be mixed with other settings either. `--graphics-card` encodes there; see [spec 005](../005-graphics-card/spec.md). |
 | `metopsis list` | All jobs, in the order in which they were added. |
 | `metopsis status [number]` | The service, or one job. |
 | `metopsis stop <number>` or `--all` | Stops jobs, without asking. |

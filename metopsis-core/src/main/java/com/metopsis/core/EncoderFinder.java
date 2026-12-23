@@ -55,9 +55,7 @@ final class EncoderFinder {
         }
         if (!exit.isClean()) {
             throw new FFmpegFailedException(
-                    FailureAdvice.withErrors(
-                            "No graphics card can encode " + codec + " now.", exit.errors(),
-                            "Metopsis can use NVIDIA cards. Update the driver, or use graphicsCardOrProcessor(...)."),
+                    FailureAdvice.messageOfTrial(codec, exit.errors()),
                     OptionalInt.of(exit.code()), exit.errors(), trial);
         }
         return card;

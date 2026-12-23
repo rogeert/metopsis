@@ -3,12 +3,15 @@ package com.metopsis.cli.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import com.metopsis.cli.InstalledFFmpeg;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
 import com.metopsis.cli.protocol.Quality;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
 import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.VideoCodec;
+import com.metopsis.core.VideoEncoder;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +36,17 @@ class JobCommandTest {
                 .containsExactly("-i", "file:old.mkv", "-c:v", "libx265", "-crf", "25", "-c:a", "libopus",
                         "-map", "0:V:0?", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-tag:v", "hvc1",
                         "-map", "0:a?", "file:new.mp4");
+    }
+
+    /** With an encoder that every computer has, because only core can make one for the card. */
+    @Test
+    void takesTheEncoderThatItIsGiven() throws InterruptedException {
+        VideoEncoder given = InstalledFFmpeg.orSkip().graphicsCardOrProcessor(VideoCodec.VP9);
+        for (Picture picture : List.of(Picture.H264, Picture.H265)) {
+            Settings.Codecs codecs = codecs(picture, Quality.NORMAL, PictureSize.ORIGINAL, Sound.NONE);
+            assertThat(JobCommand.of("old.mkv", OUTPUT, codecs, Optional.of(given), false).arguments())
+                    .containsSequence("-c:v", "libvpx-vp9");
+        }
     }
 
     @Test

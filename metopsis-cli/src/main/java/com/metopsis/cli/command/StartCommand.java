@@ -23,8 +23,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -47,6 +49,8 @@ import picocli.CommandLine.Spec;
 final class StartCommand implements Callable<Integer> {
 
     private static final String END_OF_OPTIONS = "--";
+    private static final Set<Refusal> CARD_REFUSALS =
+            EnumSet.of(Refusal.NO_GRAPHICS_CARD, Refusal.GRAPHICS_CARD_BUSY, Refusal.NO_CARD_IN_FFMPEG);
     private static final long PAUSE_MILLIS = 300;
 
     /** On a busy computer, a single answer can come late although the job goes on. */
@@ -115,7 +119,7 @@ final class StartCommand implements Callable<Integer> {
                 session.sayProblem(e.getMessage() + " Choose another name, or add --replace.");
                 return ExitCode.FAILED.number();
             }
-            if (e.isFor(Refusal.NO_GRAPHICS_CARD)) {
+            if (CARD_REFUSALS.stream().anyMatch(e::isFor)) {
                 session.sayProblem(e.getMessage() + " For that, leave out --graphics-card.");
                 if (!e.detail().isBlank()) {
                     session.sayProblem("FFmpeg said: " + e.detail());

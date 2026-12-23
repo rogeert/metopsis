@@ -119,7 +119,7 @@ final class GoalScreen implements Screen {
         }
         if (canUseGraphicsCard() && encodeOn == EncodeOn.GRAPHICS_CARD) {
             body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()))
-                    .add(Ink.RUNNING, "On the graphics card: much faster, larger file."));
+                    .add(Ink.RUNNING, "Now on the graphics card: much faster, larger file."));
         }
         if (goal.makesFolder()) {
             body.add(Line.of(Ink.DIM, " ".repeat(MAKES.length()) + "Players open the file master.m3u8 in it."));
@@ -144,7 +144,7 @@ final class GoalScreen implements Screen {
             hints.add(new Hint("C", "name"));
         }
         if (canUseGraphicsCard()) {
-            hints.add(new Hint("G", encodeOn == EncodeOn.PROCESSOR ? "graphics card" : "processor"));
+            hints.add(new Hint("G", encodeOn == EncodeOn.PROCESSOR ? "card on" : "card off"));
         }
         hints.add(new Hint("X", "FFmpeg"));
         hints.add(Hint.BACK);

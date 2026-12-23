@@ -1,5 +1,6 @@
 package com.metopsis.cli.protocol;
 
+import com.metopsis.cli.Program;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
@@ -16,6 +17,12 @@ public final class Wire {
 
     /** The first bytes of a greeting: "MTPS". Whatever else listens there isn't the service. */
     private static final int MARK = 0x4D545053;
+
+    /** Raise it whenever a message changes, so that a service from before isn't asked what it can't understand. */
+    private static final int PROTOCOL = 2;
+
+    /** What programs compare to know whether they understand each other. */
+    public static final String VERSION = Program.VERSION + ", protocol " + PROTOCOL;
 
     private Wire() {}
 

@@ -30,6 +30,10 @@ public enum Refusal {
     UNKNOWN_ADDRESS,
     /** The job needs a graphics card, but none can encode now. The detail is what FFmpeg said. */
     NO_GRAPHICS_CARD,
+    /** The graphics card takes no more encodes at the moment. */
+    GRAPHICS_CARD_BUSY,
+    /** FFmpeg was built without the encoders for the graphics card. */
+    NO_CARD_IN_FFMPEG,
     /** Something unexpected happened. The log of the service says more. */
     INTERNAL
 }

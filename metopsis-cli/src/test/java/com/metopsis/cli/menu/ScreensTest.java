@@ -86,6 +86,16 @@ class ScreensTest {
         assertScreen("goals", driver.pass());
     }
 
+    /** The names of the keys are longer. */
+    @Test
+    void goalsWithPlainSigns() throws IOException {
+        driver = new MenuDriver(home, new Look(Symbols.PLAIN, false, false, false), 80, 24);
+        driver.start();
+        driver.menu.show(new GoalScreen(driver.menu, List.of(film()), Optional.empty()));
+        assertThat(driver.pass().screen()).contains("card on", "X  FFmpeg", "Esc  back");
+        assertThat(driver.type("g").screen()).contains("card off", "X  FFmpeg", "Esc  back");
+    }
+
     @Test
     void streaming() throws IOException {
         MediaSummary media = driver.service.media;

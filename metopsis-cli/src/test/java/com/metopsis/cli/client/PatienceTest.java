@@ -24,9 +24,9 @@ class PatienceTest {
     void waitsLongerIfTheServiceAsksFFmpegFirst() {
         assertThat(ServiceClient.patienceFor(new Request.Jobs())).hasSeconds(5);
         assertThat(ServiceClient.patienceFor(submit(CODECS))).hasSeconds(5);
-        assertThat(ServiceClient.patienceFor(new Request.Probe("a.mkv"))).hasSeconds(35);
-        assertThat(ServiceClient.patienceFor(submit(new Settings.Streaming()))).hasSeconds(35);
-        assertThat(ServiceClient.patienceFor(submit(CODECS.on(EncodeOn.GRAPHICS_CARD)))).hasSeconds(35);
+        assertThat(ServiceClient.patienceFor(new Request.Probe("a.mkv"))).hasSeconds(45);
+        assertThat(ServiceClient.patienceFor(submit(new Settings.Streaming()))).hasSeconds(45);
+        assertThat(ServiceClient.patienceFor(submit(CODECS.on(EncodeOn.GRAPHICS_CARD)))).hasSeconds(45);
     }
 
     private static Request.Submit submit(Settings settings) {

@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Turns errors that FFmpeg and ffprobe often report into a message that says what to do. */
 enum FailureAdvice {
@@ -23,7 +24,7 @@ enum FailureAdvice {
             "The graphics card takes no more encodes now. Run fewer at once, close programs that record or stream, or"
                     + " encode on the processor with videoCodec(...)."),
     TOO_SMALL_FOR_CARD(
-            "Frame Dimension less than the minimum",
+            "less than the minimum supported value",
             "The picture is too small for the graphics card. Make it larger, leave out the small sizes of an HLS"
                     + " package, or encode on the processor with videoCodec(...)."),
     /** The first one above also logs this. */
@@ -46,6 +47,8 @@ enum FailureAdvice {
     /** The last errors tell the most; the rest is in the exception. */
     private static final int SHOWN_ERRORS = 5;
 
+    private static final String NO_CARD =
+            "Metopsis can use NVIDIA cards. Update the driver, or use graphicsCardOrProcessor(...).";
     private static final String LINE_BREAK = "\n";
     private static final String INDENT = "  ";
     private static final String UNKNOWN_FAILURE = "All logged errors and the full command line are in this exception.";
@@ -77,21 +80,40 @@ enum FailureAdvice {
         return Arrays.stream(values())
                 .flatMap(known -> known.explain(summary, errors).stream())
                 .findFirst()
-                .orElseGet(() -> withErrors(summary, errors, UNKNOWN_FAILURE));
+                .orElseGet(() -> withErrors(summary, errors, firstOfLast(errors), UNKNOWN_FAILURE));
+    }
+
+    /** The message if no graphics card could encode a picture that every card can. */
+    static String messageOfTrial(VideoCodec codec, List<String> errors) {
+        String general = "No graphics card can encode " + codec + " now.";
+        return Stream.of(NO_ENCODER, CARD_BUSY)
+                .flatMap(known -> known.explain(general, errors).stream())
+                .findFirst()
+                // The first error is the cause here, and the others follow from it.
+                .orElseGet(() -> withErrors(general, errors, 0, NO_CARD));
     }
 
     private Optional<String> explain(String general, List<String> errors) {
-        return errors.stream()
-                .map(sign::matcher)
-                .filter(Matcher::find)
-                .findFirst()
-                .map(match -> summary.map(own -> own.formatted(match.group(1)) + LINE_BREAK + advice)
-                        .orElseGet(() -> withErrors(general, errors, advice)));
+        for (int i = 0; i < errors.size(); i++) {
+            Matcher match = sign.matcher(errors.get(i));
+            if (match.find()) {
+                int found = i;
+                return Optional.of(summary.map(own -> own.formatted(match.group(1)) + LINE_BREAK + advice)
+                        .orElseGet(() -> withErrors(
+                                general, errors, Math.min(found, firstOfLast(errors)), advice)));
+            }
+        }
+        return Optional.empty();
     }
 
-    static String withErrors(String summary, List<String> errors, String advice) {
+    private static int firstOfLast(List<String> errors) {
+        return Math.max(0, errors.size() - SHOWN_ERRORS);
+    }
+
+    private static String withErrors(String summary, List<String> errors, int first, String advice) {
         String shown = errors.stream()
-                .skip(Math.max(0, errors.size() - SHOWN_ERRORS))
+                .skip(first)
+                .limit(SHOWN_ERRORS)
                 .map(error -> INDENT + error + LINE_BREAK)
                 .collect(Collectors.joining());
         return summary + LINE_BREAK + shown + advice;
