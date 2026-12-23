@@ -53,4 +53,13 @@ final class InstalledFFmpeg {
             throw new UncheckedIOException(e);
         }
     }
+
+    /** A film with a beep, a click and noise between silence, like a voice for an encoder. */
+    static Path voice(Path file, int sampleRate) throws Exception {
+        generate(file.getParent(), "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=3", "-f", "lavfi", "-i",
+                "aevalsrc='sin(2764*t)*between(t,1,1.2)+between(t,1.6,1.6005)+(random(0)*2-1)*between(t,2,2.2)':d=3:s="
+                        + sampleRate,
+                "-c:v", "libx264", "-c:a", "flac", file.getFileName().toString());
+        return file;
+    }
 }

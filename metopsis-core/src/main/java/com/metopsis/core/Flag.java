@@ -36,6 +36,7 @@ enum Flag {
     /** With a colon and a number behind it, it is only for that track. */
     AUDIO_BITRATE("-b:a"),
     AUDIO_CHANNELS("-ac"),
+    /** Can be for one track, such as {@code -ar:a:0}. Without the "a", 0 would be the picture. */
     AUDIO_SAMPLE_RATE("-ar"),
     SUBTITLE_CODEC("-c:s"),
     FORMAT("-f"),

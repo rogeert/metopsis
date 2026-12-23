@@ -42,8 +42,8 @@ final class Thumbnails {
         List<Path> files = files(count, target);
         VideoStream video = filmIn(film);
         Duration length = StreamEnd.of(film, video).orElseThrow(() -> new IllegalArgumentException("The length of "
-                + RecipeCommand.nameOf(film) + " is unknown, so pictures can't be spread over it. Use thumbnail(...)"
-                + " with a time."));
+                + RecipeCommand.nameOf(film) + " is unknown, so pictures can't be spread over it. Take one picture"
+                + " instead."));
         checkIsLongEnough(film, video, length, count);
         // The middle of each part, so never the very start or end.
         List<Duration> times = IntStream.range(0, count)

@@ -373,10 +373,10 @@ class RecipesTest {
                 .isEqualTo("-ss 5 -i file:a.mp3 -map 0:0 -c:a copy -t 2 -map_chapters -1 file:part.mp3");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trimFast(song("a.mp3", "mp3"), FIVE, SEVEN, Path.of("part.m4a")))
-                .withMessage("The sound of a.mp3 doesn't fit into part.m4a as it is. Use trim(...), or keep the ending.");
+                .withMessage("The sound of a.mp3 doesn't fit into part.m4a as it is. Keep the ending, or cut it exactly.");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trimFast(song("a.flac", "flac"), FIVE, SEVEN, Path.of("part.flac")))
-                .withMessageContaining("Use trim(...), which loses nothing either.");
+                .withMessageContaining("Cut it exactly instead, which loses nothing either.");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trim(song("a.mp3", "mp3"), Duration.ofSeconds(20), Duration.ofSeconds(21),
                         Path.of("part.mp3")))
@@ -419,7 +419,7 @@ class RecipesTest {
                 .isThrownBy(() -> Recipes.trimFast(film, Duration.ofMillis(19_960), end, Path.of("part.mp4")));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trimFast(in("mpegts", film), FIVE, SEVEN, Path.of("part.mp4")))
-                .withMessageContaining("Use trim(...) for this format.");
+                .withMessageContaining("Cut it exactly instead.");
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trimFast(lasting(null), FIVE, SEVEN, Path.of("part.mp4")))
                 .withMessageStartingWith("The length of film.mkv is unknown");
@@ -459,7 +459,7 @@ class RecipesTest {
                         + "anullsrc=r=48000:cl=stereo,atrim=duration=20[a2];"
                         + "[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[v][a]"
                         + " -i file:film.mkv -i file:phone.mov -i file:silent.mp4"
-                        + " -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -map [v] -map [a] -b:a:0 192k -map_chapters -1"
+                        + " -c:v libx264 -crf 18 -pix_fmt yuv420p -c:a aac -b:a 192k -map [v] -map [a] -map_chapters -1"
                         + " file:all.mp4");
     }
 
@@ -507,5 +507,27 @@ class RecipesTest {
         assertThat(withoutFixed(Recipes.trimFast(film, FIVE, SEVEN, Path.of("part.mkv")))).contains("-map 0:0 -map 0:2 -c");
         assertThat(withoutFixed(Recipes.trimFast(film, Duration.ofMillis(4999), SEVEN, Path.of("part.mkv"))))
                 .contains("-map 0:0 -map 0:1 -map 0:2 -c");
+    }
+
+    /** FFmpeg 9.1 can encode mono for ever at a low rate. */
+    @Test
+    void raisesALowSampleRateOfMono() {
+        AudioStream voice = new AudioStream(1, Optional.of("pcm_s16le"), 16_000, 1, Optional.empty(),
+                OptionalLong.empty(), Set.of(), Map.of(), Map.of());
+        MediaInfo film = Films.info(Films.video(0, 1920, 1080), voice, sound(2, "aac", 1));
+
+        assertThat(argumentsOf(Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4"))))
+                .contains(" -b:a:0 96k -ar:a:0 48000 -b:a:1 96k ");
+        assertThat(argumentsOf(Recipes.audioOnly(film, Path.of("a.m4a")))).contains("-c:a aac -b:a 96k -ar 48000 ");
+        assertThat(argumentsOf(Recipes.audioOnly(film, Path.of("a.mp3")))).doesNotContain("-ar");
+    }
+
+    @Test
+    void aThumbnailCanBeSmaller() {
+        MediaInfo film = Films.info(Films.video(0, 1920, 1080));
+
+        assertThat(argumentsOf(Recipes.thumbnail(film, 640, Path.of("a.jpg"))))
+                .isNotEqualTo(argumentsOf(Recipes.thumbnail(film, Path.of("a.jpg"))))
+                .contains("scale=640:360");
     }
 }

@@ -2,6 +2,7 @@ package com.metopsis.core;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.OptionalInt;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -187,8 +188,9 @@ record HlsPlan(
                 .audioKbps(AUDIO_KBPS)
                 .audioChannels(channelsOf(track.stream()))
                 .option(Flag.AUDIO_FILTER.text(), FILL_WITH_SILENCE);
-        return track.stream().sampleRate() > HIGHEST_SAMPLE_RATE
-                ? output.audioSampleRate(HIGHEST_SAMPLE_RATE) : output;
+        OptionalInt sampleRate = track.stream().sampleRate() > HIGHEST_SAMPLE_RATE
+                ? OptionalInt.of(HIGHEST_SAMPLE_RATE) : AacSettings.sampleRateFor(track.stream());
+        return sampleRate.isPresent() ? output.audioSampleRate(sampleRate.getAsInt()) : output;
     }
 
     /** How many channels a track gets. */

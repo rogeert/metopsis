@@ -63,7 +63,9 @@ final class Joining {
     private FFmpegCommand command(Path target, VideoEncoder encoder) {
         Output output = FilmFormat.encodePicture(Output.of(target).option(Flag.MAP.text(), PICTURE), encoder);
         if (hasSound) {
-            output = FilmFormat.encodeSound(output.option(Flag.MAP.text(), SOUND), List.of(CHANNELS));
+            output = output.option(Flag.MAP.text(), SOUND)
+                    .audioCodec(AudioCodec.AAC)
+                    .audioKbps(AacSettings.kbpsFor(CHANNELS));
         }
         return RecipeCommand.of(
                         films.stream().map(MediaInfo::input).toList(),

@@ -33,8 +33,7 @@ final class Trimming {
         checkIsBefore(StreamEnd.of(source, film.get()), from, pictureOf(source));
         output = FilmFormat.encodePicture(with(source.audioStreams(), output.map(film.get())), encoder);
         if (!source.audioStreams().isEmpty()) {
-            List<Integer> channels = source.audioStreams().stream().map(AudioStream::channels).toList();
-            output = FilmFormat.encodeSound(output, channels).option(
+            output = FilmFormat.encodeSound(output, source.audioStreams()).option(
                     Flag.AUDIO_FILTER.text(),
                     FILL_WITH_SILENCE.formatted(Arguments.seconds(seek.rest().plus(LEAST_SOUND))));
         }
@@ -57,7 +56,7 @@ final class Trimming {
         FilmFormat.checkForCopying(target);
         if (source.mayBe(Container.MPEG_TS)) {
             throw new IllegalArgumentException("A fast part of " + RecipeCommand.nameOf(source)
-                    + " would start without a picture, because it is MPEG-TS. Use trim(...) for this format.");
+                    + " would start without a picture, because it is MPEG-TS. Cut it exactly instead.");
         }
         // The last picture doesn't count: FFmpeg reports success for it, but players show nothing.
         Optional<Duration> lastPicture = knownFor(source, StreamEnd.of(source, film.get()), from)
@@ -103,7 +102,7 @@ final class Trimming {
     private static Optional<Duration> knownFor(MediaInfo source, Optional<Duration> end, Duration from) {
         if (end.isEmpty() && !from.isZero()) {
             throw new IllegalArgumentException("The length of " + RecipeCommand.nameOf(source)
-                    + " is unknown, so a fast part can only start at 0. Use trim(...) for another start.");
+                    + " is unknown, so a fast part can only start at 0. Cut it exactly instead.");
         }
         return end;
     }
@@ -117,11 +116,11 @@ final class Trimming {
     private static void checkCanBeCopied(MediaInfo source, AudioStream sound, SoundFormat format, Path target) {
         if (!format.canHold(sound)) {
             throw new IllegalArgumentException("The sound of " + RecipeCommand.nameOf(source) + " doesn't fit into "
-                    + target.getFileName() + " as it is. Use trim(...), or keep the ending.");
+                    + target.getFileName() + " as it is. Keep the ending, or cut it exactly.");
         }
         if (format == SoundFormat.FLAC) {
             throw new IllegalArgumentException("A copied part of a FLAC file would still say that it has the old length."
-                    + " Use trim(...), which loses nothing either.");
+                    + " Cut it exactly instead, which loses nothing either.");
         }
     }
 

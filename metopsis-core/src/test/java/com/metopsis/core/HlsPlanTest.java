@@ -248,6 +248,21 @@ class HlsPlanTest {
                 .doesNotContain("-ar");
     }
 
+    /** FFmpeg 9.1 can encode mono for ever at a low rate. */
+    @Test
+    void raisesALowSampleRateOfMono() {
+        for (int channels : List.of(1, 2)) {
+            AudioStream voice = new AudioStream(1, Optional.of("pcm_s16le"), 32_000, channels, Optional.empty(),
+                    OptionalLong.empty(), Set.of(), Map.of(), Map.of());
+            List<String> arguments = ownArguments(packageOf(Films.video(0, 640, 360), voice));
+            if (channels == 1) {
+                assertThat(arguments).containsSequence("-ar", "48000");
+            } else {
+                assertThat(arguments).doesNotContain("-ar");
+            }
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({"a%db, false", "a%05d, false", "100%, true", "50% down, true", "a%20b, true"})
     void refusesOnlyFoldersThatFFmpegWouldRename(String name, boolean isFine) {

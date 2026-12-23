@@ -268,10 +268,15 @@ class RecipesIntegrationTest {
 
     private void assertShows(Path film, Duration at, String original, Duration atInOriginal) throws Exception {
         Path picture = folder.resolve("shown.png");
-        // As a player shows it: a picture stays until the next one comes.
-        InstalledFFmpeg.generate(folder, "-i", film.toString(), "-vf",
-                "fps=25,select=eq(n\\," + at.toMillis() / 40 + ")", "-frames:v", "1", "-update", "1", picture.toString());
-        assertThat(likeness(picture, original, atInOriginal)).isGreaterThan(0.93);
+        double best = 0;
+        // Exact to one picture: FFmpeg 6.1 can add one where a film begins, for the picture and the sound.
+        for (long number = at.toMillis() / 40 - 1; number <= at.toMillis() / 40 + 1; number++) {
+            // As a player shows it: a picture stays until the next one comes.
+            InstalledFFmpeg.generate(folder, "-y", "-i", film.toString(), "-vf",
+                    "fps=25,select=eq(n\\," + number + ")", "-frames:v", "1", "-update", "1", picture.toString());
+            best = Math.max(best, likeness(picture, original, atInOriginal));
+        }
+        assertThat(best).isGreaterThan(0.93);
     }
 
     /** Copied, these two would get longer, because the hidden pictures before each part come back. */
@@ -304,18 +309,20 @@ class RecipesIntegrationTest {
         assertThat(in("all.mp4")).doesNotExist();
     }
 
-    /** FFmpeg 9.1 never finishes this with 192 kbit/s. */
-    @Test
-    void finishesAShortMonoSoundInSilence() throws Exception {
-        InstalledFFmpeg.generate(folder,
-                "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=3", "-f", "lavfi", "-i",
-                "aevalsrc='sin(5529*t)*between(t,1,1.2)':d=3:s=48000", "-c:v", "libx264", "-c:a", "flac", "mono.mkv");
-        MediaInfo mono = ffmpeg.probe(folder.resolve("mono.mkv"));
+    /** FFmpeg 9.1 never finishes these with 192 kbit/s, or with 64 for the low rate. */
+    @ParameterizedTest
+    @ValueSource(ints = {48_000, 32_000, 16_000})
+    void finishesShortMonoSoundsInSilence(int sampleRate) throws Exception {
+        MediaInfo mono = ffmpeg.probe(InstalledFFmpeg.voice(folder.resolve("mono.mkv"), sampleRate));
 
         ffmpeg.run(Recipes.audioOnly(mono, in("mono.m4a")));
         ffmpeg.run(Recipes.trim(mono, Duration.ofMillis(100), Duration.ofSeconds(3), in("part.mp4")));
         ffmpeg.run(Recipes.join(List.of(mono, mono), in("all.mp4")));
+        ffmpeg.run(HlsPackage.of(mono, in("stream")));
 
+        for (String result : List.of("mono.m4a", "part.mp4", "all.mp4")) {
+            assertThat(ffmpeg.probe(in(result)).audioStreams().getFirst().sampleRate()).as(result).isEqualTo(48_000);
+        }
         assertLasts(Duration.ofSeconds(3), ffmpeg.probe(in("mono.m4a")));
         assertLasts(Duration.ofSeconds(6), ffmpeg.probe(in("all.mp4")));
     }

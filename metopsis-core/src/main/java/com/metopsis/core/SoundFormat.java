@@ -67,6 +67,13 @@ enum SoundFormat {
         if (sound.channels() > STEREO) {
             encoded = encoded.audioChannels(STEREO);
         }
-        return encoded.audioKbps(this == M4A ? AacBitrate.of(Math.min(STEREO, sound.channels())) : kbps.getAsInt());
+        if (this != M4A) {
+            return encoded.audioKbps(kbps.getAsInt());
+        }
+        OptionalInt sampleRate = AacSettings.sampleRateFor(sound);
+        if (sampleRate.isPresent()) {
+            encoded = encoded.audioSampleRate(sampleRate.getAsInt());
+        }
+        return encoded.audioKbps(AacSettings.kbpsFor(Math.min(STEREO, sound.channels())));
     }
 }

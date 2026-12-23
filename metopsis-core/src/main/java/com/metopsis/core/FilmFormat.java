@@ -3,6 +3,7 @@ package com.metopsis.core;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.function.Predicate;
 
 /** The films that {@link Recipes} can make. The ending of the file decides. */
@@ -55,11 +56,18 @@ enum FilmFormat {
         return output.videoEncoder(encoder).crf(QUALITY).pixelFormat(PixelFormat.YUV420P);
     }
 
-    /** @param channels of each track, in the order of the maps */
-    static Output encodeSound(Output output, List<Integer> channels) {
+    /** @param tracks in the order of the maps */
+    static Output encodeSound(Output output, List<AudioStream> tracks) {
         Output encoded = output.audioCodec(AudioCodec.AAC);
-        for (int track = 0; track < channels.size(); track++) {
-            encoded = encoded.option(Flag.AUDIO_BITRATE.text() + ":" + track, AacBitrate.of(channels.get(track)) + "k");
+        for (int i = 0; i < tracks.size(); i++) {
+            String track = ":" + i;
+            encoded = encoded.option(
+                    Flag.AUDIO_BITRATE.text() + track, AacSettings.kbpsFor(tracks.get(i).channels()) + "k");
+            OptionalInt sampleRate = AacSettings.sampleRateFor(tracks.get(i));
+            if (sampleRate.isPresent()) {
+                encoded = encoded.option(
+                        Flag.AUDIO_SAMPLE_RATE.text() + ":a" + track, String.valueOf(sampleRate.getAsInt()));
+            }
         }
         return encoded;
     }
