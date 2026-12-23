@@ -3,6 +3,7 @@ package com.metopsis.core;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,6 +48,22 @@ class FailureAdviceTest {
         assertThat(FailureAdvice.message("FFmpeg failed.", List.of(error)))
                 .startsWith("FFmpeg failed.\n  " + error)
                 .contains(advice);
+    }
+
+    /** FFmpeg 9.1 ends many failures with the same line. */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "[libx264] width not divisible by 2 (321x181);Generic error in an external library|The encoder can't work",
+                "Error opening output file: No such file or directory|Check that the file and its folder exist",
+                "Error while opening encoder - maybe incorrect parameters;Could not open encoder before EOF|Nothing is there at the wanted time"
+            })
+    void findsTheCauseBeforeThatNothingWasWritten(String errors, String advice) {
+        List<String> all = Stream.concat(Stream.of(errors.split(";")), Stream.of(
+                "Nothing was written into output file, because at least one of its streams received no packets.")).toList();
+
+        assertThat(FailureAdvice.message("FFmpeg failed.", all)).contains(advice);
     }
 
     /** The card logs the second line for almost every failure. */

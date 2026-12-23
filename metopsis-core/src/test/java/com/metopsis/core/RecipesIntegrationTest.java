@@ -57,6 +57,18 @@ class RecipesIntegrationTest {
                     "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=5", "-f", "lavfi", "-i", "sine=d=10:r=48000",
                     "-c:v", "libx264", "-g", "50", "-pix_fmt", "yuv420p", "-c:a", "aac", "long-sound" + ending);
         }
+        InstalledFFmpeg.generate(films, "-i", "beep-at-18.mp4", "-map", "0", "-c:v", "mpeg2video", "-q:v", "2", "-g", "50",
+                "-c:a", "mp2", "-b:a", "192k", "beep-at-18.mpg");
+        InstalledFFmpeg.generate(films, "-i", "long-sound.mp4", "-c:v", "mpeg2video", "-q:v", "2", "-g", "50",
+                "-c:a", "mp2", "long-sound.mpg");
+        for (String ending : List.of(".mp4", ".mkv")) {
+            // One grey for 5 seconds, then a lighter one.
+            InstalledFFmpeg.generate(films,
+                    "-f", "lavfi", "-i", "color=s=320x180:r=25:d=20,geq=lum='40+40*floor(T/5)':cb=128:cr=128,"
+                            + "select='not(mod(n,125))'",
+                    "-f", "lavfi", "-i", "sine=d=20:r=48000", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "slides" + ending);
+        }
         InstalledFFmpeg.generate(films, "-display_rotation", "90", "-i", "long-sound.mp4", "-c", "copy", "upright.mp4");
         InstalledFFmpeg.generate(films, "-i", "long-sound.mp4", "-map", "0:v", "-c", "copy", "silent.mp4");
     }
@@ -107,7 +119,7 @@ class RecipesIntegrationTest {
     @ParameterizedTest
     @CsvSource({
         "long-sound.mp4, p.jpg", "long-sound.mp4, p.png", "long-sound.mp4, p.webp",
-        "long-sound.mkv, p.jpg", "long-sound.ts, p.jpg"
+        "long-sound.mkv, p.jpg", "long-sound.ts, p.jpg", "long-sound.mpg, p.jpg"
     })
     void makesThePictureOfTheWantedTime(String film, String name) throws Exception {
         Path target = in(name);
@@ -160,7 +172,7 @@ class RecipesIntegrationTest {
 
     /** One track of the film starts after this part, and the other one has ended before it. */
     @ParameterizedTest
-    @ValueSource(strings = {"beep-at-18.mp4", "beep-at-18.mkv", "beep-at-18.ts"})
+    @ValueSource(strings = {"beep-at-18.mp4", "beep-at-18.mkv", "beep-at-18.ts", "beep-at-18.mpg"})
     void cutsAPartWithoutAnySound(String film) throws Exception {
         Path target = in("part.mp4");
 
@@ -172,7 +184,7 @@ class RecipesIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"beep-at-18.mp4", "beep-at-18.mkv", "beep-at-18.ts"})
+    @ValueSource(strings = {"beep-at-18.mp4", "beep-at-18.mkv", "beep-at-18.ts", "beep-at-18.mpg"})
     void keepsPictureAndSoundOfAPartInStep(String film) throws Exception {
         Path target = in("part.mp4");
         Duration from = Duration.ofSeconds(17);
@@ -180,7 +192,8 @@ class RecipesIntegrationTest {
         ffmpeg.run(Recipes.trim(film(film), from, Duration.ofSeconds(19), target));
 
         assertLasts(Duration.ofSeconds(2), ffmpeg.probe(target));
-        assertThat(startOfTheBeep(target)).isCloseTo(1, within(0.05));
+        // The other track comes first in an .mpg, because this one starts later.
+        assertThat(startOfTheBeep(target, film.endsWith(".mpg") ? 1 : 0)).isCloseTo(1, within(0.05));
         Path picture = folder.resolve("in-the-part.png");
         ffmpeg.run(Recipes.thumbnail(ffmpeg.probe(target), Duration.ofSeconds(1), picture));
         // Exact to one picture: in this MPEG-TS, the picture starts half of one after the sound, and is rounded up.
@@ -189,12 +202,77 @@ class RecipesIntegrationTest {
         assertThat(Math.max(exact, before)).isGreaterThan(0.95);
     }
 
-    private double startOfTheBeep(Path file) throws Exception {
-        InstalledFFmpeg.generate(folder, "-i", file.toString(), "-map", "0:a:0", "-af",
+    private double startOfTheBeep(Path file, int track) throws Exception {
+        InstalledFFmpeg.generate(folder, "-i", file.toString(), "-map", "0:a:" + track, "-af",
                 "silencedetect=n=-40dB:d=0.1,ametadata=print:file=beep.txt", "-f", "null", "-");
         Matcher end = Pattern.compile("silence_end=([0-9.]+)").matcher(Files.readString(folder.resolve("beep.txt")));
         assertThat(end.find()).isTrue();
         return Double.parseDouble(end.group(1));
+    }
+
+    /** In a slideshow or a recording of a screen, a picture can be older than the part that shows it. */
+    @ParameterizedTest
+    @CsvSource({"slides.mp4, 6, 9, 30", "slides.mp4, 6, 14, 30", "slides.mkv, 6, 9, 25", "slides.mkv, 6, 14, 25"})
+    void keepsAPictureThatStays(String film, int from, int to, int frameRate) throws Exception {
+        Path target = in("part.mp4");
+        Path picture = in("p.png");
+
+        ffmpeg.run(Recipes.trim(film(film), Duration.ofSeconds(from), Duration.ofSeconds(to), target));
+        ffmpeg.run(Recipes.thumbnail(film(film), Duration.ofSeconds(from), picture));
+
+        MediaInfo part = ffmpeg.probe(target);
+        assertLasts(Duration.ofSeconds(to - from), part);
+        assertThat(framesIn(part)).isEqualTo((long) (to - from) * frameRate);
+        int grey = greyAt(Duration.ofSeconds(5), films.resolve(film));
+        assertThat(greyAt(Duration.ZERO, films.resolve(film))).as("the picture before").isLessThan(grey - 20);
+        assertThat(greyAt(Duration.ofSeconds(10), films.resolve(film))).as("the next one").isGreaterThan(grey + 20);
+        assertThat(greyAt(Duration.ZERO, target)).isCloseTo(grey, within(3));
+        assertThat(greyAt(Duration.ZERO, picture)).isCloseTo(grey, within(3));
+    }
+
+    /** How light the picture is that comes at this time or next, from 0 to 255. */
+    private int greyAt(Duration time, Path file) throws Exception {
+        InstalledFFmpeg.generate(folder, "-i", file.toString(), "-vf",
+                "select='gte(t," + time.toSeconds() + ")',scale=2:2,format=gray", "-fps_mode", "passthrough",
+                "-frames:v", "1", "-f", "rawvideo", "grey.raw");
+        return Byte.toUnsignedInt(Files.readAllBytes(folder.resolve("grey.raw"))[0]);
+    }
+
+    /** H.264 can't have it, and films for browsers and archives do. */
+    @Test
+    void cutsAFilmOfAnOddSize() throws Exception {
+        Path odd = in("odd.mkv");
+        InstalledFFmpeg.generate(folder, "-f", "lavfi", "-i", "testsrc2=s=321x181:r=25:d=2", "-c:v", "ffv1", odd.toString());
+
+        ffmpeg.run(Recipes.trim(ffmpeg.probe(odd), Duration.ofSeconds(1), Duration.ofSeconds(2), in("part.mp4")));
+
+        VideoStream picture = ffmpeg.probe(in("part.mp4")).videoStreams().getFirst();
+        assertThat(List.of(picture.width(), picture.height())).containsExactly(320, 180);
+    }
+
+    @Test
+    void cutsH265FastIntoAFileForApplePlayers() throws Exception {
+        Path film = in("film.mkv");
+        InstalledFFmpeg.generate(folder, "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=2", "-c:v", "libx265",
+                "-preset", "ultrafast", film.toString());
+
+        ffmpeg.run(Recipes.trimFast(ffmpeg.probe(film), Duration.ZERO, Duration.ofSeconds(1), in("part.m4v")));
+
+        assertThat(ffmpeg.probe(in("part.m4v")).videoStreams().getFirst().properties())
+                .containsEntry("codec_tag_string", "hvc1");
+    }
+
+    /** A copied track would say the length of the film that the part comes from. */
+    @Test
+    void takesFlacOutOfAPartWithItsOwnLength() throws Exception {
+        Path film = in("film.mkv");
+        InstalledFFmpeg.generate(folder, "-i", films.resolve("long-sound.mp4").toString(), "-c:v", "copy", "-c:a", "flac",
+                film.toString());
+        ffmpeg.run(Recipes.trimFast(ffmpeg.probe(film), Duration.ZERO, Duration.ofSeconds(2), in("part.mkv")));
+
+        ffmpeg.run(Recipes.audioOnly(ffmpeg.probe(in("part.mkv")), in("part.flac")));
+
+        assertLasts(Duration.ofSeconds(2), ffmpeg.probe(in("part.flac")));
     }
 
     /** As if ffprobe didn't know that the sound is longer than the picture. */
@@ -337,7 +415,7 @@ class RecipesIntegrationTest {
         ffmpeg.run(Recipes.join(List.of(ffmpeg.probe(cut), film("beep-at-18.mkv")), target));
 
         assertLasts(Duration.ofMillis(23_800), ffmpeg.probe(target));
-        assertThat(startOfTheBeep(target)).isCloseTo(3.8 + 18, within(0.1));
+        assertThat(startOfTheBeep(target, 0)).isCloseTo(3.8 + 18, within(0.1));
         assertShows(target, Duration.ofMillis(3800 + 18_000), "beep-at-18.mkv", Duration.ofSeconds(18));
     }
 }

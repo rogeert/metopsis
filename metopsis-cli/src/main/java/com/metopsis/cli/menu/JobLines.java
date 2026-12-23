@@ -6,6 +6,7 @@ import com.metopsis.cli.protocol.Request;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 
 /** Shows jobs as lines. */
 final class JobLines {
@@ -56,7 +57,7 @@ final class JobLines {
     }
 
     Line row(JobRow job) {
-        Line line = Line.of(Ink.DIM, String.format(" %3d  ", job.number()))
+        Line line = Line.of(Ink.DIM, String.format(Locale.ROOT, " %3d  ", job.number()))
                 .add(Ink.STRONG, Texts.fit(job.name(), nameWidth()))
                 .add(Ink.PLAIN, "  ");
         int rest = menu.width() - line.width() - STATE_WIDTH;
@@ -89,7 +90,7 @@ final class JobLines {
         }
         double percent = menu.shownPercent(job);
         return Bar.of(percent, barWidth, menu.frame(), menu.look())
-                .add(Ink.STRONG, String.format("%4d %%", (int) percent))
+                .add(Ink.STRONG, String.format(Locale.ROOT, "%4d %%", (int) percent))
                 .add(Ink.DIM, job.timeLeft().map(left -> "  " + Texts.duration(left) + " left").orElse(""));
     }
 

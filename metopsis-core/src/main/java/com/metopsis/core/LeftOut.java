@@ -16,7 +16,7 @@ final class LeftOut {
     static void warnAboutSubtitles(List<MediaInfo> films, Path target) {
         int tracks = films.stream().mapToInt(film -> film.subtitleStreams().size()).sum();
         if (tracks > 0) {
-            LOG.warn("Subtitles are left out of {}: the film has {} of these tracks.", target, tracks);
+            LOG.warn("Subtitles are left out of {}. Tracks: {}.", target, tracks);
         }
     }
 }

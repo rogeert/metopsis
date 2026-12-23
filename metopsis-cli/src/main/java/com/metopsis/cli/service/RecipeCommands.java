@@ -56,7 +56,7 @@ final class RecipeCommands {
         }
         int width = Math.toIntExact(maxWidth.get());
         return at.map(time -> Recipes.thumbnail(film, time, width, output))
-                .orElseGet(() -> Recipes.thumbnail(film, width, output));
+                .orElseGet(() -> Recipes.smallThumbnail(film, width, output));
     }
 
     private static FFmpegCommand part(

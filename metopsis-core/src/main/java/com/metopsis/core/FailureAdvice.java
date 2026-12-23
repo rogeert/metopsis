@@ -33,10 +33,6 @@ enum FailureAdvice {
             "No capable devices found",
             "The graphics card can't encode this video. For H.264, many allow at most 4096 pixels in width, and only 8"
                     + " bits: call pixelFormat(YUV420P), choose H265, or encode on the processor with videoCodec(...)."),
-    /** Failures of the ones above can end with this too. */
-    NOTHING_THERE(
-            "Empty output stream|Output file is empty|Nothing was written into output file",
-            "Nothing is there at the wanted time. Choose an earlier one."),
     NO_STREAM(
             "Stream map '.*' matches no streams",
             "Check with probe(...) what the input has, or use mapIfPresent(...) for streams that may be missing."),
@@ -47,7 +43,15 @@ enum FailureAdvice {
             "No such file or directory",
             "Check that the file and its folder exist. A relative path starts at the folder the program runs in."),
     NOT_MEDIA("Invalid data found", "The input is damaged, incomplete or not a media file."),
-    NO_ACCESS("Permission denied", "Check that it is a file, not a folder, and that this program may use it.");
+    NO_ACCESS("Permission denied", "Check that it is a file, not a folder, and that this program may use it."),
+    /** Also logs the sign of the next one. */
+    ENCODER_REFUSED(
+            "Generic error in an external library",
+            "The encoder can't work with these settings. The errors before it say why, such as an odd width or height."),
+    /** Many other failures end with this too. */
+    NOTHING_THERE(
+            "Empty output stream|Output file is empty|Nothing was written into output file",
+            "Nothing is there at the wanted time. Choose an earlier one.");
 
     /** The last errors tell the most; the rest is in the exception. */
     private static final int SHOWN_ERRORS = 5;

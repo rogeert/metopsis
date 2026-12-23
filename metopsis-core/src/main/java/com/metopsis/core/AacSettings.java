@@ -13,9 +13,9 @@ final class AacSettings {
     private static final int STEREO = 192;
     private static final int SURROUND = 384;
 
-    private static final int STEREO_CHANNELS = 2;
+    static final int STEREO_CHANNELS = 2;
 
-    private static final int USUAL_SAMPLE_RATE = 48_000;
+    static final int USUAL_SAMPLE_RATE = 48_000;
 
     /** From here on, 128 kbit/s are few enough for mono. */
     private static final int LOWEST_SAFE_SAMPLE_RATE = 44_100;

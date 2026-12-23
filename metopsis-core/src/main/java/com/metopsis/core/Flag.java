@@ -15,6 +15,8 @@ enum Flag {
     IGNORE_STDIN("-nostdin"),
 
     START("-ss"),
+    /** After a jump, FFmpeg also gives what comes before the wanted time. */
+    KEEP_EARLIER("-noaccurate_seek"),
     INPUT("-i"),
 
     VERSION("-version"),
@@ -25,6 +27,8 @@ enum Flag {
 
     MAP("-map"),
     VIDEO_CODEC("-c:v"),
+    /** The name of the codec in an MP4. */
+    VIDEO_TAG("-tag:v"),
     RATE_CONTROL("-rc"),
     CRF("-crf"),
     CARD_QUALITY("-cq"),
@@ -40,6 +44,8 @@ enum Flag {
     AUDIO_SAMPLE_RATE("-ar"),
     SUBTITLE_CODEC("-c:s"),
     FORMAT("-f"),
+    /** The kind of WAV that can be larger than 4 GB. */
+    LARGE_WAV("-rf64"),
     DURATION("-t"),
     VIDEO_FRAMES("-frames:v"),
     THREADS("-threads"),

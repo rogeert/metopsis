@@ -82,7 +82,7 @@ See [spec 007](../../007-recipes/spec.md). `HlsPackage.of(MediaInfo film, Path f
 public final class Recipes {
     static FFmpegCommand audioOnly(MediaInfo film, Path target);
     static FFmpegCommand thumbnail(MediaInfo film, Path target);
-    static FFmpegCommand thumbnail(MediaInfo film, int maxWidth, Path target);
+    static FFmpegCommand smallThumbnail(MediaInfo film, int maxWidth, Path target);
     static FFmpegCommand thumbnail(MediaInfo film, Duration at, Path target);
     static FFmpegCommand thumbnail(MediaInfo film, Duration at, int maxWidth, Path target);
     static FFmpegCommand thumbnails(MediaInfo film, int count, Path target);

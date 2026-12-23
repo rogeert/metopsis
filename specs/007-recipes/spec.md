@@ -113,10 +113,16 @@ The time that FFmpeg reports at the end is the length of the result: 2 s for a p
 | Two parts of a fast MP4 trim, joined by copy | Equal `extradata_hash`, yet wrong: 5.34 s instead of 4.32 s, because the hidden pictures come back |
 | Subtitles in a part | Start at a wrong time |
 | Chapters in a part | Reach past its end |
-| MPEG-TS, `-ss` before `-i` | The first picture comes up to a second late. Seeking 10 s earlier and skipping the rest after `-i` is exact |
+| MPEG-TS and `.mpg`, `-ss` before `-i` | The first picture comes up to a second late. Seeking 10 s earlier and skipping the rest after `-i` is exact |
 | Mono sound to AAC with about 4 bits for each sample: 192 kbit/s at 48 kHz, 128 at 32 kHz, 64 at 16 kHz | **FFmpeg 9.1 never finishes** if the track has short sounds between silence, such as a voice. In stereo, and with 6.1.1, it does. Seen with generated sounds only |
 | 5.1(side) sound to Opus | Fails; as stereo it works |
 | Film with 5 s of picture and 10 s of sound, part from 7 s | **Exit code 0 and only sound**, also with `-abort_on empty_output`. With `empty_output_stream` it fails, but so does a good part from a film whose sound has ended |
+| A picture that stays for seconds, as in a slideshow or a recording of a screen, and a part that begins meanwhile | No picture until the next one, or none at all. With `-noaccurate_seek` and `fps=...:start_time=0` it is there from the start, and the sound stays exact |
+| A film with an odd width or height to H.264 with `yuv420p` | Fails; one pixel less works |
+| Copied FLAC from a part of an MKV | Says the length of the whole film |
+| H.265 copied to `.m4v` | Fails, because FFmpeg takes its format for iPods. With `-f mp4` it works |
+| WAV of more than 4 GB | FFmpeg warns that the file will be broken. `-rf64 auto` takes the larger kind of WAV when needed |
+| Digits of other languages, such as Arabic, in a filter | Fails. Java writes them if the language of the computer has its own |
 | Input and output are one file, spelled differently, with `-y` | The film is destroyed |
 | 20 pictures from a 4K film in one command | 26 GB of memory with `-threads 1` only for the inputs, 2.2 GB with it for the inputs and the outputs |
 
@@ -139,7 +145,7 @@ The time that FFmpeg reports at the end is the length of the result: 2 s for a p
 | `.m4a` | AAC | AAC, 192 kbit/s, mono 96 |
 | `.mp3` | MP3 | MP3, 192 kbit/s |
 | `.opus` | Opus | Opus, 128 kbit/s |
-| `.flac` | FLAC | FLAC |
+| `.flac` | never: it could say a wrong length, and nothing is lost | FLAC |
 | `.wav` | PCM with 16 bits | the same |
 
 More than two channels become stereo in M4A, MP3 and Opus. One track is taken: the first that is marked as default, otherwise the first. Tags stay, a cover is left out. A film without sound is refused.
@@ -152,7 +158,7 @@ More than two channels become stereo in M4A, MP3 and Opus. One track is taken: t
 - The size is that of the film as shown; a width only makes it smaller, and is at least 16.
 - Refused: a time at or after the end, several pictures if the length is unknown or a part is shorter than two frames, and files without a film, also if they have a cover.
 - The end is that of the picture, not of the file: in MP4 and MPEG-TS from the length of the video stream, in MKV from its tag `DURATION`, otherwise the length of the file.
-- MPEG-TS seeks in two steps. HDR looks pale; the log says so.
+- MPEG-TS and `.mpg` seek in two steps. A picture that stays for long is found too. HDR looks pale; the log says so.
 
 ### Trimming
 
@@ -163,7 +169,10 @@ More than two channels become stereo in M4A, MP3 and Opus. One track is taken: t
 - `trim` fills the sound of a film with silence, to at least 0.1 s: `aresample=async=1:first_pts=0,apad=whole_dur=0.1,asetpts=N/SR/TB`. So sound that has ended, or begins later, never counts as empty, and only a missing picture lets the run fail. The lengths of the tracks aren't enough: MKV says 0 for sound that begins at 6 s.
 - `trim` is exact to one picture. For a start between two pictures, FFmpeg 9.1 shows the first one up to a picture later than the sound; 6.1.1 doesn't.
 - Accepted: an MKV without the tag whose sound is longer than its picture. `trimFast` then gives sound without a picture for a start in that rest.
-- `trimFast` is refused for MPEG-TS, and if the length is unknown and the start isn't 0, because nothing would notice a start after the end.
+- `trim` gives the film a steady frame rate: the one that it claims (`r_frame_rate`), 60 if that is above 240, half of it for interlaced films, and 30 for less than 10 pictures per second. So a picture that stays for long is in the part from its start. Not covered: one that stays at the very end of a file which doesn't say how long; and in MPEG-TS and `.mpg` one that is older than 10 seconds.
+- An odd width or height loses one pixel.
+- `trimFast` names H.265 `hvc1` in MP4, M4V and MOV, for players of Apple.
+- `trimFast` is refused for MPEG-TS and `.mpg`, and if the length is unknown and the start isn't 0, because nothing would notice a start after the end.
 - `trimFast` leaves out audio tracks that end before the part. From MP4 to MKV, FFmpeg copies their last piece, and the part then starts up to the whole length earlier, with nothing to see.
 - `trimFast` refuses FLAC: a copied part still says the old length. `trim` loses nothing for FLAC either.
 - Subtitles, chapters, covers and data are left out; the log names the number of subtitle tracks. Sound files can be trimmed too, with the endings of "audio only".
@@ -189,7 +198,9 @@ Decided while building:
 
 - The service tells which ending a very fast cut would have (`fastCutEnding`), instead of only whether it works. The menu needs both, and only the service knows the format.
 - Messages of the library don't name its methods ("Cut it exactly instead."), because the CLI shows them too.
-- `thumbnail` can also take a width without a time.
+- `smallThumbnail` takes a width without a time. As `thumbnail(film, 90, target)` it looked like a time in seconds.
+- `-threads 1` for all inputs and outputs of pictures, `trimFast` without FLAC, and the rule for AAC were confirmed by the reviewer after the fact.
+- FFmpeg 9.1 ends many failures with "Nothing was written into output file". So the advice about the time comes last, after that for encoders.
 - The text for a wrong time is "This isn't a time: 1,5. Write 1:30, or 90 for seconds.": the longer one didn't fit a window with 80 columns.
 - "Cut out a part" has "Encode on" as a field, not `G`, which is a letter in its text fields.
 - An input that another job is still writing is refused before it is read: an unfinished film gives a confusing reason.

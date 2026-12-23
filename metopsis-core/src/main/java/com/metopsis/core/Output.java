@@ -19,7 +19,6 @@ import java.util.stream.Stream;
 public final class Output {
 
     private static final String COPY = "copy";
-    private static final String KILOBITS = "k";
     private static final int FIRST_INPUT = 0;
 
     /** Settings that need the video to be encoded, with the names of their methods for error messages. */
@@ -382,6 +381,6 @@ public final class Output {
     }
 
     private static String kilobits(int value, String what) {
-        return Arguments.requireAtLeast(1, value, what) + KILOBITS;
+        return Arguments.requireAtLeast(1, value, what) + Arguments.KILOBITS;
     }
 }

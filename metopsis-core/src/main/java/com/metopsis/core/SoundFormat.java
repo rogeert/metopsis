@@ -8,13 +8,13 @@ import java.util.stream.Collectors;
 
 /** The sound files that {@link Recipes} can make. The ending of the file decides. */
 enum SoundFormat {
-    M4A(".m4a", AudioCodec.AAC, 192),
+    M4A(".m4a", AudioCodec.AAC),
     MP3(".mp3", AudioCodec.MP3, 192),
     OPUS(".opus", AudioCodec.OPUS, 128),
     FLAC(".flac", AudioCodec.FLAC),
     WAV(".wav", "pcm_s16le", "pcm_s16le", OptionalInt.empty());
 
-    private static final int STEREO = 2;
+    private static final String IF_NEEDED = "auto";
 
     private final String ending;
     private final String encoder;
@@ -55,17 +55,22 @@ enum SoundFormat {
 
     /** Takes the sound as it is if that is possible, because it is faster and loses nothing. */
     Output put(AudioStream sound, Output output) {
-        return canHold(sound) ? output.copyAudio() : encode(sound, output);
+        // Copied FLAC can still say the length of the film it was cut out of, and encoding it again loses nothing.
+        return canHold(sound) && this != FLAC ? forThisFormat(output.copyAudio()) : encode(sound, output);
+    }
+
+    private Output forThisFormat(Output output) {
+        return this == WAV ? output.option(Flag.LARGE_WAV.text(), IF_NEEDED) : output;
     }
 
     /** With at most two channels if something is lost anyway: not every encoder takes every layout of more. */
     Output encode(AudioStream sound, Output output) {
         Output encoded = output.audioEncoder(encoder);
-        if (kbps.isEmpty()) {
-            return encoded;
+        if (this == FLAC || this == WAV) {
+            return forThisFormat(encoded);
         }
-        if (sound.channels() > STEREO) {
-            encoded = encoded.audioChannels(STEREO);
+        if (sound.channels() > AacSettings.STEREO_CHANNELS) {
+            encoded = encoded.audioChannels(AacSettings.STEREO_CHANNELS);
         }
         if (this != M4A) {
             return encoded.audioKbps(kbps.getAsInt());
@@ -74,6 +79,6 @@ enum SoundFormat {
         if (sampleRate.isPresent()) {
             encoded = encoded.audioSampleRate(sampleRate.getAsInt());
         }
-        return encoded.audioKbps(AacSettings.kbpsFor(Math.min(STEREO, sound.channels())));
+        return encoded.audioKbps(AacSettings.kbpsFor(Math.min(AacSettings.STEREO_CHANNELS, sound.channels())));
     }
 }

@@ -1,6 +1,7 @@
 package com.metopsis.cli.client;
 
 import java.time.Duration;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -36,12 +37,12 @@ public final class Times {
 
     /** As {@link #parse} reads it, such as {@code 1:30} or {@code 1:02:03.5}. */
     public static String write(Duration time) {
-        String seconds = "%02d".formatted(time.toSecondsPart());
+        String seconds = String.format(Locale.ROOT, "%02d", time.toSecondsPart());
         if (time.toNanosPart() > 0) {
-            seconds += ("." + "%09d".formatted(time.toNanosPart())).replaceAll("0+$", "");
+            seconds += ("." + String.format(Locale.ROOT, "%09d", time.toNanosPart())).replaceAll("0+$", "");
         }
         return time.toHours() > 0
-                ? time.toHours() + ":%02d:".formatted(time.toMinutesPart()) + seconds
+                ? time.toHours() + String.format(Locale.ROOT, ":%02d:", time.toMinutesPart()) + seconds
                 : time.toMinutesPart() + ":" + seconds;
     }
 }

@@ -13,8 +13,6 @@ import java.util.regex.Pattern;
  */
 final class StreamEnd {
 
-    private static final String START = "start_time";
-    private static final String LENGTH = "duration";
 
     /** Matroska files have it, if the program that made them wrote it. */
     private static final String END_TAG = "DURATION";
@@ -25,15 +23,19 @@ final class StreamEnd {
     /** Counted from the start of the file; the length of the file if it isn't known better, or empty. */
     static Optional<Duration> of(MediaInfo file, MediaStream stream) {
         return fromLength(file, stream)
-                .or(() -> Optional.ofNullable(stream.tags().get(END_TAG)).flatMap(StreamEnd::fromTag))
+                .or(() -> Optional.ofNullable(stream.tags().get(END_TAG)).flatMap(StreamEnd::fromTag)
+                        .map(end -> end.minus(startOf(file.properties()))))
                 .filter(Duration::isPositive)
                 .or(file::duration);
     }
 
     private static Optional<Duration> fromLength(MediaInfo file, MediaStream stream) {
-        return seconds(stream.properties(), LENGTH).map(length -> length
-                .plus(seconds(stream.properties(), START).orElse(Duration.ZERO))
-                .minus(seconds(file.properties(), START).orElse(Duration.ZERO)));
+        return seconds(stream.properties(), ProbeKey.DURATION)
+                .map(length -> length.plus(startOf(stream.properties())).minus(startOf(file.properties())));
+    }
+
+    private static Duration startOf(Map<String, String> properties) {
+        return seconds(properties, ProbeKey.START_TIME).orElse(Duration.ZERO);
     }
 
     private static Optional<Duration> fromTag(String tag) {
@@ -45,8 +47,8 @@ final class StreamEnd {
                 : Optional.empty();
     }
 
-    private static Optional<Duration> seconds(Map<String, String> properties, String name) {
-        return Optional.ofNullable(properties.get(name)).flatMap(StreamEnd::seconds);
+    private static Optional<Duration> seconds(Map<String, String> properties, ProbeKey key) {
+        return Optional.ofNullable(properties.get(key.text())).flatMap(StreamEnd::seconds);
     }
 
     private static Optional<Duration> seconds(String number) {

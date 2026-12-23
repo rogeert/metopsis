@@ -9,8 +9,10 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalLong;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -69,10 +71,10 @@ class RecipesTest {
         "opus,      2, a.opus, -c:a copy",
         "opus,      6, a.opus, -c:a copy",
         "ac3,       6, a.opus, -c:a libopus -b:a 128k -ac 2",
-        "flac,      2, a.flac, -c:a copy",
+        "flac,      2, a.flac, -c:a flac",
         "ac3,       6, a.flac, -c:a flac",
-        "pcm_s16le, 2, a.wav,  -c:a copy",
-        "pcm_s24le, 6, a.wav,  -c:a pcm_s16le"
+        "pcm_s16le, 2, a.wav,  -c:a copy -rf64 auto",
+        "pcm_s24le, 6, a.wav,  -c:a pcm_s16le -rf64 auto"
     })
     void copiesTheSoundIfItFitsAndEncodesItOtherwise(String codec, int channels, String target, String expected) {
         MediaInfo film = Films.info(Films.video(0, 1920, 1080), sound(1, codec, channels));
@@ -146,15 +148,15 @@ class RecipesTest {
 
     @ParameterizedTest
     @CsvSource({
-        "p.jpg,  -c:v mjpeg -q:v 2",
-        "p.JPEG, -c:v mjpeg -q:v 2",
-        "p.png,  -c:v png -pix_fmt rgb24",
-        "p.webp, -c:v libwebp"
+        "p.jpg,  -c:v mjpeg FILTER -q:v 2",
+        "p.JPEG, -c:v mjpeg FILTER -q:v 2",
+        "p.png,  -c:v png FILTER -pix_fmt rgb24",
+        "p.webp, -c:v libwebp FILTER"
     })
     void makesAPictureFromATenthOfTheFilm(String target, String encoding) {
         assertThat(argumentsOf(Recipes.thumbnail(lasting(Duration.ofSeconds(20)), Path.of(target))))
-                .isEqualTo("-ss 2 -threads 1 -i file:film.mkv -map 0:0 " + encoding
-                        + " -frames:v 1 -update 1 -threads 1 file:" + target);
+                .isEqualTo("-ss 2 -threads 1 -noaccurate_seek -i file:film.mkv -map 0:0 "
+                        + encoding.replace("FILTER", "-vf fps=25:start_time=0") + " -frames:v 1 -update 1 -threads 1 file:" + target);
     }
 
     @Test
@@ -186,10 +188,11 @@ class RecipesTest {
     @Test
     void takesPicturesFromTheMiddleOfEqualParts() {
         assertThat(argumentsOf(Recipes.thumbnails(lasting(Duration.ofSeconds(20)), 2, 640, Path.of("p.jpg"))))
-                .isEqualTo("-ss 5 -threads 1 -i file:film.mkv -ss 15 -threads 1 -i file:film.mkv"
-                        + " -map 0:0 -c:v mjpeg -vf scale=640:360,setsar=1 -q:v 2 -frames:v 1 -update 1 -threads 1"
+                .isEqualTo("-ss 5 -threads 1 -noaccurate_seek -i file:film.mkv"
+                        + " -ss 15 -threads 1 -noaccurate_seek -i file:film.mkv"
+                        + " -map 0:0 -c:v mjpeg -vf fps=25:start_time=0,scale=640:360,setsar=1 -q:v 2 -frames:v 1 -update 1 -threads 1"
                         + " file:p-1.jpg"
-                        + " -map 1:0 -c:v mjpeg -vf scale=640:360,setsar=1 -q:v 2 -frames:v 1 -update 1 -threads 1"
+                        + " -map 1:0 -c:v mjpeg -vf fps=25:start_time=0,scale=640:360,setsar=1 -q:v 2 -frames:v 1 -update 1 -threads 1"
                         + " file:p-2.jpg");
     }
 
@@ -250,7 +253,7 @@ class RecipesTest {
         if (size.isEmpty()) {
             assertThat(arguments).doesNotContain("scale=");
         } else {
-            assertThat(arguments).contains("-vf scale=" + size + ",setsar=1 ");
+            assertThat(arguments).contains("-vf fps=25:start_time=0,scale=" + size + ",setsar=1 ");
         }
     }
 
@@ -280,10 +283,10 @@ class RecipesTest {
         MediaInfo broadcast = in("mpegts", lasting(Duration.ofSeconds(60)));
 
         assertThat(argumentsOf(Recipes.thumbnail(broadcast, Duration.ofMillis(17_100), Path.of("p.webp"))))
-                .isEqualTo("-ss 7.1 -threads 1 -i file:film.mkv -map 0:0 -c:v libwebp -ss 10 -frames:v 1 -update 1"
+                .isEqualTo("-ss 7.1 -threads 1 -noaccurate_seek -i file:film.mkv -map 0:0 -c:v libwebp -ss 10 -vf fps=25:start_time=0 -frames:v 1 -update 1"
                         + " -threads 1 file:p.webp");
         assertThat(argumentsOf(Recipes.thumbnail(broadcast, Duration.ofSeconds(4), Path.of("p.webp"))))
-                .isEqualTo("-threads 1 -i file:film.mkv -map 0:0 -c:v libwebp -ss 4 -frames:v 1 -update 1 -threads 1"
+                .isEqualTo("-threads 1 -i file:film.mkv -map 0:0 -c:v libwebp -ss 4 -vf fps=25:start_time=0 -frames:v 1 -update 1 -threads 1"
                         + " file:p.webp");
     }
 
@@ -307,8 +310,10 @@ class RecipesTest {
     @ValueSource(strings = {"part.mp4", "part.m4v", "part.mov", "part.mkv"})
     void cutsExactlyByEncoding(String target) {
         assertThat(argumentsOf(Recipes.trim(lasting(Duration.ofSeconds(20)), FIVE, SEVEN, Path.of(target))))
-                .isEqualTo("-ss 5 -i file:film.mkv -map 0:0 -map 0:1 -c:v libx264 -crf 18 -pix_fmt yuv420p"
-                        + " -c:a aac -t 2 -b:a:0 192k"
+                .isEqualTo("-ss 5 -noaccurate_seek -i file:film.mkv -map 0:0 -map 0:1 -c:v libx264 -crf 18"
+                        + " -pix_fmt yuv420p"
+                        + " -c:a aac" + (target.endsWith(".m4v") ? " -f mp4" : "") + " -t 2 -vf fps=25:start_time=0"
+                        + " -b:a:0 192k"
                         + " -af aresample=async=1:first_pts=0,apad=whole_dur=0.1,asetpts=N/SR/TB -map_chapters -1"
                         + " file:" + target);
     }
@@ -319,7 +324,7 @@ class RecipesTest {
 
         assertThat(argumentsOf(Recipes.trim(
                         broadcast, Duration.ofSeconds(17), Duration.ofSeconds(19), Path.of("part.mp4"))))
-                .startsWith("-ss 7 -i file:film.mkv ").contains(" -t 2 -ss 10 ", "whole_dur=10.1,");
+                .startsWith("-ss 7 -noaccurate_seek -i file:film.mkv ").contains(" -t 2 -ss 10 ", "whole_dur=10.1,");
         assertThat(argumentsOf(Recipes.trim(broadcast, Duration.ofSeconds(4), FIVE, Path.of("part.mp4"))))
                 .startsWith("-i file:film.mkv ").contains(" -t 1 -ss 4 ", "whole_dur=4.1,");
     }
@@ -334,7 +339,8 @@ class RecipesTest {
         assertThat(argumentsOf(Recipes.trim(surround, FIVE, SEVEN, Path.of("part.mp4"))))
                 .contains("-map 0:0 -map 0:1 -map 0:2 -map 0:4 -c:v", " -b:a:0 192k -b:a:1 384k -b:a:2 96k ");
         assertThat(argumentsOf(Recipes.trim(silent, FIVE, SEVEN, Path.of("part.mp4"))))
-                .isEqualTo("-ss 5 -i file:film.mkv -map 0:1 -c:v libx264 -crf 18 -pix_fmt yuv420p -t 2 -map_chapters -1"
+                .isEqualTo("-ss 5 -noaccurate_seek -i file:film.mkv -map 0:1 -c:v libx264 -crf 18 -pix_fmt yuv420p"
+                        + " -t 2 -vf fps=25:start_time=0 -map_chapters -1"
                         + " file:part.mp4");
         assertThat(CapturedLog.of(() -> Recipes.trim(surround, FIVE, SEVEN, Path.of("part.mp4"))))
                 .contains("Subtitles are left out of part.mp4");
@@ -378,6 +384,10 @@ class RecipesTest {
                 .isThrownBy(() -> Recipes.trimFast(song("a.flac", "flac"), FIVE, SEVEN, Path.of("part.flac")))
                 .withMessageContaining("Cut it exactly instead, which loses nothing either.");
         assertThatIllegalArgumentException()
+                .as("FFmpeg reports success")
+                .isThrownBy(() -> Recipes.trimFast(song("a.mp3", "mp3"), Duration.ofSeconds(20), Duration.ofSeconds(21),
+                        Path.of("part.mp3")));
+        assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trim(song("a.mp3", "mp3"), Duration.ofSeconds(20), Duration.ofSeconds(21),
                         Path.of("part.mp3")))
                 .withMessage("a.mp3 ends at 0:20, so no part can start at 0:20. Choose an earlier start.");
@@ -420,6 +430,8 @@ class RecipesTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trimFast(in("mpegts", film), FIVE, SEVEN, Path.of("part.mp4")))
                 .withMessageContaining("Cut it exactly instead.");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> Recipes.trimFast(in("mpeg", film), FIVE, SEVEN, Path.of("part.mp4")));
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trimFast(lasting(null), FIVE, SEVEN, Path.of("part.mp4")))
                 .withMessageStartingWith("The length of film.mkv is unknown");
@@ -522,11 +534,93 @@ class RecipesTest {
         assertThat(argumentsOf(Recipes.audioOnly(film, Path.of("a.mp3")))).doesNotContain("-ar");
     }
 
+    /** The average, what the film claims, and the rate that it gets. */
+    @ParameterizedTest
+    @CsvSource({
+        "25,    25/1,       25/1",
+        "29.97, 30000/1001, 30000/1001",
+        "240,   240/1,      240/1",
+        "0.2,   1/5,        30",
+        "3,     30/1,       30/1",
+        "3,     90000/1,    60",
+        "25,    50/1,       25",
+        "25,    0/0,        25",
+        "25,    '',         25",
+        ",      '',         30"
+    })
+    void givesAPartASteadyRate(Double average, String claimed, String rate) {
+        VideoStream video = new VideoStream(0, Optional.of("h264"), 1920, 1080, Rotation.NONE,
+                average == null ? OptionalDouble.empty() : OptionalDouble.of(average), Optional.empty(),
+                OptionalLong.empty(), Set.of(), Map.of(), Map.of("r_frame_rate", claimed));
+
+        assertThat(argumentsOf(Recipes.trim(Films.info(video), FIVE, SEVEN, Path.of("part.mp4"))))
+                .contains(" -vf fps=" + rate + ":start_time=0 ");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"641, 360", "640, 361"})
+    void makesOddSizesEven(int width, int height) {
+        assertThat(argumentsOf(Recipes.trim(Films.info(Films.video(0, width, height)), FIVE, SEVEN, Path.of("p.mp4"))))
+                .contains(" -vf fps=25:start_time=0,scale=trunc(iw/2)*2:trunc(ih/2)*2 ");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"part.mp4, true", "part.m4v, true", "part.mov, true", "part.mkv, false"})
+    void namesH265AsApplePlayersNeedIt(String target, boolean isNamed) {
+        VideoStream video = new VideoStream(0, Optional.of("hevc"), 1920, 1080, Rotation.NONE, OptionalDouble.of(25),
+                Optional.empty(), OptionalLong.empty(), Set.of(), Map.of(), Map.of());
+
+        String arguments = withoutFixed(Recipes.trimFast(Films.info(video), Duration.ZERO, SEVEN, Path.of(target)));
+
+        assertThat(arguments.contains(" -tag:v hvc1 ")).isEqualTo(isNamed);
+        assertThat(arguments.contains(" -f mp4 ")).isEqualTo(target.endsWith(".m4v"));
+    }
+
+    @Test
+    void warnsAboutPartsAndJoinedFilms() {
+        MediaInfo film = Films.info(
+                Films.video(0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "arib-std-b67")),
+                sound(1, "aac", 2), Films.subtitles(2, "subrip"));
+
+        assertThat(CapturedLog.of(() -> Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4")))).contains("HLG", "pale");
+        assertThat(CapturedLog.of(() -> Recipes.join(List.of(film, film), Path.of("all.mp4"))))
+                .contains("HLG", "pale", "Subtitles are left out of all.mp4. Tracks: 2.");
+    }
+
+    @Test
+    void joinsWithAtMostSixtyPicturesPerSecond() {
+        assertThat(joinedLike(OptionalDouble.of(1000))).contains("fps=60.0:");
+        assertThat(joinedLike(OptionalDouble.empty())).contains("fps=30.0:");
+    }
+
+    private static String joinedLike(OptionalDouble frameRate) {
+        MediaInfo film = Films.info(new VideoStream(0, Optional.of("h264"), 1920, 1080, Rotation.NONE, frameRate,
+                Optional.empty(), OptionalLong.empty(), Set.of(), Map.of(), Map.of()));
+        return argumentsOf(Recipes.join(List.of(film, film), Path.of("all.mp4")));
+    }
+
+    /** FFmpeg doesn't understand the digits of every language. */
+    @Test
+    void writesDigitsThatFFmpegUnderstands() {
+        MediaInfo film = lasting(Duration.ofSeconds(20));
+        String expected = argumentsOf(Recipes.join(List.of(film, film), Path.of("all.mp4")));
+        Locale before = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("ar-EG-u-nu-arab"));
+        try {
+            assertThat("%d".formatted(1)).as("this language has its own digits").isNotEqualTo("1");
+            assertThat(argumentsOf(Recipes.join(List.of(film, film), Path.of("all.mp4")))).isEqualTo(expected);
+            assertThat(Recipes.thumbnailFiles(1, Path.of("p.jpg"))).containsExactly(Path.of("p-1.jpg"));
+            assertThat(ClockTime.of(Duration.ofMillis(3_723_500))).isEqualTo("1:02:03.5");
+        } finally {
+            Locale.setDefault(before);
+        }
+    }
+
     @Test
     void aThumbnailCanBeSmaller() {
         MediaInfo film = Films.info(Films.video(0, 1920, 1080));
 
-        assertThat(argumentsOf(Recipes.thumbnail(film, 640, Path.of("a.jpg"))))
+        assertThat(argumentsOf(Recipes.smallThumbnail(film, 640, Path.of("a.jpg"))))
                 .isNotEqualTo(argumentsOf(Recipes.thumbnail(film, Path.of("a.jpg"))))
                 .contains("scale=640:360");
     }

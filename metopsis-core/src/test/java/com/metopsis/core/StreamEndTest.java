@@ -44,6 +44,9 @@ class StreamEndTest {
         assertThat(end(Map.of("start_time", "0.000000"), Map.of("start_time", "0.000000"),
                         Map.of("DURATION", "01:02:05.040000000")))
                 .contains(Duration.ofMillis(3_725_040));
+        assertThat(end(Map.of("start_time", "10.000000"), Map.of("start_time", "10.000000"),
+                        Map.of("DURATION", "00:00:15.000000000")))
+                .as("the tag is a time in the file").contains(Duration.ofSeconds(5));
     }
 
     @ParameterizedTest

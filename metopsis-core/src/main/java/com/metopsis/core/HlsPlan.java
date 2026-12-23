@@ -52,7 +52,6 @@ record HlsPlan(
 
     private static final String HLS = "hls";
     private static final String COMPLETE_PLAYLIST = "vod";
-    private static final String NONE = "-1";
     private static final String NO_DELAY = "0";
     private static final String NEVER = "0";
 
@@ -60,7 +59,6 @@ record HlsPlan(
     private static final String ALWAYS = "1";
 
     private static final String KEEP_NEGATIVE_TIMES = "disabled";
-    private static final String KILOBITS = "k";
     private static final Pattern NUMBER_GIVEN_BY_FFMPEG = Pattern.compile("%\\d*d");
 
     /** Fills gaps with silence, also the one before sound that starts late. */
@@ -174,8 +172,8 @@ record HlsPlan(
                 .pixelFormat(PixelFormat.YUV420P)
                 .crf(QUALITY)
                 .option(Flag.HIGHEST_FRAME_RATE.text(), String.valueOf(MOST_FRAMES))
-                .option(Flag.HIGHEST_RATE.text(), rate + KILOBITS)
-                .option(Flag.RATE_BUFFER.text(), BUFFER_SECONDS * rate + KILOBITS)
+                .option(Flag.HIGHEST_RATE.text(), rate + Arguments.KILOBITS)
+                .option(Flag.RATE_BUFFER.text(), BUFFER_SECONDS * rate + Arguments.KILOBITS)
                 .option(Flag.KEY_FRAMES.text(), "expr:gte(t,n_forced*" + length + ")");
         return settings.encoder().usesGraphicsCard()
                 ? output.option(Flag.FULL_KEY_FRAMES.text(), ALWAYS) : output.option(Flag.SCENE_CUTS.text(), NEVER);
@@ -227,8 +225,8 @@ record HlsPlan(
     /** Without the tags of the film: phones store the place of a recording there. */
     private static Output output(Path file) {
         return Output.of(Arguments.portableFile(file))
-                .option(Flag.TAGS.text(), NONE)
-                .option(Flag.CHAPTERS.text(), NONE)
+                .option(Flag.TAGS.text(), Arguments.FROM_NO_INPUT)
+                .option(Flag.CHAPTERS.text(), Arguments.FROM_NO_INPUT)
                 .option(Flag.TIME_OFFSET.text(), Arguments.seconds(START));
     }
 }

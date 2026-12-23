@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -20,8 +21,6 @@ final class Joining {
     private static final double MOST_FRAMES = 60;
     private static final double USUAL_FRAME_RATE = 30;
 
-    private static final int SAMPLE_RATE = 48_000;
-    private static final int CHANNELS = 2;
 
     private static final String PICTURE = "[v]";
     private static final String SOUND = "[a]";
@@ -61,11 +60,11 @@ final class Joining {
     }
 
     private FFmpegCommand command(Path target, VideoEncoder encoder) {
-        Output output = FilmFormat.encodePicture(Output.of(target).option(Flag.MAP.text(), PICTURE), encoder);
+        Output output = FilmFormat.encodePicture(FilmFormat.into(target).option(Flag.MAP.text(), PICTURE), encoder);
         if (hasSound) {
             output = output.option(Flag.MAP.text(), SOUND)
                     .audioCodec(AudioCodec.AAC)
-                    .audioKbps(AacSettings.kbpsFor(CHANNELS));
+                    .audioKbps(AacSettings.kbpsFor(AacSettings.STEREO_CHANNELS));
         }
         return RecipeCommand.of(
                         films.stream().map(MediaInfo::input).toList(),
@@ -92,7 +91,8 @@ final class Joining {
         double scale = Math.min(width / shown.width(), height / shown.height());
         int scaledWidth = Math.min(width, ShownSize.even(shown.width() * scale));
         int scaledHeight = Math.min(height, ShownSize.even(shown.height() * scale));
-        return "[%d:%d]scale=%d:%d,setsar=1,pad=%d:%d:-1:-1,fps=%s:start_time=0,format=%s%s;".formatted(
+        return String.format(
+                Locale.ROOT, "[%d:%d]scale=%d:%d,setsar=1,pad=%d:%d:-1:-1,fps=%s:start_time=0,format=%s%s;",
                 index, picture.index(), scaledWidth, scaledHeight, width, height, frameRate,
                 PixelFormat.YUV420P.ffmpegName(), label("v", index));
     }
@@ -100,10 +100,13 @@ final class Joining {
     private String soundFilter(int index) {
         MediaInfo film = films.get(index);
         return MainStreams.sound(film)
-                .map(sound -> "[%d:%d]aresample=%d:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo%s;"
-                        .formatted(index, sound.index(), SAMPLE_RATE, label("a", index)))
-                .orElseGet(() -> "anullsrc=r=%d:cl=stereo,atrim=duration=%s%s;"
-                        .formatted(SAMPLE_RATE, Arguments.seconds(lengthOf(film)), label("a", index)));
+                .map(sound -> String.format(
+                        Locale.ROOT,
+                        "[%d:%d]aresample=%d:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo%s;",
+                        index, sound.index(), AacSettings.USUAL_SAMPLE_RATE, label("a", index)))
+                .orElseGet(() -> String.format(
+                        Locale.ROOT, "anullsrc=r=%d:cl=stereo,atrim=duration=%s%s;",
+                        AacSettings.USUAL_SAMPLE_RATE, Arguments.seconds(lengthOf(film)), label("a", index)));
     }
 
     private static Duration lengthOf(MediaInfo film) {

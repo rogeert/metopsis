@@ -84,11 +84,11 @@ public final class Recipes {
     }
 
     /**
-     * Makes one picture of a film, like {@link #thumbnail(MediaInfo, Path)}.
+     * Makes a smaller picture of a film, like {@link #thumbnail(MediaInfo, Path)}.
      *
      * @param maxWidth the largest width in pixels, at least 16. A smaller film isn't made larger
      */
-    public static FFmpegCommand thumbnail(MediaInfo film, int maxWidth, Path target) {
+    public static FFmpegCommand smallThumbnail(MediaInfo film, int maxWidth, Path target) {
         return Thumbnails.one(film, Optional.empty(), OptionalInt.of(maxWidth), target);
     }
 
@@ -127,7 +127,8 @@ public final class Recipes {
 
     /**
      * Cuts out a part of a film or a sound file, exact to one picture. The part is encoded again in high quality, which
-     * takes a while. {@link #trimFast} is much faster, but not exact.
+     * takes a while. It gets a steady frame rate, and a picture that stays for long, as in a recording of a screen, is
+     * there from the start. {@link #trimFast} is much faster, but not exact.
      *
      * <p>The target of a film ends in {@code .mp4}, {@code .m4v}, {@code .mov} or {@code .mkv}. The film becomes H.264
      * with AAC sound, and keeps all its audio tracks. Subtitles, chapters and covers are left out, and the colours of
@@ -160,7 +161,7 @@ public final class Recipes {
      * before {@code from}, often up to a few seconds earlier. MP4 hides that from most players, MKV shows it.
      *
      * <p>The target ends in {@code .mp4}, {@code .m4v}, {@code .mov}, {@code .mkv} or {@code .webm}, and must be able
-     * to hold the film as it is: the ending of the film itself always works. All audio tracks are kept, except those
+     * to hold the film as it is: of these endings, that of the film itself always works. All audio tracks are kept, except those
      * that end before the part. Subtitles, chapters and covers are left out. A part of a sound file needs its own
      * ending, and can't be FLAC.
      *
@@ -170,7 +171,7 @@ public final class Recipes {
      * @param film what {@link FFmpeg#probe(Path)} says about it
      * @param to the end of the part. It may be after the end of the film
      * @throws IllegalArgumentException if the part isn't in the film, the target has another ending, or it is the film
-     *     itself. Also for MPEG-TS, and for another start than 0 if the length is unknown
+     *     itself. Also for MPEG files such as {@code .ts} and {@code .mpg}, and for another start than 0 if the length is unknown
      */
     public static FFmpegCommand trimFast(MediaInfo film, Duration from, Duration to, Path target) {
         return Trimming.fast(film, from, to, target);

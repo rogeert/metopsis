@@ -11,7 +11,8 @@ import java.util.Set;
 /** Tells whether a part of a file can be cut out by copying, before a person chooses that. Core has the last word. */
 final class FastCut {
 
-    private static final String MPEG_TS = "mpegts";
+    /** FFmpeg jumps to wrong places in these. */
+    private static final Set<String> MPEG = Set.of("mpegts", "mpeg");
     private static final Set<String> FILM_ENDINGS = Set.of(".mp4", ".m4v", ".mov", ".mkv", ".webm");
 
     /** It can hold almost everything. */
@@ -30,7 +31,7 @@ final class FastCut {
             return Optional.empty();
         }
         if (isFilm) {
-            return media.formatName().equals(MPEG_TS) ? Optional.empty() : Optional.of(filmEnding(input));
+            return MPEG.contains(media.formatName()) ? Optional.empty() : Optional.of(filmEnding(input));
         }
         Optional<AudioStream> sound = media.audioStreams().stream().filter(AudioStream::isDefault).findFirst()
                 .or(() -> media.audioStreams().stream().findFirst());

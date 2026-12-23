@@ -31,6 +31,9 @@ enum FailureReason {
     NOT_EMPTY("isn't empty", "A folder with this name exists"),
     BUSY("Another run is writing", "Another program is writing to this folder"),
     STILL_WRITING("its FFmpeg is still writing", "An earlier job for this folder hasn't ended yet"),
+    /** Also logs the sign of the next one. */
+    ENCODER_REFUSED(
+            "Generic error in an external library", "The encoder can't work with this film"),
     NOTHING_THERE("received no packets", "Nothing was found to write. The time may be too late"),
     NO_PICTURE("gave no picture", "The film gave no picture"),
     NO_PLAYLISTS("playlists couldn't be written", "Its last files couldn't be written. The disk may be full"),

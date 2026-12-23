@@ -22,22 +22,26 @@ final class Trimming {
         checkTimes(from, to);
         Optional<VideoStream> film = MainStreams.film(source);
         Seek seek = Seek.to(from, source);
-        Output output = seek.in(Output.of(target)).duration(to.minus(from));
+        Duration length = to.minus(from);
         if (film.isEmpty()) {
+            Output output = seek.in(Output.of(target)).duration(length);
             SoundFormat format = SoundFormat.of(target);
             AudioStream sound = soundIn(source);
             checkIsBefore(source.duration(), from, RecipeCommand.nameOf(source));
-            return command(source, seek, format.encode(sound, output.map(sound)), target, FailsOn.EMPTY_STREAM);
+            return command(seek.in(source.input()), format.encode(sound, output.map(sound)), target, FailsOn.EMPTY_STREAM);
         }
         FilmFormat.checkForEncoding(target);
         checkIsBefore(StreamEnd.of(source, film.get()), from, pictureOf(source));
-        output = FilmFormat.encodePicture(with(source.audioStreams(), output.map(film.get())), encoder);
+        Output output = seek.in(FilmFormat.into(target)).duration(length).map(film.get());
+        output = FilmFormat.encodePicture(with(source.audioStreams(), output), encoder)
+                .option(Flag.VIDEO_FILTER.text(), FilmFormat.filtersFor(film.get()));
         if (!source.audioStreams().isEmpty()) {
             output = FilmFormat.encodeSound(output, source.audioStreams()).option(
                     Flag.AUDIO_FILTER.text(),
                     FILL_WITH_SILENCE.formatted(Arguments.seconds(seek.rest().plus(LEAST_SOUND))));
         }
-        FFmpegCommand command = command(source, seek, output, target, FailsOn.EMPTY_STREAM);
+        FFmpegCommand command =
+                command(seek.inWithEarlierPictures(source.input()), output, target, FailsOn.EMPTY_STREAM);
         HdrFormat.warnAbout(film.get(), target);
         LeftOut.warnAboutSubtitles(List.of(source), target);
         return command;
@@ -46,28 +50,27 @@ final class Trimming {
     static FFmpegCommand fast(MediaInfo source, Duration from, Duration to, Path target) {
         checkTimes(from, to);
         Optional<VideoStream> film = MainStreams.film(source);
-        Output output = Output.of(target).duration(to.minus(from)).copyAudio();
+        Seek seek = new Seek(from, Duration.ZERO);
+        Duration length = to.minus(from);
         if (film.isEmpty()) {
             AudioStream sound = soundIn(source);
             checkCanBeCopied(source, sound, SoundFormat.of(target), target);
             checkIsBefore(knownFor(source, source.duration(), from), from, RecipeCommand.nameOf(source));
-            return command(source, new Seek(from, Duration.ZERO), output.map(sound), target, FailsOn.EMPTY_FILE);
+            Output output = Output.of(target).duration(length).copyAudio().map(sound);
+            return command(seek.in(source.input()), output, target, FailsOn.EMPTY_FILE);
         }
         FilmFormat.checkForCopying(target);
-        if (source.mayBe(Container.MPEG_TS)) {
+        if (Seek.isWrongIn(source)) {
             throw new IllegalArgumentException("A fast part of " + RecipeCommand.nameOf(source)
-                    + " would start without a picture, because it is MPEG-TS. Cut it exactly instead.");
+                    + " would start without a picture, because it is an MPEG file. Cut it exactly instead.");
         }
         // The last picture doesn't count: FFmpeg reports success for it, but players show nothing.
         Optional<Duration> lastPicture = knownFor(source, StreamEnd.of(source, film.get()), from)
                 .map(end -> end.minus(lengthOfAPicture(film.get())));
         checkIsBefore(lastPicture, from, pictureOf(source));
-        FFmpegCommand command = command(
-                source,
-                new Seek(from, Duration.ZERO),
-                with(tracksThatReach(from, source), output.map(film.get())).copyVideo(),
-                target,
-                FailsOn.EMPTY_FILE);
+        Output output = FilmFormat.into(target).duration(length).copyAudio().map(film.get());
+        output = FilmFormat.copyPicture(with(tracksThatReach(from, source), output), film.get(), target);
+        FFmpegCommand command = command(seek.in(source.input()), output, target, FailsOn.EMPTY_FILE);
         LeftOut.warnAboutSubtitles(List.of(source), target);
         return command;
     }
@@ -140,8 +143,8 @@ final class Trimming {
     }
 
     private static FFmpegCommand command(
-            MediaInfo source, Seek seek, Output output, Path target, FailsOn failsOn) {
+            Input input, Output output, Path target, FailsOn failsOn) {
         return RecipeCommand.of(
-                List.of(seek.in(source.input())), List.of(FilmFormat.withoutChapters(output)), List.of(target), failsOn);
+                List.of(input), List.of(FilmFormat.withoutChapters(output)), List.of(target), failsOn);
     }
 }

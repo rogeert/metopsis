@@ -21,6 +21,11 @@ final class Arguments {
     /** The format that writes no output. */
     static final String NULL_FORMAT = "null";
 
+    static final String KILOBITS = "k";
+
+    /** Instead of the number of an input: take the tags or chapters of none. */
+    static final String FROM_NO_INPUT = "-1";
+
     private static final String PIPE_PROTOCOL = "pipe:";
 
     /** Where FFmpeg writes its progress. */
