@@ -2,7 +2,7 @@
 
 An FFmpeg library that is easy to add to any Java project, plus a command-line service to run and watch jobs.
 
-> **Status:** `metopsis-core` can find FFmpeg, read media files, and run FFmpeg with progress and a clean stop. The engine and the command line contain no features yet.
+> **Status:** `metopsis-core` can find FFmpeg, read media files, and run FFmpeg with progress and a clean stop. `metopsis-engine` runs many commands as jobs. The command line contains no features yet.
 
 ## Modules
 
@@ -29,6 +29,20 @@ ffmpeg.run(FFmpegCommand.of(
 `ffmpeg.run(command, listener)` also reports progress. `ffmpeg.start(command)` runs in the background and can be stopped; use it in try-with-resources.
 
 Metopsis only ends processes that it can prove it started. If you point it at a wrapper script with another name than the program behind it, stopping by force ends the script but not that program.
+
+### Many jobs
+
+`metopsis-engine` runs a few commands at once and lets the others wait for their turn:
+
+```java
+try (JobEngine engine = JobEngine.create(FFmpeg.find())) {
+    Job job = engine.submit("Holiday film", command);
+    JobSnapshot end = job.await();
+    System.out.println(end.name() + ": " + end.state());   // Holiday film: COMPLETED
+}
+```
+
+`await()` returns for every ending, also for a failure, so look at the state. `engine.snapshots()` lists the jobs, `engine.find(id)` gets one to stop it, and `engine.addListener(...)` reports every change. Closing the engine stops its jobs. Jobs live in memory only.
 
 ## Requirements
 
@@ -65,7 +79,7 @@ Nothing is published yet. Run `./mvnw install` first, then import the BOM and pi
 <dependencies>
   <dependency>
     <groupId>com.metopsis</groupId>
-    <artifactId>metopsis-core</artifactId>
+    <artifactId>metopsis-engine</artifactId> <!-- or only metopsis-core -->
   </dependency>
 </dependencies>
 ```

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Decided, not built yet
+**Status**: Built on 2026-12-23; the owner has not reviewed it yet
 
 **Input**: Owner: "I want it to have a menu where I can start, stop, check state jobs. it must be like a service." Chosen on 2026-12-23: "Job engine, then the CLI". This piece is `metopsis-engine`; the service and its menu come later.
 
@@ -178,7 +178,7 @@ A program ends its engine and leaves nothing behind.
 **Submitting and running**
 
 - **FR-001**: An engine MUST be created with an `FFmpeg` and optional settings. It MUST NOT look for FFmpeg itself.
-- **FR-002**: `submit` MUST return at once, except for the time it takes to start a process, and give the job the next number.
+- **FR-002**: `submit` MUST return at once, except for the time it takes to start a process, and never wait for a row of failing starts. It MUST give the job the next number.
 - **FR-003**: At most `maxRunning` jobs MUST run at once. The next to start MUST always be the one submitted first.
 - **FR-004**: A finished state MUST only be visible once FFmpeg is gone and the job's turn is given to the next one.
 - **FR-005**: Whatever goes wrong in a job MUST end only that job, as `FAILED`, and MUST free its turn. A problem that core doesn't document MUST also be logged with its cause.
@@ -204,7 +204,7 @@ A program ends its engine and leaves nothing behind.
 - **FR-016**: A listener MUST get every change of state of all jobs, in the order in which they happened, from the moment it was added. Submitting counts as a change: it is reported as `QUEUED`, even if the job starts at once.
 - **FR-017**: A slow listener MUST miss only progress: for each job, newer progress replaces older progress that waits.
 - **FR-018**: A listener MUST NOT slow down jobs, the engine or other listeners. If it throws, the first exception is logged and it stays.
-- **FR-019**: A stuck listener MUST NOT fill the memory. If more than 1000 changes wait and its current call has taken longer than 10 seconds, it MUST be removed with a logged warning. Many changes alone are no reason: stopping 2000 queued jobs makes 2000 at once.
+- **FR-019**: A stuck listener MUST NOT fill the memory. If more than 1000 changes wait and its current call has taken longer than 10 seconds, it MUST be removed with a logged warning. Many changes alone are no reason: stopping 2000 queued jobs makes 2000 at once. A listener that closes the engine is not stuck, however long that takes.
 - **FR-027**: After `removeListener` has returned, or `close` has given up waiting, no new call to that listener MUST begin. A call in progress may finish.
 - **FR-020**: Adding a listener twice, or removing one that was never added, MUST be an error that says to keep the object that was added. Removing one that the engine has removed does nothing.
 
@@ -227,12 +227,12 @@ A program ends its engine and leaves nothing behind.
 
 ## Acceptance criteria for this piece
 
-- [ ] The five usage examples compile and run.
-- [ ] Every requirement has at least one test that can fail.
-- [ ] `mvnw verify` passes with and without FFmpeg installed.
-- [ ] There are eight public types, or fewer, each with Javadoc.
-- [ ] No class does more than one of: public entry point, job state and queue, running one job, listeners.
-- [ ] No magic strings or numbers in the main code.
+- [x] The five usage examples compile and run.
+- [x] Every requirement has at least one test that can fail.
+- [x] `mvnw verify` passes with and without FFmpeg installed.
+- [x] There are eight public types, or fewer, each with Javadoc.
+- [x] No class does more than one of: public entry point, job state and queue, running one job, listeners.
+- [x] No magic strings or numbers in the main code.
 
 ## Decisions
 

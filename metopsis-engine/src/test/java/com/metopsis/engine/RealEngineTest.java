@@ -1,0 +1,178 @@
+package com.metopsis.engine;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.abort;
+
+import com.metopsis.core.FFmpeg;
+import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.FFmpegUnavailableException;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** With the FFmpeg on this computer. Skipped without it, or failed with {@code -Dmetopsis.requireFFmpeg=true}. */
+@Timeout(90)
+class RealEngineTest {
+
+    private static FFmpeg ffmpeg;
+
+    @TempDir
+    private Path folder;
+
+    private final Set<ProcessHandle> before = ProcessHandle.current().descendants().collect(Collectors.toSet());
+
+    @BeforeAll
+    static void findFFmpeg() {
+        try {
+            ffmpeg = FFmpeg.find();
+        } catch (FFmpegUnavailableException e) {
+            if (Boolean.getBoolean("metopsis.requireFFmpeg")) {
+                throw e;
+            }
+            abort("needs FFmpeg: " + e.getMessage());
+        }
+    }
+
+    /** Only looks; a test never ends a process. */
+    @AfterEach
+    void nothingIsLeft() {
+        assertThat(started()).isEmpty();
+    }
+
+    /** Makes a short film. */
+    private static FFmpegCommand quick(String target) {
+        return FFmpegCommand.raw(
+                "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=25:duration=1",
+                "-f", "lavfi", "-i", "sine=duration=1",
+                "-c:v", "mpeg2video", "-c:a", "flac", target);
+    }
+
+    /** Makes a film in as much time as playing it takes, which is longer than any test. */
+    static FFmpegCommand slow(String target) {
+        return FFmpegCommand.raw(
+                "-re", "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=25:duration=300", "-c:v", "mpeg2video", target);
+    }
+
+    private String file(String name) {
+        return folder.resolve(name).toString();
+    }
+
+    private List<ProcessHandle> started() {
+        return ProcessHandle.current().descendants().filter(process -> !before.contains(process)).toList();
+    }
+
+    @Test
+    void completesAJob() throws InterruptedException {
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            JobSnapshot end = engine.submit("film", quick(file("film.mkv"))).await();
+
+            assertThat(end.state()).isEqualTo(JobState.COMPLETED);
+            assertThat(end.progress()).isPresent();
+            assertThat(started()).isEmpty();
+        }
+        assertThat(ffmpeg.probe(folder.resolve("film.mkv")).streams()).hasSize(2);
+    }
+
+    @Test
+    void explainsAFailure() throws InterruptedException {
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            JobSnapshot end = engine.submit("bad", FFmpegCommand.raw("-i", file("no.mkv"), file("out.mkv"))).await();
+
+            assertThat(end.state()).isEqualTo(JobState.FAILED);
+            assertThat(end.failure().orElseThrow().message()).contains("no.mkv", "Check that the file");
+            assertThat(end.failure().orElseThrow().exitCode()).isPresent();
+            assertThat(end.errors()).isNotEmpty();
+        }
+    }
+
+    /** No system can pass on a null character, so starting fails. */
+    @Test
+    void failsAJobThatCannotBeStarted() throws InterruptedException {
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            JobSnapshot end = engine.submit("bad", FFmpegCommand.raw("-i", "a\0b", file("out.mkv"))).await();
+
+            assertThat(end.state()).isEqualTo(JobState.FAILED);
+            assertThat(end.startedAt()).isEmpty();
+            assertThat(end.failure().orElseThrow().message()).contains("Could not start");
+            assertThat(end.failure().orElseThrow().exitCode()).isEmpty();
+        }
+    }
+
+    @Test
+    void stopsAJobAndLeavesAPlayableFile() throws InterruptedException {
+        CountDownLatch working = new CountDownLatch(3);
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            engine.addListener(job -> job.progress().ifPresent(progress -> working.countDown()));
+            Job job = engine.submit("film", slow(file("film.mkv")));
+            working.await();
+            assertThat(started()).isNotEmpty();
+
+            job.stop();
+
+            assertThat(job.await().state()).isEqualTo(JobState.STOPPED);
+            assertThat(started()).isEmpty();
+        }
+        assertThat(ffmpeg.probe(folder.resolve("film.mkv")).duration().orElseThrow()).isPositive();
+    }
+
+    @Test
+    void leavesNothingRunningWhenClosed() throws InterruptedException {
+        CountDownLatch working = new CountDownLatch(3);
+        JobEngine engine = JobEngine.create(ffmpeg);
+        engine.addListener(job -> job.progress().ifPresent(progress -> working.countDown()));
+        List<Job> jobs = List.of(
+                engine.submit("first", slow(file("first.mkv"))),
+                engine.submit("second", slow(file("second.mkv"))),
+                engine.submit("third", slow(file("third.mkv"))));
+        working.await();
+        assertThat(started()).isNotEmpty();
+
+        engine.close();
+
+        assertThat(started()).isEmpty();
+        assertThat(jobs).extracting(job -> job.snapshot().state().isFinished()).containsOnly(true);
+        assertThat(jobs.getLast().snapshot().state()).isEqualTo(JobState.CANCELLED);
+        assertThat(folder.resolve("third.mkv")).doesNotExist();
+    }
+
+    /** Once with System.exit, once because main returns. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", ExitingProgram.RETURN})
+    void leavesNothingRunningWhenTheProgramExits(String how) throws IOException, InterruptedException {
+        String[] arguments = how.isEmpty() ? new String[0] : new String[] {how};
+
+        List<String> lines = ChildProgram.run(ExitingProgram.class, folder, arguments);
+
+        List<Long> processes = lines.stream()
+                .filter(line -> line.startsWith(ExitingProgram.PROCESS))
+                .map(line -> Long.valueOf(line.substring(ExitingProgram.PROCESS.length())))
+                .toList();
+        assertThat(processes).isNotEmpty();
+        assertThat(processes).noneMatch(pid -> ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false));
+        assertThat(lines).contains("running STOPPED", "second CANCELLED", "third CANCELLED");
+    }
+
+    @Test
+    void runsTheExamplesOfTheSpecification() throws IOException, InterruptedException {
+        ffmpeg.run(quick(file("holiday.mkv")));
+
+        List<String> lines = ChildProgram.run(UsageExamples.class, folder);
+
+        assertThat(lines)
+                .contains("Holiday film: COMPLETED", "1 Copy QUEUED", "1 Copy RUNNING", "1  COMPLETED  Copy",
+                        "2  FAILED  Missing", "  Error opening input file missing.mkv.")
+                .anyMatch(line -> line.startsWith("Missing failed: "));
+        assertThat(ffmpeg.probe(folder.resolve("holiday.mp4")).streams()).hasSize(2);
+        assertThat(ffmpeg.probe(folder.resolve("copy.mkv")).streams()).hasSize(2);
+    }
+}

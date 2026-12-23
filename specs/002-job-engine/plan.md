@@ -25,7 +25,7 @@ IV doesn't apply: the engine builds no arguments. VIII: the owner sees the finis
 ```text
 JobEngine            public methods, nothing else
   └─ JobTable        all jobs, the queue, the lock; decides who runs next
-       ├─ JobEntry       one job: its state, its run, who waits for it
+       ├─ Job            the public handle on one job: its state, and who waits for it
        ├─ JobWorker      waits for one run to end and reports it, on a thread of its own
        ├─ Listeners      all listeners
        │    └─ ListenerQueue   one listener: its changes and its thread
@@ -33,11 +33,11 @@ JobEngine            public methods, nothing else
             └─ FFmpegRunner    the only class that touches FFmpeg, FFmpegRun and core's exceptions
 ```
 
-`Runner.start` returns a sealed `RunStart`: `Started` with an `ActiveRun`, `NotStarted` with a `JobFailure`, or `Exiting` if the program is already exiting. An `ActiveRun` has `stop`, `awaitEnd` and `close`. `awaitEnd` returns a sealed `RunEnd`: `Ended` with core's `RunResult`, or `Failed` with a `JobFailure` and the errors. The fake can't throw core's exception, whose constructor isn't public, and the engine doesn't need it.
+`Runner.start` returns a sealed `RunStart`: `Started` with an `ActiveRun`, `NotStarted` with a `JobFailure`, or `Exiting` if the program is already exiting. An `ActiveRun` has `stop`, and `awaitEnd`, which also closes it. `awaitEnd` returns a sealed `RunEnd`: `Ended` with core's `RunResult`, or `Failed` with a `JobFailure` and the errors. The fake can't throw core's exception, whose constructor isn't public, and the engine doesn't need it.
 
 ## Rules for concurrency
 
-One lock guards the queue, every job and the listeners' queues. Each running job and each listener has a virtual thread.
+One lock guards the queue and every job. Each listener's queue has a small lock of its own, which is never held while the listener is called, or while waiting for the big one. Each running job and each listener has a virtual thread.
 
 1. A job is `RUNNING` or `STOPPING` from the start of its run until its finished state is set. There are at most `maxRunning` of them.
 2. FFmpeg is started inside the lock. So a stop comes either before the start, and the job is `CANCELLED`, or after it, and reaches the run. The cost: other calls wait while a start takes place, usually tens of milliseconds.
@@ -47,9 +47,11 @@ One lock guards the queue, every job and the listeners' queues. Each running job
 6. The lock is never held while waiting for a run, closing one, or calling a listener.
 7. Setting the finished state, dropping old jobs and one attempt to start the next happen without letting go of the lock. If that attempt fails, the lock is free before the next attempt. `stopAll` and `close` empty the queue and ask all runs to stop in one go, so no job starts in between. `close` marks the engine as closed in the same go, so no job can be submitted in between.
 8. Progress takes the lock, and is ignored for a finished job.
-9. Changes are queued for listeners inside the lock, so their order is the order in which they happened.
+9. Changes are queued for listeners inside the big lock, so their order is the order in which they happened.
 10. If a start says that the program is exiting, the engine marks itself as closed and cancels the whole queue.
 11. Every `close` first waits for all jobs to end, then for the listeners, each at most 5 seconds in total. It skips listeners whose own thread is inside `close`, also if they enter it later.
+
+Accepted limit: if the Java program is so short of memory that it can't start the virtual thread of a job, that job never ends.
 
 Checked in core, because rule 2 depends on it: a start never waits for a listener, and `stop` returns at once. Only a start that failed waits for the progress thread, which then has nothing to do and ends.
 
