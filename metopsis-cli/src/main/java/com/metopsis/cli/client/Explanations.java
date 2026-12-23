@@ -1,0 +1,63 @@
+package com.metopsis.cli.client;
+
+import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.Home;
+import com.metopsis.cli.protocol.Locations;
+import com.metopsis.cli.protocol.ServiceExit;
+
+/** Says in words what went wrong and what to do. */
+final class Explanations {
+
+    private Explanations() {}
+
+    static String of(Answer.Refused refused) {
+        String detail = refused.detail();
+        String name = Locations.nameOf(detail);
+        return switch (refused.reason()) {
+            case STOPPING -> "The service is ending. Wait a moment and try again.";
+            case JOBS_UNFINISHED -> "The service can't stop: "
+                    + (detail.equals("1") ? "1 job hasn't" : detail + " jobs haven't") + " finished.";
+            case UNKNOWN_JOB -> "There is no job " + detail + " in the list.";
+            case UNREADABLE_INPUT -> "FFmpeg can't read it" + (detail.isBlank() ? "." : ": " + detail);
+            case OUTPUT_IS_INPUT -> name + " is the input itself. Choose another name.";
+            case OUTPUT_IN_USE -> "A job is still using " + name + ". Choose another name.";
+            case INPUT_UNFINISHED -> "A job is still writing " + name + ". Wait until it is done.";
+            case OUTPUT_EXISTS -> name + " exists already.";
+            case NO_FOLDER -> "This folder doesn't exist: " + detail;
+            case INVALID -> "This can't be used: " + detail;
+            case UNKNOWN_ADDRESS -> "This kind of address can't be used. Name a file by its path.";
+            case INTERNAL -> "Something unexpected happened. The log of the service says more.";
+        };
+    }
+
+    static ServiceException notStarted(ServiceExit exit, Home home) {
+        return switch (exit) {
+            case NO_FFMPEG -> new ServiceException(
+                    Problem.NO_FFMPEG,
+                    "FFmpeg 6.1 or later was not found. Install it and open a new terminal, or name its folder in the"
+                            + " environment variable METOPSIS_FFMPEG_HOME.");
+            case TOO_MANY_RIGHTS -> new ServiceException(
+                    Problem.TOO_MANY_RIGHTS,
+                    "Metopsis doesn't run with administrator rights, because every program could then use them. Open"
+                            + " an ordinary terminal.");
+            case UNSAFE_FOLDER -> unsafeFolder(home);
+            case NO_ACCESS -> noAccess(home);
+            case ENDED, FAILED, ALREADY_RUNNING -> new ServiceException(
+                    Problem.NOT_STARTED, "The service didn't start. Its log may say why: " + home.log());
+        };
+    }
+
+    static ServiceException unsafeFolder(Home home) {
+        return new ServiceException(
+                Problem.UNSAFE_FOLDER,
+                "Others can enter " + home.folder() + ", and could use your files through it. Move that folder away,"
+                        + " so that Metopsis makes a new one, or name another one in " + Home.VARIABLE + ".");
+    }
+
+    static ServiceException noAccess(Home home) {
+        return new ServiceException(
+                Problem.NO_ACCESS,
+                home.folder() + " can't be written. Give yourself access to it, or name another folder in "
+                        + Home.VARIABLE + ".");
+    }
+}

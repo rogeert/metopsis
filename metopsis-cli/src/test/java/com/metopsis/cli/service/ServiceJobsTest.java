@@ -1,0 +1,244 @@
+package com.metopsis.cli.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+
+import com.metopsis.cli.InstalledFFmpeg;
+import com.metopsis.cli.TestMedia;
+import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.IfTaken;
+import com.metopsis.cli.protocol.JobRow;
+import com.metopsis.cli.protocol.NewJob;
+import com.metopsis.cli.protocol.Picture;
+import com.metopsis.cli.protocol.PictureSize;
+import com.metopsis.cli.protocol.Quality;
+import com.metopsis.cli.protocol.Refusal;
+import com.metopsis.cli.protocol.Settings;
+import com.metopsis.cli.protocol.Sound;
+import com.metopsis.core.FFmpeg;
+import com.metopsis.core.FFmpegCommand;
+import com.metopsis.core.MediaInfo;
+import com.metopsis.engine.EngineSettings;
+import com.metopsis.engine.JobEngine;
+import com.metopsis.engine.JobState;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+/** With a real FFmpeg, one job at a time. */
+@Timeout(60)
+class ServiceJobsTest {
+
+    private static final Settings SLOW = new Settings.Options(List.of(TestMedia.slowOptions()));
+    private static final Settings COPY =
+            new Settings.Codecs(Picture.COPY, Quality.NORMAL, PictureSize.ORIGINAL, Sound.COPY);
+
+    @TempDir
+    private Path folder;
+
+    private FFmpeg ffmpeg;
+    private JobEngine engine;
+    private ServiceJobs jobs;
+    private Path film;
+
+    @BeforeEach
+    void start() throws InterruptedException {
+        ffmpeg = InstalledFFmpeg.orSkip();
+        engine = JobEngine.create(ffmpeg, new EngineSettings(1, 2));
+        jobs = new ServiceJobs(engine);
+        film = TestMedia.film(ffmpeg, folder.resolve("film.mkv"), "320x180", 10);
+    }
+
+    @AfterEach
+    void stop() {
+        if (engine != null) {
+            engine.close();
+        }
+    }
+
+    @Test
+    void convertsAndTellsWhatItDid() throws Exception {
+        Answer.Added added = jobs.add(job(film, "film.mp4", IfTaken.NUMBER, COPY));
+
+        JobRow row = awaitEnd(added.number());
+
+        assertThat(row.state()).isEqualTo(JobState.COMPLETED);
+        assertThat(row.name()).isEqualTo("film.mkv");
+        assertThat(ffmpeg.probe(folder.resolve("film.mp4")).videoStreams()).hasSize(1);
+        assertThat(jobs.details(1).output()).isEqualTo(folder.resolve("film.mp4").toString());
+    }
+
+    @Test
+    void neverTakesANameThatIsUsedByAFileOrAJob() throws Exception {
+        Files.writeString(folder.resolve("a.mp4"), "mine");
+
+        assertThat(jobs.add(job(film, "a.mp4", IfTaken.NUMBER, SLOW)).output()).endsWith("a-2.mp4");
+        assertThat(jobs.add(job(film, "a.mp4", IfTaken.NUMBER, SLOW)).output()).endsWith("a-3.mp4");
+        assertThat(jobs.freeName(film.toString(), folder.resolve("a.mp4").toString()).output()).endsWith("a-4.mp4");
+        assertThat(jobs.add(job(film, "film.mkv", IfTaken.NUMBER, SLOW)).output()).endsWith("film-2.mkv");
+        assertThat(folder.resolve("a.mp4")).hasContent("mine");
+    }
+
+    @Test
+    void refusesWhatWouldDestroyAFile() throws Exception {
+        Path other = Files.writeString(folder.resolve("other.mp4"), "mine");
+        jobs.add(job(film, "running.mkv", IfTaken.NUMBER, SLOW));
+        jobs.add(job(film, "waiting.mp4", IfTaken.NUMBER, SLOW));
+
+        assertRefused(Refusal.OUTPUT_EXISTS, () -> jobs.add(job(film, "other.mp4", IfTaken.REFUSE, COPY)));
+        assertRefused(Refusal.OUTPUT_IS_INPUT, () -> jobs.add(job(film, "film.mkv", IfTaken.REPLACE, COPY)));
+        assertRefused(Refusal.OUTPUT_IS_INPUT, () -> jobs.add(job(film, "x/../film.mkv", IfTaken.REPLACE, COPY)));
+        assertRefused(Refusal.OUTPUT_IN_USE, () -> jobs.add(job(other, "film.mkv", IfTaken.REPLACE, COPY)));
+        assertRefused(Refusal.OUTPUT_IN_USE, () -> jobs.add(job(film, "waiting.mp4", IfTaken.REPLACE, COPY)));
+        assertRefused(
+                Refusal.INPUT_UNFINISHED,
+                () -> jobs.add(job(folder.resolve("running.mkv"), "new.mp4", IfTaken.NUMBER, COPY)));
+        assertRefused(Refusal.NO_FOLDER, () -> jobs.add(job(film, "none/new.mp4", IfTaken.NUMBER, COPY)));
+        assertRefused(
+                Refusal.INVALID,
+                () -> jobs.add(job(film, "new.mp4", IfTaken.NUMBER, new Settings.Options(List.of("-y")))));
+        assertThat(jobs.list("").jobs()).hasSize(2);
+        assertThat(other).hasContent("mine");
+    }
+
+    @Test
+    void protectsTheInputUnderAllItsNames() throws Exception {
+        Path link = Files.createLink(folder.resolve("hard link.mkv"), film);
+        long size = Files.size(film);
+
+        assertRefused(Refusal.OUTPUT_IS_INPUT, () -> jobs.add(job(film, "hard link.mkv", IfTaken.REPLACE, COPY)));
+        jobs.add(job(film, "running.mkv", IfTaken.NUMBER, SLOW));
+        Path other = TestMedia.film(ffmpeg, folder.resolve("other.mkv"), "320x180", 1);
+        assertRefused(Refusal.OUTPUT_IN_USE, () -> jobs.add(job(other, "hard link.mkv", IfTaken.REPLACE, COPY)));
+        NewJob address = new NewJob(
+                film.toUri().toString().replace("file:/", "file:///"), film.toString(), IfTaken.REPLACE, COPY,
+                Optional.empty());
+        assertRefused(Refusal.UNKNOWN_ADDRESS, () -> jobs.add(address));
+        assertThat(link).hasSize(size);
+    }
+
+    @Test
+    void clientsThatAddAtTheSameTimeGetDifferentNames() throws Exception {
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<String>> outputs = IntStream.range(0, 20)
+                    .mapToObj(_ -> executor.submit(() -> jobs.add(job(film, "a.mp4", IfTaken.NUMBER, SLOW)).output()))
+                    .toList();
+            assertThat(outputs).extracting(Future::get).doesNotHaveDuplicates();
+        }
+    }
+
+    @Test
+    void replacesAFileIfAsked() throws Exception {
+        Files.writeString(folder.resolve("old.mp4"), "old");
+
+        Answer.Added added = jobs.add(job(film, "old.mp4", IfTaken.REPLACE, COPY));
+
+        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobState.COMPLETED);
+        assertThat(Files.size(folder.resolve("old.mp4"))).isGreaterThan(1000);
+    }
+
+    @Test
+    void stopsRunningAndWaitingJobs() throws Exception {
+        long running = jobs.add(job(film, "a.mp4", IfTaken.NUMBER, SLOW)).number();
+        long waiting = jobs.add(job(film, "b.mp4", IfTaken.NUMBER, SLOW)).number();
+        awaitProgress(running);
+
+        assertThat(jobs.list("").unfinishedFiles()).containsExactly(folder.resolve("a.mp4").toString());
+        assertThat(jobs.stopAll()).isEqualTo(new Answer.JobsStopping(1, 1));
+
+        assertThat(awaitEnd(running).state()).isEqualTo(JobState.STOPPED);
+        assertThat(awaitEnd(waiting).state()).isEqualTo(JobState.CANCELLED);
+        assertThat(ffmpeg.probe(folder.resolve("a.mp4")).videoStreams()).hasSize(1);
+        assertThat(folder.resolve("b.mp4")).doesNotExist();
+        assertThat(jobs.stop(running)).isEqualTo(new Answer.JobsStopping(0, 0));
+    }
+
+    @Test
+    void explainsAFailureInOneLine() throws Exception {
+        Path broken = Files.writeString(folder.resolve("broken.mp4"), "no film");
+
+        long number = jobs.add(job(broken, "new.mp4", IfTaken.NUMBER, COPY)).number();
+
+        assertThat(awaitEnd(number).reason()).contains("The input is damaged or not a media file");
+        assertThat(jobs.details(number).errors()).isNotEmpty();
+    }
+
+    @Test
+    void forgetsOldJobsButNeverReusesTheirNumbers() throws Exception {
+        for (int i = 1; i <= 4; i++) {
+            long number = jobs.add(job(film, "a.mp4", IfTaken.NUMBER, COPY)).number();
+            assertThat(number).isEqualTo(i);
+            awaitEnd(number);
+        }
+
+        assertThat(jobs.list("").jobs()).extracting(JobRow::number).containsExactly(3L, 4L);
+        assertRefused(Refusal.UNKNOWN_JOB, () -> jobs.details(1));
+        assertRefused(Refusal.UNKNOWN_JOB, () -> jobs.stop(99));
+    }
+
+    @Test
+    void closesOnlyWithoutUnfinishedJobsUnlessAsked() throws Exception {
+        jobs.add(job(film, "a.mp4", IfTaken.NUMBER, SLOW));
+
+        assertRefused(Refusal.JOBS_UNFINISHED, () -> jobs.beginClosing(false));
+        jobs.add(job(film, "b.mp4", IfTaken.NUMBER, SLOW));
+        assertThat(jobs.beginClosing(true)).isEqualTo(2);
+        assertRefused(Refusal.STOPPING, () -> jobs.add(job(film, "c.mp4", IfTaken.NUMBER, COPY)));
+        assertThat(jobs.state(1, "9").stopping()).isTrue();
+    }
+
+    @Test
+    void phonesGetAtMost720LinesHoweverTheFilmIsTurned() throws Exception {
+        assertThat(phoneSizeOf("1920x1080")).isEqualTo("1280x720");
+        assertThat(phoneSizeOf("1080x1920")).isEqualTo("720x1280");
+        assertThat(phoneSizeOf("321x181")).isEqualTo("320x180");
+    }
+
+    private String phoneSizeOf(String size) throws Exception {
+        Path input = folder.resolve(size + ".mkv");
+        ffmpeg.run(FFmpegCommand.raw(
+                "-f", "lavfi", "-i", "testsrc2=s=" + size + ":r=5:d=1", "-c:v", "ffv1", input.toString()));
+        Settings phone = new Settings.Codecs(Picture.H264, Quality.NORMAL, PictureSize.PHONE, Sound.AAC);
+        Answer.Added added = jobs.add(job(input, "phone.mp4", IfTaken.NUMBER, phone));
+        assertThat(awaitEnd(added.number()).state()).isEqualTo(JobState.COMPLETED);
+        MediaInfo result = ffmpeg.probe(Path.of(added.output()));
+        return result.videoStreams().getFirst().width() + "x" + result.videoStreams().getFirst().height();
+    }
+
+    private NewJob job(Path input, String output, IfTaken ifTaken, Settings settings) {
+        return new NewJob(
+                input.toString(), folder.resolve(output).toString(), ifTaken, settings,
+                Optional.of(Duration.ofSeconds(10)));
+    }
+
+    private JobRow awaitEnd(long number) throws Exception {
+        while (!jobs.details(number).row().state().isFinished()) {
+            Thread.sleep(20);
+        }
+        return jobs.details(number).row();
+    }
+
+    private void awaitProgress(long number) throws Exception {
+        while (jobs.details(number).row().time().filter(Duration::isPositive).isEmpty()) {
+            Thread.sleep(20);
+        }
+    }
+
+    private static void assertRefused(Refusal reason, ThrowingCallable action) {
+        assertThatExceptionOfType(RefusedException.class)
+                .isThrownBy(action)
+                .satisfies(e -> assertThat(e.answer().reason()).isEqualTo(reason));
+    }
+}

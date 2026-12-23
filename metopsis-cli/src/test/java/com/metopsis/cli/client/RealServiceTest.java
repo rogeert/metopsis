@@ -1,0 +1,262 @@
+package com.metopsis.cli.client;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+
+import com.metopsis.cli.InstalledFFmpeg;
+import com.metopsis.cli.TestMedia;
+import com.metopsis.cli.protocol.Answer;
+import com.metopsis.cli.protocol.Greeting;
+import com.metopsis.cli.protocol.Home;
+import com.metopsis.cli.protocol.IfTaken;
+import com.metopsis.cli.protocol.NewJob;
+import com.metopsis.cli.protocol.PrivateFolder;
+import com.metopsis.cli.protocol.Refusal;
+import com.metopsis.cli.protocol.Request;
+import com.metopsis.cli.protocol.Settings;
+import com.metopsis.cli.protocol.Wire;
+import com.metopsis.cli.service.ServiceMain;
+import com.metopsis.engine.JobState;
+import java.io.OutputStream;
+import java.net.StandardProtocolFamily;
+import java.net.UnixDomainSocketAddress;
+import java.nio.ByteBuffer;
+import java.nio.channels.Channels;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.stream.IntStream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
+
+/** Starts the real process in a temporary folder and talks to it. Each test ends its service by asking it to. */
+@Timeout(90)
+class RealServiceTest {
+
+    @TempDir
+    private Path folder;
+
+    private Home home;
+    private ServiceClient client;
+
+    @BeforeEach
+    void prepare() {
+        InstalledFFmpeg.orSkip();
+        home = new Home(folder.resolve("home"));
+        client = new ServiceClient(home, StartOptions.NONE);
+    }
+
+    @AfterEach
+    void stopService() throws Exception {
+        if (client == null) {
+            return;
+        }
+        Optional<ProcessHandle> process = client.service().map(Greeting::process).flatMap(ProcessHandle::of);
+        try {
+            client.ask(new Request.StopService(true));
+        } catch (ServiceException e) {
+            assertThat(e.problem()).isEqualTo(Problem.NOT_RUNNING);
+        }
+        if (process.isPresent()) {
+            process.get().onExit().get();
+        }
+    }
+
+    @Test
+    void startsOnceAndLeavesNothingBehind() throws Exception {
+        assertThat(problemOf(new Request.State())).isEqualTo(Problem.NOT_RUNNING);
+        assertThat(client.start()).isEqualTo(StartResult.STARTED);
+        assertThat(client.start()).isEqualTo(StartResult.WAS_RUNNING);
+        assertThat(home.state()).as("the service uses the folder of its client").exists();
+        long process = client.service().orElseThrow().process();
+
+        assertThat(client.ask(new Request.StopService(false)).jobs()).isZero();
+        ProcessHandle.of(process).ifPresent(handle -> handle.onExit().join());
+
+        assertThat(problemOf(new Request.State())).isEqualTo(Problem.NOT_RUNNING);
+        assertThat(client.hasCrashed()).isFalse();
+        assertThat(home.socket()).doesNotExist();
+    }
+
+    @Test
+    void manyStartsAtOnceGiveOneService() throws Exception {
+        try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<String>> runs = IntStream.range(0, 20)
+                    .mapToObj(_ -> executor.submit(() -> {
+                        ServiceClient own = new ServiceClient(home, StartOptions.NONE);
+                        own.start();
+                        return own.ask(new Request.Jobs()).run();
+                    }))
+                    .toList();
+            assertThat(runs).extracting(Future::get).doesNotContainNull().containsOnly(runs.getFirst().get());
+        }
+    }
+
+    @Test
+    void aNewServiceStartsAfterOneThatIsEnding() throws Exception {
+        client.start();
+        String first = client.ask(new Request.Jobs()).run();
+        client.ask(new Request.StopService(true));
+
+        assertThat(client.start()).isEqualTo(StartResult.STARTED);
+
+        assertThat(client.ask(new Request.Jobs()).run()).isNotEqualTo(first);
+    }
+
+    @Test
+    void reportsACrashOnce() throws Exception {
+        crash();
+        assertThat(client.hasCrashed()).isTrue();
+        assertThat(client.start()).isEqualTo(StartResult.STARTED_AFTER_CRASH);
+        assertThat(client.start()).isEqualTo(StartResult.WAS_RUNNING);
+        client.forgetCrash();
+        assertThat(client.service()).as("the file of a running service stays").isPresent();
+    }
+
+    @Test
+    void doesNotReportACrashThatTheUserKnows() throws Exception {
+        crash();
+        client.forgetCrash();
+
+        assertThat(client.hasCrashed()).isFalse();
+        assertThat(client.start()).isEqualTo(StartResult.STARTED);
+    }
+
+    /** Starts a service without jobs and ends it by force, through the handle of the process that was started here. */
+    private void crash() throws Exception {
+        PrivateFolder.prepare(home.folder());
+        ProcessBuilder builder = new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "--enable-native-access=ALL-UNNAMED", "-cp",
+                System.getProperty("java.class.path"), ServiceMain.class.getName(), ServiceMain.NOT_NAMED,
+                ServiceMain.NOT_NAMED);
+        builder.environment().put(Home.VARIABLE, home.folder().toString());
+        Process process = builder
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start();
+        try {
+            while (client.service().isEmpty()) {
+                assertThat(process.isAlive()).isTrue();
+                Thread.sleep(20);
+            }
+        } finally {
+            process.destroyForcibly().waitFor();
+        }
+    }
+
+    @Test
+    void anOrderlyEndIsNeverTakenForACrash() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            assertThat(client.start()).isEqualTo(StartResult.STARTED);
+            client.ask(new Request.StopService(true));
+        }
+    }
+
+    @Test
+    void recognisesAServiceOfAnotherVersion() throws Exception {
+        PrivateFolder.prepare(home.folder());
+        try (ServerSocketChannel server = ServerSocketChannel.open(StandardProtocolFamily.UNIX)) {
+            server.bind(UnixDomainSocketAddress.of(home.socket()));
+            FutureTask<Void> greeting = new FutureTask<>(() -> {
+                try (SocketChannel channel = server.accept();
+                        OutputStream out = Channels.newOutputStream(channel)) {
+                    Wire.sendGreeting(out, new Greeting("another", "run", 1, Instant.now()));
+                }
+                return null;
+            });
+            Thread.ofVirtual().start(greeting);
+
+            assertThat(problemOf(new Request.Jobs())).isEqualTo(Problem.OTHER_VERSION);
+            greeting.get();
+        }
+        Files.delete(home.socket());
+    }
+
+    @Test
+    void runsAJobAndStopsItWithTheService() throws Exception {
+        Path film = TestMedia.film(InstalledFFmpeg.orSkip(), folder.resolve("film.mkv"), "320x180", 20);
+        client.start();
+        Answer.Probed probed = client.ask(new Request.Probe(film.toString()));
+        assertThat(probed.media().soundTracks()).isEqualTo(1);
+        Answer.Added added = client.ask(new Request.Submit(new NewJob(
+                film.toString(), folder.resolve("new.mp4").toString(), IfTaken.NUMBER,
+                new Settings.Options(List.of(TestMedia.slowOptions())), probed.media().length())));
+        assertThat(added.state()).isEqualTo(JobState.RUNNING);
+        assertThatExceptionOfType(ServiceException.class)
+                .isThrownBy(() -> client.ask(new Request.Probe(folder.resolve("none.mkv").toString())))
+                .withMessage("FFmpeg can't read it: No such file or directory");
+        String run = client.ask(new Request.Jobs()).run();
+        while (client.ask(new Request.Details(run, 1)).row().time().filter(Duration::isPositive).isEmpty()) {
+            Thread.sleep(50);
+        }
+
+        assertThatExceptionOfType(ServiceException.class)
+                .isThrownBy(() -> client.ask(new Request.StopJob("another run", 1)))
+                .matches(e -> e.isFor(Refusal.UNKNOWN_JOB));
+        assertThatExceptionOfType(ServiceException.class)
+                .isThrownBy(() -> client.ask(new Request.StopService(false)))
+                .matches(e -> e.isFor(Refusal.JOBS_UNFINISHED));
+        long process = client.service().orElseThrow().process();
+        assertThat(client.ask(new Request.StopService(true)).jobs()).isEqualTo(1);
+        ProcessHandle.of(process).ifPresent(handle -> handle.onExit().join());
+
+        assertThat(InstalledFFmpeg.orSkip().probe(folder.resolve("new.mp4")).duration()).isPresent();
+        assertThat(home.log()).content()
+                .contains("Job 1 was added.", "Job 1 ended: STOPPED.", "The service has ended.")
+                .doesNotContain("film.mkv", "new.mp4");
+    }
+
+    @Test
+    void aSilentOrDamagedClientDisturbsNobody() throws Exception {
+        client.start();
+        try (SocketChannel silent = connect();
+                SocketChannel damaged = connect()) {
+            damaged.write(ByteBuffer.wrap(new byte[] {0, 0, 0, 1, 7}));
+
+            assertThat(client.ask(new Request.State()).running()).isZero();
+            ByteBuffer rest = ByteBuffer.allocate(1000);
+            while (damaged.read(rest) >= 0) {
+                assertThat(rest.hasRemaining()).as("the service hangs up after its greeting").isTrue();
+            }
+            assertThat(silent.isOpen()).isTrue();
+        }
+    }
+
+    @Test
+    void saysWhyItCannotStart() {
+        client = new ServiceClient(home, new StartOptions(Optional.of(folder), OptionalInt.empty()));
+
+        assertThatExceptionOfType(ServiceException.class)
+                .isThrownBy(client::start)
+                .matches(e -> e.problem() == Problem.NO_FFMPEG);
+    }
+
+    private SocketChannel connect() throws Exception {
+        SocketChannel channel = SocketChannel.open(StandardProtocolFamily.UNIX);
+        channel.connect(UnixDomainSocketAddress.of(home.socket()));
+        return channel;
+    }
+
+    private Problem problemOf(Request<?> request) {
+        try {
+            client.ask(request);
+            throw new AssertionError("The service runs.");
+        } catch (ServiceException e) {
+            return e.problem();
+        }
+    }
+}

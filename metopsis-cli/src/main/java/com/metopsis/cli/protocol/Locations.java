@@ -1,0 +1,55 @@
+package com.metopsis.cli.protocol;
+
+import java.util.Locale;
+import java.util.Set;
+
+/** Tells addresses from files. */
+public final class Locations {
+
+    private static final String ADDRESS_SIGN = "://";
+
+    /** Any other one, such as {@code file} or {@code subfile}, can lead to a file on this computer. */
+    private static final Set<String> NETWORK_PROTOCOLS = Set.of(
+            "dtls", "ftp", "gopher", "gophers", "http", "https", "ipfs", "ipns", "mms", "mmsh", "mmst", "rtmp",
+            "rtmpe", "rtmps", "rtmpt", "rtmpte", "rtmpts", "rtp", "rtsp", "rtsps", "sftp", "srt", "srtp", "tcp",
+            "tls", "udp", "udplite");
+
+    private Locations() {}
+
+    /** Whether this is an address such as {@code https://example.com/live.m3u8}, not a file. */
+    public static boolean isAddress(String location) {
+        return location.contains(ADDRESS_SIGN);
+    }
+
+    /** Whether this is an address in a network. Any other address would escape all checks for files. */
+    public static boolean isNetworkAddress(String location) {
+        int end = location.indexOf(ADDRESS_SIGN);
+        return end >= 0 && NETWORK_PROTOCOLS.contains(location.substring(0, end).toLowerCase(Locale.ROOT));
+    }
+
+    /** The last part of a path or an address, for people. A password in an address is left out. */
+    public static String nameOf(String location) {
+        String path = location;
+        if (isAddress(location)) {
+            int query = location.indexOf('?');
+            path = query < 0 ? location : location.substring(0, query);
+        }
+        int end = path.length();
+        while (end > 0 && isSeparator(path.charAt(end - 1))) {
+            end--;
+        }
+        int start = end;
+        while (start > 0 && !isSeparator(path.charAt(start - 1))) {
+            start--;
+        }
+        if (start == end) {
+            return location;
+        }
+        boolean isHost = isAddress(location) && start == location.indexOf(ADDRESS_SIGN) + ADDRESS_SIGN.length();
+        return isHost ? path.substring(Math.max(start, path.lastIndexOf('@') + 1), end) : path.substring(start, end);
+    }
+
+    private static boolean isSeparator(char c) {
+        return c == '/' || c == '\\';
+    }
+}
