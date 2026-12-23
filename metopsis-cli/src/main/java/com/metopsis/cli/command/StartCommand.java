@@ -1,32 +1,18 @@
 package com.metopsis.cli.command;
 
-import com.metopsis.cli.client.Connection;
-import com.metopsis.cli.client.LengthOptions;
-import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
-import com.metopsis.cli.protocol.Answer;
 import com.metopsis.cli.protocol.EncodeOn;
-import com.metopsis.cli.protocol.IfTaken;
-import com.metopsis.cli.protocol.JobRow;
-import com.metopsis.cli.protocol.JobStatus;
-import com.metopsis.cli.protocol.Locations;
-import com.metopsis.cli.protocol.NewJob;
 import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.PictureSize;
 import com.metopsis.cli.protocol.Quality;
-import com.metopsis.cli.protocol.Refusal;
-import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Sound;
-import java.nio.file.InvalidPathException;
-import java.nio.file.Path;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ParameterException;
@@ -41,16 +27,14 @@ import picocli.CommandLine.Spec;
         description = "Adds a job. Starts the service if necessary.",
         footer = {
             "",
+            "With --replace, other files of a numbered series stay, and a folder is only replaced if it is from --hls.",
+            "",
             "FFmpeg options can follow after --, instead of --video, --quality and --audio:",
             "  metopsis start film.mkv small.mp4 -- -vf scale=1280:-2 -c:a copy"
         })
 final class StartCommand implements Callable<Integer> {
 
     private static final String END_OF_OPTIONS = "--";
-    private static final long PAUSE_MILLIS = 300;
-
-    /** On a busy computer, a single answer can come late although the job goes on. */
-    private static final Duration PATIENCE = Duration.ofSeconds(30);
 
     @ParentCommand
     private MetopsisCommand metopsis;
@@ -83,65 +67,20 @@ final class StartCommand implements Callable<Integer> {
     private boolean streaming;
 
     @Option(
-            names = "--graphics-card",
-            description = "Encodes on an NVIDIA graphics card: much faster, larger file. Fails without one.")
+            names = JobOptions.GRAPHICS_CARD,
+            description = JobOptions.GRAPHICS_CARD_TEXT)
     private boolean onGraphicsCard;
 
-    @Option(names = "--replace", description = "Replaces output files that exist."
-            + " Others of a numbered series stay. A folder only if it is from --hls.")
-    private boolean replace;
-
-    @Option(names = "--wait", description = "Waits until the job has ended. Ctrl+C ends only the waiting.")
-    private boolean wait;
+    @Mixin
+    private JobOptions job;
 
     @Override
     public Integer call() throws ServiceException, InterruptedException {
-        Session session = metopsis.session();
-        String source = fullPath(input);
-        String target = fullPath(output);
         Settings settings = settings();
         if (onGraphicsCard) {
             settings = onGraphicsCard(settings);
         }
-        Connection service = session.started();
-        Answer.Probed probed = service.ask(new Request.Probe(source));
-        NewJob job = new NewJob(
-                source, target, replace ? IfTaken.REPLACE : IfTaken.REFUSE, settings,
-                LengthOptions.lengthOfResult(settings, List.of(probed.media())));
-        Answer.Added added;
-        try {
-            added = service.ask(new Request.Submit(job));
-        } catch (ServiceException e) {
-            if (e.isFor(Refusal.OUTPUT_EXISTS)) {
-                session.sayProblem(e.getMessage() + " Choose another name, or add --replace.");
-                return ExitCode.FAILED.number();
-            }
-            if (e.isAboutGraphicsCard()) {
-                session.sayProblem(e.getMessage() + " Leave out --graphics-card to use the processor.");
-                if (!e.detail().isBlank()) {
-                    session.sayProblem("FFmpeg said: " + e.detail());
-                }
-                return ExitCode.FAILED.number();
-            }
-            throw e;
-        }
-        int leftOut = probed.media().unsupportedSubtitles();
-        if (streaming && leftOut > 0) {
-            session.say("Subtitle tracks left out, because streaming can't have their format: " + leftOut);
-        }
-        String name = Locations.nameOf(source);
-        String effect = added.state() == JobStatus.WAITING ? " is waiting: " : " started: ";
-        session.say("Job " + added.number() + effect + name);
-        return wait ? waitFor(session, service, added.number()) : ExitCode.DONE.number();
-    }
-
-    /** The service runs in another folder. */
-    private String fullPath(String location) {
-        try {
-            return Locations.isAddress(location) ? location : Path.of(location).toAbsolutePath().toString();
-        } catch (InvalidPathException e) {
-            throw new ParameterException(spec.commandLine(), "This can't be a file: " + location, e);
-        }
+        return job.add(metopsis.session(), List.of(input), output, settings);
     }
 
     private Settings onGraphicsCard(Settings settings) {
@@ -174,72 +113,16 @@ final class StartCommand implements Callable<Integer> {
             if (streaming) {
                 return new Settings.Streaming();
             }
-            try {
-                return new Settings.Codecs(
-                        Optional.ofNullable(picture).orElse(Picture.H264),
-                        Optional.ofNullable(quality).orElse(Quality.NORMAL),
-                        PictureSize.ORIGINAL,
-                        Optional.ofNullable(sound).orElse(Sound.AAC));
-            } catch (IllegalArgumentException e) {
-                throw new ParameterException(spec.commandLine(), e.getMessage(), e);
-            }
+            return job.settings(() -> new Settings.Codecs(
+                    Optional.ofNullable(picture).orElse(Picture.H264),
+                    Optional.ofNullable(quality).orElse(Quality.NORMAL),
+                    PictureSize.ORIGINAL,
+                    Optional.ofNullable(sound).orElse(Sound.AAC)));
         }
         if (hasChoices) {
             throw new ParameterException(
                     spec.commandLine(), "--video, --quality and --audio can't be used together with FFmpeg options.");
         }
         return new Settings.Options(options);
-    }
-
-    private int waitFor(Session session, Connection service, long number)
-            throws ServiceException, InterruptedException {
-        String run = runOf(service);
-        Thread interrupted = new Thread(() -> session.sayProblem("Job " + number + " goes on in the background."));
-        Runtime.getRuntime().addShutdownHook(interrupted);
-        try {
-            Instant lastAnswer = Instant.now();
-            while (true) {
-                try {
-                    Answer.JobDetails details = service.ask(new Request.Details(run, number));
-                    if (details.row().state().isFinished()) {
-                        return sayEnd(session, details);
-                    }
-                    lastAnswer = Instant.now();
-                } catch (ServiceException e) {
-                    boolean isBusy = e.problem() == Problem.NO_ANSWER || e.problem() == Problem.TOO_SLOW;
-                    if (!isBusy || Instant.now().isAfter(lastAnswer.plus(PATIENCE))) {
-                        throw e;
-                    }
-                }
-                Thread.sleep(PAUSE_MILLIS);
-            }
-        } catch (ServiceException e) {
-            // Unknown: the next service is running already, or somebody has cleared the list.
-            if (e.problem() == Problem.NOT_RUNNING || e.isFor(Refusal.UNKNOWN_JOB) && !run.equals(runOf(service))) {
-                session.sayProblem("The service has ended before job " + number + " did. To see what became of it:"
-                        + " metopsis service start, then metopsis status " + number
-                        + ". Jobs that were waiting go on then.");
-                return ExitCode.FAILED.number();
-            }
-            session.sayProblem("Job " + number + " may still be running.");
-            throw e;
-        } finally {
-            Runtime.getRuntime().removeShutdownHook(interrupted);
-        }
-    }
-
-    private static String runOf(Connection service) throws ServiceException {
-        return service.ask(new Request.Jobs()).run();
-    }
-
-    private static int sayEnd(Session session, Answer.JobDetails details) {
-        JobRow job = details.row();
-        String text = "Job " + job.number() + " " + JobTexts.state(job.state()) + ": ";
-        if (job.state() == JobStatus.COMPLETED) {
-            session.say(text + details.output());
-            return ExitCode.DONE.number();
-        }
-        session.sayProblem(text + job.reason().orElse(job.name()));
-        return ExitCode.FAILED.number();
     }
 }

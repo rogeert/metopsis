@@ -5,9 +5,11 @@ import com.metopsis.cli.client.Connection;
 import com.metopsis.cli.client.ServiceClient;
 import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.client.StartOptions;
+import com.metopsis.cli.client.Times;
 import com.metopsis.cli.menu.TerminalView;
 import com.metopsis.cli.protocol.Home;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.function.Function;
@@ -23,8 +25,8 @@ import picocli.CommandLine.Spec;
         mixinStandardHelpOptions = true,
         versionProvider = MetopsisCommand.Version.class,
         subcommands = {
-            StartCommand.class, ListCommand.class, StatusCommand.class, StopCommand.class, ClearCommand.class,
-            ServiceCommand.class
+            StartCommand.class, AudioCommand.class, ThumbnailCommand.class, TrimCommand.class, JoinCommand.class,
+            ListCommand.class, StatusCommand.class, StopCommand.class, ClearCommand.class, ServiceCommand.class
         },
         description = "Converts films and sound with FFmpeg, in the background. Without a command it opens the menu.")
 public final class MetopsisCommand implements Callable<Integer> {
@@ -65,12 +67,21 @@ public final class MetopsisCommand implements Callable<Integer> {
                 .setColorScheme(CommandLine.Help.defaultColorScheme(
                         isTerminal() && wantsColour() ? CommandLine.Help.Ansi.ON : CommandLine.Help.Ansi.OFF))
                 .setCaseInsensitiveEnumValuesAllowed(true)
+                .registerConverter(Duration.class, MetopsisCommand::timeIn)
                 .setExecutionExceptionHandler((problem, commandLine, _) -> {
                     if (problem instanceof ServiceException known) {
                         return metopsis.session().fail(known);
                     }
                     throw problem;
                 });
+    }
+
+    private static Duration timeIn(String typed) {
+        try {
+            return Times.parse(typed);
+        } catch (IllegalArgumentException e) {
+            throw new CommandLine.TypeConversionException(e.getMessage());
+        }
     }
 
     /** Tells picocli the version. */

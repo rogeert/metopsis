@@ -118,9 +118,7 @@ final class ListedJob {
     /** Never blank, unlike the name of a file or an address can be. */
     String name() {
         String first = Locations.nameOf(wish.inputs().getFirst());
-        String name = first.isBlank() ? "Job " + number : first;
-        int more = wish.inputs().size() - 1;
-        return more == 0 ? name : name + " and " + more + " more";
+        return Locations.firstAndMore(first.isBlank() ? "Job " + number : first, wish.inputs().size());
     }
 
     NewJob wish() {

@@ -8,6 +8,7 @@ import com.metopsis.cli.client.Problem;
 import com.metopsis.cli.client.ServiceException;
 import com.metopsis.cli.client.StartOptions;
 import com.metopsis.cli.client.StartResult;
+import com.metopsis.cli.protocol.Cut;
 import com.metopsis.cli.protocol.EncodeOn;
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.cli.protocol.IfTaken;
@@ -147,6 +148,12 @@ class CommandsTest {
         "start a b --video none --audio none",
         "start a.mkv b.mp4 --video copy -- -an", "start a.mkv b.mp4 c.mp4 -- -c copy", "start -- a.mkv b.mp4",
         "start a.mkv -- b.mp4", "start a.mkv b.mp4 c.mp4 -- -an --",
+        "audio a.mkv", "audio a.mkv b.mp3 c.mp3", "thumbnail a.mkv", "thumbnail a.mkv b.jpg --at 1 --count 2",
+        "thumbnail a.mkv b.jpg --at 1,5", "thumbnail a.mkv b.jpg --count 0", "thumbnail a.mkv b.jpg --width 0",
+        "trim a.mkv b.mkv", "trim a.mkv b.mkv --to 5 --length 5", "trim a.mkv b.mkv --from 5 --to 5",
+        "trim a.mkv b.mkv --from 5 --to 4", "trim a.mkv b.mkv --length 0", "trim a.mkv b.mkv --to 5s",
+        "trim a.mkv b.mkv --to 5 --fast --graphics-card", "join a.mkv b.mkv", "join a.mkv --output b.mkv",
+        "join a.mkv b.mkv c.mkv --output",
         "stop", "stop 1 --all", "stop one", "status one", "service",
         "service start --jobs 0", "unknown", "--unknown"
     })
@@ -154,6 +161,86 @@ class CommandsTest {
         assertThat(run(arguments.split(" "))).isEqualTo(2);
         assertThat(err.toString()).isNotBlank();
         assertThat(service.requests).isEmpty();
+    }
+
+    @Test
+    void saysHowToWriteATime() {
+        run("trim", "a.mkv", "b.mkv", "--from", "1,5");
+        assertThat(err.toString()).contains("'--from'",
+                "This isn't a time: 1,5. Write 1:30 for one and a half minutes, or 90 for seconds.");
+        run("trim", "a.mkv", "b.mkv");
+        assertThat(err.toString()).contains("Say which part: --from, --to or --length.");
+    }
+
+    private Settings settingsOf(String command) {
+        assertThat(run(command.split(" "))).as("%s", err).isZero();
+        assertThat(added().ifTaken()).isEqualTo(IfTaken.REFUSE);
+        return added().settings();
+    }
+
+    @Test
+    void takesTheSoundOut() {
+        assertThat(settingsOf("audio a.mkv b.mp3")).isEqualTo(new Settings.Audio());
+        assertThat(added().length()).isEqualTo(service.media.length());
+        run("audio", "a.mkv", "b.mp3", "--replace");
+        assertThat(added().ifTaken()).isEqualTo(IfTaken.REPLACE);
+    }
+
+    @Test
+    void makesPictures() {
+        assertThat(settingsOf("thumbnail a.mkv b.jpg"))
+                .isEqualTo(new Settings.OnePicture(Optional.empty(), Optional.empty()));
+        assertThat(settingsOf("thumbnail a.mkv b.jpg --at 1:30 --width 640"))
+                .isEqualTo(new Settings.OnePicture(Optional.of(Duration.ofSeconds(90)), Optional.of(640L)));
+        assertThat(settingsOf("thumbnail a.mkv b.jpg --count 12 --width 320"))
+                .isEqualTo(new Settings.Pictures(12, Optional.of(320L)));
+        assertThat(added().length()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "--from 1:00,                     60,    , EXACT, PROCESSOR",
+        "--to 1:00 --graphics-card,        0,  60, EXACT, GRAPHICS_CARD",
+        "--from 0:30 --length 90 --fast,  30, 120, FAST,  PROCESSOR",
+        "--from 0:30 --to 90,             30,  90, EXACT, PROCESSOR"
+    })
+    void cutsOutAPart(String options, int from, Integer to, Cut cut, EncodeOn encodeOn) {
+        assertThat(settingsOf("trim a.mkv b.mkv " + options)).isEqualTo(new Settings.Trim(
+                Duration.ofSeconds(from), Optional.ofNullable(to).map(Duration::ofSeconds), cut, encodeOn));
+        assertThat(added().length()).isEqualTo(service.media.length()
+                .map(all -> to == null ? all : Duration.ofSeconds(to)).map(end -> end.minusSeconds(from)));
+        assertThat(out.toString()).doesNotContain("Subtitles");
+    }
+
+    @Test
+    void joinsFilmsInTheirOrder() {
+        service.media = new MediaSummary(
+                service.media.length(), service.media.picture(), 1, 1, 0, Optional.empty(), Optional.empty());
+
+        assertThat(settingsOf("join b.mkv a.mkv b.mkv --output c.mp4"))
+                .isEqualTo(new Settings.Join(EncodeOn.PROCESSOR));
+
+        assertThat(added().inputs()).containsExactly(full("b.mkv"), full("a.mkv"), full("b.mkv"));
+        assertThat(added().output()).isEqualTo(full("c.mp4"));
+        assertThat(added().length()).isEqualTo(service.media.length().map(length -> length.multipliedBy(3)));
+        assertThat(out.toString()).contains("Subtitles are left out.", "Job 1 is waiting: b.mkv and 2 more");
+        assertThat(settingsOf("join b.mkv a.mkv --graphics-card --output c.mp4"))
+                .isEqualTo(new Settings.Join(EncodeOn.GRAPHICS_CARD));
+    }
+
+    private static String full(String name) {
+        return Path.of(name).toAbsolutePath().toString();
+    }
+
+    @Test
+    void namesTheFirstOfSeveralFilesAtTheEnd() {
+        addJob(JobStatus.COMPLETED);
+        service.numberOfNext = 1;
+        service.outputs = List.of("/films/p-1.jpg", "/films/p-2.jpg", "/films/p-3.jpg");
+
+        assertThat(run("thumbnail", "a.mkv", "p.jpg", "--count", "3", "--wait")).isZero();
+
+        assertThat(out.toString()).contains("Job 1 completed: /films/p-1.jpg and 2 more");
     }
 
     @Test

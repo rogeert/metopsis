@@ -23,6 +23,11 @@ public sealed interface Settings {
         return false;
     }
 
+    /** Whether subtitles are left out although the format could have them. */
+    default boolean losesSubtitles() {
+        return false;
+    }
+
     /** The same, encoded there. Unchanged if there is nothing to choose. */
     default Settings on(EncodeOn encodeOn) {
         return this;
@@ -179,6 +184,11 @@ public sealed interface Settings {
         }
 
         @Override
+        public boolean losesSubtitles() {
+            return true;
+        }
+
+        @Override
         public boolean canUseGraphicsCard() {
             return cut == Cut.EXACT;
         }
@@ -199,6 +209,11 @@ public sealed interface Settings {
 
         @Override
         public boolean isRecipe() {
+            return true;
+        }
+
+        @Override
+        public boolean losesSubtitles() {
             return true;
         }
 

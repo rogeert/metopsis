@@ -61,6 +61,12 @@ public final class Locations {
         return isHost ? path.substring(Math.max(start, path.lastIndexOf('@') + 1), end) : path.substring(start, end);
     }
 
+    /** Such as "beach.mp4 and 2 more". */
+    public static String firstAndMore(String first, int count) {
+        int more = count - 1;
+        return more == 0 ? first : first + " and " + more + " more";
+    }
+
     private static boolean isSeparator(char c) {
         return c == '/' || c == '\\';
     }
