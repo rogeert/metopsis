@@ -9,19 +9,23 @@ public enum Symbols {
             List.of("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"),
             List.of("▏", "▎", "▍", "▌", "▋", "▊", "▉"),
             List.of("▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"),
-            "◆", "█", "━", "▌", "●", "○", "✓", "×", "■", "─", "▏", "↑↓", "←→", "◂", "▸"),
+            List.of("╸"),
+            "◆", "█", "━", "━", "▌", "●", "○", "✓", "×", "■", "─", "▏", "↑↓", "←→", "◂", "▸"),
     /** Only characters that every font has. */
     PLAIN(
             List.of("|", "/", "-", "\\"),
             List.of(),
             List.of("_", ".", "-", "=", "+", "*", "#"),
-            "*", "#", "-", ">", "*", "o", "+", "x", "#", "-", "_", "Up/Down", "Left/Right", "<", ">");
+            List.of(),
+            "*", "#", "#", "-", ">", "*", "o", "+", "x", "#", "-", "_", "Up/Down", "Left/Right", "<", ">");
 
     private final List<String> spinner;
     private final List<String> partialBlocks;
     private final List<String> levels;
+    private final List<String> partialFills;
     private final String idle;
     private final String block;
+    private final String fill;
     private final String track;
     private final String marker;
     private final String running;
@@ -40,8 +44,10 @@ public enum Symbols {
             List<String> spinner,
             List<String> partialBlocks,
             List<String> levels,
+            List<String> partialFills,
             String idle,
             String block,
+            String fill,
             String track,
             String marker,
             String running,
@@ -58,8 +64,10 @@ public enum Symbols {
         this.spinner = spinner;
         this.partialBlocks = partialBlocks;
         this.levels = levels;
+        this.partialFills = partialFills;
         this.idle = idle;
         this.block = block;
+        this.fill = fill;
         this.track = track;
         this.marker = marker;
         this.running = running;
@@ -79,7 +87,7 @@ public enum Symbols {
         return spinner.get(Math.floorMod(frame, spinner.size()));
     }
 
-    /** Blocks that fill only a part of their place, from narrow to wide; empty if there are none. */
+    /** The same for {@link #block()}, from narrow to wide. */
     List<String> partialBlocks() {
         return partialBlocks;
     }
@@ -93,6 +101,17 @@ public enum Symbols {
         return idle;
     }
 
+    /** The filled part of a bar in colour. It is as thin as the rest, so that the bars of two lines stay apart. */
+    String fill() {
+        return fill;
+    }
+
+    /** Signs that fill only a part of their place, for the end of {@link #fill()}; empty if there are none. */
+    List<String> partialFills() {
+        return partialFills;
+    }
+
+    /** The filled part of a bar without enough colours, where only the shape can tell. */
     String block() {
         return block;
     }

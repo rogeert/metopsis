@@ -52,7 +52,7 @@ class ScreensTest {
 
     @Test
     void plainSigns() throws IOException {
-        driver = new MenuDriver(home, new Look(Symbols.PLAIN, false, false), 80, 24);
+        driver = new MenuDriver(home, new Look(Symbols.PLAIN, false, false, false), 80, 24);
         driver.addOneOfEach();
         assertScreen("home-plain-signs", driver.start().press(DOWN));
         assertThat(driver.screen()).matches("\\p{ASCII}*");

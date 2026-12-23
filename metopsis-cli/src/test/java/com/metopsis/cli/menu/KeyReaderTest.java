@@ -6,10 +6,13 @@ import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.jline.utils.NonBlocking;
 import org.junit.jupiter.api.Test;
 
 class KeyReaderTest {
+
+    private final List<String> answers = new ArrayList<>();
 
     @Test
     void knowsTheKeysOfTheMenu() throws IOException {
@@ -33,17 +36,28 @@ class KeyReaderTest {
 
     @Test
     void endsWithTheInput() throws IOException {
-        assertThat(new KeyReader(NonBlocking.nonBlocking("test", new StringReader(""))).read(1000))
+        assertThat(new KeyReader(NonBlocking.nonBlocking("test", new StringReader("")), _ -> { }).read(1000))
                 .contains(Key.Special.INTERRUPT);
         assertThat(read("\3")).containsExactly(Key.Special.INTERRUPT);
     }
 
+    @Test
+    void keepsAnswersOfTheTerminalApartFromKeys() throws IOException {
+        assertThat(read("n\033]10;rgb:1/2/3\033\\\033]11;rgb:4/5/6\007\033[?61;4c\3"))
+                .containsExactly(new Key.Typed("n"));
+        assertThat(answers).containsExactly("10;rgb:1/2/3", "11;rgb:4/5/6");
+    }
+
     /** All keys up to the end of the input. */
-    private static List<Key> read(String text) throws IOException {
-        KeyReader reader = new KeyReader(NonBlocking.nonBlocking("test", new StringReader(text)));
+    private List<Key> read(String text) throws IOException {
+        KeyReader reader = new KeyReader(NonBlocking.nonBlocking("test", new StringReader(text)), answers::add);
         List<Key> keys = new ArrayList<>();
         while (true) {
-            Key key = reader.read(1000).orElseThrow();
+            Optional<Key> next = reader.read(1000);
+            if (next.isEmpty()) {
+                continue;
+            }
+            Key key = next.get();
             if (key == Key.Special.INTERRUPT) {
                 return keys.isEmpty() ? List.of(key) : keys;
             }

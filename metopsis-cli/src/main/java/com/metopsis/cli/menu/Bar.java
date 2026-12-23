@@ -1,5 +1,7 @@
 package com.metopsis.cli.menu;
 
+import java.util.List;
+
 /** A bar that shows how far a job is. */
 final class Bar {
 
@@ -20,19 +22,20 @@ final class Bar {
 
     static Line of(double percent, int width, long frame, Look look) {
         Symbols symbols = look.symbols();
-        int steps = symbols.partialBlocks().size() + 1;
+        List<String> parts = look.hasShades() ? symbols.partialFills() : symbols.partialBlocks();
+        int steps = parts.size() + 1;
         int filled = Math.toIntExact(Math.round(Math.clamp(percent, 0, FULL) / FULL * width * steps));
         int blocks = filled / steps;
         int part = filled % steps;
         Line line = Line.empty();
         for (int i = 0; i < blocks; i++) {
             boolean isLight = look.moving() && i == frame % (width + LIGHT_PAUSE);
-            line.add(Ink.RUNNING, symbols.block(), isLight ? LIGHT : colour(i, width));
+            line.add(Ink.RUNNING, fill(look), isLight ? LIGHT : colour(i, width));
         }
         if (part > 0) {
-            line.add(Ink.RUNNING, symbols.partialBlocks().get(part - 1), colour(blocks, width));
+            line.add(Ink.RUNNING, parts.get(part - 1), colour(blocks, width));
         }
-        return line.add(Ink.DIM, symbols.track().repeat(width - blocks - (part > 0 ? 1 : 0)));
+        return line.add(Ink.LINE, symbols.track().repeat(width - blocks - (part > 0 ? 1 : 0)));
     }
 
     /** For a job whose length is unknown: a light that runs from side to side. */
@@ -44,9 +47,13 @@ final class Bar {
             position = step < room ? step : 2 * room - step;
         }
         Symbols symbols = look.symbols();
-        return Line.of(Ink.DIM, symbols.track().repeat(position))
-                .add(Ink.RUNNING, symbols.block().repeat(Math.min(RUNNER, width)))
-                .add(Ink.DIM, symbols.track().repeat(Math.max(0, width - RUNNER - position)));
+        return Line.of(Ink.LINE, symbols.track().repeat(position))
+                .add(Ink.RUNNING, fill(look).repeat(Math.min(RUNNER, width)))
+                .add(Ink.LINE, symbols.track().repeat(Math.max(0, width - RUNNER - position)));
+    }
+
+    private static String fill(Look look) {
+        return look.hasShades() ? look.symbols().fill() : look.symbols().block();
     }
 
     private static int colour(int position, int width) {

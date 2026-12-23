@@ -4,7 +4,7 @@
    + New job
 
    NOW
-▌  6  holiday.mkv           ██████████▉━━━━━━━━━━━━━━━  42 %  2 min left
+▌  6  holiday.mkv           ━━━━━━━━━━━━━━━━━━━━━━━━━━  42 %  2 min left
    7  concert.mkv           ⠋ finishing the file ...
 
    NEXT

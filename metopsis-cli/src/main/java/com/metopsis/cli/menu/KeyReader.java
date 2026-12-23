@@ -5,18 +5,21 @@ import java.util.ArrayDeque;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.function.Consumer;
 import org.jline.utils.NonBlockingReader;
 
 /** Turns what the terminal sends into keys. */
 final class KeyReader {
 
     private static final int CTRL_C = 3;
+    private static final int BELL = 7;
     private static final int BACKSPACE = 8;
     private static final int TAB = 9;
     private static final int LINE_FEED = 10;
     private static final int RETURN = 13;
     private static final int ESCAPE = 27;
     private static final int DELETE = 127;
+    private static final char ANSWER = ']';
     private static final int FIRST_PRINTABLE = 32;
 
     /** Terminals send a whole key at once. After this, a single Escape is the key itself. */
@@ -38,10 +41,13 @@ final class KeyReader {
             "6~", Key.Special.PAGE_DOWN);
 
     private final NonBlockingReader reader;
+    private final Consumer<String> answers;
     private final Queue<Key> ready = new ArrayDeque<>();
 
-    KeyReader(NonBlockingReader reader) {
+    /** Answers of the terminal to questions come among the keys. They go to {@code answers}. */
+    KeyReader(NonBlockingReader reader, Consumer<String> answers) {
         this.reader = reader;
+        this.answers = answers;
     }
 
     /** The next key; empty if none comes in this time, or one that the menu doesn't know. */
@@ -70,6 +76,10 @@ final class KeyReader {
             ready.add(Key.Special.ESCAPE);
             return Optional.of(Key.Special.ESCAPE);
         }
+        if (kind == ANSWER) {
+            readAnswer();
+            return Optional.empty();
+        }
         if (kind != '[' && kind != 'O') {
             return Optional.empty();
         }
@@ -86,6 +96,20 @@ final class KeyReader {
             return readPaste();
         }
         return Optional.ofNullable(SEQUENCES.get(sequence.toString()));
+    }
+
+    /** Ends with a bell, or with Escape and a backslash. */
+    private void readAnswer() throws IOException {
+        StringBuilder answer = new StringBuilder();
+        int c = reader.read(KEY_MILLIS);
+        while (c >= 0 && c != BELL && c != ESCAPE) {
+            answer.append((char) c);
+            c = reader.read(KEY_MILLIS);
+        }
+        if (c == ESCAPE) {
+            reader.read(KEY_MILLIS);
+        }
+        answers.accept(answer.toString());
     }
 
     private Optional<Key> readPaste() throws IOException {

@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.Executor;
 import org.jline.terminal.Size;
 import org.jline.terminal.Terminal;
@@ -32,14 +33,15 @@ public final class TerminalView {
     private final Terminal terminal;
     private final Menu menu;
     private final Look look;
-    private final boolean canShade;
+    private final StringBuilder answers = new StringBuilder();
+
+    /** For text that matters less; empty as long as the terminal hasn't told its colours. */
+    private OptionalInt quietColour = OptionalInt.empty();
 
     private TerminalView(Terminal terminal, Menu menu, Look look) {
         this.terminal = terminal;
         this.menu = menu;
         this.look = look;
-        Integer colours = terminal.getNumericCapability(Capability.max_colors);
-        this.canShade = colours != null && colours >= MANY_COLOURS;
     }
 
     /**
@@ -58,7 +60,8 @@ public final class TerminalView {
                 return Optional.empty();
             }
             Symbols symbols = !plainSigns && canShowAllSigns(terminal) ? Symbols.RICH : Symbols.PLAIN;
-            Look look = new Look(symbols, colour, moving);
+            Integer colours = terminal.getNumericCapability(Capability.max_colors);
+            Look look = new Look(symbols, colour, colours != null && colours >= MANY_COLOURS, moving);
             Menu menu = new Menu(connection, home, look, Clock.systemDefaultZone(), executor);
             new TerminalView(terminal, menu, look).show();
             return Optional.of(menu.unfinishedJobs());
@@ -79,12 +82,21 @@ public final class TerminalView {
         terminal.puts(Capability.enter_ca_mode);
         terminal.puts(Capability.cursor_invisible);
         terminal.writer().write(PASTE_MARKS_ON);
+        if (look.hasShades()) {
+            terminal.writer().write(TerminalColours.QUESTION);
+        }
         try {
             loop();
         } finally {
             leave();
             Runtime.getRuntime().removeShutdownHook(restore);
         }
+    }
+
+    /** Doesn't wait for it, so that a terminal that never answers holds up nobody. */
+    private void onAnswer(String answer) {
+        answers.append(answer).append('\n');
+        quietColour = TerminalColours.in(answers.toString()).map(TerminalColours::quiet).orElse(OptionalInt.empty());
     }
 
     private void leave() {
@@ -96,7 +108,7 @@ public final class TerminalView {
 
     private void loop() throws IOException {
         Display display = new Display(terminal, true);
-        KeyReader keys = new KeyReader(terminal.reader());
+        KeyReader keys = new KeyReader(terminal.reader(), this::onAnswer);
         int columns = 0;
         int rows = 0;
         menu.startService();
@@ -113,7 +125,7 @@ public final class TerminalView {
             }
             int width = columns;
             List<AttributedString> lines =
-                    menu.draw().stream().map(line -> line.render(look, width, canShade)).toList();
+                    menu.draw().stream().map(line -> line.render(look, width, quietColour)).toList();
             display.update(lines, 0);
             keys.read(menu.isBusy() ? SHORT_FRAME_MILLIS : FRAME_MILLIS).ifPresent(menu::onKey);
         }

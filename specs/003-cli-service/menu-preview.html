@@ -35,7 +35,6 @@
 "use strict";
 const WIDTH = 80, HEIGHT = 24, SPEEDUP = 10;
 const SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-const EIGHTHS = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
 const SPARKS = ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"];
 const RAMP = ["#3fa9f5", "#41b6ee", "#44c3e6", "#48cfdc", "#50d8cb", "#5bdcb4", "#66dd9d", "#6fdc8c"];
 
@@ -95,10 +94,10 @@ const fit = (text, n) => text.length <= n ? text.padEnd(n) : text.slice(0, Math.
 const left = j => { const s = j.total * (1 - j.pct / 100) / j.speed; return s < 60 ? Math.ceil(s) + " s left" : Math.ceil(s / 60) + " min left"; };
 const clock = s => { s = Math.floor(s); const h = Math.floor(s / 3600), m = String(Math.floor(s / 60) % 60).padStart(2, "0"), x = String(s % 60).padStart(2, "0"); return (h ? h + ":" : "") + m + ":" + x; };
 function bar(pct, n) {
-  const eighths = Math.round(pct / 100 * n * 8), full = Math.floor(eighths / 8), part = EIGHTHS[eighths % 8], out = [];
+  const eighths = Math.round(pct / 100 * n * 8), full = Math.floor(eighths / 8), part = eighths % 8 >= 4 ? "╸" : "", out = [];
   for (let i = 0; i < full; i++) {
     const shine = i === frame % (n + 12);
-    out.push(["█", "", shine ? "#b5f5f0" : RAMP[Math.floor(i / n * RAMP.length)]]);
+    out.push(["━", "", shine ? "#b5f5f0" : RAMP[Math.floor(i / n * RAMP.length)]]);
   }
   if (part) out.push([part, "", RAMP[Math.min(RAMP.length - 1, Math.floor(full / n * RAMP.length))]]);
   out.push(["━".repeat(n - full - (part ? 1 : 0)), "track"]);

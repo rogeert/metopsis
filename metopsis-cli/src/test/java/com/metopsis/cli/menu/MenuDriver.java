@@ -13,6 +13,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.stream.Collectors;
 
 /** Uses the menu like a person with a keyboard, but without a terminal and with a clock that only tests move. */
@@ -30,7 +31,7 @@ final class MenuDriver {
     boolean holdAnswers;
 
     MenuDriver(Path home) {
-        this(home, new Look(Symbols.RICH, true, false), 80, 24);
+        this(home, new Look(Symbols.RICH, true, true, false), 80, 24);
     }
 
     MenuDriver(Path home, Look look, int columns, int rows) {
@@ -94,7 +95,7 @@ final class MenuDriver {
     /** What a person sees. */
     String screen() {
         return menu.draw().stream()
-                .map(line -> line.render(menu.look(), columns, true).toString().stripTrailing())
+                .map(line -> line.render(menu.look(), columns, OptionalInt.empty()).toString().stripTrailing())
                 .collect(Collectors.joining("\n", "", "\n"));
     }
 

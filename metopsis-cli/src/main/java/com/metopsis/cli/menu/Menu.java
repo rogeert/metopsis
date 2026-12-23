@@ -431,7 +431,7 @@ final class Menu {
     }
 
     private Line rule() {
-        return Line.of(Ink.DIM, " " + look.symbols().rule().repeat(width() - 2));
+        return Line.of(Ink.LINE, " " + look.symbols().rule().repeat(width() - 2));
     }
 
     /** As many as fit. The most important ones come first. */

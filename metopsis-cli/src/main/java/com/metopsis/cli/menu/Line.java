@@ -56,20 +56,21 @@ final class Line {
     /**
      * The line for the terminal, at most {@code width} columns wide.
      *
-     * @param canShade whether the terminal has enough colours for the background of the selection
+     * @param quietColour for text that matters less; empty if it must look like ordinary text
      */
-    AttributedString render(Look look, int width, boolean canShade) {
-        boolean shaded = selected && look.colour() && canShade;
+    AttributedString render(Look look, int width, OptionalInt quietColour) {
+        boolean shaded = selected && look.hasShades();
         AttributedStringBuilder builder = new AttributedStringBuilder();
         for (Piece piece : pieces) {
-            builder.styled(styleOf(piece, look, shaded), piece.text());
+            builder.styled(styleOf(piece, look, shaded, quietColour), piece.text());
         }
         if (shaded && builder.columnLength() < width) {
             builder.styled(Ink.PLAIN.selectedStyle(), " ".repeat(width - builder.columnLength()));
         }
         AttributedString line = builder.toAttributedString();
         if (selected) {
-            AttributedStyle marker = styleOf(new Piece("", Ink.RUNNING, OptionalInt.empty()), look, shaded);
+            Piece running = new Piece("", Ink.RUNNING, OptionalInt.empty());
+            AttributedStyle marker = styleOf(running, look, shaded, quietColour);
             line = AttributedString.join(
                     AttributedString.EMPTY,
                     new AttributedString(look.symbols().marker(), marker),
@@ -78,9 +79,12 @@ final class Line {
         return line.columnLength() > width ? line.columnSubSequence(0, width) : line;
     }
 
-    private static AttributedStyle styleOf(Piece piece, Look look, boolean shaded) {
+    private static AttributedStyle styleOf(Piece piece, Look look, boolean shaded, OptionalInt quietColour) {
         if (!look.colour()) {
             return piece.ink().colourlessStyle();
+        }
+        if (piece.ink() == Ink.DIM && !shaded && quietColour.isPresent()) {
+            return AttributedStyle.DEFAULT.foregroundRgb(quietColour.getAsInt());
         }
         AttributedStyle style = shaded ? piece.ink().selectedStyle() : piece.ink().style();
         return piece.rgb().isPresent() ? style.foregroundRgb(piece.rgb().getAsInt()) : style;
