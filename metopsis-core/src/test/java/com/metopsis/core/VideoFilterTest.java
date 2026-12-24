@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 class VideoFilterTest {
 
@@ -32,11 +34,17 @@ class VideoFilterTest {
         assertThat(VideoFilter.burnIn(Path.of("film.mkv"), 1)).hasToString("subtitles=filename=file\\\\:film.mkv:si=1");
     }
 
-    /** At both ends, FFmpeg would leave it out. */
     @Test
-    void keepsSpacesAndBracesInNames() {
-        assertThat(VideoFilter.burnIn(Path.of("a{number} ")))
-                .hasToString("subtitles=filename=file\\\\:a{number}\\\\\\ ");
+    void keepsBracesInNames() {
+        assertThat(VideoFilter.burnIn(Path.of("a{number}.srt")))
+                .hasToString("subtitles=filename=file\\\\:a{number}.srt");
+    }
+
+    /** FFmpeg would leave it out. */
+    @Test
+    @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Windows has no names that end with a space")
+    void keepsSpacesAtTheEndOfNames() {
+        assertThat(VideoFilter.burnIn(Path.of("a "))).hasToString("subtitles=filename=file\\\\:a\\\\\\ ");
     }
 
     @Test

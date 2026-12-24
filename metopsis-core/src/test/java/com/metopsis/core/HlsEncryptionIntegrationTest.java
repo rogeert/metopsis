@@ -12,6 +12,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,6 +37,7 @@ class HlsEncryptionIntegrationTest {
     private Path results;
 
     private HttpServer server;
+    private ExecutorService answers;
     private HlsKey key;
 
     @BeforeAll
@@ -57,12 +60,16 @@ class HlsEncryptionIntegrationTest {
             exchange.getResponseBody().write(answer);
             exchange.close();
         });
+        // FFmpeg reads several tracks at once. One thread would wait for a track that isn't read yet.
+        answers = Executors.newVirtualThreadPerTaskExecutor();
+        server.setExecutor(answers);
         server.start();
     }
 
     @AfterEach
     void stopServer() {
         server.stop(0);
+        answers.shutdownNow();
     }
 
     private String address(String path) {
@@ -152,6 +159,8 @@ class HlsEncryptionIntegrationTest {
                 Thread.sleep(50);
             }
             assertThat(begun).exists();
+            // With Chocolatey on Windows, the process that was started is only a launcher.
+            run.handle().descendants().forEach(ProcessHandle::destroyForcibly);
             run.handle().destroyForcibly();
             // Whether that is a failure or an abort depends on what FFmpeg logged before.
             catchThrowable(run::await);

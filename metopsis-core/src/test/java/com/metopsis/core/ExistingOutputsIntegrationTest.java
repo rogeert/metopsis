@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -191,9 +192,11 @@ class ExistingOutputsIntegrationTest {
     @MethodSource("singleFileEndings")
     void makesOneFileForTheseEndings(String ending) throws IOException, InterruptedException {
         String name = "x-%d." + ending;
+        // On Windows, FFmpeg finds the folder for the parts of a DASH stream only with this separator.
+        String output = folder.resolve(name).toString().replace(File.separatorChar, '/');
         for (String input : List.of("testsrc2=s=128x96:r=25:d=0.2", "sine=r=48000:d=0.2")) {
             try {
-                ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", input, folder.resolve(name).toString()).overwrite());
+                ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", input, output).overwrite());
             } catch (FFmpegFailedException e) {
                 // Not every kind of file can have a picture, or sound.
             }
