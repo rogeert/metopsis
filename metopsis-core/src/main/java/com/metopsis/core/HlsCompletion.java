@@ -20,8 +20,8 @@ record HlsCompletion(HlsPlaylists playlists, HlsFolderLock lock, Optional<HlsFol
             if (ending == Ending.COMPLETED) {
                 failed();
             }
-            throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the playlists couldn't be written, so the package"
-                    + " can't be played: " + e + "\nCheck the free space, and that no other program uses the folder."
+            throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the playlists couldn't be written, so the"
+                    + " package can't be played: " + e + "\nCheck the free space, and that no other program uses the folder."
                     + " Then run it again.", e);
         }
     }

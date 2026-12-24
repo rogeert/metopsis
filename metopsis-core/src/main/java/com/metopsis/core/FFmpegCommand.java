@@ -18,7 +18,7 @@ public final class FFmpegCommand implements FFmpegTask {
             Flag.HIDE_BANNER.text(),
             Flag.NO_STATS.text(),
             Flag.LOG_LEVEL.text(),
-            LogLevel.WARNING.argument(),
+            LogLevel.INFO.argument(),
             Flag.PROGRESS.text(),
             Arguments.STANDARD_OUTPUT);
 

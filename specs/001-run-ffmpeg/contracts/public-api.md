@@ -104,10 +104,17 @@ public final class Recipes {
 public final class FFmpegRun implements AutoCloseable {
     boolean isRunning();
     Optional<Progress> progress();                          // the latest
+    RunLog log();                                           // so far; complete at the end
     RunResult await() throws InterruptedException;
     void stop();                                            // asks and returns at once
     void stop(Duration grace);
     void close();                                           // stops and waits
+}
+
+public record RunLog(List<String> commandLine, List<LogLine> lines) {}   // toString: ready to show or save
+
+public record LogLine(long number, Instant time, Level level, String text) {
+    public enum Level { ERROR, WARNING, INFO }
 }
 
 public record Progress(Duration time, OptionalLong frame, OptionalDouble fps, OptionalDouble speed, OptionalLong sizeBytes) {
@@ -211,7 +218,7 @@ A run throws `IllegalArgumentException` for an argument that Windows can't pass 
 The conversion example gives this list:
 
 ```text
--hide_banner -nostats -loglevel level+warning -progress pipe:1 -y
+-hide_banner -nostats -loglevel level+info -progress pipe:1 -y
 -i file:movie.mkv
 -c:v libx264 -crf 23 -c:a aac file:movie.mp4
 ```
@@ -219,7 +226,7 @@ The conversion example gives this list:
 The raw example gives:
 
 ```text
--hide_banner -nostats -loglevel level+warning -progress pipe:1 -n
+-hide_banner -nostats -loglevel level+info -progress pipe:1 -n
 -i movie.mkv -vf scale=1280:-2 -c:a copy small.mkv
 ```
 
@@ -254,7 +261,7 @@ An AV1 output:
 Two inputs, two outputs and an option for the whole command:
 
 ```text
--hide_banner -nostats -loglevel level+warning -progress pipe:1 -n -filter_threads 2
+-hide_banner -nostats -loglevel level+info -progress pipe:1 -n -filter_threads 2
 -ss 90 -t 10.25 -i file:movie.mkv -i file:music.flac
 -map 0:v -c:v copy file:video.mkv
 -map 1:a -c:a libopus -b:a 96k file:music.ogg

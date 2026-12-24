@@ -36,7 +36,7 @@ public final class FFmpegFailedException extends FFmpegException {
         return List.copyOf(errors);
     }
 
-    /** The executable and all its arguments. */
+    /** The executable and all its arguments, exactly as they were, also with passwords in addresses. */
     public List<String> commandLine() {
         return List.copyOf(commandLine);
     }

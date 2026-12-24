@@ -1,6 +1,8 @@
 package com.metopsis.core;
 
+import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
@@ -10,38 +12,61 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Reads FFmpeg's log: keeps the last errors, and notices fatal ones. */
+/** Reads FFmpeg's log: keeps its beginning, its end and the last errors, and notices fatal ones. */
 final class LogCollector {
 
     static final int KEPT_ERRORS = 50;
 
+    /** These name the inputs, tracks and encoders. */
+    static final int KEPT_FIRST_LINES = 100;
+
+    static final int KEPT_LAST_LINES = 400;
+    static final int LONGEST_LINE = 1000;
+
     private static final Logger LOG = LoggerFactory.getLogger(LogCollector.class);
 
+    private static final String CUT = "...";
+
     /** Such as {@code [error] text} or {@code [h264 @ 0x55f1] [error] text}. FFmpeg writes one or two such prefixes. */
-    private static final Pattern LINE = Pattern.compile("(?:\\[[^\\]]*\\] ){0,4}?\\[("
+    private static final Pattern LINE = Pattern.compile("((?:\\[[^\\]]*\\] ){0,4}?)\\[("
             + Arrays.stream(LogLevel.values()).map(LogLevel::ffmpegName).collect(Collectors.joining("|"))
             + ")\\] ?(.*)");
 
     // Guarded by this.
     private final Deque<String> errors = new ArrayDeque<>();
+    private final List<LogLine> firstLines = new ArrayList<>();
+    private final Deque<LogLine> lastLines = new ArrayDeque<>();
+    private long count;
     private boolean fatal;
     private LogLevel level = LogLevel.INFO;
 
-    synchronized void line(String line) {
-        LOG.debug("{}", line);
+    synchronized void line(String written) {
+        String line = Secrets.hide(written);
         Matcher matcher = LINE.matcher(line);
+        String component = "";
         String text = line;
         if (matcher.matches()) {
-            level = LogLevel.ofFfmpegName(matcher.group(1));
-            text = matcher.group(2);
+            component = matcher.group(1);
+            level = LogLevel.ofFfmpegName(matcher.group(2));
+            text = matcher.group(3);
         }
         // A line without a level continues the message before it.
+        if (level.isAtLeastAsSevereAs(LogLevel.WARNING)) {
+            LOG.debug("{}", line);
+        } else {
+            LOG.trace("{}", line);
+        }
         if (level.isAtLeastAsSevereAs(LogLevel.FATAL)) {
             fatal = true;
         }
-        if (level.isAtLeastAsSevereAs(LogLevel.ERROR) && !text.isBlank()) {
+        if (text.isBlank()) {
+            return;
+        }
+        if (level.isAtLeastAsSevereAs(LogLevel.ERROR)) {
             keep(text.strip());
         }
+        // Not stripped in front: FFmpeg indents what belongs together.
+        keep(new LogLine(++count, Instant.now(), level.shown(), cut(component + text.stripTrailing())));
     }
 
     private void keep(String error) {
@@ -49,6 +74,32 @@ final class LogCollector {
             errors.removeFirst();
         }
         errors.addLast(error);
+    }
+
+    private void keep(LogLine line) {
+        if (firstLines.size() < KEPT_FIRST_LINES) {
+            firstLines.add(line);
+            return;
+        }
+        if (lastLines.size() == KEPT_LAST_LINES) {
+            lastLines.removeFirst();
+        }
+        lastLines.addLast(line);
+    }
+
+    private static String cut(String text) {
+        if (text.length() <= LONGEST_LINE) {
+            return text;
+        }
+        // Half a character couldn't be saved everywhere.
+        int end = Character.isHighSurrogate(text.charAt(LONGEST_LINE - 1)) ? LONGEST_LINE - 1 : LONGEST_LINE;
+        return text.substring(0, end) + CUT;
+    }
+
+    synchronized List<LogLine> lines() {
+        List<LogLine> lines = new ArrayList<>(firstLines);
+        lines.addAll(lastLines);
+        return List.copyOf(lines);
     }
 
     synchronized List<String> errors() {

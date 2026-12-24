@@ -101,7 +101,7 @@ final class SupervisedProcess {
         supervised.process.onExit().thenRun(() -> Thread.ofVirtual()
                 .name(WorkerThread.EXIT.threadName())
                 .start(supervised::complete));
-        LOG.debug("Started process {}: {}", supervised.process.pid(), commandLine);
+        LOG.debug("Started process {}: {}", supervised.process.pid(), Secrets.hideInCommandLine(commandLine));
         return supervised;
     }
 
@@ -112,6 +112,11 @@ final class SupervisedProcess {
     /** For looking only: stopping goes through {@link #stop(Duration)}. */
     ProcessHandle handle() {
         return process.toHandle();
+    }
+
+    /** What it has logged so far. */
+    List<LogLine> log() {
+        return log.lines();
     }
 
     boolean isRunning() {

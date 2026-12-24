@@ -25,7 +25,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class RecipesTest {
 
     private static final List<String> FIXED = List.of(
-            "-hide_banner", "-nostats", "-loglevel", "level+warning", "-progress", "pipe:1", "-n",
+            "-hide_banner", "-nostats", "-loglevel", "level+info", "-progress", "pipe:1", "-n",
             "-abort_on", "empty_output_stream");
 
     @TempDir

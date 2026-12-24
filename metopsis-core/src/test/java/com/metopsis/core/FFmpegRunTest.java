@@ -422,4 +422,20 @@ class FFmpegRunTest {
         }
         assertThat(calls).containsExactly("failed", "close");
     }
+
+    @Test
+    void hidesSecretsInTheLogButNotInTheException() {
+        String address = "http://me:geheim@host/film.mp4";
+        List<String> commandLine = FakeTool.command(Behaviour.PROBE_MISSING_FILE, "-i", address);
+
+        try (FFmpegRun run = FFmpegRun.start(commandLine, NOBODY)) {
+            assertThatExceptionOfType(FFmpegFailedException.class)
+                    .isThrownBy(run::await)
+                    .satisfies(failure -> assertThat(failure.commandLine()).endsWith(address));
+
+            assertThat(run.log().commandLine()).endsWith("-i", "http://***@host/film.mp4");
+            assertThat(run.log().lines()).isNotEmpty();
+            assertThat(run.log().toString()).contains("http://***@host/film.mp4\n", " ERROR ").doesNotContain("geheim");
+        }
+    }
 }

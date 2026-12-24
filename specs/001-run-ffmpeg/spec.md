@@ -228,6 +228,8 @@ A developer has a working command line and wants to run it as it is.
 - **FR-010a**: Without `overwrite()`, a run MUST fail before anything is written if a file exists under a name that was given as an output, whatever FFmpeg would do with it. For a numbered name, that is every file of the series from its first number on. The message names the first such file. `existingOutputs()` MUST tell the same without running anything; only in a raw command, a single file directly after an unknown option can be missing there, and FFmpeg keeps that one itself. See "Outputs that exist".
 - **FR-010b**: After `deleteOutputOnFailure()`, a run that fails by itself MUST delete the files that are certain to be its own, and nothing else: single files that didn't exist before and were there when FFmpeg first reported progress. Not with `overwrite()`, and not after a stop. See `009-job-engine-for-java`.
 - **FR-011**: Any FFmpeg option MUST be usable on an input, an output or the whole command, and a complete raw argument list MUST be accepted.
+- **FR-011a**: A run MUST tell at any time what FFmpeg has logged, with number, time and level: the first 100 and the last 400 lines, each up to 1000 characters.
+- **FR-011b**: In that log, in errors, failure messages and SLF4J, logins and the values after `?` in addresses MUST be replaced by `***`, and so must the values of `-headers`, `-cookies`, `-decryption_key`, `-encryption_key` and `-passphrase`. The command line in the exception and `arguments()` stay exact.
 - **FR-012**: Arguments that Metopsis controls (overwriting, progress, log level, stdin and stdout) MUST be rejected with a message that names the alternative.
 
 **Types instead of text**

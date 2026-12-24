@@ -26,7 +26,7 @@ class FFmpegCommandTest {
 
         assertThat(command.arguments())
                 .containsExactly(
-                        "-hide_banner", "-nostats", "-loglevel", "level+warning", "-progress", "pipe:1", "-y",
+                        "-hide_banner", "-nostats", "-loglevel", "level+info", "-progress", "pipe:1", "-y",
                         "-i", "file:movie.mkv",
                         "-c:v", "libx264", "-crf", "23", "-c:a", "aac", "file:movie.mp4");
     }
@@ -38,7 +38,7 @@ class FFmpegCommandTest {
 
         assertThat(command.arguments())
                 .containsExactly(
-                        "-hide_banner", "-nostats", "-loglevel", "level+warning", "-progress", "pipe:1", "-n",
+                        "-hide_banner", "-nostats", "-loglevel", "level+info", "-progress", "pipe:1", "-n",
                         "-i", "movie.mkv", "-vf", "scale=1280:-2", "-c:a", "copy", "small.mkv");
     }
 
@@ -58,7 +58,7 @@ class FFmpegCommandTest {
 
         assertThat(command.arguments())
                 .containsExactly(
-                        "-hide_banner", "-nostats", "-loglevel", "level+warning", "-progress", "pipe:1", "-n",
+                        "-hide_banner", "-nostats", "-loglevel", "level+info", "-progress", "pipe:1", "-n",
                         "-filter_threads", "2",
                         "-ss", "90", "-t", "10.25", "-i", "file:movie.mkv", "-i", "file:music.flac",
                         "-map", "0:v", "-c:v", "copy", "file:video.mkv",
@@ -171,7 +171,7 @@ class FFmpegCommandTest {
     @Test
     void showsItsArgumentsAsText() {
         assertThat(FFmpegCommand.raw("-i", "a.mkv", "b.mkv"))
-                .hasToString("-hide_banner -nostats -loglevel level+warning -progress pipe:1 -n -i a.mkv b.mkv");
+                .hasToString("-hide_banner -nostats -loglevel level+info -progress pipe:1 -n -i a.mkv b.mkv");
     }
 
     @Test

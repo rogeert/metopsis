@@ -27,7 +27,7 @@ class EncoderFinderTest {
     void encodesOnePictureWithTheSettingsThatARunWouldHave() {
         assertThat(EncoderFinder.trialOf(VideoEncoder.onGraphicsCard(VideoCodec.H264)).arguments())
                 .containsExactly(
-                        "-hide_banner", "-nostats", "-loglevel", "level+warning", "-progress", "pipe:1", "-n",
+                        "-hide_banner", "-nostats", "-loglevel", "level+info", "-progress", "pipe:1", "-n",
                         "-f", "lavfi", "-i", "color=black:s=256x256",
                         "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-pix_fmt", "yuv420p",
                         "-frames:v", "1", "-f", "null", "-");

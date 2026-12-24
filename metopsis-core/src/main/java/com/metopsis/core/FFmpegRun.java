@@ -130,6 +130,11 @@ public final class FFmpegRun implements AutoCloseable {
         return delivery.latest();
     }
 
+    /** What FFmpeg has written so far. It is complete when the run has ended. */
+    public RunLog log() {
+        return new RunLog(Secrets.hideInCommandLine(commandLine), process.log());
+    }
+
     /**
      * Waits for the end. Can be called any number of times. An interrupt only ends the waiting; the run goes on.
      *

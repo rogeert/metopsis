@@ -68,6 +68,7 @@ FFmpeg's own words are defined once each:
 - `Flag`: an enum of the FFmpeg and ffprobe flags that Metopsis writes or rejects.
 - `ProbeKey`: an enum of the JSON keys that it reads.
 - `LogLevel`: an enum of FFmpeg's log levels.
+- `Secrets`: hides logins and tokens in what people see.
 - Each public enum holds its own FFmpeg names, not visible to callers.
 - Other fixed values, such as `METOPSIS_FFMPEG_HOME` and the grace periods, are named constants in the class that uses them.
 

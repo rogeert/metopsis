@@ -286,7 +286,7 @@ FFmpeg 9.1 reports success if a connection breaks in the middle, so such a job i
 - FFmpeg runs with `level+info`. `errors()` stays as it is. In SLF4J, info lines go to `TRACE`.
 - An attempt whose source failed or whose start was refused has a failure and no log. A job that never tried anything has no attempts.
 - Listeners get no lines. For a live view, ask once a second; at the end, save `attempts()`.
-- Logins and all values after `?` in addresses, and the values of `-headers`, `-cookies`, `-decryption_key` and `-encryption_key`, are replaced by `***` in logs, errors, failure messages and SLF4J. Other secrets are not, such as a key in a path. `FFmpegFailedException.commandLine()` and `arguments()` stay exact.
+- Logins and all values after `?` in addresses, and the values of `-headers`, `-cookies`, `-decryption_key`, `-encryption_key` and `-passphrase`, are replaced by `***` in logs, errors, failure messages and SLF4J. Other secrets are not, such as a key in a path. `FFmpegFailedException.commandLine()` and `arguments()` stay exact.
 
 **When saving fails**
 

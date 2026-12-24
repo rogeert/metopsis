@@ -47,7 +47,7 @@ final class Prober {
 
     /** Runs a complete command line, so that tests can use another program. */
     MediaInfo read(Input input, List<String> commandLine) throws InterruptedException {
-        String target = input.source();
+        String target = Secrets.hide(input.source());
         CapturedProcess answer;
         try {
             answer = CapturedProcess.run(commandLine, limit);
