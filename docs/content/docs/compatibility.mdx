@@ -11,16 +11,15 @@ A minor version can:
 
 - **Add enum constants**, for example to `VideoCodec` or `StopReason`. A `switch` over these enums needs a `default`. `JobState` and `RunResult.Ending` don’t change.
 - **Add components to result records**: `MediaInfo`, the stream types, `Chapter`, `Progress`, `RunResult`, `JobFailure` and `JobAttempt`. Don’t call their constructors or use them in record patterns.
-- **Add subtypes** of `FFmpegTask` and `FFmpegException`.
-- **Require a newer version** of FFmpeg or Spring Boot. A newer Java version requires a major version.
+- **Add subtypes** of `FFmpegTask` and `FFmpegException`. A `switch` over `FFmpegTask` needs a `default`.
+- **Require a newer version** of FFmpeg or Spring Boot. The current minimums are FFmpeg 6.1 and Spring Boot 4.0. A newer Java version requires a major version.
 - **Change texts and FFmpeg arguments**: messages, undocumented `toString()` output, and the defaults of recipes and HLS packages.
 
-## Stable names
+## Stable behavior
 
 These also change only with a major version:
 
 - The [logger names and the MDC key](/logging)
 - The [properties](/spring-boot#settings) and bean names of the Spring Boot starter
 - The environment variable `METOPSIS_FFMPEG_HOME`
-
-Later versions can add tracks to HLS packages created by earlier versions.
+- Support for [adding tracks](/streaming#adding-tracks-later) to HLS packages created by earlier versions

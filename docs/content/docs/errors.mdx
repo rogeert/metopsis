@@ -11,7 +11,7 @@ try {
 } catch (FFmpegFailedException e) {
     e.getMessage();   // cause and solution
     e.errors();       // errors logged by FFmpeg
-    e.commandLine();  // the executed command, with logins hidden
+    e.commandLine();  // the executed command, with secrets hidden
 }
 ```
 
