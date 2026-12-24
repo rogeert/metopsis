@@ -137,8 +137,9 @@ class VideoEncoderTest {
                 "-c:v", "h264_amf", "-b:v", "1000k", "-forced_idr", "1", "-maxrate", "3000k", "-bufsize", "6000k");
         assertRejected(FILE.copyVideo().maxVideoKbps(3000), "maxVideoKbps can't be applied");
         assertThat(FILE.videoEncoder(AV1).maxVideoKbps(3000).arguments(1)).containsSequence("-maxrate", "3000k");
+        assertRejected(FILE.videoCodec(VideoCodec.AV1).maxVideoKbps(3000), "for AV1 only on a graphics card");
         for (VideoCodec codec : List.of(
-                VideoCodec.AV1, VideoCodec.VP9, VideoCodec.VP8, VideoCodec.MPEG2, VideoCodec.PRORES)) {
+                VideoCodec.VP9, VideoCodec.VP8, VideoCodec.MPEG2, VideoCodec.PRORES)) {
             assertRejected(FILE.videoCodec(codec).maxVideoKbps(3000), "maxVideoKbps needs videoCodec to be one of H264, H265");
         }
     }

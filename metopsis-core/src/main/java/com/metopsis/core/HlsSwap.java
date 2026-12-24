@@ -111,7 +111,8 @@ final class HlsSwap {
             for (Path old : lost) {
                 throw new HlsFolder.UnusableException("An earlier run ended while it replaced tracks, and nothing tells"
                         + " where \"" + old + "\" belongs. Compare it with the folders in \"" + HlsLayout.MASTER
-                        + "\", and move it to the one that is missing.", null);
+                        + "\", and move it to the one that is missing, or in place of the"
+                        + " new one.", null);
             }
         }
         Files.delete(unfinished);

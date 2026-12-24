@@ -85,7 +85,8 @@ public final class FFmpeg {
      *
      * <p>Metopsis can use NVIDIA cards, AMD cards on Windows (with FFmpeg 8.0 or newer) and Linux, and Macs with an
      * Apple chip. They encode {@link VideoCodec#H264} and {@link VideoCodec#H265}, and newer cards also {@link
-     * VideoCodec#AV1}. For other codecs, the answer is the processor. If it is that for another reason, the log tells which.
+     * VideoCodec#AV1}. For other codecs, the answer is the processor. {@link
+     * Output#maxVideoKbps(int)} with AV1 works only on a card. If it is that for another reason, the log tells which.
      *
      * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
      */

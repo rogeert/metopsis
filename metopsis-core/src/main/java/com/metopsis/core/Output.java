@@ -381,6 +381,10 @@ public final class Output {
             checkCrf();
         }
         if (settings.containsKey(Flag.HIGHEST_RATE) && (videoEncoder == null || !videoEncoder.usesGraphicsCard())) {
+            if (videoEncoder != null && videoEncoder.codec() == VideoCodec.AV1) {
+                throw new IllegalArgumentException("maxVideoKbps works for AV1 only on a graphics card, but this is the"
+                        + " processor. Use videoKbps, or choose H264 or H265.");
+            }
             requireCodecFor(Flag.HIGHEST_RATE, VideoCodec::keepsHighestRate);
         }
         if (settings.containsKey(Flag.PRESET)) {
