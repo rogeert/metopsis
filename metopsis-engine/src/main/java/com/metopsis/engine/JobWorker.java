@@ -14,7 +14,8 @@ final class JobWorker {
     private JobWorker() {}
 
     static void start(JobId id, ActiveRun run, Consumer<RunEnd> whenEnded) {
-        Thread.ofVirtual().name(THREAD_NAME + id).start(() -> whenEnded.accept(awaitEnd(id, run)));
+        Thread.ofVirtual().name(THREAD_NAME + id)
+                .start(JobLogContext.around(id, () -> whenEnded.accept(awaitEnd(id, run))));
     }
 
     private static RunEnd awaitEnd(JobId id, ActiveRun run) {

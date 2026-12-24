@@ -25,6 +25,7 @@ public final class JobEngine implements AutoCloseable {
     JobEngine(Runner runner, Timers timers, EngineSettings settings, ListenerLimits limits) {
         this.timers = timers;
         this.listeners = new Listeners(limits);
+        listeners.add(new JobLog());
         this.table = new JobTable(runner, timers, settings, listeners);
     }
 

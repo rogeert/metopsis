@@ -23,6 +23,9 @@ final class LogCollector {
     static final int KEPT_LAST_LINES = 400;
     static final int LONGEST_LINE = 1000;
 
+    /** A name of its own, so that users can switch FFmpeg's output on alone. They write it in their settings. */
+    private static final String LOGGER = "com.metopsis.ffmpeg";
+
     private static final String CUT = "...";
 
     /** Such as {@code [error] text} or {@code [h264 @ 0x55f1] [error] text}. FFmpeg writes one or two such prefixes. */
@@ -42,12 +45,17 @@ final class LogCollector {
     private LogLevel level = LogLevel.INFO;
 
     LogCollector(Secrets secrets) {
-        this(secrets, LoggerFactory.getLogger(LogCollector.class));
+        this(secrets, LoggerFactory.getLogger(LOGGER));
     }
 
     LogCollector(Secrets secrets, Logger logger) {
         this.secrets = secrets;
         this.logger = logger;
+    }
+
+    /** For tests. */
+    Logger logger() {
+        return logger;
     }
 
     /** Called by one thread only, for each line that FFmpeg writes. */

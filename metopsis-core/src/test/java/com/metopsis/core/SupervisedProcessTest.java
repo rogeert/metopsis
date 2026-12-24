@@ -9,7 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -21,6 +23,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.MDC;
+import org.slf4j.TestMdc;
 
 @Timeout(60)
 class SupervisedProcessTest {
@@ -57,6 +61,65 @@ class SupervisedProcessTest {
 
     private static boolean isAlive(long pid) {
         return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+    }
+
+    /** What the threads of a run find in the MDC. */
+    private Map<String, String> requestsSeen() throws InterruptedException {
+        Map<String, String> seen = new ConcurrentHashMap<>();
+        ProgressDelivery delivery = new ProgressDelivery(progress -> seen.put("listener", request()));
+        process = SupervisedProcess.start(FakeTool.command(Behaviour.PROGRESS), new OutputReader() {
+            @Override
+            public void line(String line) {
+                seen.put("output", request());
+                delivery.line(line);
+            }
+
+            @Override
+            public void finish() {
+                delivery.finish();
+            }
+        }, exit -> seen.put("end", request()));
+        return seen;
+    }
+
+    private static String request() {
+        return String.valueOf(MDC.get("request"));
+    }
+
+    /** So that a program can tell which of its FFmpegs a line is from. */
+    @Test
+    void logsWithTheValuesOfTheThreadThatStartedIt() throws InterruptedException {
+        try (TestMdc _ = TestMdc.perThread()) {
+            MDC.put("request", "7");
+            Map<String, String> seen = requestsSeen();
+            MDC.put("request", "8");
+            process.await();
+
+            assertThat(seen).containsOnly(Map.entry("output", "7"), Map.entry("listener", "7"), Map.entry("end", "7"));
+        }
+    }
+
+    @Test
+    void takesNoOtherValues() throws InterruptedException {
+        try (TestMdc _ = TestMdc.inherited()) {
+            LogContext none = LogContext.ofThisThread();
+            MDC.put("request", "7");
+            AtomicReference<String> seen = new AtomicReference<>();
+
+            Thread.ofPlatform().start(none.around(() -> seen.set(request()))).join();
+
+            assertThat(seen).hasValue("null");
+        }
+    }
+
+    @Test
+    void worksEvenIfTheValuesCantBeRead() throws InterruptedException {
+        try (TestMdc _ = TestMdc.broken()) {
+            start(Behaviour.PROGRESS);
+
+            assertThat(process.await().isClean()).isTrue();
+        }
+        assertThat(output.lines()).isNotEmpty();
     }
 
     @Test

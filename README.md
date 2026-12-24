@@ -292,6 +292,31 @@ class JobLog implements JobListener {
 - For Spring events, one line is enough: `@Bean JobListener jobEvents(ApplicationEventPublisher events) { return events::publishEvent; }`
 - Works with Spring Boot 4.0 to 4.2.
 
+## Logging
+
+Metopsis logs with SLF4J, so your application decides where the lines go and which are shown.
+
+| Logger | Level | What it logs |
+| --- | --- | --- |
+| `com.metopsis.engine` | ERROR | Unexpected problems, with the stack trace |
+| | WARN | Failed attempts and jobs, with the reason |
+| | INFO | When a job starts and how it ends |
+| | DEBUG | When a job is submitted or asked to stop |
+| `com.metopsis.core` | WARN | Problems with a film or the system |
+| | DEBUG | Each FFmpeg command and its exit code |
+| `com.metopsis.ffmpeg` | DEBUG | Warnings and errors of FFmpeg |
+| | TRACE | All other output of FFmpeg |
+
+The number of the job is in the MDC as `metopsis.job`. In Spring Boot with Logback, its default, this shows it on every line, together with FFmpeg's warnings:
+
+```yaml
+logging:
+  level:
+    com.metopsis.ffmpeg: debug
+  pattern:
+    level: "%5p [job %X{metopsis.job:-}]"
+```
+
 ## What it protects
 
 Metopsis replaces no output that exists unless you call `overwrite()`. That includes numbered names such as `s-%03d.png`. Not protected are files that FFmpeg names itself, such as the segments of `-f hls` and `-f dash`, the targets of `-f tee`, names with `-strftime`, logs, and files that appear while FFmpeg runs. Use a folder of its own for these. Replacing deletes nothing: higher numbers of a longer earlier run stay.

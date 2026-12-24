@@ -44,7 +44,8 @@ final class ProgressDelivery implements OutputReader {
         this.whenFirstBlock = whenFirstBlock;
         this.listener = listener;
         this.lastUpdateLimit = lastUpdateLimit;
-        this.thread = Thread.ofVirtual().name(WorkerThread.PROGRESS.threadName()).start(this::deliver);
+        this.thread = Thread.ofVirtual().name(WorkerThread.PROGRESS.threadName())
+                .start(LogContext.ofThisThread().around(this::deliver));
     }
 
     synchronized Optional<Progress> latest() {

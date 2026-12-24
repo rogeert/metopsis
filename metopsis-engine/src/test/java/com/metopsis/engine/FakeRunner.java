@@ -10,7 +10,10 @@ import com.metopsis.core.RunResult;
 import com.metopsis.core.RunResult.Ending;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
@@ -26,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.slf4j.MDC;
 
 /** Runs tasks without any process. A run ends when a test says so, or when it is stopped, as with core. */
 final class FakeRunner implements Runner {
@@ -42,6 +46,7 @@ final class FakeRunner implements Runner {
     private final BlockingQueue<FakeRun> started = new LinkedBlockingQueue<>();
     private final Queue<FakeRun> all = new ConcurrentLinkedQueue<>();
     private final List<FFmpegTask> tasks = new CopyOnWriteArrayList<>();
+    private final List<Map<String, String>> logContexts = Collections.synchronizedList(new ArrayList<>());
     private volatile boolean isExiting;
     private volatile boolean startedInterrupted;
     private final AtomicInteger running = new AtomicInteger();
@@ -82,6 +87,7 @@ final class FakeRunner implements Runner {
     @Override
     public RunStart start(FFmpegTask task, Consumer<Progress> progress) {
         tasks.add(task);
+        ThrownProblem.logSafely(() -> logContexts.add(MDC.getCopyOfContextMap()));
         startedInterrupted |= Thread.currentThread().isInterrupted();
         return refusal.apply(task).orElseGet(() -> {
             mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
@@ -126,6 +132,11 @@ final class FakeRunner implements Runner {
 
     List<FFmpegTask> tasks() {
         return tasks;
+    }
+
+    /** The MDC at each start, and where each run is awaited. */
+    List<Map<String, String>> logContexts() {
+        return logContexts;
     }
 
     int running() {
@@ -208,6 +219,7 @@ final class FakeRunner implements Runner {
 
         @Override
         public RunEnd awaitEnd() throws InterruptedException {
+            ThrownProblem.logSafely(() -> logContexts.add(MDC.getCopyOfContextMap()));
             try {
                 return end.get();
             } catch (ExecutionException e) {

@@ -32,6 +32,9 @@ final class SupervisedProcess {
 
     private static final String ENABLED = "1";
 
+    /** Of the thread that started this. */
+    private final LogContext logContext = LogContext.ofThisThread();
+
     private final Process process;
     private final StopSequence stopSequence;
     private final ShutdownGuard guard;
@@ -101,7 +104,7 @@ final class SupervisedProcess {
         // Not Process.waitFor: on Windows, that would block the thread beneath a virtual thread.
         supervised.process.onExit().thenRun(() -> Thread.ofVirtual()
                 .name(WorkerThread.EXIT.threadName())
-                .start(supervised::complete));
+                .start(supervised.logContext.around(supervised::complete)));
         LOG.debug("Started process {}: {}", supervised.process.pid(), Secrets.hideInCommandLine(commandLine));
         return supervised;
     }
@@ -163,7 +166,7 @@ final class SupervisedProcess {
 
     /** Asks for a stop and returns at once. */
     void stop(Duration grace) {
-        Thread.ofVirtual().name(WorkerThread.STOP.threadName()).start(() -> stopSequence.run(grace));
+        Thread.ofVirtual().name(WorkerThread.STOP.threadName()).start(logContext.around(() -> stopSequence.run(grace)));
     }
 
     /** Waits until no process is left, even if interrupted. */
@@ -209,6 +212,8 @@ final class SupervisedProcess {
                 throw readingProblem.get();
             }
             exit.complete(ended);
+            // Last, because a logger can hang or fail.
+            LOG.debug("Process {} ended with exit code {} after {}.", process.pid(), ended.code(), elapsed);
         } catch (Throwable e) {
             // Also for an Error: whoever waits must not wait for ever.
             gone.complete(null);
@@ -228,7 +233,7 @@ final class SupervisedProcess {
 
     private Thread reader(WorkerThread name, InputStream stream, Consumer<String> lines) {
         // Not a virtual thread: reading from a process blocks the thread beneath it.
-        return Thread.ofPlatform().daemon().name(name.threadName()).unstarted(() -> {
+        return Thread.ofPlatform().daemon().name(name.threadName()).unstarted(logContext.around(() -> {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
                 String line = reader.readLine();
                 // By now a launcher has started the real FFmpeg.
@@ -239,7 +244,7 @@ final class SupervisedProcess {
             } catch (IOException e) {
                 LOG.debug("{} ended early.", name.threadName(), e);
             }
-        });
+        }));
     }
 
     /** Never throws, for the same reason as {@link #handle}. */

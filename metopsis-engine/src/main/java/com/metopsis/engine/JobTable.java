@@ -19,8 +19,6 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * All jobs of an engine and the queue. Decides what runs next.
@@ -29,8 +27,6 @@ import org.slf4j.LoggerFactory;
  * cancelled, or after it, and reaches the run. The lock is never held while waiting for a run to end.
  */
 final class JobTable {
-
-    private static final Logger LOG = LoggerFactory.getLogger(JobTable.class);
 
     private static final Comparator<Job> NEXT_FIRST = Comparator
             .comparing((Job job) -> job.request().priority(), Comparator.reverseOrder())
@@ -379,8 +375,6 @@ final class JobTable {
         int attempts = job.current().failedAttempts();
         Duration pause = job.request().retries().pause();
         pausing.put(job, timers.after(pause, () -> endPause(job, attempts)));
-        ThrownProblem.logSafely(() -> LOG.warn("Attempt {} of job {} failed. Trying again after {}. {}", attempts,
-                job.id(), pause, failure.message()));
     }
 
     /** Can come late, so it looks whether the job is still in this pause. */
@@ -414,9 +408,10 @@ final class JobTable {
     }
 
     private RunStart start(Job job, FFmpegTask task) {
+        int attempts = job.current().failedAttempts();
         try {
-            int attempts = job.current().failedAttempts();
-            return runner.start(task, progress -> report(job, attempts, progress));
+            return JobLogContext.call(
+                    job.id(), () -> runner.start(task, progress -> report(job, attempts, progress)));
         } catch (Throwable e) {
             // Also for an Error: the job has left the queue, so it would never end.
             return new RunStart.NotStarted(JobWorker.unexpected(job.id(), e));

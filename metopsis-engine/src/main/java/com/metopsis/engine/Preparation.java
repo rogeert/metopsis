@@ -36,7 +36,7 @@ final class Preparation {
         this.thread = Thread.ofVirtual()
                 .name(THREAD_NAME + id)
                 .inheritInheritableThreadLocals(false)
-                .unstarted(() -> whenDone.accept(call(id, source)));
+                .unstarted(JobLogContext.around(id, () -> whenDone.accept(call(id, source))));
     }
 
     void start() {

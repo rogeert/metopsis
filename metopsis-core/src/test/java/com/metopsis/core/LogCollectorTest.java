@@ -191,6 +191,12 @@ class LogCollectorTest {
         assertThat(logged).containsExactly("debug[error] one", "debug[warning] two", "trace[info] three http://***@c");
     }
 
+    /** Users write this name in their settings. */
+    @Test
+    void hasALoggerOfItsOwn() {
+        assertThat(log.logger().getName()).isEqualTo("com.metopsis.ffmpeg");
+    }
+
     private interface Logged {
         void line(String level, String line) throws Exception;
     }

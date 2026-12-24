@@ -2,6 +2,7 @@ package com.metopsis.cli.service;
 
 import com.metopsis.cli.protocol.Home;
 import com.metopsis.core.FFmpeg;
+import com.metopsis.engine.JobEngine;
 import java.io.IOException;
 import java.util.List;
 import java.util.logging.FileHandler;
@@ -21,9 +22,12 @@ final class ServiceLog {
     /** {@code %g} is the number of the file: 0 is the newest. */
     private static final String FILE_PATTERN = "service-%g.log";
 
-    /** The parts of core that warn about a film with its name. The clients say the same to the user. */
-    private static final List<Logger> NAMING_FILES = Stream.of("HdrFormat", "LeftOut")
-            .map(name -> Logger.getLogger(FFmpeg.class.getPackageName() + "." + name)).toList();
+    /** The parts of core and the engine that log a film's name. The clients say the same to the user. */
+    private static final List<Logger> NAMING_FILES = Stream.of(
+                    FFmpeg.class.getPackageName() + ".HdrFormat",
+                    FFmpeg.class.getPackageName() + ".LeftOut",
+                    JobEngine.class.getPackageName() + ".JobLog")
+            .map(Logger::getLogger).toList();
 
     private ServiceLog() {}
 

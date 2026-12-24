@@ -40,6 +40,9 @@ final class ListenerQueue {
     /** For the log. Not its toString, which could wait for a lock that the listener holds, and so block the engine. */
     private final String name;
 
+    /** The log itself is stuck then, so telling that there would hold up the engine too. */
+    private final boolean isLog;
+
     private final ListenerLimits limits;
     private final Thread thread;
 
@@ -63,6 +66,7 @@ final class ListenerQueue {
     ListenerQueue(JobListener listener, ListenerLimits limits) {
         this.listener = listener;
         this.name = listener.getClass().getName();
+        this.isLog = listener instanceof JobLog;
         this.limits = limits;
         this.thread = Thread.ofVirtual().name(THREAD_NAME).unstarted(this::deliver);
     }
@@ -120,9 +124,11 @@ final class ListenerQueue {
         }
         waiting.add(change);
         if (waiting.size() > limits.waiting() && isStuck()) {
-            LOG.warn("The job listener {} was removed: {} changes wait for it, and it has not returned for {} seconds. "
-                    + "Move slow work out of the listener.",
-                    name, waiting.size(), limits.call().toSeconds());
+            if (!isLog) {
+                LOG.warn("The job listener {} was removed: {} changes wait for it, and it has not returned for {}"
+                        + " seconds. Move slow work out of the listener.",
+                        name, waiting.size(), limits.call().toSeconds());
+            }
             end();
         }
         changed.signalAll();
@@ -178,8 +184,10 @@ final class ListenerQueue {
             while (phase != Phase.DONE && !insideClose) {
                 long left = deadline - System.nanoTime();
                 if (left <= 0) {
-                    LOG.warn("The engine was closed before the job listener {} had received all changes. "
-                            + "Move slow work out of the listener.", name);
+                    if (!isLog) {
+                        LOG.warn("The engine was closed before the job listener {} had received all changes. "
+                                + "Move slow work out of the listener.", name);
+                    }
                     end();
                 } else {
                     changed.awaitNanos(left);
@@ -201,7 +209,8 @@ final class ListenerQueue {
         boolean failedBefore = false;
         for (Optional<JobSnapshot> next = next(); next.isPresent(); next = next()) {
             try {
-                listener.changed(next.get());
+                JobSnapshot job = next.get();
+                JobLogContext.run(job.id(), () -> listener.changed(job));
             } catch (Throwable e) {
                 // Also for an Error: the other changes must still be delivered.
                 if (!failedBefore) {
