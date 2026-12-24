@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 @Timeout(60)
@@ -45,6 +47,59 @@ class RunIntegrationTest {
                 "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=25:duration=6",
                 "-f", "lavfi", "-i", "sine=duration=6",
                 "-c:v", "mpeg2video", "-c:a", "flac", "-ac", "2", "movie.mkv");
+    }
+
+    /** Compared with {@link HlsPicture}, which works out the same in Java. */
+    @ParameterizedTest
+    @CsvSource({"1920x800,1", "400x300,1", "101x57,1", "720x576,16/15", "300x1200,1", "1281x721,1", "1280x720,1"})
+    void fitsFilmsIntoTheBox(String size, String pixels) throws InterruptedException {
+        Path film = results.resolve("film.mkv");
+        ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", "color=size=" + size + ":rate=5:duration=1", "-vf",
+                "setsar=" + pixels, "-c:v", "ffv1", film.toString()));
+        MediaInfo info = ffmpeg.probe(film);
+        for (HlsSize box : List.of(HlsSize.P720, HlsSize.P240)) {
+            Path target = results.resolve(box + ".mkv");
+
+            ffmpeg.run(FFmpegCommand.of(Input.of(film), Output.of(target).videoCodec(VideoCodec.H264)
+                    .maxPictureSize(box.longSide(), box.shortSide())));
+
+            VideoStream made = ffmpeg.probe(target).videoStreams().getFirst();
+            assertThat(new HlsPicture.Dimensions(made.width(), made.height())).isEqualTo(
+                    HlsPicture.of(info.videoStreams().getFirst(), Set.of(box)).getFirst().dimensions());
+            assertThat(made.properties().get("sample_aspect_ratio")).isIn("1:1", null);
+        }
+    }
+
+    /** Its box is turned too, although the file says 1280 x 720 and a rotation. */
+    @Test
+    void fitsATurnedFilm() throws InterruptedException {
+        InstalledFFmpeg.generate(results, "-f", "lavfi", "-i", "color=size=1280x720:rate=5:duration=1", "-c:v",
+                "libx264", "-preset", "ultrafast", "flat.mp4");
+        InstalledFFmpeg.generate(results, "-display_rotation", "90", "-i", "flat.mp4", "-c", "copy", "turned.mp4");
+        Path target = results.resolve("small.mp4");
+
+        ffmpeg.run(FFmpegCommand.of(Input.of(results.resolve("turned.mp4")),
+                Output.of(target).videoCodec(VideoCodec.H264).maxPictureSize(640, 360)));
+
+        VideoStream made = ffmpeg.probe(target).videoStreams().getFirst();
+        assertThat(made.width()).isEqualTo(360);
+        assertThat(made.height()).isEqualTo(640);
+    }
+
+    @Test
+    void makesARecordingSteady() throws InterruptedException {
+        Path film = results.resolve("recording.mkv");
+        ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", "testsrc2=size=128x72:rate=30:duration=4", "-vf",
+                "select='lt(n,60)+not(mod(n,10))'", "-fps_mode", "vfr", "-c:v", "ffv1", film.toString()));
+        Path target = results.resolve("steady.mp4");
+
+        ffmpeg.run(FFmpegCommand.of(
+                Input.of(film), Output.of(target).videoCodec(VideoCodec.H264).frameRate(30000 / 1001.0)));
+
+        MediaInfo made = ffmpeg.probe(target);
+        assertThat(made.videoStreams().getFirst().properties())
+                .containsEntry("avg_frame_rate", "30000/1001").containsEntry("r_frame_rate", "30000/1001");
+        assertThat(made.duration().orElseThrow()).isBetween(Duration.ofMillis(3700), Duration.ofMillis(4200));
     }
 
     private static Input movie() {

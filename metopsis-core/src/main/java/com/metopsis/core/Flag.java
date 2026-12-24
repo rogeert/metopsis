@@ -36,6 +36,7 @@ enum Flag {
     PRESET("-preset"),
     ENCODER_SPEED("-cpu-used"),
     PIXEL_FORMAT("-pix_fmt"),
+    FRAME_RATE("-r"),
     AUDIO_CODEC("-c:a"),
     /** With a colon and a number behind it, it is only for that track. */
     AUDIO_BITRATE("-b:a"),

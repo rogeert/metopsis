@@ -1,5 +1,6 @@
 package com.metopsis.core;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -7,6 +8,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -26,7 +28,14 @@ public final class Output {
             Flag.CRF, "crf",
             Flag.PRESET, "preset",
             Flag.VIDEO_BITRATE, "videoKbps",
-            Flag.PIXEL_FORMAT, "pixelFormat");
+            Flag.PIXEL_FORMAT, "pixelFormat",
+            Flag.FRAME_RATE, "frameRate",
+            Flag.VIDEO_FILTER, "maxPictureSize");
+
+    private static final double HIGHEST_FRAME_RATE = 1000;
+
+    /** FFmpeg uses only the last of these, also if it is for one track. Not those for sound. */
+    private static final Pattern SETS_VIDEO_FILTER = Pattern.compile("(-vf|-s|-filter)(:(?!a).*)?");
 
     /** Settings that need the audio to be encoded, with the names of their methods for error messages. */
     private static final Map<Flag, String> AUDIO_ENCODING = Map.of(
@@ -122,6 +131,34 @@ public final class Output {
     /** Sets how the pixels are stored. {@link PixelFormat#YUV420P} plays everywhere. */
     public Output pixelFormat(PixelFormat format) {
         return with(Flag.PIXEL_FORMAT, format.ffmpegName());
+    }
+
+    /**
+     * Makes the picture smaller if it doesn't fit in this box. It keeps its shape and is never made larger. For an
+     * upright film the box is turned, so the order of the two numbers doesn't matter. In 1280 and 720, a film of
+     * 1920 x 800 gets 1280 x 534. Width and height become even, and the pixels square.
+     *
+     * <p>This is a filter, and FFmpeg takes only one. So it can't be used with {@code -vf}, {@code -filter:v} or
+     * {@code -s} of your own.
+     *
+     * @throws IllegalArgumentException if a side is below 16
+     */
+    public Output maxPictureSize(int longSide, int shortSide) {
+        return with(Flag.VIDEO_FILTER, PictureBox.of(longSide, shortSide).filter());
+    }
+
+    /**
+     * Gives the video a steady frame rate, such as 25 or {@code 30000 / 1001.0}. Pictures are repeated or left out for
+     * that; the speed and the sound stay the same.
+     *
+     * @throws IllegalArgumentException if it isn't above 0 and at most 1000
+     */
+    public Output frameRate(double picturesPerSecond) {
+        if (!(picturesPerSecond > 0 && picturesPerSecond <= HIGHEST_FRAME_RATE)) {
+            throw new IllegalArgumentException("The frame rate must be above 0 and at most 1000, but is "
+                    + picturesPerSecond + ".");
+        }
+        return with(Flag.FRAME_RATE, BigDecimal.valueOf(picturesPerSecond).stripTrailingZeros().toPlainString());
     }
 
     /** Encodes the audio with this codec. */
@@ -297,6 +334,12 @@ public final class Output {
     private void checkVideo() {
         if (isCopied(Flag.VIDEO_CODEC)) {
             rejectSettingsOfCopy(VIDEO_ENCODING, "video");
+        }
+        if (settings.containsKey(Flag.VIDEO_FILTER)) {
+            options.stream().filter(SETS_VIDEO_FILTER.asMatchPredicate()).findFirst().ifPresent(option -> {
+                throw new IllegalArgumentException("FFmpeg would use only one of maxPictureSize and " + option
+                        + ". Remove one, or write the size into your own filter, such as -vf scale=1280:-2,hue=s=0.");
+            });
         }
         if (settings.containsKey(Flag.CRF)) {
             requireCodecFor(Flag.CRF, VideoCodec::supportsCrf);

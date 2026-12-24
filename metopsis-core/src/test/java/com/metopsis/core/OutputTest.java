@@ -13,6 +13,7 @@ import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Literal arguments on purpose: a test that used our constants would not notice a wrong one. */
 class OutputTest {
@@ -266,6 +267,54 @@ class OutputTest {
         assertRejected(FILE.copyAudio().audioKbps(96), "so audioKbps can't");
         assertRejected(FILE.audioChannels(2).copyAudio(), "so audioChannels can't");
         assertRejected(FILE.copyAudio().audioSampleRate(48_000), "so audioSampleRate can't");
+    }
+
+    @Test
+    void writesTheLargestPictureSizeAsAFilter() {
+        String scale = "min(1,min(1280/max(iw*sar,ih),720/min(iw*sar,ih)))";
+        String filter = "scale='2*max(1,min(trunc(iw*sar/2),round(iw*sar*" + scale + "/2)))'"
+                + ":'2*max(1,min(trunc(ih/2),round(ih*" + scale + "/2)))',setsar=1";
+        assertRendered(FILE.maxPictureSize(1280, 720), "-vf", filter);
+        assertRendered(FILE.maxPictureSize(721, 1281), "-vf", filter);
+    }
+
+    @Test
+    void refusesABoxBelow16() {
+        assertThatIllegalArgumentException().isThrownBy(() -> FILE.maxPictureSize(1280, 15));
+        assertThatIllegalArgumentException().isThrownBy(() -> FILE.maxPictureSize(15, 1280));
+        assertThat(FILE.maxPictureSize(16, 16)).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-vf", "-s", "-filter:v", "-filter", "-s:v:0", "-filter:v:0"})
+    void refusesASizeBesideAnotherVideoFilter(String option) {
+        assertRejected(FILE.maxPictureSize(1280, 720).option(option, "x"), "only one of maxPictureSize and " + option);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-af", "-filter:a", "-sn", "-filter_threads"})
+    void allowsASizeBesideOtherOptions(String option) {
+        assertThat(FILE.maxPictureSize(1280, 720).option(option, "x").arguments(INPUTS)).contains("-vf", option);
+    }
+
+    @Test
+    void refusesSizeAndFrameRateOfACopiedVideo() {
+        assertRejected(FILE.copyVideo().maxPictureSize(1280, 720), "so maxPictureSize can't");
+        assertRejected(FILE.copyVideo().frameRate(25), "so frameRate can't");
+    }
+
+    @Test
+    void writesTheFrameRateInFull() {
+        assertRendered(FILE.frameRate(25), "-r", "25");
+        assertRendered(FILE.frameRate(100), "-r", "100");
+        assertRendered(FILE.frameRate(30000 / 1001.0), "-r", "29.97002997002997");
+        assertRendered(FILE.frameRate(0.0001), "-r", "0.0001");
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {0, -1, 1000.5, Double.NaN, Double.POSITIVE_INFINITY})
+    void refusesImpossibleFrameRates(double rate) {
+        assertThatIllegalArgumentException().isThrownBy(() -> FILE.frameRate(rate));
     }
 
     @ParameterizedTest
