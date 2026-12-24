@@ -14,6 +14,14 @@
   <description>Shared build configuration for the Metopsis modules.</description>
   <url>https://github.com/rogeert/metopsis</url>
 
+  <licenses>
+    <license>
+      <name>Apache-2.0</name>
+      <url>https://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
+
   <developers>
     <developer>
       <id>rogeert</id>

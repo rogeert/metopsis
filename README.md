@@ -362,3 +362,7 @@ It needs a GPG key that is on a public key server, and a token of your account o
 4. Commit it, and tag the commit with the version, such as `v1.0.0`.
 
 To try it without uploading, add `-DskipPublishing=true`.
+
+## License
+
+[Apache License 2.0](LICENSE)
