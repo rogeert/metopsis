@@ -48,13 +48,24 @@ enum FailureAdvice {
     ENCODER_REFUSED(
             "Generic error in an external library",
             "The encoder can't work with these settings. The errors before it say why, such as an odd width or height."),
-    /** Many other failures end with this too. */
+    /** Other failures end with this too, but there it is left out as a consequence. */
     NOTHING_THERE(
             "Empty output stream|Output file is empty|Nothing was written into output file",
             "Nothing is there at the wanted time. Choose an earlier one.");
 
     /** The last errors tell the most; the rest is in the exception. */
     private static final int SHOWN_ERRORS = 5;
+
+    /** What FFmpeg logs after a cause, so that it tells nothing unless it is all there is. */
+    private static final Pattern CONSEQUENCE = Pattern.compile("Error while opening encoder - maybe incorrect parameters"
+            + "|Could not open encoder before EOF"
+            + "|Error sending frames to consumers"
+            + "|Error while filtering"
+            + "|Task finished with error"
+            + "|Terminating thread with error"
+            + "|Nothing was written into output file"
+            // FFmpeg 9.1, if a JPEG file got no picture that says which colors it has.
+            + "|Non full-range YUV is non-standard");
 
     private static final String NO_CARD =
             "Metopsis can use NVIDIA cards. Update the driver, or use graphicsCardOrProcessor(...).";
@@ -85,7 +96,8 @@ enum FailureAdvice {
      *
      * @param summary what failed, used if the errors don't tell it better
      */
-    static String message(String summary, List<String> errors) {
+    static String message(String summary, List<String> logged) {
+        List<String> errors = causes(logged);
         return Arrays.stream(values())
                 .flatMap(known -> known.explain(summary, errors).stream())
                 .findFirst()
@@ -93,13 +105,20 @@ enum FailureAdvice {
     }
 
     /** The message if no graphics card could encode a picture that every card can. */
-    static String messageOfTrial(VideoCodec codec, List<String> errors) {
+    static String messageOfTrial(VideoCodec codec, List<String> logged) {
+        List<String> errors = causes(logged);
         String general = "No graphics card can encode " + codec + " now.";
         return Stream.of(NO_ENCODER, CARD_BUSY)
                 .flatMap(known -> known.explain(general, errors).stream())
                 .findFirst()
                 // The first error is the cause here, and the others follow from it.
                 .orElseGet(() -> withErrors(general, errors, 0, NO_CARD));
+    }
+
+    /** All of them, if none is a cause. */
+    private static List<String> causes(List<String> errors) {
+        List<String> causes = errors.stream().filter(error -> !CONSEQUENCE.matcher(error).find()).toList();
+        return causes.isEmpty() ? errors : causes;
     }
 
     private Optional<String> explain(String general, List<String> errors) {
