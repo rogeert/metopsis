@@ -77,8 +77,8 @@ enum Goal {
         return settings;
     }
 
-    /** Whether HDR colours are lost, because the result has fewer bits. */
-    boolean losesHdr() {
+    /** Whether the colours of an HDR film are converted, because the result is for ordinary screens. */
+    boolean convertsHdr() {
         return settings instanceof Settings.Codecs codecs ? codecs.picture() == Picture.H264 : makesFolder();
     }
 

@@ -59,10 +59,13 @@ enum HdrFormat {
      * empty if it needs none. They are slow, so the picture should have its final size before, which must be even.
      */
     static String toSdr(VideoStream film) {
-        return convertible(film)
-                .map(format -> "," + format.filter(film) + ",zscale=t=bt709:m=bt709:r=tv:d=ordered,format="
-                        + PixelFormat.YUV420P.ffmpegName())
-                .orElse("");
+        return sdrFilter(film).map(filter -> "," + filter).orElse("");
+    }
+
+    /** As {@link #toSdr}, without the comma. */
+    static Optional<String> sdrFilter(VideoStream film) {
+        return convertible(film).map(format -> format.filter(film) + ",zscale=t=bt709:m=bt709:r=tv:d=ordered,format="
+                + PixelFormat.YUV420P.ffmpegName());
     }
 
     /** As {@link #toSdr}, but for single pictures of any size: gives red, green and blue. */

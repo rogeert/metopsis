@@ -114,7 +114,7 @@ final class PicturesScreen implements Screen {
         if (!isOne()) {
             body.add(Line.of(Ink.DIM, "   Makes " + count + " files, with numbers behind the name."));
         }
-        Result.warnIfHdr(body, List.of(film));
+        Result.noteIfHdr(body, List.of(film));
         boolean isChoice = field() == Field.COUNT || field() == Field.SIZE;
         return new Page(
                 Line.of(Ink.DIM, "Pictures from it"), body, Line.empty(),

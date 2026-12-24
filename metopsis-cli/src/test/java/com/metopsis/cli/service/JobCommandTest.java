@@ -26,8 +26,8 @@ class JobCommandTest {
     void playsEverywhere() {
         assertThat(arguments(codecs(Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC)))
                 .containsExactly("-i", "file:old.mkv", "-c:v", "libx264", "-crf", "23", "-pix_fmt", "yuv420p",
-                        "-c:a", "aac", "-ar", "48000", "-map", "0:V:0?",
-                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-map", "0:a?",
+                        "-c:a", "aac", "-ar", "48000", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                        "-map", "0:V:0?", "-map", "0:a?",
                         "file:new.mp4");
     }
 
@@ -35,7 +35,7 @@ class JobCommandTest {
     void makesSmallerFilesThatApplePlays() {
         assertThat(arguments(codecs(Picture.H265, Quality.NORMAL, PictureSize.ORIGINAL, Sound.OPUS)))
                 .containsExactly("-i", "file:old.mkv", "-c:v", "libx265", "-crf", "25", "-c:a", "libopus",
-                        "-map", "0:V:0?", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-tag:v", "hvc1",
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-map", "0:V:0?", "-tag:v", "hvc1",
                         "-map", "0:a?", "file:new.mp4");
     }
 
@@ -45,7 +45,7 @@ class JobCommandTest {
         VideoEncoder given = InstalledFFmpeg.orSkip().graphicsCardOrProcessor(VideoCodec.VP9);
         for (Picture picture : List.of(Picture.H264, Picture.H265)) {
             Settings.Codecs codecs = codecs(picture, Quality.NORMAL, PictureSize.ORIGINAL, Sound.NONE);
-            assertThat(JobCommand.of("old.mkv", OUTPUT, codecs, Optional.of(given), false).arguments())
+            assertThat(JobCommand.of("old.mkv", OUTPUT, codecs, Optional.empty(), Optional.of(given), false).arguments())
                     .containsSequence("-c:v", "libvpx-vp9");
         }
     }
@@ -112,7 +112,7 @@ class JobCommandTest {
     }
 
     private static List<String> arguments(Settings.Codecs codecs) {
-        return withoutFixed(JobCommand.of("old.mkv", OUTPUT, codecs, Optional.empty(), false));
+        return withoutFixed(JobCommand.of("old.mkv", OUTPUT, codecs, Optional.empty(), Optional.empty(), false));
     }
 
     private static List<String> withoutFixed(FFmpegCommand command) {

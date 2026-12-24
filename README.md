@@ -74,6 +74,15 @@ FFmpegCommand small = FFmpegCommand.of(
 System.out.println(small.arguments());
 ```
 
+Other changes of the picture are in `VideoFilter`, such as `crop`, `deinterlace`, `logo`, `burnIn` for subtitles and `hdrToSdr`. They run in the order of the calls:
+
+```java
+Output.of(Path.of("clean.mp4"))
+        .videoCodec(VideoCodec.H264)
+        .videoFilter(VideoFilter.deinterlace())
+        .videoFilter(VideoFilter.logo(Path.of("logo.png"), Corner.TOP_RIGHT, 20));
+```
+
 ## Run jobs
 
 With more than a few files, hand the work to a `JobEngine`. It runs some jobs at once and lets the others wait for their turn:

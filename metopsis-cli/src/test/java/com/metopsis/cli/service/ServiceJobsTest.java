@@ -405,6 +405,22 @@ class ServiceJobsTest {
     }
 
     @Test
+    void convertsHdrColoursForOrdinaryScreens() throws Exception {
+        Path hdr = folder.resolve("hdr.mp4");
+        ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", "color=red:s=320x180:d=1", "-vf",
+                "setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc", "-c:v", "libx264",
+                hdr.toString()));
+        Settings settings = new Settings.Codecs(
+                Picture.H264, Quality.NORMAL, PictureSize.ORIGINAL, Sound.NONE, EncodeOn.PROCESSOR);
+
+        long number = jobs.add(job(hdr, "usual.mp4", IfTaken.NUMBER, settings)).number();
+
+        assertThat(awaitEnd(number).reason()).isEmpty();
+        assertThat(ffmpeg.probe(folder.resolve("usual.mp4")).videoStreams().getFirst().properties())
+                .containsEntry("color_transfer", "bt709").containsEntry("color_space", "bt709");
+    }
+
+    @Test
     void makesAFolderForStreamingOnTheGraphicsCard() throws Exception {
         InstalledFFmpeg.cardOrSkip(ffmpeg, VideoCodec.H264);
 

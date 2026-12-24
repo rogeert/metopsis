@@ -15,7 +15,7 @@ import java.util.stream.Stream;
  * A file or URL that FFmpeg writes, with the settings that apply to it.
  *
  * <p>Outputs are immutable: every method returns a new one. The order of the calls doesn't matter, except for the
- * maps: they set the order of the streams in the file. Settings that don't fit together are rejected by {@link
+ * maps, which set the order of the streams in the file, and for the filters. Settings that don't fit together are rejected by {@link
  * FFmpegCommand#of(Input, Output, Output...)}.
  */
 public final class Output {
@@ -30,7 +30,7 @@ public final class Output {
             Flag.VIDEO_BITRATE, "videoKbps",
             Flag.PIXEL_FORMAT, "pixelFormat",
             Flag.FRAME_RATE, "frameRate",
-            Flag.VIDEO_FILTER, "maxPictureSize");
+            Flag.VIDEO_FILTER, "videoFilter or maxPictureSize");
 
     private static final int HIGHEST_FRAME_RATE = 1000;
 
@@ -141,13 +141,20 @@ public final class Output {
      * upright film the box is turned, so the order of the two numbers doesn't matter. In 1280 and 720, a film of
      * 1920 x 800 gets 1280 x 534. Width and height become even, and the pixels square.
      *
-     * <p>This is a filter, and FFmpeg takes only one. So it can't be used with {@code -vf}, {@code -filter:v} or
-     * {@code -s} of your own.
+     * <p>The same as {@code videoFilter(VideoFilter.maxSize(longSide, shortSide))}.
      *
      * @throws IllegalArgumentException if a side is below 16
      */
     public Output maxPictureSize(int longSide, int shortSide) {
-        return with(Flag.VIDEO_FILTER, PictureBox.of(longSide, shortSide).filter());
+        return videoFilter(VideoFilter.maxSize(longSide, shortSide));
+    }
+
+    /**
+     * Changes the picture, after the filters that are already there. It can't be used with {@code -vf}, {@code
+     * -filter:v} or {@code -s} of your own, because FFmpeg would only use one of them.
+     */
+    public Output videoFilter(VideoFilter filter) {
+        return with(Flag.VIDEO_FILTER, filter.after(settings.getOrDefault(Flag.VIDEO_FILTER, "")));
     }
 
     /**
@@ -340,8 +347,9 @@ public final class Output {
         }
         if (settings.containsKey(Flag.VIDEO_FILTER)) {
             options.stream().filter(SETS_VIDEO_FILTER.asMatchPredicate()).findFirst().ifPresent(option -> {
-                throw new IllegalArgumentException("FFmpeg would use only one of maxPictureSize and " + option
-                        + ". Remove one, or write the size into your own filter, such as -vf scale=1280:-2,hue=s=0.");
+                throw new IllegalArgumentException("FFmpeg would use only one of "
+                        + VIDEO_ENCODING.get(Flag.VIDEO_FILTER) + " and " + option
+                        + ". Remove one, or add your own filter with videoFilter(VideoFilter.of(...)).");
             });
         }
         if (settings.containsKey(Flag.CRF)) {

@@ -15,6 +15,7 @@ import com.metopsis.core.Output;
 import com.metopsis.core.PixelFormat;
 import com.metopsis.core.VideoCodec;
 import com.metopsis.core.VideoEncoder;
+import com.metopsis.core.VideoFilter;
 import com.metopsis.core.VideoStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -29,16 +30,15 @@ final class JobCommand {
     private static final String ALL_SOUND = "0:a?";
 
     private static final String MAP = "-map";
-    private static final String FILTER = "-vf";
     private static final String INPUT = "-i";
     private static final String FILE_PROTOCOL = "file:";
 
     /** Most players need even sides. */
-    private static final String EVEN_SIZE = "scale=trunc(iw/2)*2:trunc(ih/2)*2";
+    private static final VideoFilter EVEN_SIZE = VideoFilter.of("scale=trunc(iw/2)*2:trunc(ih/2)*2");
 
     /** Limits the shorter side, whichever it is, and lets FFmpeg calculate the other one (-2: even). */
-    private static final String PHONE_SIZE = "scale='if(gt(iw,ih),-2,trunc(min(720,iw)/2)*2)'"
-            + ":'if(gt(iw,ih),trunc(min(720,ih)/2)*2,-2)'";
+    private static final VideoFilter PHONE_SIZE = VideoFilter.of("scale='if(gt(iw,ih),-2,trunc(min(720,iw)/2)*2)'"
+            + ":'if(gt(iw,ih),trunc(min(720,ih)/2)*2,-2)'");
 
     /** Apple's players only accept H.265 in an MP4 under this name. */
     private static final String VIDEO_TAG = "-tag:v";
@@ -58,10 +58,18 @@ final class JobCommand {
         };
     }
 
-    /** @param card empty for the processor */
+    /**
+     * @param film the picture of the input; empty if it has none or it isn't known
+     * @param card empty for the processor
+     */
     static FFmpegCommand of(
-            String input, Path output, Settings.Codecs codecs, Optional<VideoEncoder> card, boolean replace) {
-        return orReplace(FFmpegCommand.of(inputOf(input), outputOf(output, codecs, card)), replace);
+            String input,
+            Path output,
+            Settings.Codecs codecs,
+            Optional<VideoStream> film,
+            Optional<VideoEncoder> card,
+            boolean replace) {
+        return orReplace(FFmpegCommand.of(inputOf(input), outputOf(output, codecs, film, card)), replace);
     }
 
     /** @throws IllegalArgumentException if FFmpeg options can't be used; the message says which */
@@ -102,10 +110,11 @@ final class JobCommand {
         return FFmpegCommand.raw(arguments.toArray(String[]::new));
     }
 
-    private static Output outputOf(Path file, Settings.Codecs codecs, Optional<VideoEncoder> card) {
+    private static Output outputOf(
+            Path file, Settings.Codecs codecs, Optional<VideoStream> film, Optional<VideoEncoder> card) {
         Output output = Output.of(file);
         if (codecs.picture() != Picture.NONE) {
-            output = withPicture(output.option(MAP, FIRST_PICTURE), codecs, card);
+            output = withPicture(output.option(MAP, FIRST_PICTURE), codecs, film, card);
         }
         if (codecs.sound() != Sound.NONE) {
             output = withSound(output.option(MAP, ALL_SOUND), codecs.sound());
@@ -113,20 +122,25 @@ final class JobCommand {
         return output;
     }
 
-    private static Output withPicture(Output output, Settings.Codecs codecs, Optional<VideoEncoder> card) {
-        String size = codecs.size() == PictureSize.PHONE ? PHONE_SIZE : EVEN_SIZE;
+    private static Output withPicture(
+            Output output, Settings.Codecs codecs, Optional<VideoStream> film, Optional<VideoEncoder> card) {
+        VideoFilter size = codecs.size() == PictureSize.PHONE ? PHONE_SIZE : EVEN_SIZE;
         return switch (codecs.picture()) {
-            case H264 -> encodedBy(card, output, VideoCodec.H264)
+            case H264 -> inOrdinaryColours(encodedBy(card, output, VideoCodec.H264).videoFilter(size), film)
                     .crf(h264Crf(codecs.quality()))
-                    .pixelFormat(PixelFormat.YUV420P)
-                    .option(FILTER, size);
+                    .pixelFormat(PixelFormat.YUV420P);
             case H265 -> encodedBy(card, output, VideoCodec.H265)
                     .crf(h265Crf(codecs.quality()))
-                    .option(FILTER, size)
+                    .videoFilter(size)
                     .option(VIDEO_TAG, APPLE_H265);
             case COPY -> output.copyVideo();
             case NONE -> output;
         };
+    }
+
+    /** After the size, because it is slow. */
+    private static Output inOrdinaryColours(Output output, Optional<VideoStream> film) {
+        return film.map(VideoFilter::hdrToSdr).map(output::videoFilter).orElse(output);
     }
 
     private static Output encodedBy(Optional<VideoEncoder> card, Output output, VideoCodec codec) {

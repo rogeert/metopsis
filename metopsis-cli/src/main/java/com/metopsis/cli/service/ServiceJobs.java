@@ -6,6 +6,7 @@ import com.metopsis.cli.protocol.IfTaken;
 import com.metopsis.cli.protocol.JobStatus;
 import com.metopsis.cli.protocol.Locations;
 import com.metopsis.cli.protocol.NewJob;
+import com.metopsis.cli.protocol.Picture;
 import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.core.FFmpegCommand;
@@ -14,6 +15,7 @@ import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.MediaInfo;
 import com.metopsis.core.VideoCodec;
 import com.metopsis.core.VideoEncoder;
+import com.metopsis.core.VideoStream;
 import com.metopsis.engine.EngineSettings;
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
@@ -518,7 +520,10 @@ final class ServiceJobs {
             case Settings.Codecs codecs -> {
                 Optional<VideoEncoder> encoder = codecs.encodeOn() == EncodeOn.GRAPHICS_CARD
                         ? encoderOnCard(JobCommand.codecOf(codecs.picture())) : Optional.empty();
-                yield (output, replace) -> JobCommand.of(input, output, codecs, encoder, replace);
+                // The others keep the colours of the film.
+                Optional<VideoStream> film = codecs.picture() == Picture.H264
+                        ? InputProbe.filmIn(inputs.read(input)) : Optional.empty();
+                yield (output, replace) -> JobCommand.of(input, output, codecs, film, encoder, replace);
             }
             case Settings.Options options -> (output, replace) -> JobCommand.of(input, output, options, replace);
             case Settings.Streaming(EncodeOn encodeOn) -> {

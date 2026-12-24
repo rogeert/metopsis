@@ -96,7 +96,7 @@ final class PartScreen implements Screen {
             body.add(Line.of(
                     Ink.DIM, "   No loss of quality. It can start a few seconds before the time you typed."));
         } else if (input.isFilm()) {
-            Result.warnIfHdr(body, List.of(input));
+            Result.noteIfHdr(body, List.of(input));
         }
         Result.warnOfLostSubtitles(body, List.of(input));
         boolean isChoice = field() == Field.HOW || field() == Field.ENCODE_ON;

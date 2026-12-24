@@ -35,11 +35,11 @@ final class Result {
                 .add(Ink.RUNNING, "Now on the graphics card: much faster, larger file.");
     }
 
-    static void warnIfHdr(List<Line> body, List<Picked> inputs) {
+    static void noteIfHdr(List<Line> body, List<Picked> inputs) {
         boolean isHdr = inputs.stream().anyMatch(
                 input -> input.media().picture().filter(MediaSummary.Frame::hdr).isPresent());
         if (isHdr) {
-            body.add(warning("This is an HDR film. Its colours can look pale afterwards."));
+            body.add(note("Its HDR colours are converted for ordinary screens."));
         }
     }
 

@@ -165,8 +165,8 @@ final class GoalScreen implements Screen {
                         + " left out: streaming can't have that format."));
             }
         }
-        if (goal.losesHdr()) {
-            Result.warnIfHdr(body, inputs);
+        if (goal.convertsHdr()) {
+            Result.noteIfHdr(body, inputs);
         }
     }
 

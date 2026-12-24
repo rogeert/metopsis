@@ -279,6 +279,12 @@ class OutputTest {
     }
 
     @Test
+    void keepsTheOrderOfTheFilters() {
+        assertRendered(FILE.videoFilter(VideoFilter.mirror()).videoFilter(VideoFilter.stretch(640, 360))
+                .videoFilter(VideoFilter.of("vignette")), "-vf", "hflip,scale=640:360,setsar=1,vignette");
+    }
+
+    @Test
     void refusesABoxBelow16() {
         assertThatIllegalArgumentException().isThrownBy(() -> FILE.maxPictureSize(1280, 15));
         assertThatIllegalArgumentException().isThrownBy(() -> FILE.maxPictureSize(15, 1280));
@@ -288,7 +294,7 @@ class OutputTest {
     @ParameterizedTest
     @ValueSource(strings = {"-vf", "-s", "-filter:v", "-filter", "-s:v:0", "-filter:v:0", "-/filter:v"})
     void refusesASizeBesideAnotherVideoFilter(String option) {
-        assertRejected(FILE.maxPictureSize(1280, 720).option(option, "x"), "only one of maxPictureSize and " + option);
+        assertRejected(FILE.maxPictureSize(1280, 720).option(option, "x"), "only one of videoFilter or maxPictureSize and " + option);
     }
 
     @ParameterizedTest
@@ -299,7 +305,7 @@ class OutputTest {
 
     @Test
     void refusesSizeAndFrameRateOfACopiedVideo() {
-        assertRejected(FILE.copyVideo().maxPictureSize(1280, 720), "so maxPictureSize can't");
+        assertRejected(FILE.copyVideo().maxPictureSize(1280, 720), "so videoFilter or maxPictureSize can't");
         assertRejected(FILE.copyVideo().frameRate(25), "so frameRate can't");
     }
 

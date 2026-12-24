@@ -84,7 +84,7 @@ final class JoinScreen implements Screen {
             body.add(Result.onGraphicsCard());
         }
         Result.warnOfLostSubtitles(body, films);
-        Result.warnIfHdr(body, films);
+        Result.noteIfHdr(body, films);
         return new Page(Line.of(Ink.DIM, "Join into one film"), body, Line.empty(), hints());
     }
 
