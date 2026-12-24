@@ -4,9 +4,9 @@
 
 **Created**: 2026-12-24
 
-**Status**: Chosen by the owner on 2026-12-24, with "more job control: priorities, retries, time limits and waiting with a limit". Being built.
+**Status**: Chosen by the owner on 2026-12-24, with "more job control: priorities, retries, time limits and waiting with a limit". Extended the same day with dependencies and logs. Being built.
 
-**Input**: Owner: "The CLI is just a testing bench, I am glad it works well but it is not that important. The goal is to have a good java ffmpeg wrapper library that allows to create jobs ecc." This piece changes `metopsis-engine`, and adds one method to `metopsis-core`.
+**Input**: Owner: "The CLI is just a testing bench, I am glad it works well but it is not that important. The goal is to have a good java ffmpeg wrapper library that allows to create jobs ecc." Later: "I want to be able to create jobs in details and run it, then I want to be able to see its progress, logs and dependencies. Are dependencies implemented yet?" They were not; the old project had them. This piece changes `metopsis-engine` and `metopsis-core`.
 
 ## The problem
 
@@ -48,6 +48,29 @@ Job job = engine.submit(JobRequest.of("Holiday film", command)
 job.await(Duration.ofMinutes(5)).ifPresentOrElse(
         end -> System.out.println(end.state()),
         () -> System.out.println("Still going."));
+```
+
+### A job after another
+
+```java
+Job film = engine.submit("Film", command);
+
+Job pictures = engine.submit(JobRequest.of("Pictures", () -> picturesOf(ffmpeg.probe(target)))
+        .withDependencies(film));
+
+pictures.await().brokenDependency().ifPresent(other ->
+        System.out.println("Not run, because " + other.name() + " is " + other.end().orElseThrow()));
+```
+
+A source is only needed if the command must know a file that the first job makes.
+
+### The log of a job
+
+```java
+for (JobAttempt attempt : job.attempts()) {
+    System.out.println("Attempt " + attempt.number());
+    attempt.log().ifPresent(System.out::println);   // the command line, then each line
+}
 ```
 
 ### With your own storage
@@ -160,18 +183,22 @@ After a start, an `ApplicationRunner` marks rows that say running or stopping as
 
 | New | What it is |
 | --- | --- |
-| `JobRequest` | A job to submit: `of(name, task)` or `of(name, source)`, and `withKey`, `withPriority`, `withRetries`, `withTimeLimit`. Never changes |
+| `JobRequest` | A job to submit: `of(name, task)` or `of(name, source)`, and `withKey`, `withPriority`, `withRetries`, `withTimeLimit`, `withDependencies`. Never changes |
 | `JobKey(String value)` | The application's own identity of a job. Not blank |
 | `TaskSource` | One method, `FFmpegTask prepare() throws Exception`. Called when the job's turn comes |
 | `JobPriority` | `LOW`, `NORMAL`, `HIGH` |
-| `StopReason` | `REQUESTED`, `TIME_LIMIT`, `ENGINE_CLOSED`, `WITHDRAWN` |
+| `StopReason` | `REQUESTED`, `TIME_LIMIT`, `ENGINE_CLOSED`, `WITHDRAWN`, `DEPENDENCY` |
 | `engine.submit(JobRequest)` | `submit(name, task)` is short for it |
 | `engine.find(JobKey)` | The job with this key; the newest if it was used again. Empty if there is none, or it is no longer kept |
 | `job.await(Duration)` | `Optional<JobSnapshot>`: how the job ended, or empty if it hasn't by then |
 | `snapshot.key()`, `stopReason()`, `failedAttempts()` | |
+| `JobDependency` | A job that another needs: id, name, key, and how it ended |
+| `snapshot.dependencies()`, `brokenDependency()` | The second is present exactly if the reason is `DEPENDENCY` |
+| `job.attempts()`, `JobAttempt` | Number, log and failure of each attempt |
+| `FFmpegRun.log()`, `RunLog`, `LogLine` in core | The command line and what FFmpeg wrote, also while it runs |
 | `FFmpegTask.deleteOutputOnFailure()` in core | The same task, but a failed run deletes the files that it has provably made |
 
-The engine has 13 public types then, instead of 8.
+The engine has 15 public types then, instead of 8.
 
 ## Behaviour
 
@@ -240,6 +267,27 @@ If a file can't be proven to be the job's own, it stays, the next start is refus
 
 FFmpeg 9.1 reports success if a connection breaks in the middle, so such a job is `COMPLETED` with errors. `command.option("-xerror")` makes it a failure, which can be tried again; it also makes FFmpeg fail on damaged films.
 
+**Dependencies**
+
+- A job gets its turn only when all jobs it depends on are `COMPLETED`, with or without errors in the film. Until then it is `QUEUED`, and its snapshot shows which have ended.
+- If one ends in any other way, the job is `CANCELLED` with `DEPENDENCY`, and so is what depends on it. Each names the job it needed itself. That is also so for a job that ended as `STOPPED` because of its time limit: to record for a set time and go on, use `Output.duration`.
+- They are given as `Job`, so only submitted jobs can be named, and a circle can't be written. A job of another engine is refused with `IllegalArgumentException`.
+- One that has completed already counts as done, also if the engine no longer keeps it. If it ended otherwise, `submit` returns, and the job is reported as `QUEUED` and then `CANCELLED`.
+- A job that becomes free queues with its old number. A priority isn't passed on. A pause between attempts is not an end. A time limit doesn't count the waiting.
+- `stopAll`, `close` and the exit of the program give `REQUESTED` or `ENGINE_CLOSED` to all jobs that wait, never `DEPENDENCY`. Otherwise an application would save them as cancelled, and they would be lost after a restart.
+- `keptFinished` stays a hard limit. Handles don't hold the jobs that they needed.
+- After a restart, the application submits its waiting rows again, first those that others need.
+- A source must not wait for a job that waits for it, or that needs its turn: that lasts for ever.
+
+**The log**
+
+- `attempts()` works at any time, also after the engine dropped the job. It is complete before the end of the job is visible.
+- A log has the command line and FFmpeg's lines with number, time and level. The first 100 and the last 400 lines of a run stay, each up to 1,000 characters, and the last 5 attempts. A gap in the numbers shows what is missing.
+- FFmpeg runs with `level+info`. `errors()` stays as it is. In SLF4J, info lines go to `TRACE`.
+- An attempt whose source failed or whose start was refused has a failure and no log. A job that never tried anything has no attempts.
+- Listeners get no lines. For a live view, ask once a second; at the end, save `attempts()`.
+- Logins and all values after `?` in addresses, and the values of `-headers`, `-cookies`, `-decryption_key` and `-encryption_key`, are replaced by `***` in logs, errors, failure messages and SLF4J. Other secrets are not, such as a key in a path. `FFmpegFailedException.commandLine()` and `arguments()` stay exact.
+
 **When saving fails**
 
 | Where | What happens |
@@ -290,6 +338,20 @@ The second half, "more job control", by the reviewer on the same day:
 | 20 | Settings in the starter? | None. | Retries belong to one kind of job. A property would silently change every `submit`. |
 | 21 | Timers | One virtual thread per engine, behind an interface of the package. | Tests can let the time come by hand, so every race can be forced without sleeping. |
 
+Dependencies and logs, by the reviewer on the same day:
+
+| # | Question | Ruling | Reason |
+| --- | --- | --- | --- |
+| 22 | What does a job depend on: handle, key or number? | `Job`. | A circle or an unknown name can't be written, and a handle works after its job was dropped. |
+| 23 | A state for waiting, or for "skipped"? | No: `QUEUED`, and `CANCELLED` with `DEPENDENCY`. | `CANCELLED` already means that nothing was started. Only the reason is new. |
+| 24 | Does a stopped job count as done? | No, only `COMPLETED`. | A shorter file must not silently go into the next step. |
+| 25 | Throw if a dependency has failed already? | No. | The caller can't know in time. |
+| 26 | Where is the log? | In `Job`, for each attempt. | In the snapshot, every list and every report of progress would carry it. |
+| 27 | Which lines stay? | The first 100 and the last 400. | The start names inputs, tracks and encoders. An HLS run writes a line for each segment. |
+| 28 | Lines for listeners? | No. | They would fill the queues or be lost. |
+| 29 | A setting for the level? | No, always info. | A normal run writes 56 lines instead of none, which costs nothing notable. |
+| 30 | Secrets | Hidden in one place in core. | FFmpeg prints addresses with their tokens, also those that it finds in a playlist. |
+
 ## Races
 
 All is decided under the one lock of the engine, so one is always first:
@@ -298,6 +360,7 @@ All is decided under the one lock of the engine, so one is always first:
 - **A reason to stop, and an attempt that fails**: if the stop is first, the job is `STOPPING`, becomes `FAILED` and isn't tried again. If the failure is first, the job is in its pause, and is cancelled there.
 - **A reason to stop, and a pause that ends**: if the stop is first, the job is cancelled, and the timer finds nothing. Otherwise the job is queued or runs, and is stopped as such.
 - **The exit of the program, and a start**: core refuses it. This job, the queue and all pauses are cancelled.
+- **A dependency that ends, and a submission, a stop or a close**: whichever is first decides. The job ends once, and is queued once.
 - **A timer that comes too late**: it looks whether its own pause or run is still there, and does nothing otherwise.
 
 ## Left out
@@ -318,6 +381,7 @@ All is decided under the one lock of the engine, so one is always first:
 - A crash between saving "running" and the start of FFmpeg shows as interrupted, never as a second start.
 - If a stop comes just as an attempt fails, its partial file may be deleted already, although no other attempt follows.
 - FFmpeg looks for a file and then makes it, and core deletes it a moment after the end. Somebody else's file that appears in exactly those moments isn't safe.
+- With Ctrl+C, FFmpeg can be told first. Then its job shows as failed, and what depends on it as cancelled for good.
 - If the application is killed, its FFmpeg goes on. `Job.process()` helps to find it, but the example doesn't cover it.
 - With Ctrl+C or when Linux shuts down, FFmpeg, or the ffprobe of a source, can be told first. The job then shows as failed, also if it had only waited.
 
@@ -332,10 +396,14 @@ Each is reviewed on its own:
 5. Engine: time limit.
 6. Core: `deleteOutputOnFailure()`.
 7. Engine: retries.
-8. The showcase moves to it.
-9. Documentation, by the work on the website.
+8. Core: hide logins and tokens.
+9. Core: `RunLog`, and `level+info`.
+10. Engine: dependencies.
+11. Engine: `attempts()`.
+12. The showcase moves to it.
+13. Documentation, by the work on the website.
 
-Pieces 2 to 7 also change spec 002 and its contract.
+Pieces 2 to 11 also change specs 001 and 002 and their contracts.
 
 ## Answers
 
