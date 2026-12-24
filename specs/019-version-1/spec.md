@@ -14,7 +14,7 @@
 - The published modules are `metopsis-bom`, `metopsis-parent`, `metopsis-core`, `metopsis-engine` and `metopsis-spring-boot-starter`. The CLI is a test bench and isn't published.
 - `./mvnw -Prelease deploy` makes the sources, the Javadoc and the signatures and uploads everything. It never publishes by itself, because that can't be undone. It refuses a version that ends in `-SNAPSHOT`.
 - The group ID is `io.github.rogeert`, chosen by the owner on 2026-12-24, who doesn't own metopsis.com. The packages and the module names stay `com.metopsis`, and are fixed from 1.0 on.
-- The licence is Apache 2.0, chosen by the owner on 2026-12-24.
+- The license is Apache 2.0, chosen by the owner on 2026-12-24.
 - Javadoc with a broken link or tag fails the release build.
 
 ## Decisions of the reviewer

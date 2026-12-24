@@ -332,7 +332,7 @@ From version 1.0 on, the numbers follow [semantic versioning](https://semver.org
 - **Add constants to enums that list what FFmpeg or Metopsis can do**, such as `VideoCodec` or `StopReason`. Their Javadoc says so. A `switch` over them needs a `default`. The states and endings, `JobState` and `RunResult.Ending`, stay as they are.
 - **Add components to the records that Metopsis fills in**: `MediaInfo`, the streams, `Chapter`, `Progress`, `RunResult`, `JobFailure` and `JobAttempt`. Reading them keeps working; calling their constructors or taking them apart with record patterns may not.
 - **Add another kind of `FFmpegTask` or `FFmpegException`.**
-- **Need a newer FFmpeg or Spring Boot.** Now the oldest are FFmpeg 6.1 and Spring Boot 4.0. The Java version only rises with a major version.
+- **Need a newer FFmpeg or Spring Boot.** Today the minimum is FFmpeg 6.1 and Spring Boot 4.0. The Java version only rises with a major version.
 - **Change texts, and what FFmpeg gets**: messages, `toString()` unless its Javadoc says what it gives, the exact arguments of a command, and what recipes and HLS packages choose if you don't.
 
 These stay the same as well: the logger names and the MDC key under [Logging](#logging), the properties and the bean names of the starter, `METOPSIS_FFMPEG_HOME`, and that later versions can add to HLS packages of earlier ones.
@@ -354,11 +354,11 @@ Maven does not need to be installed: the wrapper downloads it. On Windows, use `
 
 `./mvnw -Prelease deploy` makes the jars, sources and Javadoc, signs them and uploads them to [Maven Central](https://central.sonatype.com). There they are checked, but not published before you press **Publish**. The list must have no `metopsis-cli`, which is only a test bench. A published version can't be changed or deleted.
 
-It needs a GPG key that is on a public key server, and a token of your account on Maven Central in `~/.m2/settings.xml`, as the server `central`. Before it:
+It needs the namespace `io.github.rogeert` on Maven Central, which signing up there with the GitHub account `rogeert` gives. It also needs a GPG key that is on a public key server, and a token of the account in `~/.m2/settings.xml`, as the server `central`. Before it:
 
 1. Set the version without `-SNAPSHOT` in every `pom.xml`, also in `metopsis-bom`, and the date in `project.build.outputTimestamp`.
-2. Set the version in this file, `docs/content/docs/index.mdx` and `docs/lib/shared.ts`. Remove the notes that it isn't published yet, here and in `docs/components/hero.tsx`.
-3. Run `./mvnw verify -Dmetopsis.requireFFmpeg=true`.
+2. Set the version in this file, `docs/content/docs/index.mdx` and `docs/lib/shared.ts`. Remove what says that it isn't published or is a preview: the status line and "Run `./mvnw install` here first" in this file, the first sentence under "Installation" in `index.mdx`, and the preview line in `docs/components/hero.tsx`. In `index.mdx`, also replace `mavenLocal()` with `mavenCentral()`.
+3. Run `./mvnw -Prelease verify -Dmetopsis.requireFFmpeg=true`.
 4. Commit it, and tag the commit with the version, such as `v1.0.0`.
 
 To try it without uploading, add `-DskipPublishing=true`.
