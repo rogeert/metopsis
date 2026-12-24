@@ -1,9 +1,9 @@
 ---
 title: Metopsis Engine
-description: Many commands as jobs
+description: Create, follow and stop jobs
 ---
 
-Runs commands from [Core](/core) as jobs. For how to use it, see [Running many jobs](/jobs).
+Runs commands, recipes and HLS packages from [Core](/core) as jobs. For how to use it, see [Jobs](/jobs).
 
 ```java
 import com.metopsis.engine.*;
@@ -17,5 +17,7 @@ import com.metopsis.engine.*;
 | `Job` | One job: look at it, wait for it or stop it |
 | `JobSnapshot` | Everything about a job at one moment |
 | `JobState` | Where a job is |
+| `JobId` | The number of a job, to find it again |
+| `JobFailure` | Why a job failed |
 | `JobListener` | Hears about every change |
 | `EngineSettings` | How many run at once, and how many finished ones are kept |

@@ -1,11 +1,11 @@
 ---
-title: Running many jobs
-description: A queue with states, listeners and a clean end
+title: Jobs
+description: Create jobs, follow them, stop them and see how they ended
 ---
 
-The [engine](/engine) runs a few commands at once and lets the others wait for their turn. Use one engine for the whole program, and close it at the end.
+A *job* is FFmpeg work that runs in the background. The [engine](/engine) runs a few jobs at once and lets the others wait for their turn. Use one engine for the whole program, and close it at the end.
 
-## Submitting
+## Creating a job
 
 ```java
 import com.metopsis.engine.*;
@@ -22,6 +22,40 @@ try (JobEngine engine = JobEngine.create(FFmpeg.find())) {
 <Callout title="A failed job doesn’t throw">
   `await()` returns for every ending, so look at the state.
 </Callout>
+
+### What can be a job
+
+Everything that `ffmpeg.run` takes: your own command, a [recipe](/everyday-tasks) or an [HLS package](/streaming).
+
+```java
+engine.submit("Convert", command);
+
+engine.submit("Sound",
+        Recipes.audioOnly(film, Path.of("holiday.mp3")));
+
+engine.submit("Stream",
+        HlsPackage.of(film, Path.of("holiday-stream")));
+```
+
+`submit` returns at once. Whether the work can succeed shows only when its turn comes, so a wrong file name makes a `FAILED` job, not an exception here.
+
+## Looking at a job
+
+A `JobSnapshot` is everything about a job at one moment. It never changes, so ask for a new one when you need it.
+
+```java
+Job job = engine.submit("Holiday film", command);
+
+JobSnapshot now = job.snapshot();
+now.state();       // => RUNNING
+now.startedAt();   // => Optional<Instant>
+now.finishedAt();  // => Optional.empty
+
+// How far is it?
+Duration length = film.duration().orElseThrow();
+now.progress().ifPresent(progress ->
+        System.out.printf("%.0f %%%n", progress.percentOf(length)));
+```
 
 ## Job states
 
@@ -48,7 +82,7 @@ if (end.state() == JobState.FAILED) {
 
 ## Following changes
 
-A listener hears about every job. It runs on a thread of its own, so it can’t slow the jobs down.
+A listener hears about every new job, every change of state and all progress. It runs on a thread of its own, so it can’t slow the jobs down.
 
 ```java
 engine.addListener(job ->
@@ -67,6 +101,33 @@ engine.stopAll();
 ```
 
 A job that waits is cancelled. One that runs gets 10 seconds to finish its files.
+
+## Converting a whole folder
+
+Submit everything at once. The engine runs as many as its settings allow, and the others wait.
+
+```java
+List<Job> jobs = new ArrayList<>();
+
+try (DirectoryStream<Path> files =
+        Files.newDirectoryStream(Path.of("films"), "*.mkv")) {
+    for (Path file : files) {
+        String name = file.getFileName().toString();
+        jobs.add(engine.submit(name, FFmpegCommand.of(
+                Input.of(file),
+                Output.of(Path.of("converted", name.replace(".mkv", ".mp4")))
+                        .videoCodec(VideoCodec.H264)
+                        .audioCodec(AudioCodec.AAC))));
+    }
+}
+
+for (Job job : jobs) {
+    JobSnapshot end = job.await();
+    System.out.println(end.name() + ": " + end.state());
+}
+```
+
+The folder `converted` must exist.
 
 ## Settings
 

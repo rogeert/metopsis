@@ -1,0 +1,183 @@
+---
+title: More examples
+description: Commands to copy, from a smaller file to a watermark
+---
+
+Each example makes a command. Run it with `ffmpeg.run(command)`, or [submit it as a job](/jobs). For sound, parts, joined films and pictures, the [recipes](/everyday-tasks) are shorter.
+
+## Another format without encoding
+
+Copying takes seconds and loses nothing. It works if the new format can hold the codecs.
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("holiday.mkv")),
+        Output.of(Path.of("holiday.mp4"))
+                .copyVideo()
+                .copyAudio());
+```
+
+## A smaller file
+
+H.265 needs less space than H.264. A higher `crf` makes the file smaller and the picture worse.
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("holiday.mp4")),
+        Output.of(Path.of("small.mp4"))
+                .videoCodec(VideoCodec.H265)
+                .crf(28)
+                .preset(Preset.SLOW)
+                .audioCodec(AudioCodec.AAC)
+                .audioKbps(128));
+```
+
+## Another picture size
+
+FFmpeg’s filters go in with `option()`. This one makes the picture 1280 pixels wide and keeps its shape.
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("holiday.mp4")),
+        Output.of(Path.of("holiday-720p.mp4"))
+                .videoCodec(VideoCodec.H264)
+                .crf(23)
+                .option("-vf", "scale=1280:-2")
+                .copyAudio());
+```
+
+## A film for the web
+
+WebM, with VP9 and Opus:
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("holiday.mp4")),
+        Output.of(Path.of("holiday.webm"))
+                .videoCodec(VideoCodec.VP9)
+                .crf(32)
+                .audioCodec(AudioCodec.OPUS)
+                .audioKbps(96));
+```
+
+## Two files in one run
+
+The film is read only once.
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("holiday.mp4")),
+        Output.of(Path.of("large.mp4"))
+                .videoCodec(VideoCodec.H264).crf(20)
+                .audioCodec(AudioCodec.AAC),
+        Output.of(Path.of("sound.mp3"))
+                .map(StreamType.AUDIO)
+                .audioCodec(AudioCodec.MP3));
+```
+
+## Other music under a film
+
+The picture comes from the first input, the sound from the second. Inputs are counted from 0.
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        List.of(
+                Input.of(Path.of("holiday.mp4")),
+                Input.of(Path.of("music.mp3"))),
+        List.of(
+                Output.of(Path.of("with-music.mp4"))
+                        .map(0, StreamType.VIDEO)
+                        .map(1, StreamType.AUDIO)
+                        .copyVideo()
+                        .audioCodec(AudioCodec.AAC)
+                        .option("-shortest")));
+```
+
+## One audio track
+
+```java
+MediaInfo film = ffmpeg.probe(Path.of("holiday.mkv"));
+
+AudioStream english = film.audioStreams().stream()
+        .filter(track -> track.language().equals(Optional.of("eng")))
+        .findFirst()
+        .orElseThrow();
+
+FFmpegCommand command = FFmpegCommand.of(
+        film.input(),
+        Output.of(Path.of("english.mp4"))
+                .map(StreamType.VIDEO)
+                .map(english)
+                .copyVideo()
+                .audioCodec(AudioCodec.AAC));
+```
+
+## Subtitles as a file
+
+```java
+SubtitleStream subtitles = film.subtitleStreams().getFirst();
+
+if (subtitles.isConvertible()) {
+    ffmpeg.run(FFmpegCommand.of(
+            film.input(),
+            Output.of(Path.of("holiday.srt"))
+                    .map(subtitles)
+                    .subtitleCodec(SubtitleCodec.SUBRIP)));
+}
+```
+
+## A watermark
+
+The logo goes 20 pixels from the right and the bottom edge.
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        List.of(
+                Input.of(Path.of("holiday.mp4")),
+                Input.of(Path.of("logo.png"))),
+        List.of(
+                Output.of(Path.of("with-logo.mp4"))
+                        .videoCodec(VideoCodec.H264)
+                        .crf(20)
+                        .copyAudio()
+                        .option("-filter_complex", "overlay=W-w-20:H-h-20")));
+```
+
+## A GIF
+
+Three seconds, from 0:10:
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("holiday.mp4"))
+                .startAt(Duration.ofSeconds(10))
+                .duration(Duration.ofSeconds(3)),
+        Output.of(Path.of("wave.gif"))
+                .option("-vf", "fps=12,scale=480:-2"));
+```
+
+## A voice recording
+
+Speech in mono needs little space:
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("interview.wav")),
+        Output.of(Path.of("interview.m4a"))
+                .audioCodec(AudioCodec.AAC)
+                .audioChannels(1)
+                .audioSampleRate(48000)
+                .audioKbps(96));
+```
+
+## FFmpeg’s own arguments
+
+If you already have a command that works, leave out `ffmpeg` and pass the rest. Progress, stopping and jobs work as usual.
+
+```java
+FFmpegCommand command = FFmpegCommand.raw(
+        "-i", "holiday.mp4",
+        "-c", "copy",
+        "-an",
+        "silent.mp4");
+```

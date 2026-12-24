@@ -11,26 +11,20 @@ The examples below share this start:
 FFmpeg ffmpeg = FFmpeg.find();
 ```
 
-## Taking out the sound
+They use `ffmpeg.run`, which waits for the end. To run a recipe in the background, [submit it as a job](/jobs):
 
-<LanguageTabs>
-<Tab>
+```java
+engine.submit("Sound of the holiday",
+        Recipes.audioOnly(film, Path.of("holiday.mp3")));
+```
+
+## Taking out the sound
 
 ```java
 MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
 
 ffmpeg.run(Recipes.audioOnly(film, Path.of("holiday.mp3")));
 ```
-
-</Tab>
-<Tab>
-
-```sh
-metopsis audio holiday.mp4 holiday.mp3
-```
-
-</Tab>
-</LanguageTabs>
 
 - The ending decides the format: .m4a, .mp3, .opus, .flac or .wav.
 - The sound is copied without loss if the format allows it. Otherwise it is encoded in good quality.
@@ -39,9 +33,6 @@ metopsis audio holiday.mp4 holiday.mp3
 ## Cutting out a part
 
 Take the part between two times out of a film or a sound file. The cut is exact to one picture.
-
-<LanguageTabs>
-<Tab>
 
 ```java
 MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
@@ -53,16 +44,6 @@ ffmpeg.run(Recipes.trim(
         Path.of("beach.mp4")));
 ```
 
-</Tab>
-<Tab>
-
-```sh
-metopsis trim holiday.mp4 beach.mp4 --from 2:00 --to 5:00
-```
-
-</Tab>
-</LanguageTabs>
-
 - The film becomes H.264 with AAC sound and keeps all its audio tracks.
 - Subtitles, chapters and covers are left out. The colours of an HDR film look pale.
 - The target of a film ends in .mp4, .m4v, .mov or .mkv.
@@ -70,9 +51,6 @@ metopsis trim holiday.mp4 beach.mp4 --from 2:00 --to 5:00
 ### Cutting without encoding
 
 `trimFast` copies the part. That is very fast and loses nothing, but it starts at the key frame before your time, often up to a few seconds earlier.
-
-<LanguageTabs>
-<Tab>
 
 ```java
 ffmpeg.run(Recipes.trimFast(
@@ -82,24 +60,11 @@ ffmpeg.run(Recipes.trimFast(
         Path.of("beach.mp4")));
 ```
 
-</Tab>
-<Tab>
-
-```sh
-metopsis trim holiday.mp4 beach.mp4 --from 2:00 --to 5:00 --fast
-```
-
-</Tab>
-</LanguageTabs>
-
 <Callout type="warn" title="It can’t cut .ts and .mpg files">
   Use `trim` for these.
 </Callout>
 
 ## Joining films
-
-<LanguageTabs>
-<Tab>
 
 ```java
 MediaInfo beach = ffmpeg.probe(Path.of("beach.mp4"));
@@ -108,24 +73,11 @@ MediaInfo party = ffmpeg.probe(Path.of("party.mp4"));
 ffmpeg.run(Recipes.join(List.of(beach, party), Path.of("all.mp4")));
 ```
 
-</Tab>
-<Tab>
-
-```sh
-metopsis join beach.mp4 party.mp4 --output all.mp4
-```
-
-</Tab>
-</LanguageTabs>
-
 - Join 2 to 50 films of any kind. Joining always encodes.
 - The new film gets the size and frame rate of the first one, at most 60 per second. Others get black bars if their shape is different.
 - A film without sound gets silence.
 
 ## Making one picture
-
-<LanguageTabs>
-<Tab>
 
 ```java
 MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
@@ -136,16 +88,6 @@ ffmpeg.run(Recipes.thumbnail(film, Path.of("holiday.jpg")));
 ffmpeg.run(Recipes.thumbnail(
         film, Duration.ofSeconds(90), Path.of("sunset.jpg")));
 ```
-
-</Tab>
-<Tab>
-
-```sh
-metopsis thumbnail holiday.mp4 holiday.jpg --at 1:30
-```
-
-</Tab>
-</LanguageTabs>
 
 - Without a time, the picture comes from a tenth of the length, because films often start black.
 - The ending is .jpg, .jpeg, .png or .webp.
@@ -161,25 +103,12 @@ ffmpeg.run(Recipes.smallThumbnail(
 
 ## Making a series of pictures
 
-<LanguageTabs>
-<Tab>
-
 ```java
 MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
 
 ffmpeg.run(Recipes.thumbnails(film, 12, Path.of("holiday.jpg")));
 // holiday-01.jpg to holiday-12.jpg
 ```
-
-</Tab>
-<Tab>
-
-```sh
-metopsis thumbnail holiday.mp4 holiday.jpg --count 12
-```
-
-</Tab>
-</LanguageTabs>
 
 - Ask for 1 to 20 pictures. They are spread evenly over the film.
 - The files get numbers with as many digits as the last one, so they sort well.

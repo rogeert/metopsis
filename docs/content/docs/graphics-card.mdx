@@ -9,9 +9,6 @@ A graphics card encodes much faster than the processor and leaves it free. The f
 
 Ask once and keep the answer. The question takes about 0.2 seconds, because it encodes one picture to find out.
 
-<LanguageTabs>
-<Tab>
-
 ```java
 VideoEncoder encoder =
         ffmpeg.graphicsCardOrProcessor(VideoCodec.H264);
@@ -23,20 +20,6 @@ ffmpeg.run(FFmpegCommand.of(
                 .crf(23)
                 .pixelFormat(PixelFormat.YUV420P)));
 ```
-
-</Tab>
-<Tab>
-
-```sh
-metopsis start movie.mkv movie.mp4 --graphics-card
-```
-
-</Tab>
-</LanguageTabs>
-
-<Callout type="warn" title="The command line has no fallback">
-  `--graphics-card` fails if there is no card that can do it.
-</Callout>
 
 ## With recipes and HLS
 

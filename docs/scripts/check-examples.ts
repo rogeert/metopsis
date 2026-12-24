@@ -22,7 +22,7 @@ import org.springframework.stereotype.*;
 
 // What examples use without declaring it, because the text around them does
 const KNOWN = `FFmpeg ffmpeg; MediaInfo film; List<MediaInfo> films; FFmpegCommand command; JobEngine engine;
-JobSnapshot end; Path target, folder; VideoEncoder encoder;`;
+JobSnapshot end; Path target, folder; VideoEncoder encoder; HlsPackage hls;`;
 
 const work = mkdtempSync(join(tmpdir(), 'metopsis-examples-'));
 try {

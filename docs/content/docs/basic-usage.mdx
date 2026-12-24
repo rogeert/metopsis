@@ -3,7 +3,7 @@ title: Basic usage
 description: Find FFmpeg, read a film, convert it and follow the progress
 ---
 
-This page shows how to read a film, convert it, follow the progress and stop early. For ready-made calls, see [Everyday tasks](/everyday-tasks).
+This page shows how to read a film, convert it, follow the progress and stop early. To run commands in the background with a queue, see [Jobs](/jobs). For ready-made commands, see [Everyday tasks](/everyday-tasks).
 
 ## Reading a film
 
@@ -19,6 +19,20 @@ film.videoStreams();  // => List<VideoStream>
 film.audioStreams();  // => List<AudioStream>
 ```
 
+Each stream tells what is in it:
+
+```java
+for (VideoStream video : film.videoStreams()) {
+    System.out.println(video.width() + " x " + video.height());
+    video.hasCodec(VideoCodec.H264);  // => true
+}
+
+for (AudioStream audio : film.audioStreams()) {
+    System.out.println(audio.language().orElse("unknown")
+            + ", " + audio.channels() + " channels");
+}
+```
+
 <Callout title="Keep the answer">
   The recipes and HLS packages take a `MediaInfo`, so you probe a film once and use it for all of them.
 </Callout>
@@ -26,9 +40,6 @@ film.audioStreams();  // => List<AudioStream>
 ## Converting
 
 A command has inputs and outputs. The ending of the output decides the format.
-
-<LanguageTabs>
-<Tab>
 
 ```java
 FFmpegCommand command = FFmpegCommand.of(
@@ -41,17 +52,7 @@ FFmpegCommand command = FFmpegCommand.of(
 ffmpeg.run(command);
 ```
 
-</Tab>
-<Tab>
-
-```sh
-metopsis start movie.mkv movie.mp4
-```
-
-</Tab>
-</LanguageTabs>
-
-Commands never change, so you can keep them, share them and run them again.
+Commands never change, so you can keep them, share them and run them again. There are [more examples](/more-examples) to copy.
 
 ### Existing files
 

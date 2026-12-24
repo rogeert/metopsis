@@ -10,8 +10,9 @@ const badges = [
 
 const links = [
   ['Basic usage', '/basic-usage'],
-  ['Everyday tasks', '/everyday-tasks'],
-  ['Command line', '/command-line'],
+  ['Jobs', '/jobs'],
+  ['HLS', '/streaming'],
+  ['More examples', '/more-examples'],
 ] as const;
 
 export function Hero() {

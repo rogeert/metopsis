@@ -5,34 +5,38 @@ description: What Metopsis is and how to add it to a project
 
 ## Introduction
 
-Metopsis runs FFmpeg from Java. You say what you want in *types*, and it finds FFmpeg, runs it, reports progress and stops it cleanly. The usual things, such as `trim` or `join`, take one call.
+Metopsis is a Java library that wraps FFmpeg. You describe the work in *types*, and Metopsis finds FFmpeg, runs it, reports progress and stops it cleanly. Run one command and wait for it, or submit many as *jobs*.
 
 ```java
 import com.metopsis.core.*;
+import com.metopsis.engine.*;
 
 FFmpeg ffmpeg = FFmpeg.find();
-
-// what is in the file?
 MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
 
-// take the part from 2:00 to 5:00
-ffmpeg.run(Recipes.trim(
-        film,
-        Duration.ofMinutes(2),
-        Duration.ofMinutes(5),
-        Path.of("beach.mp4")));
+try (JobEngine engine = JobEngine.create(ffmpeg)) {
+    // both are jobs: they run in the background
+    Job sound = engine.submit("Sound",
+            Recipes.audioOnly(film, Path.of("holiday.mp3")));
+    Job stream = engine.submit("Stream",
+            HlsPackage.of(film, Path.of("holiday-stream")));
+
+    sound.await().state();   // => COMPLETED
+    stream.await().state();  // => COMPLETED
+}
 ```
 
 ## Features
 
-- One small dependency, `slf4j-api`
+- Jobs with a queue, states, progress, listeners and a clean stop
+- Commands as types that never change, so you can keep and share them
 - Ready-made recipes for sound, pictures, parts and joined films
 - HLS packages for browsers and phones
-- Progress while it runs, and a stop that leaves files that play
-- Many jobs at once, with a queue and states
+- A Spring Boot starter
 - NVIDIA graphics cards, or the processor if there is none
 - Never replaces a file unless you say so
 - Messages that tell you what to do when FFmpeg fails
+- One small dependency besides Metopsis itself, `slf4j-api`
 
 ## Installation
 
@@ -57,7 +61,7 @@ Nothing is published yet. Build Metopsis once on your computer with `./mvnw inst
 <dependencies>
   <dependency>
     <groupId>com.metopsis</groupId>
-    <artifactId>metopsis-core</artifactId>
+    <artifactId>metopsis-engine</artifactId>
   </dependency>
 </dependencies>
 ```
@@ -72,12 +76,14 @@ repositories {
 
 dependencies {
     implementation(platform("com.metopsis:metopsis-bom:0.1.0-SNAPSHOT"))
-    implementation("com.metopsis:metopsis-core")
+    implementation("com.metopsis:metopsis-engine")
 }
 ```
 
 </Tab>
 </BuildTabs>
+
+The engine brings the core with it. If you don’t need jobs, `metopsis-core` alone is enough.
 
 ## Requirements
 
@@ -98,6 +104,7 @@ System.out.println(ffmpeg.version());
 | Package | What it is |
 | --- | --- |
 | [Metopsis Core](/core) | FFmpeg and ffprobe with types: probe, run, recipes, HLS |
-| [Metopsis Engine](/engine) | Many commands as jobs that wait for their turn |
-| [Command line](/command-line) | A menu and commands, with a service that works in the background |
+| [Metopsis Engine](/engine) | Commands, recipes and HLS packages as [jobs](/jobs) |
 | [Spring Boot starter](/spring-boot) | FFmpeg and the engine as beans of a Spring Boot application |
+
+There is also a small [command line](/command-line) to try the library without writing code.

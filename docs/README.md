@@ -14,7 +14,8 @@ Or with Docker: `docker build -t metopsis-docs .`, then `docker run --rm -p 8080
 ## Writing
 
 - The pages are the `.mdx` files in `content/docs`. `meta.json` holds their order.
-- `<LanguageTabs>` shows Java and the command line, `<BuildTabs>` Maven and Gradle.
+- `<BuildTabs>` shows Maven and Gradle.
+- The pages are about the Java library. The command line is only a tool to try it, so it stays on its own page.
 - `lib/shared.ts` holds the name, the version and the address of the repository.
 
 ## Checks

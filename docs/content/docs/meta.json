@@ -4,15 +4,17 @@
     "---Documentation---",
     "index",
     "basic-usage",
+    "jobs",
     "everyday-tasks",
     "streaming",
+    "more-examples",
     "graphics-card",
-    "jobs",
     "errors",
     "---Packages---",
     "core",
     "engine",
-    "command-line",
-    "spring-boot"
+    "spring-boot",
+    "---For testing---",
+    "command-line"
   ]
 }

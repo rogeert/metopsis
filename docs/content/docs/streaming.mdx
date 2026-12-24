@@ -7,10 +7,9 @@ Websites and phones play films as *HLS*: a folder with the film in several sizes
 
 ## Making a package
 
-<LanguageTabs>
-<Tab>
-
 ```java
+FFmpeg ffmpeg = FFmpeg.find();
+
 MediaInfo film = ffmpeg.probe(Path.of("holiday.mkv"));
 HlsPackage hls = HlsPackage.of(film, Path.of("holiday-stream"));
 
@@ -19,25 +18,109 @@ ffmpeg.run(hls);
 hls.masterPlaylist();  // => holiday-stream/master.m3u8
 ```
 
-</Tab>
-<Tab>
+Give players the address of `master.m3u8`. It is written last, so if it is there, the package is usable.
 
-```sh
-metopsis start holiday.mkv holiday-stream --hls
+### What is in the folder
+
+```text
+holiday-stream
+├── master.m3u8
+├── video-1080p
+│   ├── index.m3u8
+│   ├── init.mp4
+│   └── 00000.m4s, 00001.m4s, …
+├── video-720p
+├── video-480p
+├── video-360p
+├── audio-1
+└── subtitles-1
 ```
 
-</Tab>
-</LanguageTabs>
+`master.m3u8` lists the sizes, the audio tracks and the subtitles. Each folder has a playlist of its own, `index.m3u8`.
 
-Give players the address of `master.m3u8`. It is written last, so if it is there, the package is usable.
+## Making it as a job
+
+A package takes a while, so an application usually makes it in the background:
+
+```java
+Job job = engine.submit("Stream of holiday.mkv", hls);
+
+// later, for example when a page asks how far it is
+Duration length = film.duration().orElseThrow();
+job.snapshot().progress().ifPresent(progress ->
+        System.out.printf("%.0f %%%n", progress.percentOf(length)));
+
+// or wait for the end
+if (job.await().state() == JobState.COMPLETED) {
+    System.out.println("Ready: " + hls.masterPlaylist());
+}
+```
+
+See [Jobs](/jobs) for states, listeners and stopping.
+
+### With a picture for the player
+
+Players show a picture until the film starts. Make it with a [recipe](/everyday-tasks#making-one-picture), as a second job:
+
+```java
+engine.submit("Stream", HlsPackage.of(film, Path.of("holiday-stream")));
+engine.submit("Picture", Recipes.smallThumbnail(
+        film, 1280, Path.of("holiday.jpg")));
+```
+
+## Playing it
+
+Safari plays HLS by itself. Other browsers may need [hls.js](https://github.com/video-dev/hls.js):
+
+```html
+<video id="player" controls poster="holiday.jpg"></video>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<script>
+  const video = document.getElementById('player');
+  const address = 'holiday-stream/master.m3u8';
+
+  if (Hls.isSupported()) {
+    const hls = new Hls();
+    hls.loadSource(address);
+    hls.attachMedia(video);
+  } else {
+    video.src = address; // Safari on iPhones
+  }
+</script>
+```
+
+Browsers don’t play it from a `file:` address, so use a web server. The JDK has one for trying things. Save the page as `index.html` next to `holiday-stream`, and start it there:
+
+```sh
+jwebserver
+```
+
+Then open http://127.0.0.1:8000.
+
+### From a Spring Boot application
+
+Spring can hand out the folder with the packages. Players then find a package at `/holiday-stream/master.m3u8`.
+
+```yaml
+spring:
+  web:
+    resources:
+      static-locations: classpath:/static/, file:/srv/films/
+```
 
 ## Sizes
 
 Without a choice, you get 1080p, 720p, 480p and 360p. The picture is never made larger than the film.
 
 ```java
+// two sizes
 HlsPackage.of(film, folder)
         .sizes(HlsSize.P1080, HlsSize.P720);
+
+// only one, which is the fastest to make
+HlsPackage.of(film, folder)
+        .sizes(HlsSize.P720);
 ```
 
 | Size | Fits in | At most |
@@ -59,6 +142,56 @@ HlsPackage.of(film, folder)
         .segmentLength(Duration.ofSeconds(4))
         .segmentFormat(HlsSegmentFormat.MPEG_TS);
 ```
+
+## Speed
+
+A quicker preset makes the package faster, but the files need more space for the same quality. A [graphics card](/graphics-card) is faster still.
+
+```java
+HlsPackage.of(film, folder)
+        .preset(Preset.VERYFAST);
+
+HlsPackage.of(film, folder)
+        .videoEncoder(ffmpeg.graphicsCardOrProcessor(VideoCodec.H264));
+```
+
+## Making it again
+
+If the folder already has a package, the run fails. `overwrite()` deletes the old one first:
+
+```java
+ffmpeg.run(HlsPackage.of(film, folder).overwrite());
+```
+
+If the folder has any other files in it, nothing is deleted and the run fails.
+
+## A part of a film
+
+```java
+Input part = Input.of(Path.of("holiday.mkv"))
+        .startAt(Duration.ofMinutes(2))
+        .duration(Duration.ofMinutes(3));
+
+ffmpeg.run(HlsPackage.of(part, film, Path.of("beach-stream")));
+```
+
+## Your own playlist
+
+If the film already has H.264 and AAC, you can cut it into segments without encoding. That takes seconds, but gives a single size. Make the folder first, because FFmpeg doesn’t.
+
+```java
+Files.createDirectories(Path.of("quick-stream"));
+
+ffmpeg.run(FFmpegCommand.of(
+        Input.of(Path.of("holiday.mp4")),
+        Output.of(Path.of("quick-stream/index.m3u8"))
+                .copyVideo()
+                .copyAudio()
+                .option("-hls_time", "6")
+                .option("-hls_playlist_type", "vod")));
+```
+
+Copied video can be cut only at key frames, so segments can be longer than 6 seconds.
 
 ## Subtitles
 
