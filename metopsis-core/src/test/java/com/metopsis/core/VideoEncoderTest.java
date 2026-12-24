@@ -14,9 +14,9 @@ import org.junit.jupiter.params.provider.EnumSource;
 class VideoEncoderTest {
 
     private static final Output FILE = Output.of(Path.of("out.mp4"));
-    private static final VideoEncoder H264 = VideoEncoder.onGraphicsCard(VideoCodec.H264);
-    private static final VideoEncoder H265 = VideoEncoder.onGraphicsCard(VideoCodec.H265);
-    private static final VideoEncoder AV1 = VideoEncoder.onGraphicsCard(VideoCodec.AV1);
+    private static final VideoEncoder H264 = TestCards.nvidia(VideoCodec.H264);
+    private static final VideoEncoder H265 = TestCards.nvidia(VideoCodec.H265);
+    private static final VideoEncoder AV1 = TestCards.nvidia(VideoCodec.AV1);
 
     @Test
     void translatesTheSettingsForTheCard() {
@@ -72,16 +72,89 @@ class VideoEncoderTest {
     }
 
     @Test
-    void refusesCodecsThatNoCardMakes() {
+    void translatesForApple() {
+        assertRendered(
+                FILE.crf(20).preset(Preset.FAST).pixelFormat(PixelFormat.YUV420P).videoEncoder(
+                        TestCards.apple(VideoCodec.H264)),
+                "-c:v", "h264_videotoolbox", "-prio_speed", "1", "-g", "250", "-pix_fmt", "nv12", "-q:v", "62");
+        assertRendered(
+                FILE.videoEncoder(TestCards.apple(VideoCodec.H265)).preset(Preset.SLOW).pixelFormat(PixelFormat.YUV420P10),
+                "-c:v", "hevc_videotoolbox", "-prio_speed", "0", "-g", "250", "-pix_fmt", "p010le", "-q:v", "46");
+        assertRendered(
+                FILE.videoEncoder(TestCards.apple(VideoCodec.H264)).videoKbps(2500),
+                "-c:v", "h264_videotoolbox", "-b:v", "2500k", "-g", "250");
+        assertThat(FILE.videoEncoder(TestCards.apple(VideoCodec.H264)).crf(51).arguments(1)).containsSequence("-q:v", "1");
+    }
+
+    @Test
+    void translatesForAmdOnWindows() {
+        assertRendered(
+                FILE.crf(20).preset(Preset.SLOW).pixelFormat(PixelFormat.YUV420P).videoEncoder(
+                        TestCards.amdOnWindows(VideoCodec.H264)),
+                "-c:v", "h264_amf", "-rc", "cqp", "-qp_i", "20", "-qp_p", "20", "-qp_b", "20", "-quality", "quality",
+                "-forced_idr", "1", "-pix_fmt", "nv12");
+        assertRendered(
+                FILE.videoEncoder(TestCards.amdOnWindows(VideoCodec.H265)),
+                "-c:v", "hevc_amf", "-rc", "cqp", "-qp_i", "28", "-qp_p", "28", "-forced_idr", "1");
+        assertRendered(
+                FILE.videoEncoder(TestCards.amdOnWindows(VideoCodec.AV1)).crf(30),
+                "-c:v", "av1_amf", "-rc", "cqp", "-qp_i", "120", "-qp_p", "120", "-forced_idr", "1");
+        assertRendered(
+                FILE.videoEncoder(TestCards.amdOnWindows(VideoCodec.H264)).videoKbps(2500),
+                "-c:v", "h264_amf", "-b:v", "2500k", "-forced_idr", "1");
+    }
+
+    /** The upload comes last, after the filters of the caller. */
+    @Test
+    void translatesForAmdOnLinux() {
+        assertRendered(
+                FILE.crf(20).preset(Preset.SLOW).pixelFormat(PixelFormat.YUV420P).maxPictureSize(1280, 720)
+                        .videoFilter(VideoFilter.mirror()).videoEncoder(TestCards.amdOnLinux(VideoCodec.H264)),
+                "-c:v", "h264_vaapi", "-rc_mode", "CQP", "-qp", "20", "-vf",
+                VideoFilter.maxSize(1280, 720) + "," + VideoFilter.mirror() + ",format=nv12,hwupload");
+        assertRendered(
+                FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.H265)),
+                "-c:v", "hevc_vaapi", "-rc_mode", "CQP", "-qp", "28", "-vf", "format=nv12|p010le,hwupload");
+        assertRendered(
+                FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.AV1)).crf(30).pixelFormat(PixelFormat.P010),
+                "-c:v", "av1_vaapi", "-rc_mode", "CQP", "-global_quality:v", "120", "-vf", "format=p010le,hwupload");
+        assertRendered(
+                FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.H264)).videoKbps(2500),
+                "-c:v", "h264_vaapi", "-b:v", "2500k", "-vf", "format=nv12,hwupload");
+    }
+
+    @Test
+    void opensTheCardOnceForAllOutputs() {
+        Output output = FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.H264));
+        Input film = Input.of(Path.of("film.mkv"));
+
+        assertThat(FFmpegCommand.of(film, output, output, FILE.videoCodec(VideoCodec.H264)).arguments())
+                .containsSequence("-n", "-vaapi_device", TestCards.AMD_CARD, "-i")
+                .containsOnlyOnce("-vaapi_device");
+        VideoEncoder other = VideoEncoder.onGraphicsCard(
+                VideoCodec.H264, AmdLinuxEncoder.of(VideoCodec.H264, "/dev/dri/renderD129").orElseThrow());
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> VideoEncoder.onGraphicsCard(VideoCodec.VP9))
-                .withMessageContaining("H264, H265, AV1 on the graphics card, but not VP9");
+                .isThrownBy(() -> FFmpegCommand.of(film, output, FILE.videoEncoder(other)))
+                .withMessageContaining("several graphics cards");
+    }
+
+    @Test
+    void refusesWhatTheOtherCardsCannotDo() {
+        for (VideoEncoder card : List.of(
+                TestCards.apple(VideoCodec.H265), TestCards.amdOnWindows(VideoCodec.H265),
+                TestCards.amdOnLinux(VideoCodec.H265))) {
+            assertRejected(FILE.videoEncoder(card).pixelFormat(PixelFormat.YUV444P), "can't encode YUV444P");
+            assertRejected(FILE.videoEncoder(card).crf(0), "from 1 to 51");
+        }
+        assertRejected(
+                FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.H264)).option("-vf", "hflip"),
+                "-vf can't be used together with the encoder h264_vaapi, which needs a filter itself");
     }
 
     @Test
     void isAValueWithFFmpegsName() {
-        assertThat(H264).hasToString("h264_nvenc").isEqualTo(VideoEncoder.onGraphicsCard(VideoCodec.H264))
-                .hasSameHashCodeAs(VideoEncoder.onGraphicsCard(VideoCodec.H264))
+        assertThat(H264).hasToString("h264_nvenc").isEqualTo(TestCards.nvidia(VideoCodec.H264))
+                .hasSameHashCodeAs(TestCards.nvidia(VideoCodec.H264))
                 .isNotEqualTo(VideoEncoder.onProcessor(VideoCodec.H264)).isNotEqualTo(H265);
         assertThat(H264.usesGraphicsCard()).isTrue();
         assertThat(VideoEncoder.onProcessor(VideoCodec.H264)).hasToString("libx264");

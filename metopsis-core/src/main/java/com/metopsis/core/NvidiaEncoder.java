@@ -6,49 +6,48 @@ import java.util.Map;
 import java.util.Optional;
 
 /** The encoders of NVIDIA's graphics cards. Their settings have other names than those of x264 and x265. */
-enum NvidiaEncoder {
-    H264(VideoCodec.H264, "h264_nvenc", 23),
-    H265(VideoCodec.H265, "hevc_nvenc", 28),
-    AV1(VideoCodec.AV1, "av1_nvenc", 35);
-
-    /** On the card, 0 doesn't mean lossless, but that it chooses the quality itself. */
-    static final int LOWEST_QUALITY = 1;
-
-    /** FFmpeg 9.1 takes up to 63 for AV1, but 6.1 doesn't. */
-    static final int HIGHEST_QUALITY = 51;
+enum NvidiaEncoder implements CardEncoder {
+    H264(VideoCodec.H264, "h264_nvenc"),
+    H265(VideoCodec.H265, "hevc_nvenc"),
+    AV1(VideoCodec.AV1, "av1_nvenc");
 
     private static final String VARIABLE_BITRATE = "vbr";
     private static final String NO_BITRATE_LIMIT = "0";
+    private static final String YES = "1";
 
     private final VideoCodec codec;
     private final String ffmpegName;
-    private final int usualQuality;
 
-    NvidiaEncoder(VideoCodec codec, String ffmpegName, int usualQuality) {
+    NvidiaEncoder(VideoCodec codec, String ffmpegName) {
         this.codec = codec;
         this.ffmpegName = ffmpegName;
-        this.usualQuality = usualQuality;
     }
 
     static Optional<NvidiaEncoder> of(VideoCodec codec) {
         return Arrays.stream(values()).filter(encoder -> encoder.codec == codec).findFirst();
     }
 
-    String ffmpegName() {
+    @Override
+    public String ffmpegName() {
         return ffmpegName;
     }
 
-    /** The same settings as this encoder calls them. Without a quality or a bitrate, it would make bad files. */
-    Map<Flag, String> translated(Map<Flag, String> settings) {
+    @Override
+    public Map<Flag, String> translated(Map<Flag, String> settings) {
         Map<Flag, String> translated = new EnumMap<>(settings);
         translated.put(Flag.RATE_CONTROL, VARIABLE_BITRATE);
         if (!settings.containsKey(Flag.VIDEO_BITRATE)) {
             translated.remove(Flag.CRF);
-            translated.put(Flag.CARD_QUALITY, settings.getOrDefault(Flag.CRF, Integer.toString(usualQuality)));
+            translated.put(Flag.CARD_QUALITY, settings.getOrDefault(Flag.CRF, Integer.toString(CardEncoder.usualQuality(codec))));
             translated.put(Flag.VIDEO_BITRATE, NO_BITRATE_LIMIT);
         }
         translated.computeIfPresent(Flag.PRESET, (_, name) -> speedOf(Preset.named(name)));
         return translated;
+    }
+
+    @Override
+    public Map<Flag, String> forSegments() {
+        return Map.of(Flag.FULL_KEY_FRAMES, YES);
     }
 
     private static String speedOf(Preset preset) {

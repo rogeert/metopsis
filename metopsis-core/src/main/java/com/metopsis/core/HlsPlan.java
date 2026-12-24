@@ -37,6 +37,7 @@ record HlsPlan(
      */
     static final Duration START = Duration.ofSeconds(10);
 
+    private static final PixelFormat PIXELS = PixelFormat.YUV420P;
     private static final int QUALITY = 23;
     private static final int AUDIO_KBPS = 128;
     private static final int SURROUND_KBPS = 384;
@@ -56,10 +57,6 @@ record HlsPlan(
     private static final String HLS = "hls";
     private static final String COMPLETE_PLAYLIST = "vod";
     private static final String NO_DELAY = "0";
-    private static final String NEVER = "0";
-
-    /** Otherwise a graphics card makes key frames at which a segment can't start. */
-    private static final String ALWAYS = "1";
 
     private static final String KEEP_NEGATIVE_TIMES = "disabled";
 
@@ -208,9 +205,10 @@ record HlsPlan(
         String toSdr = HdrFormat.toSdr(film);
         // In the largest size, because the conversion is slow.
         String colours = toSdr.isEmpty() ? "" : scale(pictures.getFirst()) + toSdr + ",";
+        String upload = settings.encoder().uploadInGraph(PIXELS);
         String split = start + colours + "split=" + pictures.size() + copies;
         return IntStream.range(0, pictures.size())
-                .mapToObj(i -> label("in", i) + scale(pictures.get(i)) + label("out", i))
+                .mapToObj(i -> label("in", i) + scale(pictures.get(i)) + upload + label("out", i))
                 .collect(Collectors.joining(";", split + ";", ""));
     }
 
@@ -227,16 +225,17 @@ record HlsPlan(
         String length = Arguments.seconds(settings.segmentLength());
         Output output = segments(folderOf(picture))
                 .option(Flag.MAP.text(), source)
-                .videoEncoder(settings.encoder())
+                .videoEncoder(settings.encoder().afterGraph())
                 .preset(settings.preset())
-                .pixelFormat(PixelFormat.YUV420P)
+                .pixelFormat(PIXELS)
                 .crf(QUALITY)
+                .maxVideoKbps(rate, BUFFER_SECONDS * rate)
                 .option(Flag.HIGHEST_FRAME_RATE.text(), String.valueOf(MOST_FRAMES))
-                .option(Flag.HIGHEST_RATE.text(), rate + Arguments.KILOBITS)
-                .option(Flag.RATE_BUFFER.text(), BUFFER_SECONDS * rate + Arguments.KILOBITS)
                 .option(Flag.KEY_FRAMES.text(), "expr:gte(t,n_forced*" + length + ")");
-        return settings.encoder().usesGraphicsCard()
-                ? output.option(Flag.FULL_KEY_FRAMES.text(), ALWAYS) : output.option(Flag.SCENE_CUTS.text(), NEVER);
+        for (Map.Entry<Flag, String> setting : settings.encoder().forSegments().entrySet()) {
+            output = output.option(setting.getKey().text(), setting.getValue());
+        }
+        return output;
     }
 
     private Output audioOutput(HlsTrack<AudioStream> track) {

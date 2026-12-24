@@ -17,6 +17,7 @@ enum FilmFormat {
     /** Can't have H.264. */
     WEBM(".webm", false);
 
+    static final PixelFormat PIXELS = PixelFormat.YUV420P;
     private static final int QUALITY = 18;
     /** FFmpeg takes a format for old iPods otherwise, which can't have H.265. */
     private static final String IPOD_ENDING = ".m4v";
@@ -84,7 +85,7 @@ enum FilmFormat {
             throw new IllegalArgumentException(
                     "A recipe needs an encoder for H264, but this one is for " + encoder.codec() + ".");
         }
-        return output.videoEncoder(encoder).crf(QUALITY).pixelFormat(PixelFormat.YUV420P);
+        return output.videoEncoder(encoder).crf(QUALITY).pixelFormat(PIXELS);
     }
 
     /** @param tracks in the order of the maps */

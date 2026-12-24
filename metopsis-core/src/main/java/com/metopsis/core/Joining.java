@@ -23,6 +23,7 @@ final class Joining {
 
 
     private static final String PICTURE = "[v]";
+    private static final String UPLOADED = "[card]";
     private static final String SOUND = "[a]";
 
     private final List<MediaInfo> films;
@@ -60,7 +61,9 @@ final class Joining {
     }
 
     private FFmpegCommand command(Path target, VideoEncoder encoder) {
-        Output output = FilmFormat.encodePicture(FilmFormat.into(target).option(Flag.MAP.text(), PICTURE), encoder);
+        String upload = encoder.uploadInGraph(FilmFormat.PIXELS);
+        Output output = FilmFormat.encodePicture(FilmFormat.into(target).option(Flag.MAP.text(), upload.isEmpty() ? PICTURE : UPLOADED),
+                encoder.afterGraph());
         if (hasSound) {
             output = output.option(Flag.MAP.text(), SOUND)
                     .audioCodec(AudioCodec.AAC)
@@ -70,7 +73,7 @@ final class Joining {
                         films.stream().map(MediaInfo::input).toList(),
                         List.of(FilmFormat.withoutChapters(output)),
                         List.of(target))
-                .option(Flag.COMPLEX_FILTER.text(), filter());
+                .option(Flag.COMPLEX_FILTER.text(), filter() + (upload.isEmpty() ? "" : ";" + PICTURE + "null" + upload + UPLOADED));
     }
 
     private String filter() {

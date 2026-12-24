@@ -1,5 +1,7 @@
 package com.metopsis.core;
 
+import java.util.Arrays;
+
 /** Common ways to store the pixels of a video. */
 public enum PixelFormat {
     /** 8 bits, 4:2:0. The one that every player supports. */
@@ -23,6 +25,10 @@ public enum PixelFormat {
 
     PixelFormat(String ffmpegName) {
         this.ffmpegName = ffmpegName;
+    }
+
+    static PixelFormat named(String ffmpegName) {
+        return Arrays.stream(values()).filter(format -> format.ffmpegName.equals(ffmpegName)).findFirst().orElseThrow();
     }
 
     String ffmpegName() {

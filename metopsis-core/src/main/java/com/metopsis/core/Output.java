@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -342,14 +343,26 @@ public final class Output {
         }
     }
 
+    /** Empty if no card must be opened for the whole command. */
+    Optional<String> device() {
+        return Optional.ofNullable(videoEncoder).flatMap(VideoEncoder::device);
+    }
+
+    /** Never lets the picture take more than this, in thousands of bits per second. */
+    Output maxVideoKbps(int kilobitsPerSecond, int buffer) {
+        return with(Flag.HIGHEST_RATE, kilobits(kilobitsPerSecond, "The highest bitrate"))
+                .with(Flag.RATE_BUFFER, kilobits(buffer, "The buffer"));
+    }
+
     private void checkVideo() {
         if (isCopied(Flag.VIDEO_CODEC)) {
             rejectSettingsOfCopy(VIDEO_ENCODING, "video");
         }
-        if (settings.containsKey(Flag.VIDEO_FILTER)) {
+        if (completeSettings().containsKey(Flag.VIDEO_FILTER)) {
             options.stream().filter(SETS_VIDEO_FILTER.asMatchPredicate()).findFirst().ifPresent(option -> {
                 throw new IllegalArgumentException(option + " can't be used together with "
-                        + VIDEO_ENCODING.get(Flag.VIDEO_FILTER) + ": FFmpeg would ignore one of them or change their"
+                        + (settings.containsKey(Flag.VIDEO_FILTER) ? VIDEO_ENCODING.get(Flag.VIDEO_FILTER)
+                                : "the encoder " + videoEncoder + ", which needs a filter itself") + ": FFmpeg would ignore one of them or change their"
                         + " order. Remove one, or add your own filter with videoFilter(VideoFilter.of(...)).");
             });
         }

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Built, and accepted by the owner on 2026-12-23
+**Status**: Built, and accepted by the owner on 2026-12-23. More cards: `017-apple-and-amd`
 
 **Input**: The piece after HLS, started on 2026-12-23 after the owner accepted HLS and said yes to "Next I'd add encoding on the graphics card. Shall I start with that?". Graphics cards have a part that only encodes video. It is much faster than the processor and leaves the processor free, but needs a larger file for the same quality.
 

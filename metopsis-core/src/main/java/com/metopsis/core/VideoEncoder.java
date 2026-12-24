@@ -11,15 +11,21 @@ import java.util.Optional;
  *
  * <p>The graphics card is much faster, and leaves the processor free. {@link Output#crf(int)} and {@link
  * Output#preset(Preset)} work with both. The same number gives a similar picture, not the same one, and usually a larger
- * file on the card. The card also keeps to the highest bitrate of the level it picks for the video, so a grainy film can
- * get less quality than asked for.
+ * file on the card. An NVIDIA card also keeps to the highest bitrate of the level it picks for the video, so a grainy
+ * film can get less quality than asked for.
+ *
+ * <p>Metopsis uses NVIDIA cards, AMD cards and Apple chips. On an AMD card in Linux, a preset changes nothing, and
+ * a filter graph that you write yourself with {@code -filter_complex} doesn't work: use {@link
+ * Output#videoFilter(VideoFilter)} instead.
  */
 public final class VideoEncoder {
 
-    private final VideoCodec codec;
-    private final Optional<NvidiaEncoder> card;
+    private static final String NEVER = "0";
 
-    private VideoEncoder(VideoCodec codec, Optional<NvidiaEncoder> card) {
+    private final VideoCodec codec;
+    private final Optional<CardEncoder> card;
+
+    private VideoEncoder(VideoCodec codec, Optional<CardEncoder> card) {
         this.codec = codec;
         this.card = card;
     }
@@ -28,19 +34,8 @@ public final class VideoEncoder {
         return new VideoEncoder(Objects.requireNonNull(codec, "codec"), Optional.empty());
     }
 
-    /** @throws IllegalArgumentException if no graphics card can encode this */
-    static VideoEncoder onGraphicsCard(VideoCodec codec) {
-        Optional<NvidiaEncoder> card = NvidiaEncoder.of(codec);
-        if (card.isEmpty()) {
-            throw new IllegalArgumentException("Metopsis can encode "
-                    + VideoCodec.namesWhere(VideoEncoder::isForGraphicsCards) + " on the graphics card, but not " + codec
-                    + ". Use videoCodec(...) for it.");
-        }
-        return new VideoEncoder(codec, card);
-    }
-
-    static boolean isForGraphicsCards(VideoCodec codec) {
-        return NvidiaEncoder.of(codec).isPresent();
+    static VideoEncoder onGraphicsCard(VideoCodec codec, CardEncoder card) {
+        return new VideoEncoder(codec, Optional.of(card));
     }
 
     /** Whether it is the graphics card, not the processor. */
@@ -53,11 +48,11 @@ public final class VideoEncoder {
     }
 
     int lowestCrf() {
-        return usesGraphicsCard() ? NvidiaEncoder.LOWEST_QUALITY : 0;
+        return usesGraphicsCard() ? CardEncoder.LOWEST_QUALITY : 0;
     }
 
     int highestCrf() {
-        return usesGraphicsCard() ? NvidiaEncoder.HIGHEST_QUALITY : codec.highestCrf();
+        return usesGraphicsCard() ? CardEncoder.HIGHEST_QUALITY : codec.highestCrf();
     }
 
     /** All settings that this encoder needs, as it calls them. */
@@ -66,6 +61,26 @@ public final class VideoEncoder {
             return card.get().translated(settings);
         }
         return codec.withRequiredSettings(settings);
+    }
+
+    /** What it needs so that every wanted key frame can start a segment. */
+    Map<Flag, String> forSegments() {
+        return card.map(CardEncoder::forSegments).orElse(Map.of(Flag.SCENE_CUTS, NEVER));
+    }
+
+    /** The card that FFmpeg must open for the whole command, if this encoder needs that. */
+    Optional<String> device() {
+        return card.flatMap(CardEncoder::device);
+    }
+
+    /** What must be at the end of a filter graph for this encoder, with a comma before it; empty if nothing. */
+    String uploadInGraph(PixelFormat format) {
+        return card.flatMap(encoder -> encoder.upload(format)).map(filter -> "," + filter).orElse("");
+    }
+
+    /** The same encoder behind a filter graph that has {@link #uploadInGraph}. FFmpeg allows no other filter there. */
+    VideoEncoder afterGraph() {
+        return new VideoEncoder(codec, card.map(CardEncoder::afterUpload));
     }
 
     @Override
@@ -81,6 +96,6 @@ public final class VideoEncoder {
     /** FFmpeg's name for it, such as {@code h264_nvenc} or {@code libx264}. */
     @Override
     public String toString() {
-        return card.map(NvidiaEncoder::ffmpegName).orElseGet(codec::encoder);
+        return card.map(CardEncoder::ffmpegName).orElseGet(codec::encoder);
     }
 }

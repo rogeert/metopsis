@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.within;
 import static org.junit.jupiter.api.Assumptions.abort;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -79,9 +80,10 @@ class GraphicsCardIntegrationTest {
     @EnumSource(names = {"H264", "H265", "AV1"})
     void saysWhatToDoIfTheCardCannotEncodeAVideo(VideoCodec codec) throws Exception {
         VideoEncoder card = encoder(codec);
+        assumeTrue(card.equals(TestCards.nvidia(codec)), "other cards take other sizes");
         FFmpegCommand small = FFmpegCommand.of(
                 Input.of(films.resolve("film.mkv")),
-                Output.of(results.resolve("small.mp4")).videoEncoder(card).option("-vf", "scale=96:54"));
+                Output.of(results.resolve("small.mp4")).videoEncoder(card).videoFilter(VideoFilter.of("scale=96:54")));
 
         assertThatExceptionOfType(FFmpegFailedException.class)
                 .isThrownBy(() -> ffmpeg.run(small))

@@ -26,7 +26,7 @@ public final class FFmpeg {
         this.executable = binaries.ffmpeg();
         this.version = VersionCheck.check(binaries);
         this.prober = new Prober(binaries.ffprobe());
-        this.encoders = new EncoderFinder(this::commandLine, EncoderFinder.LIMIT);
+        this.encoders = new EncoderFinder(this::commandLine, EncoderFinder.LIMIT, GraphicsCards.ofThisComputer());
     }
 
     /**
@@ -83,8 +83,9 @@ public final class FFmpeg {
      * every film. It is no promise: the card can be busy later, or not take the size or the pixel format of a film. That
      * run then fails, and says what to do.
      *
-     * <p>Metopsis can use NVIDIA cards, for {@link VideoCodec#H264}, {@link VideoCodec#H265} and {@link VideoCodec#AV1}.
-     * For other codecs, the answer is the processor. If it is that for another reason, the log tells which.
+     * <p>Metopsis can use NVIDIA cards, AMD cards on Windows (with FFmpeg 8.0 or newer) and Linux, and Macs with an
+     * Apple chip. They encode {@link VideoCodec#H264} and {@link VideoCodec#H265}, and newer cards also {@link
+     * VideoCodec#AV1}. For other codecs, the answer is the processor. If it is that for another reason, the log tells which.
      *
      * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
      */

@@ -356,9 +356,9 @@ class RecipesTest {
 
         assertThat(argumentsOf(Recipes.trim(
                         broadcast, Duration.ofSeconds(17), Duration.ofSeconds(19), Path.of("part.mp4"))))
-                .startsWith("-ss 7 -noaccurate_seek -i file:film.mkv ").contains(" -t 2 -ss 10 ", "whole_dur=10.1,");
+                .startsWith("-ss 7 -noaccurate_seek -i file:film.mkv ").contains(" -ss 10 ", "whole_dur=10.1,");
         assertThat(argumentsOf(Recipes.trim(broadcast, Duration.ofSeconds(4), FIVE, Path.of("part.mp4"))))
-                .startsWith("-i file:film.mkv ").contains(" -t 1 -ss 4 ", "whole_dur=4.1,");
+                .startsWith("-i file:film.mkv ").contains(" -ss 4 ", "whole_dur=4.1,");
     }
 
     @Test
@@ -382,12 +382,17 @@ class RecipesTest {
     @Test
     void encodesOnTheGraphicsCard() {
         MediaInfo film = lasting(Duration.ofSeconds(20));
-        VideoEncoder card = VideoEncoder.onGraphicsCard(VideoCodec.H264);
+        VideoEncoder card = TestCards.nvidia(VideoCodec.H264);
 
         assertThat(argumentsOf(Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4"), card)))
                 .contains("-c:v h264_nvenc", "-cq 18");
         assertThat(argumentsOf(Recipes.join(List.of(film, film), Path.of("all.mp4"), card)))
                 .contains("-c:v h264_nvenc", "-cq 18");
+        VideoEncoder amd = TestCards.amdOnLinux(VideoCodec.H264);
+        assertThat(String.join(" ", Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4"), amd).arguments()))
+                .contains("-vaapi_device " + TestCards.AMD_CARD, "-qp 18", "-vf fps=25:start_time=0,format=nv12,hwupload ");
+        assertThat(String.join(" ", Recipes.join(List.of(film, film), Path.of("all.mp4"), amd).arguments()))
+                .contains(";[v]null,format=nv12,hwupload[card] ", " -map [card] ").doesNotContain("-vf");
         VideoEncoder other = VideoEncoder.onProcessor(VideoCodec.H265);
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4"), other))

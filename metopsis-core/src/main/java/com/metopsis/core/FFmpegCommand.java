@@ -3,6 +3,7 @@ package com.metopsis.core;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /**
@@ -63,7 +64,17 @@ public final class FFmpegCommand implements FFmpegTask {
         List<List<String>> perOutput = outputs.stream().map(output -> output.arguments(inputs.size())).toList();
         perOutput.forEach(arguments::addAll);
         return new FFmpegCommand(
-                false, false, List.of(), List.copyOf(arguments), perOutput.stream().map(PossibleOutput::of).toList());
+                false, false, optionsFor(outputs), List.copyOf(arguments), perOutput.stream().map(PossibleOutput::of).toList());
+    }
+
+    /** FFmpeg opens a graphics card for all outputs together. */
+    private static List<String> optionsFor(List<Output> outputs) {
+        List<String> cards = outputs.stream().map(Output::device).flatMap(Optional::stream).distinct().toList();
+        if (cards.size() > 1) {
+            throw new IllegalArgumentException("One command can't encode on several graphics cards, such as "
+                    + String.join(" and ", cards) + ". Run a command for each.");
+        }
+        return cards.stream().flatMap(card -> Stream.of(Flag.VAAPI_CARD.text(), card)).toList();
     }
 
     /**

@@ -72,7 +72,7 @@ enum FailureAdvice {
             + "|Non full-range YUV is non-standard");
 
     private static final String NO_CARD =
-            "Metopsis can use NVIDIA cards. Update the driver, or use graphicsCardOrProcessor(...).";
+            "Metopsis can use NVIDIA and AMD cards, and Apple chips. Update the driver, or use graphicsCardOrProcessor(...).";
     private static final String LINE_BREAK = "\n";
     private static final String INDENT = "  ";
     private static final String UNKNOWN_FAILURE = "All logged errors and the full command line are in this exception.";

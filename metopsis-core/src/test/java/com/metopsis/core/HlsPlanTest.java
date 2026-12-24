@@ -273,7 +273,7 @@ class HlsPlanTest {
 
     @Test
     void asksTheGraphicsCardForKeyFramesThatStartASegment() {
-        HlsPackage hls = packageOf(video(640, 360)).videoEncoder(VideoEncoder.onGraphicsCard(VideoCodec.H264));
+        HlsPackage hls = packageOf(video(640, 360)).videoEncoder(TestCards.nvidia(VideoCodec.H264));
 
         List<String> onProcessor = ownArguments(packageOf(video(640, 360)));
         List<String> expected = new ArrayList<>(onProcessor);
@@ -281,6 +281,42 @@ class HlsPlanTest {
                 "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-preset", "p4"));
         replace(expected, List.of("-sc_threshold", "0"), List.of("-forced-idr", "1"));
         assertThat(ownArguments(hls)).containsExactlyElementsOf(expected);
+    }
+
+    /** They can't combine a quality with the highest bitrate that the connection of a player allows. */
+    @Test
+    void givesAppleAndAmdAnAverageBitrate() {
+        List<String> onProcessor = ownArguments(packageOf(video(640, 360)));
+        List<String> old = List.of(
+                "-c:v", "libx264", "-crf", "23", "-preset", "medium", "-pix_fmt", "yuv420p", "-maxrate", "800k");
+        List<String> noSceneCuts = List.of("-sc_threshold", "0");
+
+        List<String> apple = new ArrayList<>(onProcessor);
+        replace(apple, old, List.of("-c:v", "h264_videotoolbox", "-b:v", "533k", "-prio_speed", "0", "-g", "250",
+                "-pix_fmt", "nv12", "-maxrate", "800k"));
+        replace(apple, noSceneCuts, List.of());
+        assertThat(ownArguments(packageOf(video(640, 360)).videoEncoder(TestCards.apple(VideoCodec.H264))))
+                .containsExactlyElementsOf(apple);
+
+        List<String> windows = new ArrayList<>(onProcessor);
+        replace(windows, old, List.of("-c:v", "h264_amf", "-b:v", "533k", "-quality", "balanced", "-forced_idr", "1",
+                "-pix_fmt", "nv12", "-maxrate", "800k"));
+        replace(windows, noSceneCuts, List.of());
+        assertThat(ownArguments(packageOf(video(640, 360)).videoEncoder(TestCards.amdOnWindows(VideoCodec.H264))))
+                .containsExactlyElementsOf(windows);
+    }
+
+    @Test
+    void uploadsEverySizeForAmdOnLinux() {
+        List<String> arguments = ownArguments(
+                packageOf(video(1920, 1080)).videoEncoder(TestCards.amdOnLinux(VideoCodec.H264)));
+
+        assertThat(arguments).containsOnlyOnce("-vaapi_device").doesNotContain("-vf", "-pix_fmt", "-preset")
+                .containsSequence("-c:v", "h264_vaapi", "-b:v", "4000k", "-maxrate", "6000k", "-bufsize", "12000k");
+        String filter = arguments.get(arguments.indexOf("-filter_complex") + 1);
+        assertThat(filter.split(";")).hasSizeGreaterThan(2)
+                .filteredOn(part -> part.startsWith("[in"))
+                .allMatch(part -> part.contains("setsar=1,format=nv12,hwupload[out"));
     }
 
     private static void replace(List<String> arguments, List<String> old, List<String> changed) {
@@ -293,10 +329,10 @@ class HlsPlanTest {
 
     private static List<String> video(String source, String rate, String buffer, String folder) {
         return Stream.of(
-                        List.of("-c:v", "libx264", "-crf", "23", "-preset", "fast", "-pix_fmt", "yuv420p"),
+                        List.of("-c:v", "libx264", "-crf", "23", "-preset", "fast", "-pix_fmt", "yuv420p", "-maxrate", rate,
+                                "-bufsize", buffer),
                         segments(folder),
-                        List.of("-map", source, "-fpsmax", "60", "-maxrate", rate, "-bufsize", buffer,
-                                "-force_key_frames", "expr:gte(t,n_forced*6)", "-sc_threshold", "0",
+                        List.of("-map", source, "-fpsmax", "60", "-force_key_frames", "expr:gte(t,n_forced*6)", "-sc_threshold", "0",
                                 "file:out/" + folder + "/index.m3u8"))
                 .flatMap(List::stream)
                 .toList();

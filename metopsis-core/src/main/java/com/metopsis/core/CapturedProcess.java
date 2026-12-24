@@ -10,8 +10,9 @@ import java.util.concurrent.TimeoutException;
  * A short run of a tool that answers on stdout, such as ffprobe.
  *
  * @param output everything it wrote to stdout
+ * @param log what it wrote to stderr; the oldest lines are missing if it was much
  */
-record CapturedProcess(ProcessExit exit, String output) {
+record CapturedProcess(ProcessExit exit, String output, List<LogLine> log) {
 
     private static final String LINE_BREAK = "\n";
 
@@ -30,6 +31,6 @@ record CapturedProcess(ProcessExit exit, String output) {
         List<String> lines = Collections.synchronizedList(new ArrayList<>());
         SupervisedProcess process = SupervisedProcess.start(commandLine, lines::add);
         ProcessExit exit = process.awaitOrStop(limit, GRACE);
-        return new CapturedProcess(exit, String.join(LINE_BREAK, lines.toArray(String[]::new)));
+        return new CapturedProcess(exit, String.join(LINE_BREAK, lines.toArray(String[]::new)), process.log());
     }
 }

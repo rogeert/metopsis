@@ -26,6 +26,8 @@ final class FakeTool {
     enum Behaviour {
         /** Ends with the exit code in the first argument. */
         EXIT,
+        /** Logs the second argument, and ends with the exit code in the first. */
+        LOG_AND_EXIT,
         /** Logs a fatal line, but ends with exit code 0. */
         FATAL_WITH_SUCCESS,
         /** Writes far more than a pipe holds, to both streams. */
@@ -99,6 +101,10 @@ final class FakeTool {
         String[] arguments = Arrays.copyOfRange(args, 1, args.length);
         switch (Behaviour.valueOf(args[0])) {
             case EXIT -> System.exit(Integer.parseInt(arguments[0]));
+            case LOG_AND_EXIT -> {
+                System.err.println(arguments[1]);
+                System.exit(Integer.parseInt(arguments[0]));
+            }
             case FATAL_WITH_SUCCESS -> System.err.println("[out#0 @ 0x1] [fatal] File 'a.mp4' already exists.");
             case FLOOD -> flood();
             case QUIT_ON_Q -> {

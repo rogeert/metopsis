@@ -37,8 +37,8 @@ class HlsPackageTest {
         SEGMENT_LENGTH("segmentLength", Duration.ofSeconds(4), hls -> hls.segmentLength(Duration.ofSeconds(4))),
         FORMAT("format", HlsSegmentFormat.MPEG_TS, hls -> hls.segmentFormat(HlsSegmentFormat.MPEG_TS)),
         PRESET("preset", Preset.ULTRAFAST, hls -> hls.preset(Preset.ULTRAFAST)),
-        ENCODER("encoder", VideoEncoder.onGraphicsCard(VideoCodec.H264),
-                hls -> hls.videoEncoder(VideoEncoder.onGraphicsCard(VideoCodec.H264))),
+        ENCODER("encoder", TestCards.nvidia(VideoCodec.H264),
+                hls -> hls.videoEncoder(TestCards.nvidia(VideoCodec.H264))),
         NO_VIDEO("leavesOutVideo", true, HlsPackage::withoutVideo),
         AUDIO_TRACKS("audio", Optional.of(List.of(OTHER_SOUND)), hls -> hls.audioTracks(List.of(OTHER_SOUND))),
         SUBTITLE_TRACKS("subtitles", Optional.of(List.of(SUBTITLES)), hls -> hls.subtitleTracks(List.of(SUBTITLES))),
@@ -152,7 +152,7 @@ class HlsPackageTest {
 
         assertThat(last.method.apply(hls).plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P240), Duration.ofSeconds(4), HlsSegmentFormat.MPEG_TS, Preset.ULTRAFAST,
-                VideoEncoder.onGraphicsCard(VideoCodec.H264), true, Optional.of(List.of(OTHER_SOUND)),
+                TestCards.nvidia(VideoCodec.H264), true, Optional.of(List.of(OTHER_SOUND)),
                 Optional.of(List.of(SUBTITLES)), OptionalInt.of(256), HlsAudioChannels.SURROUND_5_1,
                 new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"), new HlsFolderPattern("s"),
                 new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), Optional.of(KEY), true, HlsPackage.Existing.DELETE, true));

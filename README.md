@@ -231,7 +231,16 @@ ffmpeg.run(FFmpegCommand.of(
         Output.of(Path.of("small.mp4")).videoEncoder(encoder).crf(23).pixelFormat(PixelFormat.YUV420P)));
 ```
 
-`HlsPackage` has `videoEncoder(encoder)` too. `ffmpeg.graphicsCard(codec)` throws if the card can't be used, and says why. Metopsis can use NVIDIA cards, for H.264, H.265 and AV1. It was tried on one card, with FFmpeg 9.1 on Windows.
+`HlsPackage` has `videoEncoder(encoder)` too. `ffmpeg.graphicsCard(codec)` throws if the card can't be used, and says why. These work:
+
+| | Codecs | Needs |
+|---|---|---|
+| NVIDIA | H.264, H.265, AV1 on newer cards | |
+| AMD on Windows | H.264, H.265, AV1 on newer cards | FFmpeg 8.0 |
+| AMD on Linux | H.264, H.265, AV1 on newer cards | an FFmpeg with VA-API, and access to `/dev/dri` |
+| Mac | H.264, H.265 | an Apple chip |
+
+NVIDIA was tried on one card, with FFmpeg 9.1 on Windows. The others haven't been tried on real hardware yet.
 
 ## In Spring Boot
 
