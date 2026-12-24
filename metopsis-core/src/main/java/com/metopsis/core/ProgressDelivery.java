@@ -20,6 +20,7 @@ final class ProgressDelivery implements OutputReader {
     private final ProgressParser parser = new ProgressParser();
     private final Consumer<Progress> listener;
     private final Duration lastUpdateLimit;
+    private final Runnable whenFirstBlock;
     private final Thread thread;
 
     // Guarded by this.
@@ -28,14 +29,19 @@ final class ProgressDelivery implements OutputReader {
     private boolean finished;
     private boolean abandoned;
 
+    /** Only used by the thread that reads the output. */
+    private boolean blockSeen;
+
     /** Only used by the delivery thread. */
     private boolean failureLogged;
 
     ProgressDelivery(Consumer<Progress> listener) {
-        this(listener, LAST_UPDATE_LIMIT);
+        this(listener, LAST_UPDATE_LIMIT, () -> {});
     }
 
-    ProgressDelivery(Consumer<Progress> listener, Duration lastUpdateLimit) {
+    /** @param whenFirstBlock called when FFmpeg reports for the first time, also if it doesn't know the time yet */
+    ProgressDelivery(Consumer<Progress> listener, Duration lastUpdateLimit, Runnable whenFirstBlock) {
+        this.whenFirstBlock = whenFirstBlock;
         this.listener = listener;
         this.lastUpdateLimit = lastUpdateLimit;
         this.thread = Thread.ofVirtual().name(WorkerThread.PROGRESS.threadName()).start(this::deliver);
@@ -51,6 +57,10 @@ final class ProgressDelivery implements OutputReader {
 
     @Override
     public void line(String line) {
+        if (!blockSeen && ProgressParser.endsBlock(line)) {
+            blockSeen = true;
+            whenFirstBlock.run();
+        }
         parser.accept(line).ifPresent(this::offer);
     }
 

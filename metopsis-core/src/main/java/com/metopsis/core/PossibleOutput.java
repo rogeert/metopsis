@@ -3,8 +3,10 @@ package com.metopsis.core;
 import com.metopsis.core.NumberedName.PercentSigns;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -71,6 +73,25 @@ record PossibleOutput(Map<Flag, String> options, String target, boolean isSure) 
         Set<Path> files = new LinkedHashSet<>();
         outputs.forEach(output -> output.existing().forEach(files::add));
         return List.copyOf(files);
+    }
+
+    /** Those that FFmpeg itself keeps if they exist, however raw arguments are read. */
+    static List<Path> protectedByFFmpeg(Collection<PossibleOutput> outputs) {
+        Map<String, List<PossibleOutput>> readings = new LinkedHashMap<>();
+        outputs.forEach(output -> readings.computeIfAbsent(output.target, target -> new ArrayList<>()).add(output));
+        return readings.values().stream()
+                .filter(sameTarget -> sameTarget.stream().allMatch(PossibleOutput::isProtectedByFFmpeg))
+                .flatMap(sameTarget -> Arguments.fileOf(sameTarget.getFirst().target).stream())
+                .toList();
+    }
+
+    private boolean isProtectedByFFmpeg() {
+        Optional<String> format = Optional.ofNullable(options.get(Flag.FORMAT));
+        String ending = Arguments.fileOf(target).map(PossibleOutput::endingOf).orElse("");
+        boolean isSingleFile = format.map(name -> Stream.of(Container.values())
+                        .anyMatch(container -> container.ffmpegName().equals(name)))
+                .orElseGet(() -> SINGLE_FILE_ENDINGS.contains(ending));
+        return isSure && isSingleFile && !PLAYLIST_ENDINGS.contains(ending);
     }
 
     private Stream<Path> existing() {

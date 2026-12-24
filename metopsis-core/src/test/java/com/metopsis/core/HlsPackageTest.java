@@ -27,7 +27,8 @@ class HlsPackageTest {
         ENCODER("encoder", VideoEncoder.onGraphicsCard(VideoCodec.H264),
                 hls -> hls.videoEncoder(VideoEncoder.onGraphicsCard(VideoCodec.H264))),
         SUBTITLES("skipsUnsupportedSubtitles", true, HlsPackage::withoutUnsupportedSubtitles),
-        OVERWRITE("overwrites", true, HlsPackage::overwrite);
+        OVERWRITE("overwrites", true, HlsPackage::overwrite),
+        DELETE("deletesOnFailure", true, HlsPackage::deleteOutputOnFailure);
 
         private final String setting;
         private final Object value;
@@ -44,7 +45,8 @@ class HlsPackageTest {
     void startsWithTheDefaults() {
         assertThat(DEFAULTS.plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P1080, HlsSize.P720, HlsSize.P480, HlsSize.P360), Duration.ofSeconds(6),
-                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, false));
+                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, false,
+                false));
     }
 
     @ParameterizedTest
@@ -86,6 +88,6 @@ class HlsPackageTest {
 
         assertThat(last.method.apply(hls).plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P240), Duration.ofSeconds(4), HlsSegmentFormat.MPEG_TS, Preset.ULTRAFAST,
-                VideoEncoder.onGraphicsCard(VideoCodec.H264), true, true));
+                VideoEncoder.onGraphicsCard(VideoCodec.H264), true, true, true));
     }
 }

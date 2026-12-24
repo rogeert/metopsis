@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.Consumer;
 
@@ -161,7 +162,9 @@ public final class FFmpeg {
                 if (!command.overwrites()) {
                     requireNoOutput(command);
                 }
-                yield FFmpegRun.start(commandLine(command), listener);
+                boolean cleansUp = command.deletesOutputOnFailure() && !command.overwrites();
+                yield FFmpegRun.start(commandLine(command), listener,
+                        new OutputCleanup(cleansUp ? command.protectedOutputs() : List.of()));
             }
             case HlsPackage hls -> startPackage(hls.plan(), listener);
         };
@@ -198,14 +201,16 @@ public final class FFmpeg {
     private FFmpegRun startPackage(HlsPlan plan, Consumer<Progress> listener) {
         List<String> commandLine = commandLine(plan.command());
         HlsFolderLock lock;
+        HlsFolder folder = new HlsFolder(plan.folder());
         try {
-            lock = new HlsFolder(plan.folder()).prepare(plan);
+            lock = folder.prepare(plan);
         } catch (HlsFolder.UnusableException e) {
             throw new FFmpegFailedException(e.getMessage(), OptionalInt.empty(), List.of(), commandLine, e);
         }
         try {
-            FFmpegRun run =
-                    FFmpegRun.start(commandLine, listener, new HlsCompletion(new HlsPlaylists(plan), lock));
+            boolean cleansUp = plan.settings().deletesOnFailure() && !plan.settings().overwrites();
+            FFmpegRun run = FFmpegRun.start(commandLine, listener, new HlsCompletion(
+                    new HlsPlaylists(plan), lock, cleansUp ? Optional.of(folder) : Optional.empty()));
             lock.isWrittenBy(run.handle());
             return run;
         } catch (RuntimeException e) {

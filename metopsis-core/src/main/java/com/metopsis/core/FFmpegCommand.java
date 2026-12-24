@@ -23,6 +23,7 @@ public final class FFmpegCommand implements FFmpegTask {
             Arguments.STANDARD_OUTPUT);
 
     private final boolean overwrite;
+    private final boolean deletesOutputOnFailure;
     private final List<String> options;
     private final List<String> inputsAndOutputs;
 
@@ -30,8 +31,10 @@ public final class FFmpegCommand implements FFmpegTask {
     private final List<PossibleOutput> outputs;
 
     private FFmpegCommand(
-            boolean overwrite, List<String> options, List<String> inputsAndOutputs, List<PossibleOutput> outputs) {
+            boolean overwrite, boolean deletesOutputOnFailure, List<String> options, List<String> inputsAndOutputs,
+            List<PossibleOutput> outputs) {
         this.overwrite = overwrite;
+        this.deletesOutputOnFailure = deletesOutputOnFailure;
         this.options = options;
         this.inputsAndOutputs = inputsAndOutputs;
         this.outputs = outputs;
@@ -60,7 +63,7 @@ public final class FFmpegCommand implements FFmpegTask {
         List<List<String>> perOutput = outputs.stream().map(output -> output.arguments(inputs.size())).toList();
         perOutput.forEach(arguments::addAll);
         return new FFmpegCommand(
-                false, List.of(), List.copyOf(arguments), perOutput.stream().map(PossibleOutput::of).toList());
+                false, false, List.of(), List.copyOf(arguments), perOutput.stream().map(PossibleOutput::of).toList());
     }
 
     /**
@@ -80,7 +83,7 @@ public final class FFmpegCommand implements FFmpegTask {
                 throw Arguments.standardStreamRejected(list.get(i));
             }
         }
-        return new FFmpegCommand(false, List.of(), list, RawOutputs.in(list));
+        return new FFmpegCommand(false, false, List.of(), list, RawOutputs.in(list));
     }
 
     /** The only accepted use: {@code -f null -} decodes the inputs and writes nothing. */
@@ -95,7 +98,12 @@ public final class FFmpegCommand implements FFmpegTask {
      * this one, the rest of them stays.
      */
     public FFmpegCommand overwrite() {
-        return new FFmpegCommand(true, options, inputsAndOutputs, outputs);
+        return new FFmpegCommand(true, deletesOutputOnFailure, options, inputsAndOutputs, outputs);
+    }
+
+    @Override
+    public FFmpegCommand deleteOutputOnFailure() {
+        return new FFmpegCommand(overwrite, true, options, inputsAndOutputs, outputs);
     }
 
     /**
@@ -107,11 +115,21 @@ public final class FFmpegCommand implements FFmpegTask {
      */
     public FFmpegCommand option(String name, String... values) {
         return new FFmpegCommand(
-                overwrite, Arguments.withOption(options, name, values), inputsAndOutputs, outputs);
+                overwrite, deletesOutputOnFailure, Arguments.withOption(options, name, values), inputsAndOutputs,
+                outputs);
     }
 
     boolean overwrites() {
         return overwrite;
+    }
+
+    boolean deletesOutputOnFailure() {
+        return deletesOutputOnFailure;
+    }
+
+    /** The outputs that FFmpeg makes only if there is no such file. */
+    List<Path> protectedOutputs() {
+        return PossibleOutput.protectedByFFmpeg(outputs);
     }
 
     /**
@@ -151,7 +169,8 @@ public final class FFmpegCommand implements FFmpegTask {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof FFmpegCommand command && arguments().equals(command.arguments());
+        return other instanceof FFmpegCommand command
+                && deletesOutputOnFailure == command.deletesOutputOnFailure && arguments().equals(command.arguments());
     }
 
     @Override

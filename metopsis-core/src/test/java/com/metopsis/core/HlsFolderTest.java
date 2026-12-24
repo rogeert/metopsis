@@ -246,4 +246,25 @@ class HlsFolderTest {
         assertThatCode(() -> prepare(hls.overwrite())).doesNotThrowAnyException();
         assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> prepare(hls));
     }
+
+    @Test
+    void deletesAPackageThatWasBegun() throws IOException {
+        makeOldPackage();
+        make("metopsis.lock");
+
+        new HlsFolder(folder).deletePackage();
+
+        assertThat(all()).containsExactly(around, folder, folder.resolve("metopsis.lock"));
+    }
+
+    @Test
+    void deletesNothingIfAnythingElseIsInTheFolder() throws IOException {
+        makeOldPackage();
+        make("video-1080p/notes.txt");
+        List<Path> before = all();
+
+        new HlsFolder(folder).deletePackage();
+
+        assertThat(all()).isEqualTo(before);
+    }
 }

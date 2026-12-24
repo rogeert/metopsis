@@ -102,7 +102,8 @@ class FFmpegCommandTest {
         FFmpegCommand typed = FFmpegCommand.of(Input.of("a.mkv"), Output.of("b.mkv").copyVideo());
         FFmpegCommand raw = FFmpegCommand.raw("-i", "a.mkv", "-c:v", "copy", "b.mkv");
 
-        assertThat(typed).isEqualTo(raw).hasSameHashCodeAs(raw).isNotEqualTo(raw.overwrite());
+        assertThat(typed).isEqualTo(raw).hasSameHashCodeAs(raw).isNotEqualTo(raw.overwrite())
+                .isNotEqualTo(raw.deleteOutputOnFailure());
     }
 
     @ParameterizedTest

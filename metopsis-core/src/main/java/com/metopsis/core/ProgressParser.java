@@ -26,6 +26,12 @@ final class ProgressParser {
     private final Map<String, String> block = new HashMap<>();
     private Duration time;
 
+    /** Whether a line is the last of a block. */
+    static boolean endsBlock(String line) {
+        int separator = line.indexOf(SEPARATOR);
+        return separator >= 0 && line.substring(0, separator).strip().equals(END_OF_BLOCK);
+    }
+
     /** Takes the next line. Returns a progress when a block is complete and FFmpeg has reported a time. */
     Optional<Progress> accept(String line) {
         int separator = line.indexOf(SEPARATOR);

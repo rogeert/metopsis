@@ -9,6 +9,7 @@ import com.metopsis.core.RunResult.Ending;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -382,5 +383,43 @@ class FFmpegRunTest {
         }
         assertThat(seen).hasValue(null);
         assertThat(closed).isTrue();
+    }
+
+    /** What a clean-up relies on. */
+    @Test
+    void tellsTheLastStepWhenFFmpegReportsForTheFirstTimeAndThatItFailed() {
+        List<String> calls = new CopyOnWriteArrayList<>();
+        FFmpegRun.Completion completion = new FFmpegRun.Completion() {
+            @Override
+            public void outputsAreOpen() {
+                calls.add("open");
+            }
+
+            @Override
+            public void run(Ending ending) {
+                calls.add("run");
+            }
+
+            @Override
+            public void failed() {
+                calls.add("failed");
+            }
+
+            @Override
+            public void close() {
+                calls.add("close");
+            }
+        };
+
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.PROGRESS_AND_FAIL), NOBODY, completion)) {
+            assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(run::await);
+        }
+        assertThat(calls).containsExactly("open", "failed", "close");
+
+        calls.clear();
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.EXIT, "9"), NOBODY, completion)) {
+            assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(run::await);
+        }
+        assertThat(calls).containsExactly("failed", "close");
     }
 }

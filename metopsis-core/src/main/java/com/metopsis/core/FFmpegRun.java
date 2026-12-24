@@ -44,6 +44,12 @@ public final class FFmpegRun implements AutoCloseable {
     /** What is left to do when FFmpeg has ended properly, as part of the run. */
     interface Completion extends AutoCloseable {
 
+        /** Called when FFmpeg reports progress for the first time. By then it has opened all outputs. */
+        default void outputsAreOpen() {}
+
+        /** Called instead of {@link #run} if FFmpeg failed by itself. */
+        default void failed() {}
+
         /** @param ending either {@link Ending#COMPLETED} or {@link Ending#STOPPED} */
         void run(Ending ending) throws UnfinishedException;
 
@@ -76,7 +82,8 @@ public final class FFmpegRun implements AutoCloseable {
     }
 
     static FFmpegRun start(List<String> commandLine, Consumer<Progress> listener, Completion completion) {
-        ProgressDelivery delivery = new ProgressDelivery(listener);
+        ProgressDelivery delivery = new ProgressDelivery(
+                listener, ProgressDelivery.LAST_UPDATE_LIMIT, completion::outputsAreOpen);
         try {
             AtomicReference<Exception> problem = new AtomicReference<>();
             SupervisedProcess process = SupervisedProcess.start(
@@ -91,7 +98,9 @@ public final class FFmpegRun implements AutoCloseable {
     /** The problem, or null. */
     private static Exception complete(Completion completion, ProcessExit exit) {
         try (completion) {
-            if (!failed(exit) && ending(exit) != Ending.ABORTED) {
+            if (failed(exit)) {
+                completion.failed();
+            } else if (ending(exit) != Ending.ABORTED) {
                 completion.run(ending(exit));
             }
             return null;

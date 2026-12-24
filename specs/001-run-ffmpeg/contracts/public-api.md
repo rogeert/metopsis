@@ -19,7 +19,9 @@ public final class FFmpeg {
     FFmpegRun start(FFmpegTask task, Consumer<Progress> listener);
 }
 
-public sealed interface FFmpegTask permits FFmpegCommand, HlsPackage {}   // HlsPackage: see 004-hls
+public sealed interface FFmpegTask permits FFmpegCommand, HlsPackage {   // HlsPackage: see 004-hls
+    FFmpegTask deleteOutputOnFailure();                                  // see 009-job-engine-for-java
+}
 
 public final class FFmpegCommand implements FFmpegTask {
     static FFmpegCommand of(Input input, Output output, Output... moreOutputs);

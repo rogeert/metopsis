@@ -86,7 +86,7 @@ class ProgressDeliveryTest {
                     busy.countDown();
                     awaitQuietly(goOn);
                 },
-                Duration.ofMillis(50));
+                Duration.ofMillis(50), () -> {});
         report(delivery, 1);
         busy.await();
         report(delivery, 2);

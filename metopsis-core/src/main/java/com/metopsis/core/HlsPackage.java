@@ -46,7 +46,8 @@ public final class HlsPackage implements FFmpegTask {
             Preset preset,
             VideoEncoder encoder,
             boolean skipsUnsupportedSubtitles,
-            boolean overwrites) {}
+            boolean overwrites,
+            boolean deletesOnFailure) {}
 
     /** Changes single settings by name, so that no method has to repeat the others. */
     private static final class SettingsBuilder {
@@ -58,6 +59,7 @@ public final class HlsPackage implements FFmpegTask {
         private VideoEncoder encoder = VideoEncoder.onProcessor(VideoCodec.H264);
         private boolean skipsUnsupportedSubtitles;
         private boolean overwrites;
+        private boolean deletesOnFailure;
 
         /** Starts with the defaults. */
         SettingsBuilder() {}
@@ -70,10 +72,12 @@ public final class HlsPackage implements FFmpegTask {
             encoder = settings.encoder;
             skipsUnsupportedSubtitles = settings.skipsUnsupportedSubtitles;
             overwrites = settings.overwrites;
+            deletesOnFailure = settings.deletesOnFailure;
         }
 
         Settings build() {
-            return new Settings(sizes, segmentLength, format, preset, encoder, skipsUnsupportedSubtitles, overwrites);
+            return new Settings(sizes, segmentLength, format, preset, encoder, skipsUnsupportedSubtitles, overwrites,
+                    deletesOnFailure);
         }
     }
 
@@ -183,6 +187,11 @@ public final class HlsPackage implements FFmpegTask {
      */
     public HlsPackage overwrite() {
         return with(changed -> changed.overwrites = true);
+    }
+
+    @Override
+    public HlsPackage deleteOutputOnFailure() {
+        return with(changed -> changed.deletesOnFailure = true);
     }
 
     /** The file whose address players need. It is written last. */

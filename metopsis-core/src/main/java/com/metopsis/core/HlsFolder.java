@@ -12,9 +12,13 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Makes the folder of an HLS package ready. Never touches anything that doesn't belong to a package. */
 final class HlsFolder {
+
+    private static final Logger LOG = LoggerFactory.getLogger(HlsFolder.class);
 
     private final Path folder;
 
@@ -65,6 +69,17 @@ final class HlsFolder {
         } catch (IOException e) {
             throw new UnusableException("The folder \"" + folder + "\" can't be used: " + e
                     + ". Check that this program may write there, and that no other program uses it.", e);
+        }
+    }
+
+    /** Deletes the package, while the folder is still locked. Nothing at all if there is anything else in it. */
+    void deletePackage() {
+        try {
+            for (Path file : checkAndListEarlierPackage(true)) {
+                Files.delete(file);
+            }
+        } catch (IOException | UnusableException e) {
+            LOG.warn("Could not delete the package in {}, which a failed run had begun.", folder, e);
         }
     }
 
