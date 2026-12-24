@@ -1,9 +1,9 @@
 ---
 title: Hardware encoding
-description: Encode with NVIDIA NVENC, with the processor as a fallback
+description: Encode on a graphics card, with the processor as a fallback
 ---
 
-NVIDIA cards are supported for H.264, H.265 and AV1. Hardware encoding is much faster, but the files are usually larger.
+Hardware encoding is much faster than the processor, but the files are usually larger.
 
 ```java
 VideoEncoder encoder =
@@ -26,3 +26,16 @@ Recipes.join(inputs, target, encoder);
 
 HlsPackage.of(info, folder).videoEncoder(encoder);
 ```
+
+## Supported hardware
+
+| Hardware | Codecs | Requirements |
+| --- | --- | --- |
+| NVIDIA | H.264, H.265, AV1 on newer cards | |
+| AMD on Windows | H.264, H.265, AV1 on newer cards | FFmpeg 8.0 or later |
+| AMD on Linux | H.264, H.265, AV1 on newer cards | FFmpeg with VA-API, access to `/dev/dri` |
+| Apple chips | H.264, H.265 | |
+
+<Callout type="warn" title="AMD and Apple are untested">
+  Encoding on AMD cards and Apple chips has not been tested on real hardware yet.
+</Callout>

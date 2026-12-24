@@ -10,6 +10,8 @@ FFmpeg ffmpeg = FFmpeg.find();
 MediaInfo info = ffmpeg.probe(Path.of("input.mp4"));
 ```
 
+`trim`, `join` and thumbnails convert HDR to SDR. This requires an FFmpeg with zimg, which most builds include.
+
 ## Extract audio
 
 ```java
@@ -31,7 +33,7 @@ ffmpeg.run(Recipes.trim(
 ```
 
 - Frame-accurate. Video is encoded as H.264 and audio as AAC. All audio tracks are kept.
-- Subtitles, chapters and cover art are dropped. HDR is not tone-mapped.
+- Subtitles, chapters and cover art are dropped.
 - Supported video extensions: `.mp4`, `.m4v`, `.mov` and `.mkv`.
 
 ### Without encoding

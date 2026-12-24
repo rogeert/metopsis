@@ -45,6 +45,48 @@ FFmpegCommand command = FFmpegCommand.of(
                 .copyAudio());
 ```
 
+## Limit the bitrate
+
+`maxVideoKbps` limits the bitrate of a quality-based encode. It supports H.264 and H.265, and AV1 on a graphics card. On AMD cards and Apple chips, it replaces the quality with an average of two thirds of the limit.
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("input.mp4")),
+        Output.of(Path.of("output.mp4"))
+                .videoCodec(VideoCodec.H264)
+                .crf(23)
+                .maxVideoKbps(4000)
+                .copyAudio());
+```
+
+## Filters
+
+Filters are applied in the order of the calls:
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("input.mp4")),
+        Output.of(Path.of("output.mp4"))
+                .videoCodec(VideoCodec.H264)
+                .videoFilter(VideoFilter.deinterlace())
+                .videoFilter(VideoFilter.letterbox(1280, 720))
+                .videoFilter(VideoFilter.logo(
+                        Path.of("logo.png"), Corner.TOP_RIGHT, 20))
+                .copyAudio());
+```
+
+| Filter | Description |
+| --- | --- |
+| `maxSize`, `stretch`, `letterbox` | Change the resolution |
+| `crop`, `turn`, `mirror` | Crop, rotate or flip |
+| `deinterlace`, `denoise`, `sharpen` | Improve the picture |
+| `brightness`, `contrast`, `saturation` | Adjust the colors |
+| `fadeIn`, `fadeOut` | Fade from or to black |
+| `logo` | Overlay an image |
+| `burnIn` | Render text subtitles into the video |
+| `hdrToSdr` | Convert HDR to SDR |
+| `of` | Any other FFmpeg filter, such as `VideoFilter.of("vignette")` |
+
 ## Replace the audio
 
 Inputs are counted from 0:

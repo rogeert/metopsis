@@ -72,12 +72,22 @@ HlsPackage.of(info, folder)
 
 ## Encoding
 
-Video is encoded as 8-bit H.264 and audio as AAC. HDR is not tone-mapped.
+Video is encoded as 8-bit H.264 and audio as AAC. HDR is converted to SDR, which requires an FFmpeg with zimg.
 
 ```java
 HlsPackage.of(info, folder)
         .preset(Preset.FAST)
         .videoEncoder(ffmpeg.graphicsCardOrProcessor(VideoCodec.H264));
+```
+
+### Audio
+
+The default is stereo with 128 kbit/s. Surround sound is mixed down unless it is allowed, and then gets 384 kbit/s. `audioKbps` sets the bitrate of every track:
+
+```java
+HlsPackage.of(info, folder)
+        .maxAudioChannels(HlsAudioChannels.SURROUND_5_1)
+        .audioKbps(384);
 ```
 
 ## Tracks
@@ -92,6 +102,32 @@ HlsPackage.of(info, folder)
 
 For an audio-only package, use `withoutVideo()`.
 
+### Language and title
+
+Both are taken from the input. To set them:
+
+```java
+AudioStream track = info.audioStreams().getFirst();
+
+HlsPackage.of(info, folder)
+        .language(track, "en")
+        .title(track, "Commentary");
+```
+
+### Adding tracks later
+
+`addToExisting()` adds audio and subtitle tracks to a package without encoding the video again:
+
+```java
+MediaInfo subtitles = ffmpeg.probe(Path.of("italian.srt"));
+
+ffmpeg.run(HlsPackage.of(subtitles, Path.of("stream"))
+        .addToExisting()
+        .language(subtitles.subtitleStreams().getFirst(), "it"));
+```
+
+The run fails if the package already has a track in the same folder. `addOrReplace()` replaces it.
+
 ### Unsupported subtitles
 
 Text subtitles are converted to WebVTT. Bitmap subtitles, such as those of DVD and Blu-ray, are not supported by HLS, and the run fails. To skip them:
@@ -100,6 +136,24 @@ Text subtitles are converted to WebVTT. Bitmap subtitles, such as those of DVD a
 HlsPackage.of(info, folder)
         .withoutUnsupportedSubtitles();
 ```
+
+## Encryption
+
+Audio and video segments can be encrypted with AES-128. Subtitles are not encrypted.
+
+```java
+HlsKey key = HlsKey.random("https://example.com/keys/42");
+
+ffmpeg.run(HlsPackage.of(info, folder).encryptedWith(key));
+
+key.bytes();  // the 16 bytes that the address must return
+```
+
+Store the key and restrict access to its address: Metopsis doesn’t save it. Publish the folder only after the run has ended, because segments are encrypted at the end. When adding audio to a published package, block the folder `metopsis.added` on the web server: the new segments are unencrypted there until the run has ended.
+
+<Callout type="warn" title="This is not DRM">
+  Anyone who receives the key can decrypt the video. Playback in Safari has not been tested.
+</Callout>
 
 ## Folder names
 
