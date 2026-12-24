@@ -186,9 +186,9 @@ final class HlsPlaylists {
      * @param isVariant whether the package has only sound, and this is the track that it starts with. Its address is
      *     then given there. With the address in both places, hls.js goes on with this track when another is picked
      */
-    private static String audio(HlsTrack<AudioStream> track, boolean isVariant) {
+    private String audio(HlsTrack<AudioStream> track, boolean isVariant) {
         Attributes attributes = media("AUDIO", AUDIO_GROUP, track)
-                .quoted("CHANNELS", HlsPlan.channelsOf(track.stream()));
+                .quoted("CHANNELS", plan.layoutOf(track.stream()).channels());
         if (!isVariant) {
             attributes.quoted("URI", HlsLayout.address(track.folder(), HlsLayout.PLAYLIST));
         }

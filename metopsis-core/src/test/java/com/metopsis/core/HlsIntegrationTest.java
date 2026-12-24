@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Makes packages with the installed FFmpeg, and reads them back with it. */
 @Timeout(120)
@@ -398,6 +399,33 @@ class HlsIntegrationTest {
         assertThat(hls.masterPlaylist()).content().contains(
                 "LANGUAGE=\"de\",DEFAULT=YES", "NAME=\"Commentary\",LANGUAGE=\"en\",DEFAULT=NO",
                 "URI=\"en/text-2/index.m3u8\"");
+    }
+
+    /** Each film has a tone in its center channel only, where voices are. */
+    @ParameterizedTest
+    @ValueSource(strings = {"3.0", "5.0", "5.1", "5.1(side)", "7.1"})
+    void keepsSurroundSound(String layout) throws Exception {
+        Path file = results.resolve("surround.mkv");
+        InstalledFFmpeg.generate(results, "-f", "lavfi", "-i", "color=black:s=320x180:r=25:d=4", "-f", "lavfi", "-i",
+                "sine=d=4:r=48000,pan=" + layout + "|FC=c0", "-c:v", "libx264", "-c:a", "flac", file.toString());
+
+        HlsPackage hls = HlsPackage.of(ffmpeg.probe(file), in("")).maxAudioChannels(ChannelLayout.SURROUND_5_1);
+        ffmpeg.run(hls);
+
+        AudioStream sound = ffmpeg.probe(in("audio/und/index.m3u8")).audioStreams().getFirst();
+        assertThat(sound.channels()).isEqualTo(6);
+        assertThat(sound.channelLayout()).contains("5.1");
+        assertThat(hls.masterPlaylist()).content().contains("CHANNELS=\"6\"");
+        assertThat(loudness("FC")).isGreaterThan(-30);
+        assertThat(loudness("BL")).isLessThan(-60);
+        assertReadsWithoutError(hls.masterPlaylist());
+    }
+
+    /** The mean volume of one channel in decibels. */
+    private double loudness(String channel) throws Exception {
+        String log = logOf("-i", in("audio/und/index.m3u8").toString(), "-af", "pan=mono|c0=" + channel
+                + ",volumedetect", "-f", "null", "-");
+        return Double.parseDouble(log.replaceAll("(?s).*mean_volume: (-?[0-9.]+|-inf) dB.*", "$1"));
     }
 
     @Test

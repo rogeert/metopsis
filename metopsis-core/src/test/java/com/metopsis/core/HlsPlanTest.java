@@ -391,6 +391,42 @@ class HlsPlanTest {
         }
     }
 
+    /** Without settings, and with a rate that FFmpeg 9.1 could hang at for mono. */
+    @ParameterizedTest
+    @CsvSource({
+        "1, STEREO, 1, 128, 128", "2, STEREO, 2, 128, 192", "6, STEREO, 2, 128, 192", "0, STEREO, 2, 128, 192",
+        "1, SURROUND_5_1, 1, 128, 128", "2, SURROUND_5_1, 2, 128, 192", "0, SURROUND_5_1, 2, 128, 192",
+        "3, SURROUND_5_1, 6, 384, 192", "6, SURROUND_5_1, 6, 384, 192", "8, SURROUND_5_1, 6, 384, 192",
+        "6, MONO, 1, 128, 128", "0, MONO, 1, 128, 128"
+    })
+    void givesTheSoundItsChannelsAndBitRate(
+            int inFilm, ChannelLayout most, int channels, int usualKbps, int kbpsFor192) {
+        HlsPackage hls = packageOf(Films.video(0, 640, 360), Films.audio(1, inFilm, Map.of())).maxAudioChannels(most);
+
+        assertThat(ownArguments(hls)).containsSequence("-b:a", usualKbps + "k")
+                .containsSequence("-ac", String.valueOf(channels));
+        assertThat(ownArguments(hls.audioKbps(192))).containsSequence("-b:a", kbpsFor192 + "k");
+        assertThat(ownArguments(hls.audioKbps(64))).containsSequence("-b:a", "64k");
+        assertThat(new HlsPlaylists(hls.plan()).master(folder -> new HlsTrackFiles("codec", List.of())))
+                .contains("CHANNELS=\"" + channels + "\"");
+    }
+
+    /** The rate counts for what the encoder gets, not for what the film has. */
+    @Test
+    void raisesALowSampleRateOfStereoThatBecomesMono() {
+        AudioStream voice = new AudioStream(1, Optional.of("pcm_s16le"), 32_000, 2, Optional.empty(),
+                OptionalLong.empty(), Set.of(), Map.of(), Map.of());
+        assertThat(ownArguments(packageOf(Films.video(0, 640, 360), voice).maxAudioChannels(ChannelLayout.MONO)))
+                .containsSequence("-ar", "48000");
+    }
+
+    @Test
+    void takesOnlySensibleAudioBitRates() {
+        HlsPackage hls = packageOf(Films.video(0, 640, 360));
+        assertThatThrownBy(() -> hls.audioKbps(31)).hasMessageContaining("32 to 640 kbit/s, but is 31");
+        assertThatThrownBy(() -> hls.audioKbps(641)).hasMessageContaining("32 to 640 kbit/s, but is 641");
+    }
+
     @Test
     void takesOnlySensibleSegmentLengths() {
         HlsPackage hls = packageOf(Films.video(0, 640, 360));

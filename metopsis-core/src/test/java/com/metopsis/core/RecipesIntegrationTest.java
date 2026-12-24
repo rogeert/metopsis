@@ -425,7 +425,7 @@ class RecipesIntegrationTest {
         ffmpeg.run(Recipes.audioOnly(mono, in("mono.m4a")));
         ffmpeg.run(Recipes.trim(mono, Duration.ofMillis(100), Duration.ofSeconds(3), in("part.mp4")));
         ffmpeg.run(Recipes.join(List.of(mono, mono), in("all.mp4")));
-        ffmpeg.run(HlsPackage.of(mono, in("stream")));
+        ffmpeg.run(HlsPackage.of(mono, in("stream")).audioKbps(192));
 
         for (String result : List.of("mono.m4a", "part.mp4", "all.mp4")) {
             assertThat(ffmpeg.probe(in(result)).audioStreams().getFirst().sampleRate()).as(result).isEqualTo(48_000);

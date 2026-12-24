@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -31,7 +32,7 @@ import java.util.function.Consumer;
  * usable.
  *
  * <p>The video becomes H.264 with 8 bits, so the colours of an HDR film look pale. The sound becomes AAC, in stereo or
- * mono. Titles, places and other tags of the film stay out of the files.
+ * mono unless {@link #maxAudioChannels} allows more. Titles, places and other tags of the film stay out of the files.
  *
  * <p>Packages are immutable: every method returns a new one.
  */
@@ -41,6 +42,8 @@ public final class HlsPackage implements FFmpegTask {
     private static final Duration DEFAULT_LENGTH = Duration.ofSeconds(6);
     private static final Duration SHORTEST = Duration.ofSeconds(1);
     private static final Duration LONGEST = Duration.ofSeconds(60);
+    private static final int LOWEST_AUDIO_KBPS = 32;
+    private static final int HIGHEST_AUDIO_KBPS = 640;
 
     private final Input input;
     private final MediaInfo info;
@@ -52,6 +55,7 @@ public final class HlsPackage implements FFmpegTask {
      *
      * @param audio empty for all tracks
      * @param subtitles empty for all tracks
+     * @param audioKbps empty for the usual rate of the channels
      */
     record Settings(
             Set<HlsSize> sizes,
@@ -62,6 +66,8 @@ public final class HlsPackage implements FFmpegTask {
             boolean leavesOutVideo,
             Optional<List<AudioStream>> audio,
             Optional<List<SubtitleStream>> subtitles,
+            OptionalInt audioKbps,
+            ChannelLayout maxAudioChannels,
             HlsFolderPattern videoFolders,
             HlsFolderPattern audioFolders,
             HlsFolderPattern subtitleFolders,
@@ -80,6 +86,8 @@ public final class HlsPackage implements FFmpegTask {
         private boolean leavesOutVideo;
         private Optional<List<AudioStream>> audio = Optional.empty();
         private Optional<List<SubtitleStream>> subtitles = Optional.empty();
+        private OptionalInt audioKbps = OptionalInt.empty();
+        private ChannelLayout maxAudioChannels = ChannelLayout.STEREO;
         private HlsFolderPattern videoFolders = HlsFolderPattern.of(Kind.VIDEO, "video/" + HlsFolderPart.QUALITY);
         private HlsFolderPattern audioFolders = HlsFolderPattern.of(Kind.AUDIO, "audio/" + HlsFolderPart.LANGUAGE);
         private HlsFolderPattern subtitleFolders =
@@ -100,6 +108,8 @@ public final class HlsPackage implements FFmpegTask {
             leavesOutVideo = settings.leavesOutVideo;
             audio = settings.audio;
             subtitles = settings.subtitles;
+            audioKbps = settings.audioKbps;
+            maxAudioChannels = settings.maxAudioChannels;
             videoFolders = settings.videoFolders;
             audioFolders = settings.audioFolders;
             subtitleFolders = settings.subtitleFolders;
@@ -110,8 +120,8 @@ public final class HlsPackage implements FFmpegTask {
 
         Settings build() {
             return new Settings(sizes, segmentLength, format, preset, encoder, leavesOutVideo, audio, subtitles,
-                    videoFolders, audioFolders, subtitleFolders, skipsUnsupportedSubtitles, overwrites,
-                    deletesOnFailure);
+                    audioKbps, maxAudioChannels, videoFolders, audioFolders, subtitleFolders,
+                    skipsUnsupportedSubtitles, overwrites, deletesOnFailure);
         }
     }
 
@@ -224,6 +234,28 @@ public final class HlsPackage implements FFmpegTask {
     public HlsPackage audioTracks(List<AudioStream> tracks) {
         List<AudioStream> chosen = fromFilm(tracks, info.audioStreams(), "an audio track", "audioStreams()");
         return with(changed -> changed.audio = Optional.of(chosen));
+    }
+
+    /**
+     * Sets the bit rate of each audio track, from 32 to 640 kbit/s. Without this, it is 128, and 384 for {@link
+     * ChannelLayout#SURROUND_5_1}. A mono track never gets more than 128, because FFmpeg 9.1 can hang at some higher
+     * rates.
+     */
+    public HlsPackage audioKbps(int kilobitsPerSecond) {
+        if (kilobitsPerSecond < LOWEST_AUDIO_KBPS || kilobitsPerSecond > HIGHEST_AUDIO_KBPS) {
+            throw new IllegalArgumentException("The audio bit rate must be " + LOWEST_AUDIO_KBPS + " to "
+                    + HIGHEST_AUDIO_KBPS + " kbit/s, but is " + kilobitsPerSecond + ".");
+        }
+        return with(changed -> changed.audioKbps = OptionalInt.of(kilobitsPerSecond));
+    }
+
+    /**
+     * Mixes tracks with more channels down to this layout. Tracks with fewer keep theirs, so mono stays mono. Without
+     * this, it is {@link ChannelLayout#STEREO}, which every player can play.
+     */
+    public HlsPackage maxAudioChannels(ChannelLayout most) {
+        Objects.requireNonNull(most, "most");
+        return with(changed -> changed.maxAudioChannels = most);
     }
 
     /**

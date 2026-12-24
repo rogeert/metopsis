@@ -39,7 +39,7 @@ record HlsPlan(
 
     private static final int QUALITY = 23;
     private static final int AUDIO_KBPS = 128;
-    private static final int MOST_CHANNELS = 2;
+    private static final int SURROUND_KBPS = 384;
 
     /** Android promises no more for AAC. */
     private static final int HIGHEST_SAMPLE_RATE = 48_000;
@@ -227,20 +227,27 @@ record HlsPlan(
     }
 
     private Output audioOutput(HlsTrack<AudioStream> track) {
+        ChannelLayout layout = layoutOf(track.stream());
         Output output = segments(track.folder())
                 .map(track.stream())
                 .audioCodec(AudioCodec.AAC)
-                .audioKbps(AUDIO_KBPS)
-                .audioChannels(channelsOf(track.stream()))
+                .audioKbps(kbpsFor(layout))
+                .audioChannels(layout.channels())
                 .option(Flag.AUDIO_FILTER.text(), FILL_WITH_SILENCE);
         OptionalInt sampleRate = track.stream().sampleRate() > HIGHEST_SAMPLE_RATE
-                ? OptionalInt.of(HIGHEST_SAMPLE_RATE) : AacSettings.sampleRateFor(track.stream());
+                ? OptionalInt.of(HIGHEST_SAMPLE_RATE)
+                : AacSettings.sampleRateFor(layout.channels(), track.stream().sampleRate());
         return sampleRate.isPresent() ? output.audioSampleRate(sampleRate.getAsInt()) : output;
     }
 
-    /** How many channels a track gets. */
-    static int channelsOf(AudioStream stream) {
-        return stream.channels() == 1 ? 1 : MOST_CHANNELS;
+    private int kbpsFor(ChannelLayout layout) {
+        int kbps = settings.audioKbps().orElse(layout == ChannelLayout.SURROUND_5_1 ? SURROUND_KBPS : AUDIO_KBPS);
+        return layout == ChannelLayout.MONO ? Math.min(kbps, AacSettings.HIGHEST_SAFE_MONO) : kbps;
+    }
+
+    /** The channels that a track gets. */
+    ChannelLayout layoutOf(AudioStream track) {
+        return settings.maxAudioChannels().fitting(track);
     }
 
     private Output segments(String name) {
