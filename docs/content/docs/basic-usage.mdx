@@ -32,7 +32,7 @@ FFmpegCommand command = FFmpegCommand.of(
 ffmpeg.run(command);
 ```
 
-Commands are immutable and can be reused. See [Command examples](/examples) and [Recipes](/recipes).
+Commands are immutable and can be reused. `command.arguments()` returns the FFmpeg arguments without running the command. See [Command examples](/examples) and [Recipes](/recipes).
 
 ### Existing files
 
@@ -40,6 +40,14 @@ Existing files are not replaced: the run fails before anything is written. To re
 
 ```java
 ffmpeg.run(command.overwrite());
+```
+
+### Failed runs
+
+By default, incomplete files of a failed run are kept. To delete them, use `deleteOutputOnFailure()`. It has no effect together with `overwrite()`.
+
+```java
+ffmpeg.run(command.deleteOutputOnFailure());
 ```
 
 ### Other options

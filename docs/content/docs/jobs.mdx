@@ -20,7 +20,35 @@ try (JobEngine engine = JobEngine.create(FFmpeg.find())) {
 }
 ```
 
-`await()` doesn’t throw if the job failed. Check the state.
+`await()` doesn’t throw if the job failed. Check the state. `await(Duration)` returns an empty `Optional` if the job hasn’t ended in time.
+
+## Job settings
+
+`JobRequest` adds settings to a job:
+
+```java
+Job convert = engine.submit(JobRequest.of("Convert", command)
+        .withKey(new JobKey("video-42"))
+        .withPriority(JobPriority.HIGH)
+        .withRetries(3, Duration.ofMinutes(1))
+        .withTimeLimit(Duration.ofHours(2)));
+
+Job thumbnail = engine.submit(JobRequest.of("Thumbnail",
+                Recipes.thumbnail(info, Path.of("thumbnail.jpg")))
+        .withDependencies(convert));
+```
+
+| Setting | Description |
+| --- | --- |
+| `withKey` | Your own identifier, such as a database ID |
+| `withPriority` | `LOW`, `NORMAL` or `HIGH` |
+| `withRetries` | Number of further attempts after a failure, and the pause before each |
+| `withTimeLimit` | Stops the job after this running time |
+| `withDependencies` | Starts the job when the given jobs have completed |
+
+If a dependency doesn’t complete, the job is cancelled. This includes a dependency stopped by its time limit.
+
+FFmpeg treats a lost connection as the end of the input. To make it a failure that is retried, add `.option("-xerror")` to the command.
 
 ## Progress
 
@@ -48,7 +76,7 @@ engine.addListener(job ->
 ```java
 List<JobSnapshot> jobs = engine.snapshots();
 
-engine.find(new JobId(7)).ifPresent(Job::stop);
+engine.find(new JobKey("video-42")).ifPresent(Job::stop);
 engine.stopAll();
 ```
 
@@ -58,13 +86,13 @@ A queued job is cancelled. A running job has 10 seconds to finish its files.
 
 | State | Meaning |
 | --- | --- |
-| `QUEUED` | Waiting to start |
+| `QUEUED` | Waiting to start, or for the next attempt |
 | `RUNNING` | FFmpeg is running |
 | `STOPPING` | A stop was requested |
 | `COMPLETED` | Finished |
 | `STOPPED` | Stopped early. The output is shorter, but playable |
 | `ABORTED` | Stopped early. The output may be unusable |
-| `CANCELLED` | Stopped before it started |
+| `CANCELLED` | Stopped before it started, or between two attempts |
 | `FAILED` | FFmpeg failed or could not be started |
 
 A failed job has a message:
@@ -75,7 +103,17 @@ if (result.state() == JobState.FAILED) {
 }
 ```
 
-## Settings
+### Logs
+
+`attempts()` returns the last 5 attempts of a job, each with the command and the FFmpeg log. It can also be called while the job runs.
+
+```java
+for (JobAttempt attempt : job.attempts()) {
+    attempt.log().ifPresent(System.out::println);
+}
+```
+
+## Engine settings
 
 By default, 2 jobs run at once, and the last 100 finished jobs are kept.
 

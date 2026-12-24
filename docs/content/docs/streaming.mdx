@@ -17,20 +17,20 @@ ffmpeg.run(hls);
 hls.masterPlaylist();  // => stream/master.m3u8
 ```
 
-The master playlist is written last. If it exists, the package is usable.
+The master playlist is written last. If it exists, the package is usable. Each rendition has its own folder with a playlist and segments:
 
 ```text
 stream
 ├── master.m3u8
-├── video-1080p
-│   ├── index.m3u8
-│   ├── init.mp4
-│   └── 00000.m4s, 00001.m4s, …
-├── video-720p
-├── video-480p
-├── video-360p
-├── audio-1
-└── subtitles-1
+├── video
+│   ├── 1080p
+│   ├── 720p
+│   ├── 480p
+│   └── 360p
+├── audio
+│   └── en
+└── subtitles
+    └── en
 ```
 
 ## As a job
@@ -80,7 +80,19 @@ HlsPackage.of(info, folder)
         .videoEncoder(ffmpeg.graphicsCardOrProcessor(VideoCodec.H264));
 ```
 
-## Subtitles
+## Tracks
+
+By default, a package contains all audio and subtitle tracks. To select tracks, pass them in the order for the player. The first audio track is the default.
+
+```java
+HlsPackage.of(info, folder)
+        .audioTracks(info.audioStreams().subList(0, 1))
+        .subtitleTracks(List.of());
+```
+
+For an audio-only package, use `withoutVideo()`.
+
+### Unsupported subtitles
 
 Text subtitles are converted to WebVTT. Bitmap subtitles, such as those of DVD and Blu-ray, are not supported by HLS, and the run fails. To skip them:
 
@@ -88,6 +100,17 @@ Text subtitles are converted to WebVTT. Bitmap subtitles, such as those of DVD a
 HlsPackage.of(info, folder)
         .withoutUnsupportedSubtitles();
 ```
+
+## Folder names
+
+```java
+HlsPackage.of(info, folder)
+        .videoFolders("v/{quality}")
+        .audioFolders("a/{language}")
+        .subtitleFolders("s/{language}");
+```
+
+The audio and subtitle patterns also support `{number}`.
 
 ## Replacing a package
 

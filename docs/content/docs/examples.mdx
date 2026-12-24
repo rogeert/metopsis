@@ -30,9 +30,9 @@ FFmpegCommand command = FFmpegCommand.of(
                 .audioKbps(128));
 ```
 
-## Scale
+## Limit the resolution and frame rate
 
-Filters are passed with `option()`:
+The aspect ratio is kept, and the video is never upscaled.
 
 ```java
 FFmpegCommand command = FFmpegCommand.of(
@@ -40,7 +40,8 @@ FFmpegCommand command = FFmpegCommand.of(
         Output.of(Path.of("output.mp4"))
                 .videoCodec(VideoCodec.H264)
                 .crf(23)
-                .option("-vf", "scale=1280:-2")
+                .maxPictureSize(1280, 720)
+                .frameRate(30)
                 .copyAudio());
 ```
 
@@ -70,7 +71,7 @@ FFmpegCommand command = FFmpegCommand.of(
                 .videoCodec(VideoCodec.H264)
                 .audioCodec(AudioCodec.AAC),
         Output.of(Path.of("audio.mp3"))
-                .map(StreamType.AUDIO)
+                .option("-vn")
                 .audioCodec(AudioCodec.MP3));
 ```
 
