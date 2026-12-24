@@ -9,7 +9,8 @@ import java.util.Optional;
  *
  * <pre>{@code
  * Job job = engine.submit(JobRequest.of("Holiday film", command)
- *         .withKey(new JobKey("film-7")));
+ *         .withKey(new JobKey("film-7"))
+ *         .withPriority(JobPriority.HIGH));
  * }</pre>
  *
  * <p>Requests are immutable: every method returns a new one.
@@ -28,12 +29,18 @@ public final class JobRequest {
 
     private final String name;
     private final Work work;
-    private final Optional<JobKey> key;
+    private final Settings settings;
 
-    private JobRequest(String name, Work work, Optional<JobKey> key) {
+    /** What can be chosen. */
+    private record Settings(Optional<JobKey> key, JobPriority priority) {
+
+        private static final Settings DEFAULTS = new Settings(Optional.empty(), JobPriority.NORMAL);
+    }
+
+    private JobRequest(String name, Work work, Settings settings) {
         this.name = name;
         this.work = work;
-        this.key = key;
+        this.settings = settings;
     }
 
     /**
@@ -62,12 +69,21 @@ public final class JobRequest {
         if (name.isBlank()) {
             throw new IllegalArgumentException("A job needs a name that isn't blank, so that people can recognise it.");
         }
-        return new JobRequest(name, work, Optional.empty());
+        return new JobRequest(name, work, Settings.DEFAULTS);
     }
 
     /** Sets your own identity of the job. No two jobs that haven't ended can have the same. */
     public JobRequest withKey(JobKey key) {
-        return new JobRequest(name, work, Optional.of(key));
+        return with(new Settings(Optional.of(key), settings.priority));
+    }
+
+    /** Sets which waiting jobs come first. Without this, it is {@link JobPriority#NORMAL}. */
+    public JobRequest withPriority(JobPriority priority) {
+        return with(new Settings(settings.key, Objects.requireNonNull(priority, "priority")));
+    }
+
+    private JobRequest with(Settings changed) {
+        return new JobRequest(name, work, changed);
     }
 
     String name() {
@@ -79,6 +95,10 @@ public final class JobRequest {
     }
 
     Optional<JobKey> key() {
-        return key;
+        return settings.key;
+    }
+
+    JobPriority priority() {
+        return settings.priority;
     }
 }

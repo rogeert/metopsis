@@ -1,8 +1,10 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.FFmpegProcess;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * A job in a {@link JobEngine}: look at it, wait for it or stop it.
@@ -46,6 +48,24 @@ public final class Job {
         table.requireOtherThanSourceOf(this);
         ended.await();
         return snapshot();
+    }
+
+    /**
+     * Waits for the end, but not for ever. The job goes on when the time is up.
+     *
+     * @param limit how long to wait at most; zero only looks
+     * @return how the job ended, or empty if it hasn't by then
+     * @throws IllegalArgumentException if the limit is negative
+     * @throws IllegalStateException if the {@link TaskSource} of this job calls it, which would wait for itself
+     */
+    public Optional<JobSnapshot> await(Duration limit) throws InterruptedException {
+        if (limit.isNegative()) {
+            throw new IllegalArgumentException("The limit must not be negative, but is " + limit + ".");
+        }
+        table.requireOtherThanSourceOf(this);
+        // This conversion takes also a duration that is too long for a long.
+        long nanos = TimeUnit.NANOSECONDS.convert(limit);
+        return ended.await(nanos, TimeUnit.NANOSECONDS) ? Optional.of(snapshot()) : Optional.empty();
     }
 
     /**

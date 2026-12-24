@@ -39,6 +39,7 @@ public final class JobEngine implements AutoCloseable {
 
     /**
      * Adds a job. It starts at once if its turn has come, and otherwise after the jobs that were submitted before.
+     * {@link JobRequest#withPriority} changes that order.
      *
      * <p>At its start, core looks whether the output exists. Meanwhile nothing else happens in this engine, so it stands
      * still if that disk doesn't answer.

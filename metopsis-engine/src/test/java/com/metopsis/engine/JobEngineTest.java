@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
 import com.metopsis.core.RunResult.Ending;
 import com.metopsis.engine.FakeRunner.FakeRun;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -354,11 +355,59 @@ class JobEngineTest {
     }
 
     @Test
+    void runsTheHighestPriorityFirstAndEqualsInTheOrderOfSubmission() throws InterruptedException {
+        submit("first");
+        for (JobPriority priority : List.of(JobPriority.LOW, JobPriority.NORMAL, JobPriority.HIGH)) {
+            engine.submit(JobRequest.of("a", command(priority + "1")).withPriority(priority));
+            engine.submit(JobRequest.of("a", command(priority + "2")).withPriority(priority));
+        }
+        submit("last");
+
+        for (int i = 0; i < 8; i++) {
+            runner.next().complete();
+        }
+
+        assertThat(runner.tasks()).containsExactly(command("first"), command("HIGH1"), command("HIGH2"),
+                command("NORMAL1"), command("NORMAL2"), command("last"), command("LOW1"), command("LOW2"));
+        assertThat(engine.snapshots()).extracting(job -> job.id().value()).isSorted();
+    }
+
+    @Test
+    void aHighPriorityInterruptsNobody() throws InterruptedException {
+        Job running = submit("first");
+        FakeRun run = runner.next();
+
+        Job urgent = engine.submit(JobRequest.of("urgent", command("urgent")).withPriority(JobPriority.HIGH));
+
+        assertThat(stateOf(running)).isEqualTo(JobState.RUNNING);
+        assertThat(run.stops()).isZero();
+        assertThat(stateOf(urgent)).isEqualTo(JobState.QUEUED);
+    }
+
+    @Test
+    void waitsForALimitedTime() throws InterruptedException {
+        Job job = submit("film");
+
+        assertThat(job.await(Duration.ZERO)).isEmpty();
+        assertThat(job.await(Duration.ofMillis(20))).isEmpty();
+        assertThat(stateOf(job)).isEqualTo(JobState.RUNNING);
+
+        runner.next().complete();
+        assertThat(job.await(Duration.ofSeconds(Long.MAX_VALUE))).contains(job.await());
+        assertThat(job.await(Duration.ZERO)).contains(job.snapshot());
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> job.await(Duration.ofSeconds(-1)))
+                .withMessageContaining("PT-1S");
+    }
+
+    @Test
     void anInterruptEndsOnlyTheWaiting() throws InterruptedException {
         Job job = submit("film");
 
         Thread.currentThread().interrupt();
         assertThatExceptionOfType(InterruptedException.class).isThrownBy(job::await);
+        Thread.currentThread().interrupt();
+        assertThatExceptionOfType(InterruptedException.class).isThrownBy(() -> job.await(Duration.ofMinutes(1)));
 
         assertThat(stateOf(job)).isEqualTo(JobState.RUNNING);
     }

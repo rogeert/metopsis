@@ -60,6 +60,12 @@ class JobValuesTest {
         assertThat(request.withKey(new JobKey("7")).key()).contains(new JobKey("7"));
 
         assertThat(request.key()).isEmpty();
+        JobRequest changed = request.withKey(new JobKey("7")).withPriority(JobPriority.HIGH).withKey(new JobKey("8"));
+        assertThat(changed.key()).contains(new JobKey("8"));
+        assertThat(changed.priority()).isEqualTo(JobPriority.HIGH);
+        assertThat(request.priority()).isEqualTo(JobPriority.NORMAL);
+        assertThatNullPointerException().isThrownBy(() -> request.withPriority(null));
+        assertThatNullPointerException().isThrownBy(() -> request.withKey(null));
     }
 
     @Test

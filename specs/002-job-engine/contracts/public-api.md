@@ -22,7 +22,10 @@ public final class JobRequest {                                      // immutabl
     static JobRequest of(String name, FFmpegTask task);              // IllegalArgumentException for a blank name
     static JobRequest of(String name, TaskSource source);
     JobRequest withKey(JobKey key);
+    JobRequest withPriority(JobPriority priority);                   // NORMAL without this
 }
+
+public enum JobPriority { LOW, NORMAL, HIGH }
 
 @FunctionalInterface
 public interface TaskSource {
@@ -37,6 +40,7 @@ public final class Job {
     JobId id();
     JobSnapshot snapshot();
     JobSnapshot await() throws InterruptedException;                 // the last snapshot, for every ending; IllegalStateException in its own source
+    Optional<JobSnapshot> await(Duration limit) throws InterruptedException;  // empty if the job hasn't ended by then
     void stop();                                                     // does not wait for the end
 }
 

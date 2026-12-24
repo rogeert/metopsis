@@ -4,14 +4,15 @@ import com.metopsis.core.FFmpegProcess;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.Progress;
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Optional;
 import java.util.Queue;
-import java.util.SequencedSet;
+import java.util.TreeSet;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
@@ -25,6 +26,10 @@ import java.util.stream.Stream;
  */
 final class JobTable {
 
+    private static final Comparator<Job> NEXT_FIRST = Comparator
+            .comparing((Job job) -> job.request().priority(), Comparator.reverseOrder())
+            .thenComparing(job -> job.id().value());
+
     private final Runner runner;
     private final EngineSettings settings;
     private final Listeners listeners;
@@ -37,7 +42,8 @@ final class JobTable {
     /** The jobs that are listed, in the order of submission. */
     private final Map<JobId, Job> jobs = new LinkedHashMap<>();
 
-    private final SequencedSet<Job> queue = new LinkedHashSet<>();
+    /** The next one first. */
+    private final NavigableSet<Job> queue = new TreeSet<>(NEXT_FIRST);
 
     /** The jobs whose source works, also if they were stopped meanwhile. They have their turn, like those that run. */
     private final Map<Job, Preparation> preparing = new LinkedHashMap<>();
@@ -69,9 +75,9 @@ final class JobTable {
             nextId = nextId.next();
             jobs.put(added.id(), added);
             request.key().ifPresent(key -> keys.put(key, added));
-            queue.addLast(added);
+            queue.add(added);
             listeners.stateChanged(added.current());
-            // One attempt is enough: if older jobs wait although a turn is free, a worker is already starting them.
+            // One attempt is enough: if others wait although a turn is free, a worker is already starting them.
             startNext();
             return added;
         });
@@ -215,7 +221,7 @@ final class JobTable {
     }
 
     /**
-     * Gives a free turn to the job that waits longest.
+     * Gives a free turn to the next job.
      *
      * @return whether there was one, also if its start failed; then the next can be tried
      */
@@ -223,7 +229,7 @@ final class JobTable {
         if (queue.isEmpty() || running.size() + preparing.size() >= settings.maxRunning()) {
             return false;
         }
-        Job job = queue.removeFirst();
+        Job job = queue.pollFirst();
         switch (job.request().work()) {
             case JobRequest.Work.Ready(FFmpegTask task) -> run(job, task);
             case JobRequest.Work.Later(TaskSource source) -> {

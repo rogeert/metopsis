@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import com.metopsis.engine.FakeRunner.FakeRun;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -222,6 +223,7 @@ class TaskSourceTest {
         CompletableFuture<Job> self = new CompletableFuture<>();
         self.complete(engine.submit(JobRequest.of("film", () -> {
             assertThatIllegalStateException().isThrownBy(() -> self.get().await()).withMessageContaining("own job");
+            assertThatIllegalStateException().isThrownBy(() -> self.get().await(Duration.ofMinutes(1)));
             assertThatIllegalStateException().isThrownBy(engine::close).withMessageContaining("close its engine");
             return command("film");
         })));
