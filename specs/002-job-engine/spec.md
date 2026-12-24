@@ -187,16 +187,12 @@ A program ends its engine and leaves nothing behind.
 - **FR-003**: At most `maxRunning` jobs MUST have a turn at once, and the next turn MUST go to the highest priority, and among equals to the one submitted first. A running job is never interrupted for another. A job has its turn while its source works and while FFmpeg runs for it.
 - **FR-004**: A finished state MUST only be visible once FFmpeg is gone and the job's turn is given to the next one. One exception: a job that is stopped while its source works is `CANCELLED` at once, and its turn is free when the source returns.
 - **FR-005**: Whatever goes wrong in a job MUST end only that job, as `FAILED`, and MUST free its turn. A problem that core doesn't document MUST also be logged with its cause.
-- **FR-028**: A source MUST be called when the turn of its job comes, on a thread of its own and without a lock. If it throws, the job is `FAILED`; if it throws `CancellationException`, it is `CANCELLED` as `WITHDRAWN`.
+- **FR-028**: A source MUST be called when the turn of its job comes, on a thread of its own and without a lock. If it throws, the job is `FAILED`, or tried again if it has retries left; if it throws `CancellationException`, it is `CANCELLED` as `WITHDRAWN`.
 - **FR-006**: The name of a job MUST NOT be blank. Two jobs may have the same name.
-
 - **FR-029**: A time limit MUST count from the start of FFmpeg, and stop the job as `stop` does, with `TIME_LIMIT` as the reason.
-
 - **FR-030**: With retries, a job MUST be tried again after its pause if FFmpeg failed or its source threw an exception. Not if a start was refused, after a stop or a time limit, or after a problem that core doesn't document. In the pause it is `QUEUED`, others have its turn, and it keeps its number and key. A file that was there before, or that somebody made meanwhile, MUST never be replaced.
-
 - **FR-031**: A job with dependencies MUST get its turn only when all of them are `COMPLETED`. If one ends otherwise, the job MUST be `CANCELLED` with `DEPENDENCY`, and so must all that depend on it, in one step. `stopAll`, `close` and the exit of the program give all waiting jobs their own reason instead.
 - **FR-032**: Jobs that have ended MUST NOT be held by those that needed them.
-
 - **FR-033**: A job MUST tell its last 5 attempts at any time, each with its number, its log and why it failed. An attempt whose source failed or whose start was refused has no log. All is there before the end of the job is visible.
 
 **States and snapshots**
@@ -255,7 +251,7 @@ The reviewer made these on 2026-12-23. The owner can overrule each one.
 
 1. **A handle for each job**: `submit` returns a `Job`. If everything went by number, someone who submits 500 short jobs and then waits for the first could find it already dropped.
 2. **Numbers from 1 as ids**, in a type of their own. A menu user types "stop 7"; a UUID would make that unusable. They start at 1 again in each engine.
-3. **Eight states.** `STOPPING`, because FFmpeg can take 10 seconds to finish and the menu must show that the request arrived. `STOPPED` and `ABORTED` apart, because one file is playable and the other may not be. `CANCELLED`, because nothing was written.
+3. **Eight states.** `STOPPING`, because FFmpeg can take 10 seconds to finish and the menu must show that the request arrived. `STOPPED` and `ABORTED` apart, because one file is playable and the other may not be. `CANCELLED`, because FFmpeg wasn't running for it.
 4. **`await` returns for every ending**, unlike in core, which throws for a failure. Two of the endings have no exception in core. The consequence: whoever ignores the state takes a failure for a success, so the documentation starts with that.
 5. **A failure is text and an exit code**, not an exception. A snapshot must not change and must be easy to send to the menu later.
 6. **FFmpeg's errors appear when a job has ended**, because core only gives them then, and the owner accepted core as it is. A job that runs for days, such as a live stream, shows none until then. A small addition to core's `FFmpegRun` would change that; it is up to the owner.

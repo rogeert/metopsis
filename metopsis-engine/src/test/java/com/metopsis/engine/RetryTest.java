@@ -4,9 +4,12 @@ import static com.metopsis.engine.FakeRunner.command;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
+import com.metopsis.core.RunResult.Ending;
 import com.metopsis.engine.FakeRunner.FakeRun;
 import com.metopsis.engine.FakeTimers.FakeTimer;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -109,6 +112,61 @@ class RetryTest {
         second.await();
         assertThat(job.snapshot().state()).isEqualTo(JobState.RUNNING);
         assertThat(third.snapshot().state()).isEqualTo(JobState.QUEUED);
+    }
+
+    @Test
+    void ignoresProgressOfAnEarlierAttempt() throws InterruptedException {
+        Job job = engine.submit(request(1));
+        FakeRun first = runner.next();
+        first.fail();
+        while (timers.all().isEmpty()) {
+            Thread.sleep(1);
+        }
+        first.report(3);
+        assertThat(job.snapshot().progress()).isEmpty();
+
+        timers.last().fire();
+        first.report(4);
+        assertThat(job.snapshot().progress()).isEmpty();
+        runner.next().report(1);
+        assertThat(job.snapshot().progress()).contains(FakeRunner.progress(1));
+    }
+
+    /** It waited only for its next attempt, so it is still wanted after the next start of the program. */
+    @Test
+    void isCancelledInItsPauseIfTheProgramExits() throws InterruptedException {
+        Job paused = engine.submit(request(1));
+        failNext(paused);
+        engine.submit("other", command("other"));
+        FakeRun other = runner.next();
+
+        runner.beginExit();
+        other.end(Ending.STOPPED);
+
+        assertThat(paused.await().state()).isEqualTo(JobState.CANCELLED);
+        assertThat(paused.await().stopReason()).contains(StopReason.ENGINE_CLOSED);
+    }
+
+    @Test
+    void goesOnEvenIfTheLogThrows() throws InterruptedException {
+        PrintStream original = System.err;
+        System.setErr(new PrintStream(OutputStream.nullOutputStream()) {
+            @Override
+            public void write(byte[] bytes, int from, int length) {
+                throw new IllegalStateException("The log is broken.");
+            }
+        });
+        try {
+            Job job = engine.submit(request(1));
+            Job next = engine.submit("next", command("next"));
+            failNext(job).fire();
+            runner.next().complete();
+            assertThat(next.await().state()).isEqualTo(JobState.COMPLETED);
+            runner.next().complete();
+            assertThat(job.await().state()).isEqualTo(JobState.COMPLETED);
+        } finally {
+            System.setErr(original);
+        }
     }
 
     @Test

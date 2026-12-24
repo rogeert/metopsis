@@ -156,7 +156,7 @@ A developer wants to convert a file and show a percentage while it runs.
 1. **Given** a valid command, **When** it runs, **Then** the call returns after FFmpeg has finished and the last progress has been delivered.
 2. **Given** an output that exists and no `overwrite()`, **When** the command runs, **Then** it fails at once, the file is untouched and nothing waits for input.
 3. **Given** a listener that throws or is slow, **When** the command runs, **Then** the conversion still completes.
-4. **Given** a log line at fatal level and exit code 0, **When** the run ends, **Then** it counts as failed.
+4. **Given** a log line at fatal level, no progress and exit code 0, **When** the run ends, **Then** it counts as failed.
 
 ---
 
@@ -245,7 +245,7 @@ A developer has a working command line and wants to run it as it is.
 - **FR-018**: A command MUST be runnable while the caller waits, or in the background with a handle to wait, stop and follow progress.
 - **FR-019**: Progress MUST come from `-progress pipe:1`, never from parsing the log.
 - **FR-020**: Stdout and stderr MUST always be drained, whatever the listener does.
-- **FR-021**: A run MUST count as failed if the exit code is not 0 or if FFmpeg logged a line at fatal or panic level, unless the caller stopped it.
+- **FR-021**: A run MUST count as failed if the exit code is not 0, unless the caller stopped it. It also counts as failed if FFmpeg logged a line at fatal or panic level and never reported progress: FFmpeg 6.1 ends with 0 when an output exists. Once it has reported progress, such a line doesn't count, because the tags of a film can look like one.
 - **FR-022**: Errors that FFmpeg logged during a successful run MUST be in the result, because damaged input can still exit with 0.
 - **FR-023**: A listener that throws MUST NOT affect the run. The first exception is logged. A slow listener skips older updates. The run waits up to 5 seconds for it to take the last one, and no call starts after `run` or `await` has returned.
 
@@ -350,4 +350,5 @@ A command with `-hls_flags append_list` on an existing playlist worked without `
 - One `FFmpeg` object is shared by many threads and runs.
 - A probe that takes longer than 30 seconds is stopped, and the error names that limit. The same limit holds for reading the version.
 - Relative folders in the `PATH` are ignored, so that a program in the current folder is never started by accident.
+- At level info, FFmpeg writes the description of its tracks in pieces. An error that another of its threads logs in between is then part of that line, and missing in `errors()`. In a trial with damaged films this happened in 19 of 100 runs. The exit code still counts.
 - There is no time limit for runs. A caller can stop a run, and the job engine can add limits later.

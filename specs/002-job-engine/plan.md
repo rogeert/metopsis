@@ -36,7 +36,7 @@ JobEngine            public methods, nothing else
             └─ FFmpegRunner    the only class that touches FFmpeg, FFmpegRun and core's exceptions
 ```
 
-`Runner.start` returns a sealed `RunStart`: `Started` with an `ActiveRun`, `NotStarted` with a `JobFailure`, or `Exiting` if the program is already exiting. An `ActiveRun` has `stop`, and `awaitEnd`, which also closes it. `awaitEnd` returns a sealed `RunEnd`: `Ended` with core's `RunResult`, or `Failed` with a `JobFailure` and the errors. The fake can't throw core's exception, whose constructor isn't public, and the engine doesn't need it.
+`Runner.start` returns a sealed `RunStart`: `Started` with an `ActiveRun`, `NotStarted` with a `JobFailure`, or `Exiting` if the program is already exiting. An `ActiveRun` has `stop`, `log`, `process`, and `awaitEnd`, which also closes it. `awaitEnd` returns a sealed `RunEnd`: `Ended` with core's `RunResult`, or `Failed` with a `JobFailure` and the errors. The fake can't throw core's exception, whose constructor isn't public, and the engine doesn't need it.
 
 ## Rules for concurrency
 
@@ -51,9 +51,8 @@ One lock guards the queue and every job. Each listener's queue has a small lock 
 7. Setting the finished state, dropping old jobs and one attempt to start the next happen without letting go of the lock. If that attempt fails, the lock is free before the next attempt. `stopAll` and `close` empty the queue and ask all runs to stop in one go, so no job starts in between. `close` marks the engine as closed in the same go, so no job can be submitted in between.
 8. Progress takes the lock, and is ignored for a finished job.
 9. Changes are queued for listeners inside the big lock, so their order is the order in which they happened.
-10. If the program is exiting, the engine marks itself as closed and cancels the whole queue. It learns that from a start, and asks before it calls a source and after that has returned. Core stops the jobs that run.
+10. If the program is exiting, the engine marks itself as closed and cancels the whole queue. It learns that from a start, and asks before it calls a source, after that has returned, and when a run has ended. Core stops the jobs that run.
 11. Every `close` first waits for all jobs to end, then for the listeners, each at most 5 seconds in total. It skips listeners whose own thread is inside `close`, also if they enter it later.
-
 12. A source is called without the lock. `close` interrupts it once, under the lock, and waits for it without. When it has returned, the job is looked at again under the lock.
 13. All jobs without a turn are cancelled from the newest to the oldest. What depends on a job is always newer, so each gets the reason of the call. A failure is passed on in a loop, not by recursion.
 14. A timer takes the lock and looks whether what it was set for is still there. So one that comes too late does nothing.

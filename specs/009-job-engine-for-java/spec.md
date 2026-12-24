@@ -283,7 +283,7 @@ FFmpeg 9.1 reports success if a connection breaks in the middle, so such a job i
 
 - `attempts()` works at any time, also after the engine dropped the job. It is complete before the end of the job is visible.
 - A log has the command line and FFmpeg's lines with number, time and level. The first 100 and the last 400 lines of a run stay, each up to 1,000 characters, and the last 5 attempts. A gap in the numbers shows what is missing.
-- FFmpeg runs with `level+info`. `errors()` stays as it is. In SLF4J, info lines go to `TRACE`.
+- FFmpeg runs with `level+info`. `errors()` can miss an error that FFmpeg writes into the middle of an info line (see spec 001, Assumptions). In SLF4J, info lines go to `TRACE`.
 - An attempt whose source failed or whose start was refused has a failure and no log. A job that never tried anything has no attempts.
 - Listeners get no lines. For a live view, ask once a second; at the end, save `attempts()`.
 - Logins and all values after `?` in addresses, and the values of `-headers`, `-cookies`, `-decryption_key`, `-encryption_key` and `-passphrase`, are replaced by `***` in logs, errors, failure messages and SLF4J. Other secrets are not, such as a key in a path. `FFmpegFailedException.commandLine()` and `arguments()` stay exact.
@@ -381,7 +381,8 @@ All is decided under the one lock of the engine, so one is always first:
 - A crash between saving "running" and the start of FFmpeg shows as interrupted, never as a second start.
 - If a stop comes just as an attempt fails, its partial file may be deleted already, although no other attempt follows.
 - FFmpeg looks for a file and then makes it, and core deletes it a moment after the end. Somebody else's file that appears in exactly those moments isn't safe.
-- With Ctrl+C, FFmpeg can be told first. Then its job shows as failed, and what depends on it as cancelled for good.
+- With Ctrl+C, FFmpeg can be told first. Then its job shows as failed, or as cancelled if it had an attempt left. After such a signal FFmpeg ends with exit code 255, and core deletes nothing.
+- If the program exits without `close` while jobs are only in their pause and none runs, nothing tells the engine, and they stay `QUEUED`.
 - If the application is killed, its FFmpeg goes on. `Job.process()` helps to find it, but the example doesn't cover it.
 - With Ctrl+C or when Linux shuts down, FFmpeg, or the ffprobe of a source, can be told first. The job then shows as failed, also if it had only waited.
 

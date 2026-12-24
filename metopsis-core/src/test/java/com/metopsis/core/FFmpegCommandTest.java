@@ -98,6 +98,15 @@ class FFmpegCommandTest {
     }
 
     @Test
+    void keepsItsSettingsWhenAnotherIsAdded() {
+        FFmpegCommand command = FFmpegCommand.of(MOVIE, COPY).overwrite().deleteOutputOnFailure();
+
+        assertThat(command.option("-benchmark").deletesOutputOnFailure()).isTrue();
+        assertThat(command.option("-benchmark").overwrites()).isTrue();
+        assertThat(FFmpegCommand.of(MOVIE, COPY).deleteOutputOnFailure().overwrite()).isEqualTo(command);
+    }
+
+    @Test
     void isEqualToACommandWithTheSameArguments() {
         FFmpegCommand typed = FFmpegCommand.of(Input.of("a.mkv"), Output.of("b.mkv").copyVideo());
         FFmpegCommand raw = FFmpegCommand.raw("-i", "a.mkv", "-c:v", "copy", "b.mkv");

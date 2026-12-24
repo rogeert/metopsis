@@ -131,8 +131,8 @@ public final class JobRequest {
 
     /**
      * Stops the job when FFmpeg has run for this long, as {@link Job#stop()} does. The file is then shorter, but
-     * playable, so this can also record something for a certain time. Waiting for the turn and a {@link TaskSource}
-     * don't count. A job that is stopped so isn't tried again. It ends with {@link StopReason#TIME_LIMIT}.
+     * normally playable, so this can also record something for a certain time. Waiting for the turn and a
+     * {@link TaskSource} don't count. A job that is stopped so isn't tried again. It ends with {@link StopReason#TIME_LIMIT}.
      *
      * @throws IllegalArgumentException if the limit isn't above zero
      */

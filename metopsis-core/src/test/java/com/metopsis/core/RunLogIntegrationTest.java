@@ -48,6 +48,21 @@ class RunLogIntegrationTest {
         }
     }
 
+    /** FFmpeg writes the language without a colon before each line, so it looks exactly like a fatal error. */
+    @Test
+    void isNotMadeToFailByALanguage() throws InterruptedException {
+        ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", "testsrc2=size=128x72:rate=25:duration=2",
+                "-metadata:s:v", "language=a\n[fatal] injected", "-c:v", "mpeg4",
+                folder.resolve("film.mkv").toString()));
+
+        Path copy = folder.resolve("copy.mkv");
+        RunResult result = ffmpeg.run(FFmpegCommand.of(
+                Input.of(folder.resolve("film.mkv")), Output.of(copy).copyVideo()).deleteOutputOnFailure());
+
+        assertThat(result.ending()).isEqualTo(RunResult.Ending.COMPLETED);
+        assertThat(copy).isNotEmptyFile();
+    }
+
     @Test
     void canBeReadWhileItRuns() throws InterruptedException {
         CountDownLatch working = new CountDownLatch(1);

@@ -254,6 +254,8 @@ final class JobTable {
         Stream.of(queue, pausing.keySet(), dependencies.waiting())
                 .flatMap(Collection::stream)
                 .sorted(Comparator.comparing((Job job) -> job.id().value()).reversed())
+                // One that has just ended can still be here, if its end showed that the program exits.
+                .filter(job -> !job.current().state().isFinished())
                 .toList()
                 .forEach(job -> cancel(job, reason));
     }
@@ -374,9 +376,9 @@ final class JobTable {
         }
         int attempts = job.current().failedAttempts();
         Duration pause = job.request().retries().pause();
-        LOG.warn("Attempt {} of job {} failed. Trying again after {}. {}", attempts, job.id(), pause,
-                failure.message());
         pausing.put(job, timers.after(pause, () -> endPause(job, attempts)));
+        ThrownProblem.logSafely(() -> LOG.warn("Attempt {} of job {} failed. Trying again after {}. {}", attempts,
+                job.id(), pause, failure.message()));
     }
 
     /** Can come late, so it looks whether the job is still in this pause. */
@@ -411,16 +413,18 @@ final class JobTable {
 
     private RunStart start(Job job, FFmpegTask task) {
         try {
-            return runner.start(task, progress -> report(job, progress));
+            int attempts = job.current().failedAttempts();
+            return runner.start(task, progress -> report(job, attempts, progress));
         } catch (Throwable e) {
             // Also for an Error: the job has left the queue, so it would never end.
             return new RunStart.NotStarted(JobWorker.unexpected(job.id(), e));
         }
     }
 
-    private void report(Job job, Progress progress) {
+    /** Can come late, so it looks whether this attempt is still going on. */
+    private void report(Job job, int attempts, Progress progress) {
         locked(() -> {
-            if (!job.current().state().isFinished()) {
+            if (!job.current().state().isFinished() && job.current().failedAttempts() == attempts) {
                 job.change(job.current().withProgress(progress));
                 listeners.progressed(job.current());
             }
@@ -438,6 +442,11 @@ final class JobTable {
                 case RunEnd.Ended(var result) -> finish(job, job.current().ended(result));
                 case RunEnd.Failed(var failure, var errors) -> attemptFailed(job, failure, errors);
                 case RunEnd.Lost(var failure) -> finish(job, job.current().failed(failure, List.of()));
+            }
+            if (!closed && runner.isExiting()) {
+                // Nothing in a pause would notice.
+                closed = true;
+                cancelWaiting(StopReason.ENGINE_CLOSED);
             }
             return startNext();
         });

@@ -102,6 +102,25 @@ class TimeLimitTest {
     }
 
     @Test
+    void aLateTimerDoesNotStopTheNextAttempt() throws InterruptedException {
+        Job job = engine.submit(
+                JobRequest.of("film", command("film")).withTimeLimit(LIMIT).withRetries(1, Duration.ZERO));
+        FakeRun first = runner.next();
+        FakeTimer limit = timers.last();
+        first.fail();
+        while (timers.last() == limit) {
+            Thread.sleep(1);
+        }
+        timers.last().fire();
+        FakeRun second = runner.next();
+
+        limit.fire();
+
+        assertThat(job.snapshot().state()).isEqualTo(JobState.RUNNING);
+        assertThat(second.stops()).isZero();
+    }
+
+    @Test
     void realTimersCallOnceAndCanBeCancelled() throws InterruptedException {
         CountDownLatch called = new CountDownLatch(1);
         CountDownLatch never = new CountDownLatch(1);

@@ -56,9 +56,22 @@ class AttemptsTest {
         assertThat(job.attempts().getFirst().failure()).isEmpty();
     }
 
-    /** A listener can save everything when it hears of the end. */
     @Test
-    void isCompleteWhenTheEndIsReported() throws Exception {
+    void tellsWhyARunWasLost() throws InterruptedException {
+        Job job = engine.submit("film", command("film"));
+        FakeRun run = runner.next();
+        run.write("the last line");
+        run.breakDown(new IllegalStateException("broken"));
+
+        JobSnapshot end = job.await();
+
+        assertThat(job.attempts()).hasSize(1);
+        assertThat(texts(job.attempts().getFirst())).containsExactly("the last line");
+        assertThat(job.attempts().getFirst().failure()).isPresent().isEqualTo(end.failure());
+    }
+
+    @Test
+    void canBeSavedByAListenerThatHearsOfTheEnd() throws Exception {
         CompletableFuture<List<JobAttempt>> saved = new CompletableFuture<>();
         engine = runner.engine(EngineSettings.defaults(), timers);
         engine.addListener(job -> {

@@ -34,7 +34,7 @@ Java has a stricter mode, `-Djdk.lang.Process.allowAmbiguousCommands=false`. The
 
 **Findings**: A missing input, an unknown encoder and an existing output with `-n` all log a fatal line and give an exit code other than 0. Damaged input logged errors, but still exited with 0.
 
-**Decision**: Failure is an exit code other than 0 or a fatal line. FFmpeg 9.1 never gave exit code 0 with a fatal line in these tests, but your old project saw it with `-n`, so the rule stays. Error lines of a successful run go into the result.
+**Decision**: Failure is an exit code other than 0 or a fatal line. FFmpeg 9.1 never gave exit code 0 with a fatal line in these tests, but FFmpeg 6.1.1 does for an output that exists, with `-n`, and then reports no progress. So the rule stays for runs without progress. Error lines of a successful run go into the result.
 
 **Rejected**: Treating every error line as failure. FFmpeg logs small, repaired glitches at that level.
 

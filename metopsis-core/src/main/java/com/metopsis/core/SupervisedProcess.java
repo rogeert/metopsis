@@ -36,7 +36,7 @@ final class SupervisedProcess {
     private final StopSequence stopSequence;
     private final ShutdownGuard guard;
     private final OutputReader output;
-    private final LogCollector log = new LogCollector();
+    private final LogCollector log;
     private final long startNanos = System.nanoTime();
     private final Thread outputThread;
     private final Thread logThread;
@@ -56,7 +56,8 @@ final class SupervisedProcess {
     private final CompletableFuture<ProcessExit> exit = new CompletableFuture<>();
 
     private SupervisedProcess(
-            ShutdownGuard.Guarded guarded, OutputReader output, Consumer<ProcessExit> lastStep) {
+            ShutdownGuard.Guarded guarded, Secrets secrets, OutputReader output, Consumer<ProcessExit> lastStep) {
+        this.log = new LogCollector(secrets);
         this.process = guarded.process();
         this.stopSequence = guarded.stopSequence();
         this.guard = guarded.guard();
@@ -89,7 +90,7 @@ final class SupervisedProcess {
         builder.environment().put(NO_COLOUR_VARIABLE, ENABLED);
         SupervisedProcess supervised;
         try {
-            supervised = new SupervisedProcess(ShutdownGuard.start(builder), output, lastStep);
+            supervised = new SupervisedProcess(ShutdownGuard.start(builder), Secrets.of(commandLine), output, lastStep);
         } catch (IOException e) {
             throw new FFmpegUnavailableException("Could not start " + commandLine.getFirst()
                     + ". Check that it is a working FFmpeg program and that you may run it. Reason: "
@@ -198,7 +199,7 @@ final class SupervisedProcess {
                     process.exitValue(),
                     stopSequence.wasRequested(),
                     stopSequence.wasForced(),
-                    log.hasFatal(),
+                    log.hasFatal() && !output.hasSeenWork(),
                     log.errors(),
                     elapsed);
             lastStep.accept(ended);

@@ -421,6 +421,13 @@ class FFmpegRunTest {
             assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(run::await);
         }
         assertThat(calls).containsExactly("failed", "close");
+
+        // After Ctrl+C, FFmpeg finishes its files and ends with this code.
+        calls.clear();
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.EXIT, "255"), NOBODY, completion)) {
+            assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(run::await);
+        }
+        assertThat(calls).containsExactly("close");
     }
 
     @Test

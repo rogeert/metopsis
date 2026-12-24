@@ -3,12 +3,22 @@ package com.metopsis.core;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.metopsis.core.LogLine.Level;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.slf4j.Logger;
 
 /** The lines were written by FFmpeg 9.1. */
+@Timeout(60)
 class LogCollectorTest {
 
-    private final LogCollector log = new LogCollector();
+    private final LogCollector log = new LogCollector(Secrets.of(List.of(
+            "ffmpeg", "-encryption_key", "geheimnichthex", "-i", "http://me:geh'eim@host/a.mp4")));
 
     private void read(String... lines) {
         for (String line : lines) {
@@ -134,6 +144,62 @@ class LogCollectorTest {
 
         assertThat(log.errors()).containsExactly("Error opening input file http://***@host/a.m3u8?token=***");
         assertThat(log.lines().toString()).doesNotContain("geheim");
+    }
+
+    /** FFmpeg repeats what is in its command line, and its lines can't always show where an address ends. */
+    @Test
+    void hidesTheSecretsOfItsOwnCommandLine() {
+        read(
+                "[error] Error setting option encryption_key to value geheimnichthex.",
+                "[error] Error setting option passphrase to value abc.",
+                "[error] Error opening input file http://me:geh'eim@host/a.mp4.");
+
+        assertThat(log.errors()).containsExactly(
+                "Error setting option encryption_key to value ***", "Error setting option passphrase to value ***",
+                "Error opening input file http://***@host/a.mp4.");
+    }
+
+    /** With DEBUG, a console in which somebody selects text holds up the logger. */
+    @Test
+    @Timeout(60)
+    void canBeReadWhileTheLoggerHangs() throws Exception {
+        CountDownLatch logging = new CountDownLatch(1);
+        CountDownLatch goOn = new CountDownLatch(1);
+        LogCollector hanging = new LogCollector(Secrets.NONE, logger((level, line) -> {
+            logging.countDown();
+            goOn.await();
+        }));
+        Thread writer = Thread.ofPlatform().start(() -> hanging.line("[error] one"));
+        try {
+            assertThat(logging.await(20, TimeUnit.SECONDS)).isTrue();
+            assertThat(CompletableFuture.supplyAsync(hanging::errors).get(20, TimeUnit.SECONDS))
+                    .containsExactly("one");
+        } finally {
+            goOn.countDown();
+            writer.join();
+        }
+    }
+
+    @Test
+    void logsWarningsAsDebugAndTheRestAsTrace() {
+        List<String> logged = new ArrayList<>();
+        LogCollector collector = new LogCollector(Secrets.NONE, logger((level, line) -> logged.add(level + line)));
+
+        List.of("[error] one", "[warning] two", "[info] three http://a:b@c").forEach(collector::line);
+
+        assertThat(logged).containsExactly("debug[error] one", "debug[warning] two", "trace[info] three http://***@c");
+    }
+
+    private interface Logged {
+        void line(String level, String line) throws Exception;
+    }
+
+    private static Logger logger(Logged logged) {
+        return (Logger) Proxy.newProxyInstance(
+                Logger.class.getClassLoader(), new Class<?>[] {Logger.class}, (proxy, method, arguments) -> {
+                    logged.line(method.getName(), String.valueOf(arguments[1]));
+                    return null;
+                });
     }
 
     @Test

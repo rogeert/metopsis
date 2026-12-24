@@ -99,7 +99,9 @@ public final class FFmpegRun implements AutoCloseable {
     private static Exception complete(Completion completion, ProcessExit exit) {
         try (completion) {
             if (failed(exit)) {
-                completion.failed();
+                if (!exit.isAfterSignal()) {
+                    completion.failed();
+                }
             } else if (ending(exit) != Ending.ABORTED) {
                 completion.run(ending(exit));
             }

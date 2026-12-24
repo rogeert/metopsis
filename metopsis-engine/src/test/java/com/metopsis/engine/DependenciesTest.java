@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -281,6 +282,100 @@ class DependenciesTest {
         assertThat(first.await().state()).isEqualTo(itsEnd);
         assertClosed(second, third);
         assertThatIllegalStateException().isThrownBy(() -> submit("late"));
+    }
+
+    /** The shutdown hook of an application can stop a job before the engine knows of the exit. */
+    @Test
+    void endsEachJobOnceIfAStopShowsThatTheProgramExits() throws InterruptedException {
+        engine = runner.engine(EngineSettings.defaults().withMaxRunning(1), timers);
+        List<JobId> ended = new CopyOnWriteArrayList<>();
+        engine.addListener(job -> {
+            if (job.state().isFinished()) {
+                ended.add(job.id());
+            }
+        });
+        Job first = submit("first");
+        Job old = submit("old");
+        Job second = submit("second", first);
+        Job third = submit("third", second);
+        runner.next();
+
+        runner.beginExit();
+        second.stop();
+
+        assertThat(second.await().stopReason()).contains(StopReason.REQUESTED);
+        assertClosed(old, third);
+        engine.close();
+        assertThat(first.await().state()).isEqualTo(JobState.STOPPED);
+        assertThat(ended).containsExactlyInAnyOrder(first.id(), old.id(), second.id(), third.id());
+    }
+
+    /** Otherwise it would be cancelled for good because of the exit. */
+    @Test
+    void takesNoJobAfterOneThatTheExitHasEnded() throws InterruptedException {
+        Job first = submit("first");
+        FakeRun run = runner.next();
+        runner.beginExit();
+        run.fail();
+        assertThat(first.await().state()).isEqualTo(JobState.FAILED);
+
+        assertThatIllegalStateException().isThrownBy(() -> submit("second", first));
+    }
+
+    /** The exit can also show at the start of the job that others need. */
+    @Test
+    void whatWaitsIsNotLostIfAStartIsRefusedByTheExit() throws InterruptedException {
+        FakeRunner exiting = new FakeRunner(task -> Optional.of(new RunStart.Exiting()));
+        CountDownLatch wanted = new CountDownLatch(1);
+        try (JobEngine other = exiting.engine(EngineSettings.defaults(), timers)) {
+            Job first = other.submit(JobRequest.of("first", () -> {
+                Uninterrupted.run(wanted::await);
+                return command("first");
+            }));
+            Job second = other.submit(request("second").withDependencies(first));
+            wanted.countDown();
+
+            assertClosed(first, second);
+        }
+    }
+
+    @Test
+    void whatWaitsIsNotLostIfTheExitComesWhileASourceWorks() throws InterruptedException {
+        CountDownLatch wanted = new CountDownLatch(1);
+        Job first = engine.submit(JobRequest.of("first", () -> {
+            Uninterrupted.run(wanted::await);
+            throw new IllegalStateException("core refuses to work now");
+        }));
+        Job second = submit("second", first);
+        runner.beginExit();
+        wanted.countDown();
+
+        assertClosed(first, second);
+    }
+
+    @Test
+    void tellsWhenANeededJobHasCompleted() throws InterruptedException {
+        List<JobSnapshot> heard = new CopyOnWriteArrayList<>();
+        engine.addListener(heard::add);
+        Job first = submit("first");
+        Job other = submit("other");
+        Job last = submit("last", first, other);
+        runner.next().complete();
+        first.await();
+        runner.next().complete();
+        runner.next().complete();
+        last.await();
+        engine.close();
+
+        assertThat(heard).filteredOn(job -> job.id().equals(last.id()) && job.state() == JobState.QUEUED)
+                .extracting(job -> job.dependencies().stream().filter(needed -> needed.end().isPresent()).count())
+                .contains(0L, 1L, 2L);
+    }
+
+    @Test
+    void doesNotHoldTheJobsThatWereNeeded() {
+        Job first = submit("first");
+        assertThat(submit("second", first).request().dependencies()).isEmpty();
     }
 
     @Test

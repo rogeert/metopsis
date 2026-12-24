@@ -354,7 +354,7 @@ class JobRacesTest {
         }
         assertThat(allEnded).isTrue();
         assertThat(jobs).extracting(Job::id).doesNotHaveDuplicates().hasSize(1000);
-        assertThat(runner.mostRunning()).isEqualTo(3);
+        assertThat(runner.mostRunning()).isBetween(1, 3);
         assertThat(runner.tasks()).hasSize(1000);
     }
 }

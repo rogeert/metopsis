@@ -20,7 +20,8 @@ public interface TaskSource {
      * @return what FFmpeg runs
      * @throws java.util.concurrent.CancellationException if the job is no longer wanted. It is then cancelled, with
      *     {@link StopReason#WITHDRAWN}
-     * @throws Exception if the task can't be made. The job then fails, and FFmpeg doesn't start
+     * @throws Exception if the task can't be made. FFmpeg doesn't start, and the job fails, or is tried again if it has
+     *     {@linkplain JobRequest#withRetries(int, java.time.Duration) retries} left
      */
     FFmpegTask prepare() throws Exception;
 }

@@ -102,9 +102,9 @@ In this order, each only when it is set.
 ## Run
 
 ```text
-RUNNING ── exit 0, no fatal line ───────────────► COMPLETED
-   │ └──── other exit code, or a fatal line ────► FFmpegFailedException
-   └─ stop() ─ exit 0, no fatal line ───────────► STOPPED   (output is finished properly)
+RUNNING ── exit 0 ──────────────────────────────► COMPLETED
+   │ └──── other exit code, or refused ─────────► FFmpegFailedException
+   └─ stop() ─ exit 0 ──────────────────────────► STOPPED   (output is finished properly)
              └ killed, or any other end ────────► ABORTED   (output may be unusable)
 ```
 

@@ -25,7 +25,7 @@ final class OutputCleanup implements FFmpegRun.Completion {
 
     private final List<Path> outputs;
 
-    /** Written before FFmpeg has ended, and read afterwards. */
+    /** Written when FFmpeg reports for the first time, and read once everything it wrote was handled. */
     private volatile List<OwnFile> own = List.of();
 
     /** @param outputs files that didn't exist before the start, and that FFmpeg doesn't replace */

@@ -29,8 +29,8 @@ final class ProgressDelivery implements OutputReader {
     private boolean finished;
     private boolean abandoned;
 
-    /** Only used by the thread that reads the output. */
-    private boolean blockSeen;
+    /** Only changed by the thread that reads the output. */
+    private volatile boolean blockSeen;
 
     /** Only used by the delivery thread. */
     private boolean failureLogged;
@@ -62,6 +62,11 @@ final class ProgressDelivery implements OutputReader {
             whenFirstBlock.run();
         }
         parser.accept(line).ifPresent(this::offer);
+    }
+
+    @Override
+    public boolean hasSeenWork() {
+        return blockSeen;
     }
 
     private synchronized void offer(Progress progress) {

@@ -23,14 +23,15 @@ final class LogCollector {
     static final int KEPT_LAST_LINES = 400;
     static final int LONGEST_LINE = 1000;
 
-    private static final Logger LOG = LoggerFactory.getLogger(LogCollector.class);
-
     private static final String CUT = "...";
 
     /** Such as {@code [error] text} or {@code [h264 @ 0x55f1] [error] text}. FFmpeg writes one or two such prefixes. */
     private static final Pattern LINE = Pattern.compile("((?:\\[[^\\]]*\\] ){0,4}?)\\[("
             + Arrays.stream(LogLevel.values()).map(LogLevel::ffmpegName).collect(Collectors.joining("|"))
             + ")\\] ?(.*)");
+
+    private final Secrets secrets;
+    private final Logger logger;
 
     // Guarded by this.
     private final Deque<String> errors = new ArrayDeque<>();
@@ -40,8 +41,27 @@ final class LogCollector {
     private boolean fatal;
     private LogLevel level = LogLevel.INFO;
 
-    synchronized void line(String written) {
-        String line = Secrets.hide(written);
+    LogCollector(Secrets secrets) {
+        this(secrets, LoggerFactory.getLogger(LogCollector.class));
+    }
+
+    LogCollector(Secrets secrets, Logger logger) {
+        this.secrets = secrets;
+        this.logger = logger;
+    }
+
+    /** Called by one thread only, for each line that FFmpeg writes. */
+    void line(String written) {
+        String line = secrets.hideInLine(written);
+        // Logged without the lock: a logger that hangs must not stop those who ask for the lines.
+        if (take(line).isAtLeastAsSevereAs(LogLevel.WARNING)) {
+            logger.debug("{}", line);
+        } else {
+            logger.trace("{}", line);
+        }
+    }
+
+    private synchronized LogLevel take(String line) {
         Matcher matcher = LINE.matcher(line);
         String component = "";
         String text = line;
@@ -51,22 +71,18 @@ final class LogCollector {
             text = matcher.group(3);
         }
         // A line without a level continues the message before it.
-        if (level.isAtLeastAsSevereAs(LogLevel.WARNING)) {
-            LOG.debug("{}", line);
-        } else {
-            LOG.trace("{}", line);
-        }
         if (level.isAtLeastAsSevereAs(LogLevel.FATAL)) {
             fatal = true;
         }
         if (text.isBlank()) {
-            return;
+            return level;
         }
         if (level.isAtLeastAsSevereAs(LogLevel.ERROR)) {
             keep(text.strip());
         }
         // Not stripped in front: FFmpeg indents what belongs together.
         keep(new LogLine(++count, Instant.now(), level.shown(), cut(component + text.stripTrailing())));
+        return level;
     }
 
     private void keep(String error) {

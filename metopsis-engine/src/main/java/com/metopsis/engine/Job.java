@@ -98,8 +98,8 @@ public final class Job {
     }
 
     /**
-     * The last 5 attempts, oldest first, each with its log. The last one may still be going on, so this can show a log
-     * while it grows. Everything is there once the job has ended, also if the engine no longer lists it.
+     * The last 5 attempts, oldest first, each with its log. The last one may still be going on. Each call
+     * returns what is there at that moment, so ask again to follow a log. Everything is there once the job has ended, also if the engine no longer lists it.
      *
      * <p>Empty if nothing was tried yet, or if the job was cancelled before that.
      */
