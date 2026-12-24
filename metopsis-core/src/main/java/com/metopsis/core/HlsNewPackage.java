@@ -49,6 +49,7 @@ record HlsNewPackage(HlsPlaylists playlists, HlsFolderLock lock, Optional<HlsFol
 
     @Override
     public void close() {
+        playlists.deleteIfReadable();
         lock.close();
     }
 }

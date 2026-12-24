@@ -6,9 +6,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +29,16 @@ final class HlsSwap {
     private final Path folder;
     private final HlsPlan plan;
     private final Deque<Move> done = new ArrayDeque<>();
+
+    /** The package is neither as before nor complete. The message says which folders are in the wrong place. */
+    static final class NotUndoneException extends IOException {
+
+        private static final long serialVersionUID = 1L;
+
+        NotUndoneException(String message, Throwable cause) {
+            super(message, cause);
+        }
+    }
 
     private record Move(Path from, Path to) {
 
@@ -77,13 +90,18 @@ final class HlsSwap {
                 move(plan.folder().resolve(name), target);
             }
             HlsPlaylists.publishMaster(folder);
-        } catch (IOException e) {
-            undo(added);
-            Files.deleteIfExists(folder.resolve(HlsLayout.UNFINISHED_MASTER));
-            if (hadRecord) {
-                before.write(folder);
-            } else {
-                Files.deleteIfExists(folder.resolve(HlsLayout.RECORD));
+        } catch (IOException | RuntimeException e) {
+            undo(added, e);
+            try {
+                Files.deleteIfExists(folder.resolve(HlsLayout.UNFINISHED_MASTER));
+                if (hadRecord) {
+                    before.write(folder);
+                } else {
+                    Files.deleteIfExists(folder.resolve(HlsLayout.RECORD));
+                }
+            } catch (IOException another) {
+                // A longer list of folders does no harm.
+                e.addSuppressed(another);
             }
             throw e;
         }
@@ -114,16 +132,24 @@ final class HlsSwap {
         done.push(move);
     }
 
-    private void undo(Map<String, HlsLayout.Content> added) {
+    /** @throws NotUndoneException if a folder can't go back. The others still do */
+    private void undo(Map<String, HlsLayout.Content> added, Exception cause) throws NotUndoneException {
+        List<Move> lost = new ArrayList<>();
         while (!done.isEmpty()) {
             Move move = done.pop();
             try {
                 move.undo();
             } catch (IOException e) {
-                LOG.warn("Could not move {} back to {}.", move.to, move.from, e);
+                cause.addSuppressed(e);
+                lost.add(move);
             }
         }
         added.keySet().forEach(name -> deleteEmpty(folder.resolve(name).getParent()));
+        if (!lost.isEmpty()) {
+            throw new NotUndoneException(lost.stream()
+                    .map(move -> "\"" + move.to + "\" should be \"" + move.from + "\"")
+                    .collect(Collectors.joining(", ")), cause);
+        }
     }
 
     /** The folders that were made for a new track. */

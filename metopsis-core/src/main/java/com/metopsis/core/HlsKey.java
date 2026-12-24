@@ -4,8 +4,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.util.Arrays;
-import java.util.regex.Pattern;
+import java.util.Objects;
 
 /**
  * The key of an encrypted {@link HlsPackage}, and the address where players get it.
@@ -23,9 +22,6 @@ public final class HlsKey {
 
     private static final int LENGTH = 16;
     private static final String FROM_THE_SERVER = "/";
-
-    /** They would end the address in a playlist. */
-    private static final Pattern NOT_IN_PLAYLISTS = Pattern.compile("[\"\\s\\p{Cntrl}]");
 
     private final byte[] bytes;
     private final String address;
@@ -58,7 +54,7 @@ public final class HlsKey {
         if (bytes.length != LENGTH) {
             throw new IllegalArgumentException("The key must have " + LENGTH + " bytes, but has " + bytes.length + ".");
         }
-        if (NOT_IN_PLAYLISTS.matcher(address).find() || !isComplete(address)) {
+        if (!isUsable(Objects.requireNonNull(address, "address"))) {
             throw new IllegalArgumentException("Players can't use \"" + address + "\" as the address of the key. It must"
                     + " start with a protocol or \"/\", such as https://example.com/keys/7 or /keys/7, and have no spaces"
                     + " or quotes.");
@@ -66,10 +62,10 @@ public final class HlsKey {
         return new HlsKey(bytes.clone(), address);
     }
 
-    /** Otherwise each track would look for it in its own folder. */
-    private static boolean isComplete(String address) {
+    /** No address has spaces or quotes. If it isn't complete, each track would look for it in its own folder. */
+    private static boolean isUsable(String address) {
         try {
-            return address.startsWith(FROM_THE_SERVER) || new URI(address).isAbsolute();
+            return new URI(address).isAbsolute() || address.startsWith(FROM_THE_SERVER);
         } catch (URISyntaxException e) {
             return false;
         }
@@ -92,7 +88,8 @@ public final class HlsKey {
 
     @Override
     public int hashCode() {
-        return 31 * address.hashCode() + Arrays.hashCode(bytes);
+        // Not of the key, because hash codes are sometimes logged.
+        return address.hashCode();
     }
 
     /** Without the key itself, so that it doesn't get into logs. */

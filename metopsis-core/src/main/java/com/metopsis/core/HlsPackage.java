@@ -430,10 +430,13 @@ public final class HlsPackage implements FFmpegTask {
 
     /**
      * Encrypts video and sound with AES-128, so that only players that get the key can play them. Subtitles stay
-     * readable. All players can do this, and nothing about it is copy protection as in shops for films (DRM).
+     * readable. This is no copy protection as in shops for films (DRM). For Safari, {@link HlsSegmentFormat#MPEG_TS} is
+     * the safer {@link #segmentFormat}; nobody has tested encrypted packages there yet.
      *
-     * <p>FFmpeg writes the segments unencrypted, and they are encrypted when it is done. So publish the folder only when
-     * the run has ended. The package can then be anywhere, but the address of the key should ask who wants it.
+     * <p>FFmpeg writes the segments unencrypted. When it is done, they are encrypted, which takes about as long as copying
+     * the package. So publish the folder only when the run has ended. With {@link #addToExisting()}, the new sound is in
+     * the folder {@code metopsis.added} until then: a web server must not give that to anyone. If the run fails or is
+     * stopped too early, everything unencrypted is deleted. Only if this program is killed can it stay.
      */
     public HlsPackage encryptedWith(HlsKey key) {
         Objects.requireNonNull(key, "key");

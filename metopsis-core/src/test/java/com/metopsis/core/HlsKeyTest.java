@@ -19,7 +19,7 @@ class HlsKeyTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "keys/7", "https://example.com/a b", "/a\"b", "/a\nb", "https://["})
+    @ValueSource(strings = {"", "keys/7", "https://example.com/a b", "/a\"b", "/a\nb", "https://[", "/a\u0085b", "/a\u00a0b", "/a\u2028b"})
     void refusesAddressesThatPlayersCannotUse(String address) {
         assertThatIllegalArgumentException().isThrownBy(() -> HlsKey.of(BYTES, address))
                 .withMessageContaining("Players can't use");

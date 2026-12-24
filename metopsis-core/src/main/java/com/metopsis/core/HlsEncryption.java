@@ -16,7 +16,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 /**
  * Encrypts the segments of a track after FFmpeg has made them, because FFmpeg can only do that for MPEG-TS. The way is
- * the one of RFC 8216 that all players know: each file as a whole, with AES-128 in CBC mode.
+ * the one of RFC 8216 that players know best: each file as a whole, with AES-128 in CBC mode.
  */
 record HlsEncryption(HlsKey key) {
 
@@ -25,6 +25,9 @@ record HlsEncryption(HlsKey key) {
     private static final int BLOCK = 16;
 
     private static final String KEY = "#EXT-X-KEY:";
+    private static final String METHOD = "METHOD";
+    private static final String AES_128 = "AES-128";
+    private static final String ADDRESS = "URI";
     private static final String SEGMENT = "#EXTINF:";
     private static final String TAG_START = "#";
     private static final String FIRST_NUMBER = "#EXT-X-MEDIA-SEQUENCE:";
@@ -50,7 +53,7 @@ record HlsEncryption(HlsKey key) {
             if (line.startsWith(FIRST_NUMBER)) {
                 number = Long.parseLong(line.substring(FIRST_NUMBER.length()).strip());
             } else if (line.startsWith(SEGMENT) && !hasKey) {
-                lines.add(new HlsTag(KEY).plain("METHOD", "AES-128").quoted("URI", key.address()).toString());
+                lines.add(new HlsTag(KEY).plain(METHOD, AES_128).quoted(ADDRESS, key.address()).toString());
                 hasKey = true;
             } else if (!line.isBlank() && !line.startsWith(TAG_START)) {
                 encrypt(folder.resolve(line), number);

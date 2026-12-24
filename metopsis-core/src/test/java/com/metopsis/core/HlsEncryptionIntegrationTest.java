@@ -2,6 +2,7 @@ package com.metopsis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetAddress;
@@ -9,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -111,7 +113,8 @@ class HlsEncryptionIntegrationTest {
     /** The key must not be where others can see it, such as in the list of processes. */
     @Test
     void tellsFFmpegNothingAboutTheKey() throws Exception {
-        assertThat(encrypted(HlsSegmentFormat.FMP4).arguments()).noneMatch(argument -> argument.contains(key.address()));
+        assertThat(encrypted(HlsSegmentFormat.FMP4).arguments()).noneMatch(argument -> argument.contains(key.address())
+                || argument.contains(HexFormat.of().formatHex(key.bytes())));
     }
 
     @Test
@@ -129,6 +132,27 @@ class HlsEncryptionIntegrationTest {
         ffmpeg.run(HlsPackage.of(film, results.resolve("stream")).addToExisting().audioTracks(List.of())
                 .language(film.subtitleStreams().getFirst(), "it"));
         assertThat(results.resolve("stream/subtitles/it")).isDirectory();
+    }
+
+    /** Neither after a failure at the end, nor after a stop before there was anything to play. */
+    @Test
+    void leavesNothingReadableBehind() throws Exception {
+        MediaInfo film = ffmpeg.probe(films.resolve("film.mkv"));
+        Path stream = results.resolve("stream");
+        Input broken = Input.of(films.resolve("film.mkv")).startAt(Duration.ofHours(1));
+        assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(
+                () -> ffmpeg.run(HlsPackage.of(broken, film, stream).preset(Preset.ULTRAFAST).encryptedWith(key)));
+        assertThat(stream).isEmptyDirectory();
+
+        Input slow = Input.of(films.resolve("film.mkv")).option("-re");
+        try (FFmpegRun run = ffmpeg.start(HlsPackage.of(slow, film, stream).preset(Preset.ULTRAFAST)
+                .segmentLength(Duration.ofSeconds(1)).encryptedWith(key))) {
+            Thread.sleep(2500);
+            run.handle().destroyForcibly();
+            // Whether that is a failure or an abort depends on what FFmpeg logged before.
+            catchThrowable(run::await);
+        }
+        assertThat(stream).isEmptyDirectory();
     }
 
     @Test

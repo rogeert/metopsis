@@ -223,6 +223,18 @@ class HlsAdditionIntegrationTest {
         assertThat(stream.resolve("subtitles/it/subtitles.vtt")).content().contains("Ciao");
     }
 
+    /** Before FFmpeg runs, not after it. */
+    @Test
+    void keepsForeignFilesInATrackThatIsReplaced() throws Exception {
+        ffmpeg.run(of("film.mkv"));
+        ffmpeg.run(italianSound());
+        Files.writeString(stream.resolve("audio/it/notes.txt"), "mine");
+
+        assertThatExceptionOfType(FFmpegFailedException.class)
+                .isThrownBy(() -> ffmpeg.start(italianSound().addOrReplace()))
+                .withMessageContaining("notes.txt");
+    }
+
     @Test
     void replacesTheDefaultSound() throws Exception {
         ffmpeg.run(of("film.mkv"));

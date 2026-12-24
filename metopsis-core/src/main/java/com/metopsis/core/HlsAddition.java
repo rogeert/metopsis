@@ -16,16 +16,35 @@ import org.slf4j.LoggerFactory;
  * Adds tracks to a finished package. FFmpeg writes them into a folder of their own inside the package, and only when
  * they are complete, they move to their places. So the package can be played all the time, and stays as it was if
  * anything goes wrong before that.
- *
- * @param folder of the package
- * @param plan of the new tracks alone, in their own folder
  */
-record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements HlsCompletion {
+final class HlsAddition implements HlsCompletion {
 
     private static final Logger LOG = LoggerFactory.getLogger(HlsAddition.class);
 
     private static final String OTHER_FOLDER =
             " Or choose another folder with audioFolders(...) or subtitleFolders(...).";
+
+    /** Of the package. */
+    private final Path folder;
+
+    /** Of the new tracks alone, in their own folder. */
+    private final HlsPlan plan;
+
+    private final HlsFolderLock lock;
+
+    /** Whether a track of the package could not go back to its place. */
+    private boolean hasLostTrack;
+
+    private HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) {
+        this.folder = folder;
+        this.plan = plan;
+        this.lock = lock;
+    }
+
+    @Override
+    public HlsFolderLock lock() {
+        return lock;
+    }
 
     /**
      * Makes everything ready for FFmpeg.
@@ -75,6 +94,9 @@ record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements Hls
                 throw new HlsFolder.UnusableException("The package already has a track in \"" + name + "\". To replace it,"
                         + " call addOrReplace()." + OTHER_FOLDER, null);
             }
+            if (isKnown && existing.has(name)) {
+                existing.requireOnlyTrack(name, finished.record().folders().get(name));
+            }
             if (!isKnown && existing.has(name)) {
                 throw new HlsFolder.UnusableException("The folder \"" + name + "\" is there already, but isn't part of"
                         + " the package. Move it away." + OTHER_FOLDER, null);
@@ -95,6 +117,11 @@ record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements Hls
         }
         try {
             addTracks();
+        } catch (HlsSwap.NotUndoneException e) {
+            hasLostTrack = true;
+            throw new FFmpegRun.UnfinishedException("The tracks couldn't be added, and the package in \"" + folder
+                    + "\" is damaged: " + e.getMessage() + "\nClose the programs that use the folder, and run it again with"
+                    + " addOrReplace(), or move the folders back yourself.", e);
         } catch (IOException | HlsFolder.UnusableException e) {
             throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the tracks couldn't be added to the package"
                     + " in \"" + folder + "\": " + e + "\nCheck the free space, and that no other program uses the"
@@ -155,14 +182,16 @@ record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements Hls
         return tracks;
     }
 
-    /** Whatever happened, the folder for FFmpeg goes. */
+    /** The folder for FFmpeg goes, unless it has something in it that belongs to the package. */
     @Override
     public void close() {
-        new HlsFolder(plan.folder()).deletePackage();
-        try {
-            Files.deleteIfExists(plan.folder());
-        } catch (IOException e) {
-            LOG.debug("{} stays. The next run deletes it.", plan.folder(), e);
+        if (!hasLostTrack) {
+            new HlsFolder(plan.folder()).deletePackage();
+            try {
+                Files.deleteIfExists(plan.folder());
+            } catch (IOException e) {
+                LOG.debug("{} stays. The next run deletes it.", plan.folder(), e);
+            }
         }
         lock.close();
     }

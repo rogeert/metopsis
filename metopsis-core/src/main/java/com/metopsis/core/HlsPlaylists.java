@@ -78,6 +78,13 @@ final class HlsPlaylists {
         }
     }
 
+    /** Deletes a package that should be encrypted, but isn't finished, so that nobody can play what is there. */
+    void deleteIfReadable() {
+        if (plan.settings().key().isPresent() && !Files.exists(plan.folder().resolve(HlsLayout.MASTER))) {
+            new HlsFolder(plan.folder()).deletePackage();
+        }
+    }
+
     /** What FFmpeg made, by the folder. Audio tracks without sound are missing. */
     Map<String, HlsTrackFiles> readTracks() throws IOException {
         Map<String, HlsTrackFiles> files = new LinkedHashMap<>();
