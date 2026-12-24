@@ -4,6 +4,7 @@ import static com.metopsis.engine.FakeRunner.command;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.metopsis.engine.FakeRunner.FakeRun;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -110,6 +111,73 @@ class JobRacesTest {
         assertThat(job.snapshot().state()).isIn(JobState.CANCELLED, JobState.STOPPED);
         assertThat(job.snapshot().stopReason()).contains(StopReason.ENGINE_CLOSED);
         assertThat(runner.running()).isZero();
+    }
+
+    /** Whatever comes first, the job ends once and nothing of it is left. */
+    @RepeatedTest(TIMES)
+    void stopMeetsTheEndOfThePause() throws Exception {
+        FakeTimers timers = new FakeTimers();
+        try (JobEngine engine = runner.engine(EngineSettings.defaults(), timers)) {
+            Job job = pausing(engine, timers);
+
+            together(List.of(action(timers.last()::fire), action(job::stop), action(timers.last()::fire), job::await));
+
+            assertThat(job.snapshot().state())
+                    .isEqualTo(runner.tasks().size() == 1 ? JobState.CANCELLED : JobState.STOPPED);
+            assertThat(job.snapshot().stopReason()).contains(StopReason.REQUESTED);
+        }
+        assertThat(runner.running()).isZero();
+    }
+
+    @RepeatedTest(TIMES)
+    void closeMeetsTheEndOfThePause() throws Exception {
+        FakeTimers timers = new FakeTimers();
+        JobEngine engine = runner.engine(EngineSettings.defaults(), timers);
+        Job job = pausing(engine, timers);
+
+        together(List.of(action(timers.last()::fire), action(engine::close)));
+
+        assertThat(job.snapshot().state().isFinished()).isTrue();
+        assertThat(job.snapshot().stopReason()).contains(StopReason.ENGINE_CLOSED);
+        assertThat(runner.running()).isZero();
+    }
+
+    private Job pausing(JobEngine engine, FakeTimers timers) throws InterruptedException {
+        Job job = engine.submit(JobRequest.of("film", command("film")).withRetries(1, Duration.ZERO));
+        runner.next().fail();
+        while (timers.all().isEmpty()) {
+            Thread.sleep(1);
+        }
+        return job;
+    }
+
+    /** The failure is either first, and the stop finds the pause, or second, and there is no pause. */
+    @RepeatedTest(TIMES)
+    void stopMeetsAFailure() throws Exception {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults(), new FakeTimers())) {
+            Job job = engine.submit(JobRequest.of("film", command("film")).withRetries(1, Duration.ZERO));
+            FakeRun run = runner.next().keepGoingWhenStopped();
+
+            together(List.of(action(run::fail), action(job::stop), job::await));
+
+            assertThat(job.snapshot().state()).isIn(JobState.CANCELLED, JobState.FAILED);
+        }
+        assertThat(runner.running()).isZero();
+    }
+
+    @RepeatedTest(TIMES)
+    void theTimeLimitMeetsStopAndTheEnd() throws Exception {
+        FakeTimers timers = new FakeTimers();
+        try (JobEngine engine = runner.engine(EngineSettings.defaults(), timers)) {
+            Job job = engine.submit(JobRequest.of("film", command("film")).withTimeLimit(Duration.ofHours(1)));
+            FakeRun run = runner.next();
+
+            together(List.of(action(timers.last()::fire), action(job::stop), action(run::complete), job::await));
+
+            assertThat(run.stops()).isLessThanOrEqualTo(1);
+            assertThat(job.snapshot().stopReason().isPresent())
+                    .isEqualTo(job.snapshot().state() == JobState.STOPPED);
+        }
     }
 
     @RepeatedTest(TIMES)

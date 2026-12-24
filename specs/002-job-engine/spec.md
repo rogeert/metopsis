@@ -93,16 +93,16 @@ Thirteen types, all in `com.metopsis.engine`. Everything else is package-private
 
 | State | Meaning | Can become |
 | --- | --- | --- |
-| `QUEUED` | Waits for its turn. | `RUNNING`, `CANCELLED`, `FAILED` |
-| `RUNNING` | FFmpeg is working. | `STOPPING`, `COMPLETED`, `STOPPED`, `ABORTED`, `FAILED` |
+| `QUEUED` | Waits for its turn, or for another attempt. | `RUNNING`, `CANCELLED`, `FAILED` |
+| `RUNNING` | FFmpeg is working. | `QUEUED`, `STOPPING`, `COMPLETED`, `STOPPED`, `ABORTED`, `FAILED` |
 | `STOPPING` | A stop was asked for; FFmpeg is finishing its files. | `STOPPED`, `ABORTED`, `COMPLETED`, `FAILED` |
 | `COMPLETED` | FFmpeg did everything. | |
 | `STOPPED` | Stopped early. The files are shorter, but playable. | |
 | `ABORTED` | Stopped early, but the files weren't finished properly and may be unusable. | |
-| `CANCELLED` | Stopped before it started. Nothing was written. | |
+| `CANCELLED` | Stopped before it started, or between two attempts. | |
 | `FAILED` | FFmpeg failed or could not be started. | |
 
-`QUEUED` becomes `FAILED` when its task can't be made or FFmpeg can't be started, and `CANCELLED` when it is stopped, the engine is closed or the program is exiting. `RUNNING` becomes `STOPPED` or `ABORTED` directly when core stops FFmpeg itself, because the program is exiting. `STOPPING` becomes `COMPLETED` or `FAILED` when FFmpeg ended by itself just before the stop reached it.
+`QUEUED` becomes `FAILED` when its task can't be made or FFmpeg can't be started, and `CANCELLED` when it is stopped, the engine is closed or the program is exiting. `RUNNING` becomes `QUEUED` when FFmpeg failed and the job is tried again. It becomes `STOPPED` or `ABORTED` directly when core stops FFmpeg itself, because the program is exiting. `STOPPING` becomes `COMPLETED` or `FAILED` when FFmpeg ended by itself just before the stop reached it.
 
 ## User Scenarios & Testing
 
@@ -192,13 +192,15 @@ A program ends its engine and leaves nothing behind.
 
 - **FR-029**: A time limit MUST count from the start of FFmpeg, and stop the job as `stop` does, with `TIME_LIMIT` as the reason.
 
+- **FR-030**: With retries, a job MUST be tried again after its pause if FFmpeg failed or its source threw an exception. Not if a start was refused, after a stop or a time limit, or after a problem that core doesn't document. In the pause it is `QUEUED`, others have its turn, and it keeps its number and key. A file that was there before, or that somebody made meanwhile, MUST never be replaced.
+
 **States and snapshots**
 
 - **FR-007**: Only the transitions in the table above MUST be possible. A finished state never changes.
 - **FR-008**: How a job ended MUST come from core, never from a guess of the engine. Why it ended early comes from the engine: the first reason counts, and a job that completed or failed has none.
-- **FR-009**: A snapshot MUST be immutable, with number, name, key, state, stop reason, latest progress, times, failure and errors.
-- **FR-010**: A failure MUST be present exactly when the state is `FAILED`. Its message says what failed and what to do.
-- **FR-011**: The errors MUST be the last ones that FFmpeg logged, for every ending. They are empty until the job ends.
+- **FR-009**: A snapshot MUST be immutable, with number, name, key, state, stop reason, number of failed attempts, latest progress, times, failure and errors.
+- **FR-010**: A failure MUST be present exactly when the state is `FAILED`, or `QUEUED` after a failed attempt. Its message says what failed and what to do.
+- **FR-011**: The errors MUST be the last ones that FFmpeg logged, for every ending. They are empty until the job ends, also between two attempts.
 
 **Finding and waiting**
 
@@ -261,4 +263,4 @@ The reviewer made these on 2026-12-23. The owner can overrule each one.
 
 13. **The list is called `snapshots`**, because it holds snapshots, while `find` gives a `Job`. This came from the review of this spec, as did what happens to queued jobs when the program exits, and to a listener that closes the engine.
 
-**Left out**, because nothing needs it now: priorities, retries, dependencies between jobs, time limits, tasks other than FFmpeg, listeners for one job, waiting with a time limit, stopping with another grace period, closing after the work is done, keeping jobs across a restart, errors while a job runs, and the command in the snapshot.
+**Left out**, because nothing needs it now: dependencies between jobs, tasks other than FFmpeg, listeners for one job, stopping with another grace period, closing after the work is done, keeping jobs across a restart, errors while a job runs, and the command in the snapshot.

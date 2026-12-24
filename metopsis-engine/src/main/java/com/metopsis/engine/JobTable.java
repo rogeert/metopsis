@@ -3,6 +3,7 @@ package com.metopsis.engine;
 import com.metopsis.core.FFmpegProcess;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.Progress;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -17,6 +18,8 @@ import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * All jobs of an engine and the queue. Decides what runs next.
@@ -25,6 +28,8 @@ import java.util.stream.Stream;
  * cancelled, or after it, and reaches the run. The lock is never held while waiting for a run to end.
  */
 final class JobTable {
+
+    private static final Logger LOG = LoggerFactory.getLogger(JobTable.class);
 
     private static final Comparator<Job> NEXT_FIRST = Comparator
             .comparing((Job job) -> job.request().priority(), Comparator.reverseOrder())
@@ -48,6 +53,9 @@ final class JobTable {
 
     /** The next one first. */
     private final NavigableSet<Job> queue = new TreeSet<>(NEXT_FIRST);
+
+    /** The jobs that wait for the time of their next attempt. They have no turn. */
+    private final Map<Job, Timers.Timer> pausing = new LinkedHashMap<>();
 
     /** The jobs whose source works, also if they were stopped meanwhile. They have their turn, like those that run. */
     private final Map<Job, Preparation> preparing = new LinkedHashMap<>();
@@ -169,7 +177,7 @@ final class JobTable {
     void stopAll() {
         locked(() -> {
             if (!closed) {
-                cancelQueue(StopReason.REQUESTED);
+                cancelWaiting(StopReason.REQUESTED);
                 preparing.keySet().stream()
                         .filter(job -> !job.current().state().isFinished())
                         .toList()
@@ -189,7 +197,7 @@ final class JobTable {
         return locked(() -> {
             requireOtherThan(preparing.values().stream());
             closed = true;
-            cancelQueue(StopReason.ENGINE_CLOSED);
+            cancelWaiting(StopReason.ENGINE_CLOSED);
             stopRuns(StopReason.ENGINE_CLOSED);
             preparing.values().forEach(Preparation::interrupt);
             return Stream.concat(
@@ -206,12 +214,15 @@ final class JobTable {
                 .forEach(job -> stopRun(job, reason));
     }
 
-    private void cancelQueue(StopReason reason) {
+    /** Those that have no turn. */
+    private void cancelWaiting(StopReason reason) {
         List.copyOf(queue).forEach(job -> cancel(job, reason));
+        List.copyOf(pausing.keySet()).forEach(job -> cancel(job, reason));
     }
 
     private void cancel(Job job, StopReason reason) {
         queue.remove(job);
+        Optional.ofNullable(pausing.remove(job)).ifPresent(Timers.Timer::cancel);
         finish(job, job.current().cancelled(reason));
     }
 
@@ -272,22 +283,71 @@ final class JobTable {
         switch (outcome) {
             case Preparation.Outcome.Ready(FFmpegTask task) -> run(job, task);
             case Preparation.Outcome.Withdrawn() -> cancel(job, StopReason.WITHDRAWN);
-            case Preparation.Outcome.Failed(JobFailure failure) ->
-                finish(job, job.current().failed(failure, List.of()));
+            case Preparation.Outcome.Failed(JobFailure failure, boolean isMistake) -> {
+                if (isMistake) {
+                    finish(job, job.current().failed(failure, List.of()));
+                } else {
+                    attemptFailed(job, failure, List.of());
+                }
+            }
         }
     }
 
     private void run(Job job, FFmpegTask task) {
-        switch (start(job, task)) {
+        // The last attempt keeps what it has made, for people to look at.
+        switch (start(job, hasAnotherAttempt(job) ? task.deleteOutputOnFailure() : task)) {
             case RunStart.Started(ActiveRun run) -> {
                 running.put(job, new Running(run, job.request().timeLimit()
                         .map(limit -> timers.after(limit, () -> stopAfterLimit(job, run)))));
                 changeState(job, job.current().running());
                 JobWorker.start(job.id(), run, end -> ended(job, end));
             }
-            case RunStart.NotStarted(JobFailure failure) -> finish(job, job.current().failed(failure, List.of()));
+            case RunStart.NotStarted(JobFailure failure) ->
+                finish(job, job.current().failed(withEarlier(job, failure), List.of()));
             case RunStart.Exiting() -> exit(job);
         }
+    }
+
+    private static boolean hasAnotherAttempt(Job job) {
+        return job.current().failedAttempts() < job.request().retries().count();
+    }
+
+    /** Otherwise "the file exists already" would hide why the first attempt failed. */
+    private static JobFailure withEarlier(Job job, JobFailure failure) {
+        return job.current().failure()
+                .map(earlier -> new JobFailure(
+                        failure.message() + "\nThe attempt before had failed: " + earlier.message(),
+                        failure.exitCode()))
+                .orElse(failure);
+    }
+
+    private void attemptFailed(Job job, JobFailure failure, List<String> errors) {
+        if (!hasAnotherAttempt(job) || job.current().state() == JobState.STOPPING) {
+            finish(job, job.current().failed(failure, errors));
+            return;
+        }
+        changeState(job, job.current().waitingForAnotherAttempt(failure));
+        if (closed || runner.isExiting()) {
+            exit(job);
+            return;
+        }
+        int attempts = job.current().failedAttempts();
+        Duration pause = job.request().retries().pause();
+        LOG.warn("Attempt {} of job {} failed. Trying again after {}. {}", attempts, job.id(), pause,
+                failure.message());
+        pausing.put(job, timers.after(pause, () -> endPause(job, attempts)));
+    }
+
+    /** Can come late, so it looks whether the job is still in this pause. */
+    private void endPause(Job job, int attempts) {
+        locked(() -> {
+            if (pausing.containsKey(job) && job.current().failedAttempts() == attempts) {
+                pausing.remove(job);
+                queue.add(job);
+            }
+            return null;
+        });
+        fillFreeTurns();
     }
 
     /** Can come late, so it looks whether this run is still the one of the job. */
@@ -305,7 +365,7 @@ final class JobTable {
     private void exit(Job job) {
         closed = true;
         cancel(job, StopReason.ENGINE_CLOSED);
-        cancelQueue(StopReason.ENGINE_CLOSED);
+        cancelWaiting(StopReason.ENGINE_CLOSED);
     }
 
     private RunStart start(Job job, FFmpegTask task) {
@@ -331,10 +391,11 @@ final class JobTable {
     private void ended(Job job, RunEnd end) {
         locked(() -> {
             running.remove(job).limit().ifPresent(Timers.Timer::cancel);
-            finish(job, switch (end) {
-                case RunEnd.Ended(var result) -> job.current().ended(result);
-                case RunEnd.Failed(var failure, var errors) -> job.current().failed(failure, errors);
-            });
+            switch (end) {
+                case RunEnd.Ended(var result) -> finish(job, job.current().ended(result));
+                case RunEnd.Failed(var failure, var errors) -> attemptFailed(job, failure, errors);
+                case RunEnd.Lost(var failure) -> finish(job, job.current().failed(failure, List.of()));
+            }
             return startNext();
         });
         fillFreeTurns();

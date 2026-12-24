@@ -29,8 +29,14 @@ class JobValuesTest {
     private static JobSnapshot snapshot(
             JobState state, Optional<StopReason> reason, Optional<Instant> started, Optional<Instant> finished,
             Optional<JobFailure> failure) {
-        return new JobSnapshot(JobId.FIRST, "name", Optional.empty(), state, reason, Optional.empty(), Instant.EPOCH,
-                started, finished, failure, List.of());
+        return snapshot(state, reason, state == JobState.FAILED ? 1 : 0, started, finished, failure);
+    }
+
+    private static JobSnapshot snapshot(
+            JobState state, Optional<StopReason> reason, int failedAttempts, Optional<Instant> started,
+            Optional<Instant> finished, Optional<JobFailure> failure) {
+        return new JobSnapshot(JobId.FIRST, "name", Optional.empty(), state, reason, failedAttempts, Optional.empty(),
+                Instant.EPOCH, started, finished, failure, List.of());
     }
 
     private static Optional<StopReason> reasonOf(JobState state) {
@@ -68,6 +74,10 @@ class JobValuesTest {
         assertThat(changed.withTimeLimit(Duration.ofHours(2)).timeLimit()).contains(Duration.ofHours(2));
         assertThat(changed.withTimeLimit(Duration.ofHours(2)).withPriority(JobPriority.LOW).timeLimit()).isPresent();
         assertThat(changed.timeLimit()).isEmpty();
+        assertThat(changed.withRetries(3, Duration.ZERO).withTimeLimit(Duration.ofHours(2)).retries().count())
+                .isEqualTo(3);
+        assertThatIllegalArgumentException().isThrownBy(() -> request.withRetries(-1, Duration.ZERO));
+        assertThatIllegalArgumentException().isThrownBy(() -> request.withRetries(1, Duration.ofSeconds(-1)));
         for (Duration wrong : List.of(Duration.ZERO, Duration.ofSeconds(-1))) {
             assertThatIllegalArgumentException()
                     .isThrownBy(() -> request.withTimeLimit(wrong))
@@ -129,10 +139,23 @@ class JobValuesTest {
     }
 
     @Test
+    void hasAFailureWhileItWaitsForAnotherAttempt() {
+        assertThat(snapshot(JobState.QUEUED, Optional.empty(), 1, NO_TIME, NO_TIME, FAILURE).failedAttempts()).isOne();
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> snapshot(JobState.QUEUED, Optional.empty(), 1, NO_TIME, NO_TIME, NO_FAILURE))
+                .withMessageContaining("failure");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> snapshot(JobState.FAILED, Optional.empty(), 0, TIME, TIME, FAILURE))
+                .withMessageContaining("0 failed attempts");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> snapshot(JobState.QUEUED, Optional.empty(), -1, NO_TIME, NO_TIME, NO_FAILURE));
+    }
+
+    @Test
     void copiesTheErrors() {
         List<String> errors = new ArrayList<>(List.of("first"));
         JobSnapshot snapshot = new JobSnapshot(
-                JobId.FIRST, "name", Optional.empty(), JobState.COMPLETED, Optional.empty(), Optional.empty(),
+                JobId.FIRST, "name", Optional.empty(), JobState.COMPLETED, Optional.empty(), 0, Optional.empty(),
                 Instant.EPOCH, TIME, TIME, NO_FAILURE, errors);
 
         errors.clear();

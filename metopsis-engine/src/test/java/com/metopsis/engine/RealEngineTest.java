@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -196,6 +197,66 @@ class RealEngineTest {
             assertThat(started()).isEmpty();
         }
         assertThat(ffmpeg.probe(folder.resolve("film.mkv")).duration().orElseThrow()).isPositive();
+    }
+
+    /** The first attempt leaves a part of the film, and the second still doesn't need overwrite(). */
+    @Test
+    void triesAgainAfterAPartialFile() throws InterruptedException, IOException {
+        Path target = folder.resolve("result.mkv");
+        Path damaged = damagedFilm();
+        AtomicInteger attempts = new AtomicInteger();
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            TaskSource source = () ->
+                    strict(attempts.incrementAndGet() == 1 ? damaged : folder.resolve("good.mkv"), target);
+            JobSnapshot end = engine.submit(JobRequest.of("film", source).withRetries(1, Duration.ZERO)).await();
+
+            assertThat(end.state()).isEqualTo(JobState.COMPLETED);
+            assertThat(end.failedAttempts()).isOne();
+            assertThat(ffmpeg.probe(target).duration().orElseThrow()).isGreaterThan(Duration.ofSeconds(19));
+
+            JobSnapshot last = engine.submit(JobRequest.of("film", strict(damaged, folder.resolve("other.mkv")))
+                            .withRetries(1, Duration.ZERO))
+                    .await();
+            assertThat(last.failedAttempts()).isEqualTo(2);
+            assertThat(folder.resolve("other.mkv")).isNotEmptyFile();
+        }
+    }
+
+    @Test
+    void neverReplacesAFileThatSomebodyMadeDuringThePause() throws InterruptedException, IOException {
+        Path target = folder.resolve("result.mkv");
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            Job job = engine.submit(JobRequest.of("film", strict(damagedFilm(), target))
+                    .withRetries(3, Duration.ofSeconds(1)));
+            while (job.snapshot().failedAttempts() == 0) {
+                Thread.sleep(5);
+            }
+            Files.writeString(target, "mine");
+
+            JobSnapshot end = job.await();
+
+            assertThat(end.state()).isEqualTo(JobState.FAILED);
+            assertThat(end.failedAttempts()).isEqualTo(2);
+            assertThat(end.failure().orElseThrow().message()).contains("already exists", "The attempt before");
+            assertThat(target).hasContent("mine");
+        }
+    }
+
+    /** Fails at the first thing that can't be decoded. */
+    private static FFmpegCommand strict(Path film, Path target) {
+        return FFmpegCommand.raw("-i", film.toString(), "-c:v", "mpeg2video", target.toString()).option("-xerror");
+    }
+
+    /** Its second half can't be decoded. The film before that is called good.mkv. */
+    private Path damagedFilm() throws InterruptedException, IOException {
+        Path good = folder.resolve("good.mkv");
+        ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", "testsrc2=size=128x72:rate=25:duration=20", "-c:v", "mpeg4",
+                good.toString()));
+        byte[] bytes = Files.readAllBytes(good);
+        for (int i = bytes.length / 2; i < bytes.length / 2 + 20_000; i++) {
+            bytes[i] = (byte) (i * 37);
+        }
+        return Files.write(folder.resolve("damaged.mkv"), bytes);
     }
 
     @Test

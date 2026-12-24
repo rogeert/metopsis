@@ -1,7 +1,6 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.FFmpegTask;
-import java.util.Objects;
 import java.util.OptionalInt;
 import java.util.concurrent.CancellationException;
 import java.util.function.Consumer;
@@ -22,7 +21,8 @@ final class Preparation {
         /** The source said that the job no longer waits. */
         record Withdrawn() implements Outcome {}
 
-        record Failed(JobFailure failure) implements Outcome {}
+        /** @param isMistake whether another attempt would be no use, because the program is wrong */
+        record Failed(JobFailure failure, boolean isMistake) implements Outcome {}
     }
 
     private final Thread thread;
@@ -63,20 +63,22 @@ final class Preparation {
     private static Outcome call(JobId id, TaskSource source) {
         try {
             FFmpegTask task = source.prepare();
-            return new Outcome.Ready(Objects.requireNonNull(task, "The source returned null."));
+            return task == null
+                    ? failed(id, new NullPointerException("The source returned null."), true)
+                    : new Outcome.Ready(task);
         } catch (CancellationException e) {
             LOG.debug("Job {} was withdrawn by its source.", id);
             return new Outcome.Withdrawn();
         } catch (Throwable e) {
             // Also for an Error: otherwise the job would never end, and keep its turn for ever.
-            return failed(id, e);
+            return failed(id, e, e instanceof Error);
         } finally {
             // An interrupt was meant for the source, not for what comes after it.
             Thread.interrupted();
         }
     }
 
-    private static Outcome failed(JobId id, Throwable problem) {
+    private static Outcome failed(JobId id, Throwable problem, boolean isMistake) {
         String reason = ThrownProblem.logAndDescribe(
                 problem,
                 () -> LOG.warn("The task of job {} couldn't be made.", id, problem),
@@ -84,6 +86,6 @@ final class Preparation {
         return new Outcome.Failed(new JobFailure(
                 "The task of this job couldn't be made, so FFmpeg wasn't started: " + reason
                         + "\nThe log has the details.",
-                OptionalInt.empty()));
+                OptionalInt.empty()), isMistake);
     }
 }

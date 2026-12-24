@@ -19,7 +19,7 @@ class JobStateTest {
     /** The table of the specification. */
     private static final Map<JobState, Set<JobState>> TRANSITIONS = Map.of(
             QUEUED, Set.of(RUNNING, CANCELLED, FAILED),
-            RUNNING, Set.of(STOPPING, COMPLETED, STOPPED, ABORTED, FAILED),
+            RUNNING, Set.of(QUEUED, STOPPING, COMPLETED, STOPPED, ABORTED, FAILED),
             STOPPING, Set.of(STOPPED, ABORTED, COMPLETED, FAILED));
 
     @Test

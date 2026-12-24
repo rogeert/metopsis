@@ -11,4 +11,7 @@ sealed interface RunEnd {
 
     /** It failed by itself. */
     record Failed(JobFailure failure, List<String> errors) implements RunEnd {}
+
+    /** Something happened that core doesn't document. Nobody knows what the files are like. */
+    record Lost(JobFailure failure) implements RunEnd {}
 }

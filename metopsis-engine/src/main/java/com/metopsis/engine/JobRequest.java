@@ -11,7 +11,8 @@ import java.util.Optional;
  * <pre>{@code
  * Job job = engine.submit(JobRequest.of("Holiday film", command)
  *         .withKey(new JobKey("film-7"))
- *         .withPriority(JobPriority.HIGH));
+ *         .withPriority(JobPriority.HIGH)
+ *         .withRetries(3, Duration.ofMinutes(1)));
  * }</pre>
  *
  * <p>Requests are immutable: every method returns a new one.
@@ -33,11 +34,20 @@ public final class JobRequest {
     private final Settings settings;
 
     /** What can be chosen. */
-    private record Settings(Optional<JobKey> key, JobPriority priority, Optional<Duration> timeLimit) {
+    private record Settings(
+            Optional<JobKey> key, JobPriority priority, Retries retries, Optional<Duration> timeLimit) {
 
         private static final Settings DEFAULTS = 
-                new Settings(Optional.empty(), JobPriority.NORMAL, Optional.empty());
+                new Settings(Optional.empty(), JobPriority.NORMAL, new Retries(0, Duration.ZERO), Optional.empty());
     }
+
+    /**
+     * What happens after a failed attempt.
+     *
+     * @param count how many more there can be
+     * @param pause how long to wait before each
+     */
+    record Retries(int count, Duration pause) {}
 
     private JobRequest(String name, Work work, Settings settings) {
         this.name = name;
@@ -79,19 +89,43 @@ public final class JobRequest {
      * returned.
      */
     public JobRequest withKey(JobKey key) {
-        return with(new Settings(Optional.of(key), settings.priority, settings.timeLimit));
+        return with(new Settings(Optional.of(key), settings.priority, settings.retries, settings.timeLimit));
     }
 
     /** Sets which waiting jobs come first. Without this, it is {@link JobPriority#NORMAL}. */
     public JobRequest withPriority(JobPriority priority) {
         Objects.requireNonNull(priority, "priority");
-        return with(new Settings(settings.key, priority, settings.timeLimit));
+        return with(new Settings(settings.key, priority, settings.retries, settings.timeLimit));
+    }
+
+    /**
+     * Tries the job again if FFmpeg fails, or if its {@link TaskSource} throws an exception. During the pause, the job
+     * is {@link JobState#QUEUED} and others have its turn. A source is asked again for each attempt.
+     *
+     * <p>Before another attempt, the files that the failed one has begun are deleted, as
+     * {@link FFmpegTask#deleteOutputOnFailure()} describes. If one stays, or a file of somebody else is there by then,
+     * the job fails and replaces nothing.
+     *
+     * <p>A job isn't tried again if FFmpeg couldn't be started, or if it was stopped or reached its time limit. FFmpeg
+     * itself takes a connection that breaks for the end of the film: add {@code .option("-xerror")} to the command to
+     * make that a failure.
+     *
+     * @param retries how many more attempts there can be after the first
+     * @param pause how long to wait before each
+     * @throws IllegalArgumentException if one of them is negative
+     */
+    public JobRequest withRetries(int retries, Duration pause) {
+        if (retries < 0 || pause.isNegative()) {
+            throw new IllegalArgumentException("Neither the retries nor the pause can be negative, but they are "
+                    + retries + " and " + pause + ".");
+        }
+        return with(new Settings(settings.key, settings.priority, new Retries(retries, pause), settings.timeLimit));
     }
 
     /**
      * Stops the job when FFmpeg has run for this long, as {@link Job#stop()} does. The file is then shorter, but
      * playable, so this can also record something for a certain time. Waiting for the turn and a {@link TaskSource}
-     * don't count. The job ends with {@link StopReason#TIME_LIMIT}.
+     * don't count. A job that is stopped so isn't tried again. It ends with {@link StopReason#TIME_LIMIT}.
      *
      * @throws IllegalArgumentException if the limit isn't above zero
      */
@@ -99,7 +133,7 @@ public final class JobRequest {
         if (!limit.isPositive()) {
             throw new IllegalArgumentException("The time limit must be above zero, but is " + limit + ".");
         }
-        return with(new Settings(settings.key, settings.priority, Optional.of(limit)));
+        return with(new Settings(settings.key, settings.priority, settings.retries, Optional.of(limit)));
     }
 
     private JobRequest with(Settings changed) {
@@ -120,6 +154,10 @@ public final class JobRequest {
 
     JobPriority priority() {
         return settings.priority;
+    }
+
+    Retries retries() {
+        return settings.retries;
     }
 
     Optional<Duration> timeLimit() {

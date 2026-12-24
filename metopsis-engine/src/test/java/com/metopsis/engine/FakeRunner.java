@@ -32,6 +32,10 @@ final class FakeRunner implements Runner {
 
     static final JobFailure FAILURE = new JobFailure("FFmpeg failed.\nTry something else.", OptionalInt.of(1));
 
+    static JobFailure failure(String message) {
+        return new JobFailure(message, OptionalInt.empty());
+    }
+
     private final Function<FFmpegTask, Optional<RunStart>> refusal;
     private final BlockingQueue<FakeRun> started = new LinkedBlockingQueue<>();
     private final Queue<FakeRun> all = new ConcurrentLinkedQueue<>();

@@ -1,6 +1,5 @@
 package com.metopsis.engine;
 
-import java.util.List;
 import java.util.OptionalInt;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
@@ -23,7 +22,7 @@ final class JobWorker {
             return run.awaitEnd();
         } catch (Throwable e) {
             // Also for an Error: otherwise the job would never end, and keep its turn for ever.
-            return new RunEnd.Failed(unexpected(id, e), List.of());
+            return new RunEnd.Lost(unexpected(id, e));
         }
     }
 

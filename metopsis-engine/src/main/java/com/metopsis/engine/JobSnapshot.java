@@ -17,11 +17,13 @@ import java.util.function.Consumer;
  * @param state where it is
  * @param stopReason why it ended early; present exactly when the state is {@link JobState#STOPPING},
  *     {@link JobState#STOPPED}, {@link JobState#ABORTED} or {@link JobState#CANCELLED}
+ * @param failedAttempts how many attempts have failed so far, also those whose {@link TaskSource} did
  * @param progress how far FFmpeg is; empty until it reports for the first time
  * @param submittedAt when it was submitted
- * @param startedAt when FFmpeg was started; empty if it wasn't
+ * @param startedAt when FFmpeg was started for the current attempt; empty if it wasn't
  * @param finishedAt when it ended; empty until then
- * @param failure why it failed; present exactly when the state is {@link JobState#FAILED}
+ * @param failure why the last attempt failed; present exactly when the state is {@link JobState#FAILED}, or
+ *     {@link JobState#QUEUED} for another attempt
  * @param errors the last errors that FFmpeg logged, oldest first; empty until the job ends. A completed job can have
  *     some, for example because the input is damaged
  */
@@ -31,6 +33,7 @@ public record JobSnapshot(
         Optional<JobKey> key,
         JobState state,
         Optional<StopReason> stopReason,
+        int failedAttempts,
         Optional<Progress> progress,
         Instant submittedAt,
         Optional<Instant> startedAt,
@@ -44,6 +47,7 @@ public record JobSnapshot(
         private final JobSnapshot before;
         private JobState state;
         private Optional<StopReason> stopReason;
+        private int failedAttempts;
         private Optional<Progress> progress;
         private Optional<Instant> startedAt;
         private Optional<Instant> finishedAt;
@@ -54,6 +58,7 @@ public record JobSnapshot(
             this.before = before;
             state = before.state;
             stopReason = before.stopReason;
+            failedAttempts = before.failedAttempts;
             progress = before.progress;
             startedAt = before.startedAt;
             finishedAt = before.finishedAt;
@@ -62,8 +67,8 @@ public record JobSnapshot(
         }
 
         JobSnapshot build() {
-            return new JobSnapshot(before.id, before.name, before.key, state, stopReason, progress,
-                    before.submittedAt, startedAt, finishedAt, failure, errors);
+            return new JobSnapshot(before.id, before.name, before.key, state, stopReason, failedAttempts,
+                    progress, before.submittedAt, startedAt, finishedAt, failure, errors);
         }
     }
 
@@ -75,7 +80,12 @@ public record JobSnapshot(
         Objects.requireNonNull(progress, "progress");
         Objects.requireNonNull(submittedAt, "submittedAt");
         errors = List.copyOf(errors);
-        requirePresent(state == JobState.FAILED, failure, "failure", state);
+        if (failedAttempts < 0 || state == JobState.FAILED && failedAttempts == 0) {
+            throw new IllegalArgumentException(
+                    "A job that is " + state + " can't have " + failedAttempts + " failed attempts.");
+        }
+        requirePresent(state == JobState.FAILED || state == JobState.QUEUED && failedAttempts > 0, failure, "failure",
+                state);
         requirePresent(state.isEarlyEnd(), stopReason, "stopReason", state);
         requirePresent(state.isFinished(), finishedAt, "finishedAt", state);
         // A failed job may never have started.
@@ -91,6 +101,7 @@ public record JobSnapshot(
                 request.key(),
                 JobState.QUEUED,
                 Optional.empty(),
+                0,
                 Optional.empty(),
                 Instant.now(),
                 Optional.empty(),
@@ -100,7 +111,10 @@ public record JobSnapshot(
     }
 
     JobSnapshot running() {
-        return become(JobState.RUNNING, next -> next.startedAt = now());
+        return become(JobState.RUNNING, next -> {
+            next.startedAt = now();
+            next.failure = Optional.empty();
+        });
     }
 
     JobSnapshot stopping(StopReason reason) {
@@ -111,16 +125,30 @@ public record JobSnapshot(
         return become(JobState.CANCELLED, next -> {
             next.stopReason = Optional.of(reason);
             next.finishedAt = now();
+            next.failure = Optional.empty();
         });
     }
 
     JobSnapshot failed(JobFailure reason, List<String> lastErrors) {
         return become(JobState.FAILED, next -> {
             next.stopReason = Optional.empty();
+            next.failedAttempts++;
             next.finishedAt = now();
             next.failure = Optional.of(reason);
             next.errors = lastErrors;
         });
+    }
+
+    /** What belonged to the failed attempt is gone, except for the reason. */
+    JobSnapshot waitingForAnotherAttempt(JobFailure reason) {
+        Consumer<Builder> change = next -> {
+            next.failedAttempts++;
+            next.progress = Optional.empty();
+            next.startedAt = Optional.empty();
+            next.failure = Optional.of(reason);
+        };
+        // It is queued already if its task couldn't be made.
+        return state == JobState.QUEUED ? with(change) : become(JobState.QUEUED, change);
     }
 
     JobSnapshot ended(RunResult result) {

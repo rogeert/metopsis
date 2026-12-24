@@ -4,7 +4,7 @@ import java.util.Set;
 
 /** Where a job is. A job starts as {@link #QUEUED} and ends in exactly one of the finished states. */
 public enum JobState {
-    /** Waits for its turn, or its task is being made. */
+    /** Waits for its turn or for another attempt, or its task is being made. */
     QUEUED,
     /** FFmpeg is working. */
     RUNNING,
@@ -16,7 +16,7 @@ public enum JobState {
     STOPPED,
     /** Finished early, but the files weren't completed properly: they may be unusable. */
     ABORTED,
-    /** Stopped before it started: nothing was written. */
+    /** Stopped before it started, or between two attempts. */
     CANCELLED,
     /** FFmpeg failed or could not be started. */
     FAILED;
@@ -41,8 +41,8 @@ public enum JobState {
     private Set<JobState> next() {
         return switch (this) {
             case QUEUED -> Set.of(RUNNING, CANCELLED, FAILED);
-            // Core also stops FFmpeg by itself, when the program exits.
-            case RUNNING -> Set.of(STOPPING, COMPLETED, STOPPED, ABORTED, FAILED);
+            // Core also stops FFmpeg by itself, when the program exits. A failed job can be tried again.
+            case RUNNING -> Set.of(QUEUED, STOPPING, COMPLETED, STOPPED, ABORTED, FAILED);
             // FFmpeg can end by itself just before the stop reaches it.
             case STOPPING -> Set.of(STOPPED, ABORTED, COMPLETED, FAILED);
             case COMPLETED, STOPPED, ABORTED, CANCELLED, FAILED -> Set.of();

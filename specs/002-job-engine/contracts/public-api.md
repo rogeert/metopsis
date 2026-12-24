@@ -23,6 +23,7 @@ public final class JobRequest {                                      // immutabl
     static JobRequest of(String name, TaskSource source);
     JobRequest withKey(JobKey key);
     JobRequest withPriority(JobPriority priority);                   // NORMAL without this
+    JobRequest withRetries(int retries, Duration pause);             // neither negative; no retries without this
     JobRequest withTimeLimit(Duration limit);                        // above zero; none without this
 }
 
@@ -62,6 +63,7 @@ public record JobSnapshot(
         Optional<JobKey> key,
         JobState state,
         Optional<StopReason> stopReason,
+        int failedAttempts,
         Optional<Progress> progress,
         Instant submittedAt,
         Optional<Instant> startedAt,
@@ -85,4 +87,4 @@ public interface JobListener {
 }
 ```
 
-A record checks its own rules: a `JobSnapshot` has a failure exactly when it is `FAILED`, a stop reason exactly when it is `STOPPING`, `STOPPED`, `ABORTED` or `CANCELLED`, a start time unless it never ran, and an end time exactly when it is finished.
+A record checks its own rules: a `JobSnapshot` has a failure exactly when it is `FAILED` or waits for another attempt, at least one failed attempt when it is `FAILED`, a stop reason exactly when it is `STOPPING`, `STOPPED`, `ABORTED` or `CANCELLED`, a start time unless it never ran, and an end time exactly when it is finished.
