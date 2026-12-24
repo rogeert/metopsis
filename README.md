@@ -84,14 +84,40 @@ A job can be your own command, a recipe or an HLS package for streaming.
 | You want to | Call |
 | --- | --- |
 | Know how a job is doing | `job.snapshot()`: state, progress, times, errors |
-| Wait for its end | `job.await()`. It returns for every ending, also for a failure, so look at the state |
-| Stop it | `job.stop()`. A waiting job is cancelled, a running one finishes its files |
-| List the jobs | `engine.snapshots()`: all that haven't finished, and the last 100 that have. `withKeptFinished(...)` changes that number |
-| Find one again | `engine.find(id)` |
+| Wait for its end | `job.await()`, or `job.await(Duration.ofMinutes(5))` with a limit. A failure doesn't throw, so look at the state |
+| Stop it | `job.stop()` |
+| See the command and FFmpeg's log | `job.attempts()`, also while it runs |
+| List or find jobs | `engine.snapshots()`, `engine.find(id)` |
 | Hear of every change, also of progress | `engine.addListener(listener)` |
 | Choose how many run at once | `JobEngine.create(ffmpeg, EngineSettings.defaults().withMaxRunning(4))` |
 
-A job is `QUEUED`, then `RUNNING`, after `stop()` also `STOPPING`, and ends as `COMPLETED`, `FAILED`, `STOPPED` (shorter, but playable), `ABORTED` (files may be unusable) or `CANCELLED` (never started). Closing the engine stops its jobs. Jobs live in memory only: after a restart of your program, the list is empty.
+A job ends as `COMPLETED`, `FAILED`, `STOPPED` (shorter, but playable), `ABORTED` (files may be unusable) or `CANCELLED` (never started). Closing the engine stops its jobs.
+
+### Jobs with settings
+
+```java
+Job film = engine.submit(JobRequest.of("Film", command)
+        .withPriority(JobPriority.HIGH)
+        .withRetries(3, Duration.ofMinutes(1))
+        .withTimeLimit(Duration.ofHours(2)));
+
+Job pictures = engine.submit(JobRequest.of("Pictures", picturesCommand)
+        .withDependencies(film));   // runs only if the film completes
+```
+
+### Jobs in a database
+
+The engine keeps jobs in memory. To keep them across a restart, save them yourself: give each job the key of its row, and make its command when its turn comes.
+
+```java
+engine.submit(JobRequest.of("Film", () -> {
+            rows.markRunning(id);
+            return commandFor(id);
+        })
+        .withKey(new JobKey(id)));
+```
+
+Later, `engine.find(new JobKey(id))` finds the job, and a listener saves how it ended.
 
 ## Ready-made recipes
 
