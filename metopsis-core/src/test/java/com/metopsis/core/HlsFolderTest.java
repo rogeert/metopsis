@@ -25,6 +25,8 @@ class HlsFolderTest {
 
     private static final MediaInfo FILM = Films.info(Films.video(0, 640, 360), Films.audio(1, 2, Map.of()));
 
+    private static final SubtitleStream SUBTITLES = Films.subtitles(2, "subrip");
+
     @TempDir
     private Path around;
 
@@ -58,16 +60,6 @@ class HlsFolderTest {
         }
     }
 
-    /** A package that was made earlier, with other sizes. */
-    private void makeOldPackage() throws IOException {
-        for (String file : List.of(
-                "master.m3u8", "video-1080p/index.m3u8", "video-1080p/init.mp4", "video-1080p/00000.m4s",
-                "video-1080p/codec.m3u8", "video-1080p/index.m3u8.tmp", "audio-1/123456.ts",
-                "subtitles-2/subtitles.vtt", "subtitles-2/index.m3u8")) {
-            make(file);
-        }
-    }
-
     private void make(String file) throws IOException {
         Path path = folder.resolve(file);
         Files.createDirectories(path.getParent());
@@ -89,6 +81,21 @@ class HlsFolderTest {
         assertThat(folder.resolve("audio/und")).isEmptyDirectory();
     }
 
+    /** Folders inside each other can't come from a package, but here they make the second one fail. */
+    @Test
+    void leavesNothingIfAFolderCannotBeMade() throws Exception {
+        HlsPlan plan = hls().plan();
+        List<HlsTrack<SubtitleStream>> inTheWay = HlsTrack.of(
+                List.of(SUBTITLES), Map.of(SUBTITLES, "audio"), "Subtitles", Optional.empty());
+        HlsPlan broken = new HlsPlan(
+                plan.input(), folder, plan.settings(), plan.film(), plan.pictures(), plan.audio(), inTheWay);
+
+        assertThatExceptionOfType(HlsFolder.UnusableException.class)
+                .isThrownBy(() -> new HlsFolder(folder).prepare(broken));
+
+        assertThat(folder).isEmptyDirectory();
+    }
+
     @Test
     void doesNotMakeTheFolderAround() throws IOException {
         folder = around.resolve("missing").resolve("stream");
@@ -107,14 +114,14 @@ class HlsFolderTest {
         refuses(hls().overwrite(), "is a file");
     }
 
-    @Test
-    void replacesAPackageWithTheOldFolders() throws Exception {
-        makeOldPackage();
-        refuses(hls(), "overwrite()");
-
-        prepare(hls().overwrite());
-
-        assertOnlyTheNewPackage();
+    /** Other tools use such names too. */
+    @ParameterizedTest
+    @ValueSource(strings = {"audio-1/00001.ts", "video/720p/index.m3u8", "big/00000.m4s"})
+    void refusesAFolderThatOnlyLooksLikeAPackage(String file) throws IOException {
+        make(file);
+        refuses(hls().overwrite(), "isn't part of an HLS package");
+        make("master.m3u8");
+        refuses(hls().overwrite(), "no list of folders");
     }
 
     private void assertOnlyTheNewPackage() throws IOException {
@@ -185,11 +192,14 @@ class HlsFolderTest {
         assertOnlyTheNewPackage();
     }
 
+    /** A run was killed, and later another tool used the same folder. */
     @Test
-    void trustsTheFileOfItsOwnFirst() throws Exception {
+    void keepsAMasterPlaylistThatDoesNotMatchTheListOfItsOwn() throws Exception {
         makeFinishedPackage();
-        write("metopsis.package", listOf("big"));
-        refuses(hls().overwrite(), "small");
+        write("metopsis.package", listOf("big", "big/small", "en/sound", "more"));
+        refuses(hls().overwrite(), "\"master.m3u8\"");
+        make("master.m3u8");
+        refuses(hls().overwrite(), "\"master.m3u8\"");
     }
 
     static Stream<List<String>> damagedLists() {
@@ -229,7 +239,8 @@ class HlsFolderTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"notes.txt", "big/notes.txt", "other/00000.m4s", "en/00000.m4s", "big/small/more/00000.m4s",
-        "en/text/00000.m4s", "en/sound/subtitles.vtt", "video-360p/00000.m4s"})
+        "en/text/00000.m4s", "en/sound/subtitles.vtt", "video-360p/00000.m4s", "index.m3u8", "00000.m4s", "big/0.m4s",
+        "big/metopsis.lock"})
     void deletesNothingThatTheListDoesNotName(String foreign) throws IOException {
         makeFinishedPackage();
         make(foreign);
@@ -292,26 +303,14 @@ class HlsFolderTest {
         assertThat(folder.resolve("video/360p")).isEmptyDirectory();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "notes.txt", "video-1080p/notes.txt", "video-1080p/deeper/00000.m4s", "audio-1/subtitles.vtt",
-        "subtitles-2/00000.m4s", "video-big/00000.m4s", "index.m3u8", "00000.m4s", "video-1080p/0.m4s", "video-9p",
-        "video-576p/00000.m4s", "video-1080p/metopsis.lock"
-    })
-    void deletesNothingIfAnythingElseIsThere(String foreign) throws IOException {
-        makeOldPackage();
-        make(foreign);
-        refuses(hls().overwrite(), "isn't part of an HLS package");
-    }
-
     @Test
     void neverFollowsLinks() throws IOException {
         Path precious = Files.createDirectory(around.resolve("precious"));
         Files.writeString(precious.resolve("00000.m4s"), "keep me");
-        makeOldPackage();
-        link(folder.resolve("audio-7"), precious);
+        write("master.m3u8", listOf("big"));
+        link(folder.resolve("big"), precious);
 
-        refuses(hls().overwrite(), "audio-7");
+        refuses(hls().overwrite(), "\"big\"");
 
         assertThat(precious.resolve("00000.m4s")).hasContent("keep me");
     }
@@ -331,10 +330,10 @@ class HlsFolderTest {
 
     @Test
     void neverDeletesItsOwnInput() throws IOException {
-        makeOldPackage();
-        Input inside = Input.of(folder.resolve("audio-1/../video-1080p/index.m3u8"));
+        makeFinishedPackage();
+        Input inside = Input.of(folder.resolve("en/../big/index.m3u8"));
         refuses(HlsPackage.of(inside, FILM, folder).overwrite(), "input is inside");
-        Input text = Input.of(folder.resolve("video-1080p/index.m3u8").toString());
+        Input text = Input.of(folder.resolve("big/index.m3u8").toString());
         refuses(HlsPackage.of(text, FILM, folder).overwrite(), "input is inside");
     }
 
@@ -400,8 +399,8 @@ class HlsFolderTest {
     @Test
     void deletesTheMasterPlaylistFirst() throws Exception {
         assumeTrue(System.getProperty("os.name").startsWith("Windows"), "only there a file can refuse to be deleted");
-        makeOldPackage();
-        Path stubborn = folder.resolve("audio-1/123456.ts");
+        makeFinishedPackage();
+        Path stubborn = folder.resolve("en/sound/00000.ts");
         Files.setAttribute(stubborn, "dos:readonly", true);
 
         assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> prepare(hls().overwrite()));
@@ -441,7 +440,7 @@ class HlsFolderTest {
 
     @Test
     void deletesAPackageThatWasBegun() throws IOException {
-        makeOldPackage();
+        makeFinishedPackage();
         make("metopsis.lock");
 
         new HlsFolder(folder).deletePackage();
@@ -451,8 +450,8 @@ class HlsFolderTest {
 
     @Test
     void deletesNothingIfAnythingElseIsInTheFolder() throws IOException {
-        makeOldPackage();
-        make("video-1080p/notes.txt");
+        makeFinishedPackage();
+        make("big/notes.txt");
         List<Path> before = all();
 
         new HlsFolder(folder).deletePackage();

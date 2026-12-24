@@ -206,7 +206,10 @@ public final class HlsPackage implements FFmpegTask {
         return with(changed -> changed.encoder = encoder);
     }
 
-    /** Leaves out the video, for a package with sound only. What was set for the video then has no effect. */
+    /**
+     * Leaves out the video, for a package with sound only. A file without a picture needs this too. What was set for the
+     * video then has no effect.
+     */
     public HlsPackage withoutVideo() {
         return with(changed -> changed.leavesOutVideo = true);
     }

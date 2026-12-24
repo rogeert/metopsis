@@ -124,6 +124,24 @@ class HlsPlaylistsTest {
     }
 
     @Test
+    void givesSubtitlesWithoutVideoTheLengthOfTheLongestSound() throws Exception {
+        make("audio/en", ",CODECS=\"mp4a.40.2\"", 4);
+        make("audio/de", ",CODECS=\"mp4a.40.2\"", 6);
+        Path subtitles = Files.createDirectories(folder.resolve("subtitles/en"));
+        Files.writeString(subtitles.resolve("subtitles.vtt"), "WEBVTT\n\n");
+        HlsPackage hls = HlsPackage.of(
+                Path.of("film.mkv"),
+                Films.info(
+                        Films.audio(1, 2, Map.of("language", "eng")), Films.audio(2, 2, Map.of("language", "ger")),
+                        Films.subtitles(3, "subrip")),
+                folder).withoutVideo();
+
+        new HlsPlaylists(hls.plan()).write(false);
+
+        assertThat(subtitles.resolve("index.m3u8")).content().contains("#EXTINF:6.000000,");
+    }
+
+    @Test
     void listsSubtitlesAsOneSegment() {
         assertThat(HlsPlaylists.subtitlePlaylist(20.04)).isEqualTo("""
                 #EXTM3U

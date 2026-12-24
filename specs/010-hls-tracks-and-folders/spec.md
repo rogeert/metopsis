@@ -62,8 +62,8 @@ Folders can be called anything, so `overwrite()` needs to know which are part of
 - While a run works, and after a failure, the list is in the file `metopsis.package` instead. A finished package has no such file.
 - A file is deleted only if its folder is in the list and its name is one that this library makes there. If there is anything else, or the list was changed, nothing is deleted.
 - Before anything is deleted, the list is written to `metopsis.package`, and that goes last. So a deletion that was cut off can go on.
-- Packages from before this piece have no list. They are known by their folders, such as `video-720p` and `audio-1`.
-- Without a list and without such folders, `master.m3u8` counts as foreign.
+- A folder without a list is never deleted, whatever its files are called.
+- If there are two lists, in `metopsis.package` and in `master.m3u8`, they must be the same.
 
 ## Decisions
 
@@ -75,6 +75,7 @@ By the reviewer, on 2026-12-24.
 | One pattern or three? | One for each kind. | Only the video has a quality, and it needs it. |
 | Where is the list of folders? | In `master.m3u8`, and in a file only while there is none. | The folder looks as the owner described it. It was tried with hls.js, Chrome's own player and FFmpeg 9.1. |
 | Why a checksum? | It notices a name that somebody replaced everywhere in the playlist. | A count didn't, and a foreign folder was deleted in a trial. It doesn't help against intent. |
+| Packages from before there was a list | `overwrite()` refuses them. | Other tools use the same names, such as `video-720p`, and a trial deleted a package of FFmpeg. This was allowed at first, but only packages made during development are affected. |
 | The address of the default track without video | Only in the variant. | With the address in both places, hls.js can't switch to another track. |
 
 ## Left out
@@ -84,5 +85,6 @@ Subtitles that are on by default, titles in folder names, other names for the fi
 ## Limits
 
 - Foreign files in a folder of the package, with names that the package uses too, are deleted with it.
+- An input is only noticed inside the folder if it is a path. FFmpeg's `concat:` and similar addresses aren't looked into.
 - If a tool removes the comments from `master.m3u8`, `overwrite()` refuses the folder.
 - Safari, iPhones and Android weren't tried.

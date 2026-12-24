@@ -38,11 +38,6 @@ final class HlsLayout {
     private static final Predicate<String> TOP_FILES =
             Set.of(MASTER, UNFINISHED_MASTER, LOCK, RECORD, UNFINISHED_RECORD)::contains;
 
-    /** The folders of packages from before there was a record. */
-    private static final Predicate<String> OLD_MEDIA_FOLDERS =
-            matching("video-(2160|1440|1080|720|480|360|240)p|audio-\\d+");
-    private static final Predicate<String> OLD_SUBTITLE_FOLDERS = matching("subtitles-\\d+");
-
     /** What a folder of a package has in it. */
     enum Content {
         /** The segments of a picture size or an audio track, and their playlist. */
@@ -85,14 +80,6 @@ final class HlsLayout {
     /** Whether a package has a file of this name next to its folders. */
     static boolean isTopFile(String name) {
         return TOP_FILES.test(name);
-    }
-
-    /** What is in a folder of a package without a record; empty if such a package has no such folder. */
-    static Optional<Content> contentOfOldFolder(String name) {
-        if (OLD_MEDIA_FOLDERS.test(name)) {
-            return Optional.of(Content.MEDIA);
-        }
-        return OLD_SUBTITLE_FOLDERS.test(name) ? Optional.of(Content.SUBTITLES) : Optional.empty();
     }
 
     /** Names of folders and files as a player needs them. */

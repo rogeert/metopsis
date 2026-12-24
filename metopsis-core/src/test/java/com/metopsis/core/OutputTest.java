@@ -286,7 +286,7 @@ class OutputTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"-vf", "-s", "-filter:v", "-filter", "-s:v:0", "-filter:v:0"})
+    @ValueSource(strings = {"-vf", "-s", "-filter:v", "-filter", "-s:v:0", "-filter:v:0", "-/filter:v"})
     void refusesASizeBesideAnotherVideoFilter(String option) {
         assertRejected(FILE.maxPictureSize(1280, 720).option(option, "x"), "only one of maxPictureSize and " + option);
     }

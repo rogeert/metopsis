@@ -228,7 +228,9 @@ class HlsPlanTest {
         AudioStream sound = audio(1, Map.of());
         List<String> expected = new ArrayList<>(List.of("-i", "file:a.mkv"));
         expected.addAll(audio("0:1", "2", "audio/und"));
-        assertThat(ownArguments(packageOf(Films.coverArt(0), sound))).containsExactlyElementsOf(expected);
+        refuses(packageOf(Films.coverArt(0), sound), "Call withoutVideo()");
+        assertThat(ownArguments(packageOf(Films.coverArt(0), sound).withoutVideo()))
+                .containsExactlyElementsOf(expected);
         assertThat(ownArguments(packageOf(video(640, 360), sound).withoutVideo())).containsExactlyElementsOf(expected);
         assertThat(ownArguments(packageOf(Films.video(0, 0, 0), sound).withoutVideo()))
                 .containsExactlyElementsOf(expected);

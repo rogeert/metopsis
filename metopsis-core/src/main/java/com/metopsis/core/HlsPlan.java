@@ -77,6 +77,10 @@ record HlsPlan(
     static HlsPlan of(Input input, MediaInfo info, Path folder, HlsPackage.Settings settings) {
         Optional<VideoStream> film = settings.leavesOutVideo() ? Optional.empty() : MainStreams.film(info);
         film.ifPresent(HlsPlan::requireSize);
+        if (film.isEmpty() && !settings.leavesOutVideo()) {
+            throw new IllegalArgumentException(
+                    "The input has no video. Call withoutVideo() for a package with sound only.");
+        }
         List<SubtitleStream> convertible =
                 info.subtitleStreams().stream().filter(SubtitleStream::isConvertible).toList();
         HlsPlan plan = new HlsPlan(

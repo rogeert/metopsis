@@ -22,7 +22,7 @@ List<String> arguments = command.arguments();   // nothing is started
 ## Rules
 
 - `maxPictureSize` makes the picture smaller if it doesn't fit in the box, and never larger. It keeps the shape. The box is turned for an upright film. Width and height become even, and pixels square. This gives the same size as an HLS package does.
-- FFmpeg takes only one video filter. So `maxPictureSize` with `-vf`, `-filter:v` or `-s` as own options is refused, and the message says what to do.
+- FFmpeg takes only one video filter. So `maxPictureSize` with `-vf`, `-filter:v`, `-/filter:v` or `-s` as own options is refused, and the message says what to do.
 - `frameRate` repeats pictures or leaves them out. The speed and the sound stay.
 - Neither fits a copied video.
 - `arguments()` is on every `FFmpegTask`, so also on `HlsPackage`. It is exact and can have logins in it. The warning about HDR now comes at the start of a package, not when its arguments are asked for.

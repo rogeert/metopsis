@@ -8,7 +8,7 @@ final class Tags {
 
     private static final String LANGUAGE = "language";
     private static final String TITLE = "title";
-    private static final String UNDEFINED_LANGUAGE = "und";
+    static final String UNDEFINED_LANGUAGE = "und";
 
     private Tags() {}
 

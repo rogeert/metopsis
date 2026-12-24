@@ -133,8 +133,7 @@ final class HlsFolder {
         list(folder, "", record, files);
         Path master = folder.resolve(HlsLayout.MASTER);
         if (files.remove(master)) {
-            if (record.isEmpty() && files.stream().noneMatch(Files::isDirectory)) {
-                // An old package had folders for as long as it had this file.
+            if (record.isEmpty()) {
                 throw notPartOfPackage(master, false);
             }
             // First, so that a package that is only half deleted doesn't look usable.
@@ -148,7 +147,7 @@ final class HlsFolder {
      * What may be deleted, in this order.
      *
      * @param files without the list of folders
-     * @param record empty if it is from before there was one
+     * @param record empty if a run ended before it was written
      */
     private record EarlierPackage(List<Path> files, Optional<HlsRecord> record) {}
 
@@ -165,31 +164,38 @@ final class HlsFolder {
         Files.deleteIfExists(list);
     }
 
-    /** The file of its own counts if there is one, because only that is there all the time. */
+    /** If there are two lists, they must be the same. Otherwise the master playlist is from another tool. */
     private Optional<HlsRecord> readRecord() throws IOException, UnusableException {
-        for (String name : List.of(HlsLayout.RECORD, HlsLayout.MASTER)) {
-            Path file = folder.resolve(name);
-            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
-                continue;
-            }
-            if (!isFile(file)) {
-                throw notPartOfPackage(file, true);
-            }
-            try {
-                Optional<HlsRecord> record = HlsRecord.in(file);
-                if (record.isEmpty() && name.equals(HlsLayout.RECORD)) {
-                    throw damaged(name, null);
-                }
-                return record;
-            } catch (HlsRecord.DamagedException e) {
-                throw damaged(name, e);
-            }
+        Path own = folder.resolve(HlsLayout.RECORD);
+        Path master = folder.resolve(HlsLayout.MASTER);
+        boolean hasOwn = Files.exists(own, LinkOption.NOFOLLOW_LINKS);
+        Optional<HlsRecord> record = hasOwn ? readRecord(own) : Optional.empty();
+        if (hasOwn && record.isEmpty()) {
+            throw damaged(own, null);
         }
-        return Optional.empty();
+        if (!Files.exists(master, LinkOption.NOFOLLOW_LINKS)) {
+            return record;
+        }
+        Optional<HlsRecord> inMaster = readRecord(master);
+        if (hasOwn && !inMaster.equals(record)) {
+            throw notPartOfPackage(master, inMaster.isPresent());
+        }
+        return inMaster;
     }
 
-    private UnusableException damaged(String name, Exception cause) {
-        return new UnusableException("The list of folders in \"" + folder.resolve(name) + "\" was changed or is damaged,"
+    private Optional<HlsRecord> readRecord(Path file) throws IOException, UnusableException {
+        if (!isFile(file)) {
+            throw notPartOfPackage(file, true);
+        }
+        try {
+            return HlsRecord.in(file);
+        } catch (HlsRecord.DamagedException e) {
+            throw damaged(file, e);
+        }
+    }
+
+    private UnusableException damaged(Path file, Exception cause) {
+        return new UnusableException("The list of folders in \"" + file + "\" was changed or is damaged,"
                 + " so it isn't certain what belongs to the package. Nothing was deleted. Delete the folder yourself, or"
                 + " choose another.", cause);
     }
@@ -225,8 +231,7 @@ final class HlsFolder {
     }
 
     private static Optional<HlsLayout.Content> contentOf(String name, Optional<HlsRecord> record) {
-        return record.isPresent()
-                ? Optional.ofNullable(record.get().folders().get(name)) : HlsLayout.contentOfOldFolder(name);
+        return record.map(known -> known.folders().get(name));
     }
 
     private boolean isLock(Path entry) {

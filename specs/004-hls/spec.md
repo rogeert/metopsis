@@ -68,11 +68,11 @@ Four new types in `com.metopsis.core`. Everything else is package-private. The e
 | `HlsPackage` | What to make, where, and with which settings. Immutable. |
 | `HlsSize` | `P2160`, `P1440`, `P1080`, `P720`, `P480`, `P360`, `P240`. |
 | `HlsSegmentFormat` | `FMP4` (the default) or `MPEG_TS` (for old players). |
-| `FFmpegTask` | What FFmpeg can run: an `FFmpegCommand` or an `HlsPackage`. A sealed interface without methods. |
+| `FFmpegTask` | What FFmpeg can run: an `FFmpegCommand` or an `HlsPackage`. A sealed interface with `deleteOutputOnFailure()` and `arguments()`. |
 
 `run` and `start` of `FFmpeg` and `submit` of `JobEngine` take an `FFmpegTask` where they took an `FFmpegCommand`. Source code that uses them stays as it is; compiled code must be compiled again.
 
-`HlsPackage` has `of(Path, MediaInfo, Path)`, `of(Input, MediaInfo, Path)`, the six settings above, and `masterPlaylist()`, the path to give to players.
+`HlsPackage` has `of(Path, MediaInfo, Path)`, `of(Input, MediaInfo, Path)`, the settings above, and `masterPlaylist()`, the path to give to players.
 
 `SubtitleStream` gets `isConvertible()`: whether FFmpeg can turn the subtitles into another text format.
 
@@ -137,7 +137,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 - With `overwrite()`, the files of an earlier package are deleted first, also those of one that failed. If the folder has anything else in it, the run fails and nothing is deleted. Only the folders in the list of the package count, and in them only names that this library makes. Links count as something else and are never followed.
 - Everything is checked before anything is deleted, and `master.m3u8` goes first. The old package is gone even if the new run then fails.
 - With `deleteOutputOnFailure()` and without `overwrite()`, a run that fails leaves the folder empty. If anything foreign is in it by then, nothing is deleted.
-- An input inside the folder is refused, also one that is given as text.
+- An input inside the folder is refused, also if its path is given as text.
 - Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. The file names the FFmpeg that writes there. If the program is killed, the file stays, and a new run is refused only as long as that FFmpeg goes on. On Linux and macOS, a run that is refused by another one of the same program may open the lock for other programs; runs of the same program stay out. This isn't tested.
 - A path with `%d`, `%05d` or `%v` in it is refused, because FFmpeg would replace that.
 - Making and clearing the folder is part of starting. In the engine, other calls wait for that, which can be long for a large package in a network folder.
@@ -156,7 +156,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 
 What no later setting can change is refused by `of`. What a setting can still change, or what depends on the disk, is refused by `run` and `start`.
 
-- `IllegalArgumentException` from `of`: no video besides cover art, a picture of unknown size, or `%d` in the path of the folder.
+- `IllegalArgumentException` from `of`: neither video nor sound, or `%d` in the path of the folder. When the package is run or its arguments are asked for: no video or one of unknown size without `withoutVideo()`.
 - `IllegalArgumentException` from `run` and `start`: subtitles that can't be converted. A job fails with it when its turn comes.
 - `FFmpegFailedException` without an exit code: from `run` and `start` if the folder can't be used, from `run` and `await` if the playlists can't be written or the input gave no picture, such as a part after the end of the film.
 
@@ -186,7 +186,7 @@ All by the reviewer, on 2026-12-23 unless a row says otherwise.
 | --- | --- | --- |
 | How does a package fit in with runs and jobs? | A sealed type above `FFmpegCommand` and `HlsPackage`. | A command that secretly carries more steps would make its `arguments()` and `equals` untrue. A task that anyone can implement would be the start of a workflow system. Playlists written before the run would be there after a failure too, with bit rates that are wrong. |
 | Subtitles that can't become WebVTT | Refuse unless `withoutUnsupportedSubtitles()` was called. One setting for pictures and unreadable text. A list of what works, not of what doesn't. | Leaving them out silently loses content. The caller has one question: may they be left out? An unknown format that failed later would do so after `overwrite()` had deleted the old package. |
-| When is a film refused that can't fit? | At once, by `of`. | The mistake shows where it is made, not when a job's turn comes hours later. |
+| When is a film refused that can't fit? | At once, by `of`, if no setting can change it. Otherwise when it is run or its arguments are asked for. | The mistake shows as early as possible, but `withoutVideo()` and other settings can still come. |
 | Default sizes | At most `P1080`. | 2160 lines in H.264 are slow and very large. |
 | `overwrite()` | Deletes the earlier package, and only that. | Replacing files by name mixes old and new segments. Not offering it makes callers write their own, more dangerous delete. |
 | Subtitles as one file or in pieces | One file. | It is valid HLS and needs no segmenter of our own. |

@@ -21,7 +21,6 @@ record HlsFolderPattern(String text) {
     /** Stands for any part while the names around it are checked. */
     private static final String ANY = "x";
 
-    private static final String UNKNOWN_LANGUAGE = "und";
     private static final int LONGEST_LANGUAGE = 35;
     private static final String LANGUAGE_PART_SEPARATOR = "-";
 
@@ -90,7 +89,7 @@ record HlsFolderPattern(String text) {
             String folder = with(HlsFolderPart.LANGUAGE, languageOf(track))
                     .with(HlsFolderPart.NUMBER, String.valueOf(folders.size() + 1)).text;
             String candidate = folder;
-            for (int i = 2; !taken.add(candidate.toLowerCase(Locale.ROOT)); i++) {
+            for (int i = 2; !taken.add(candidate); i++) {
                 candidate = folder + "-" + i;
             }
             folders.put(track, candidate);
@@ -103,7 +102,7 @@ record HlsFolderPattern(String text) {
     }
 
     private static String languageOf(MediaStream track) {
-        String code = track.language().flatMap(LanguageCode::of).map(LanguageCode::code).orElse(UNKNOWN_LANGUAGE)
+        String code = track.language().flatMap(LanguageCode::of).map(LanguageCode::code).orElse(Tags.UNDEFINED_LANGUAGE)
                 .toLowerCase(Locale.ROOT);
         String language = code.length() > LONGEST_LANGUAGE ? code.split(LANGUAGE_PART_SEPARATOR, 2)[0] : code;
         return HlsFolderName.isReserved(language) ? PRIVATE + language : language;

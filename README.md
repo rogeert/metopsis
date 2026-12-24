@@ -64,6 +64,16 @@ ffmpeg.run(command);
 
 `probe`, `run` and `await` can be interrupted, so your method must declare or catch `InterruptedException`. The classes are in `com.metopsis.core` and `com.metopsis.engine`.
 
+Make the picture smaller, and show the command without running it:
+
+```java
+FFmpegCommand small = FFmpegCommand.of(
+        Input.of(Path.of("movie.mkv")),
+        Output.of(Path.of("small.mp4")).videoCodec(VideoCodec.H264).maxPictureSize(1280, 720).frameRate(25));
+
+System.out.println(small.arguments());
+```
+
 ## Run jobs
 
 With more than a few files, hand the work to a `JobEngine`. It runs some jobs at once and lets the others wait for their turn:
@@ -91,7 +101,7 @@ A job can be your own command, a recipe or an HLS package for streaming.
 | Hear of every change, also of progress | `engine.addListener(listener)` |
 | Choose how many run at once | `JobEngine.create(ffmpeg, EngineSettings.defaults().withMaxRunning(4))` |
 
-A job ends as `COMPLETED`, `FAILED`, `STOPPED` (shorter, but playable), `ABORTED` (files may be unusable) or `CANCELLED` (never started). Closing the engine stops its jobs.
+A job ends as `COMPLETED`, `FAILED`, `STOPPED` (shorter, but playable), `ABORTED` (files may be unusable) or `CANCELLED` (stopped before it started, or between two attempts). Closing the engine stops its jobs.
 
 ### Jobs with settings
 
@@ -117,7 +127,7 @@ engine.submit(JobRequest.of("Film", () -> {
         .withKey(new JobKey(id)));
 ```
 
-Later, `engine.find(new JobKey(id))` finds the job, and a listener saves how it ended.
+While the program runs, `engine.find(new JobKey(id))` finds the job. A listener saves how it ended. After a restart, submit the unfinished rows again.
 
 ## Ready-made recipes
 
@@ -157,7 +167,7 @@ ffmpeg.run(hls);
 // Give players movie-stream/master.m3u8
 ```
 
-All audio tracks and text subtitles come along, each in its own folder:
+All audio tracks and text subtitles come along, each in its own folder. Subtitles that are pictures, as on Blu-ray, can't be in HLS: call `withoutUnsupportedSubtitles()` to leave them out.
 
 ```text
 movie-stream/

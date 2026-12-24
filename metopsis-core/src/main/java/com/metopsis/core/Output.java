@@ -32,10 +32,13 @@ public final class Output {
             Flag.FRAME_RATE, "frameRate",
             Flag.VIDEO_FILTER, "maxPictureSize");
 
-    private static final double HIGHEST_FRAME_RATE = 1000;
+    private static final int HIGHEST_FRAME_RATE = 1000;
 
-    /** FFmpeg uses only the last of these, also if it is for one track. Not those for sound. */
-    private static final Pattern SETS_VIDEO_FILTER = Pattern.compile("(-vf|-s|-filter)(:(?!a).*)?");
+    /**
+     * FFmpeg uses only the last of these, also if it is for one track. With a slash, it reads the filter from a file.
+     * Not those for sound.
+     */
+    private static final Pattern SETS_VIDEO_FILTER = Pattern.compile("-/?(vf|s|filter)(:(?!a).*)?");
 
     /** Settings that need the audio to be encoded, with the names of their methods for error messages. */
     private static final Map<Flag, String> AUDIO_ENCODING = Map.of(
@@ -155,8 +158,8 @@ public final class Output {
      */
     public Output frameRate(double picturesPerSecond) {
         if (!(picturesPerSecond > 0 && picturesPerSecond <= HIGHEST_FRAME_RATE)) {
-            throw new IllegalArgumentException("The frame rate must be above 0 and at most 1000, but is "
-                    + picturesPerSecond + ".");
+            throw new IllegalArgumentException("The frame rate must be above 0 and at most "
+                    + HIGHEST_FRAME_RATE + ", but is " + picturesPerSecond + ".");
         }
         return with(Flag.FRAME_RATE, BigDecimal.valueOf(picturesPerSecond).stripTrailingZeros().toPlainString());
     }
