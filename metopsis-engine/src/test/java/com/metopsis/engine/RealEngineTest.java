@@ -222,6 +222,15 @@ class RealEngineTest {
     }
 
     @Test
+    void cancelsAJobIfTheProgramExitsWhileItsTaskIsMade() throws IOException, InterruptedException {
+        ffmpeg.run(quick(file("film.mkv")));
+
+        List<String> lines = ChildProgram.run(PreparingProgram.class, folder, file("film.mkv"));
+
+        assertThat(lines).contains("CANCELLED ENGINE_CLOSED");
+    }
+
+    @Test
     void runsTheExamplesOfTheSpecification() throws IOException, InterruptedException {
         ffmpeg.run(quick(file("holiday.mkv")));
 

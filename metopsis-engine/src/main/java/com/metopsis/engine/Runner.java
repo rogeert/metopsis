@@ -13,4 +13,7 @@ interface Runner {
      * @param progress gets the progress on another thread, for the last time before the run has ended
      */
     RunStart start(FFmpegTask task, Consumer<Progress> progress);
+
+    /** Whether the program is exiting, so that nothing is started any more. */
+    boolean isExiting();
 }

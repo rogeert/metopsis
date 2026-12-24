@@ -1,0 +1,22 @@
+package com.metopsis.engine;
+
+import com.metopsis.core.FFmpegTask;
+
+/** Makes the task of a job when its turn comes. See {@link JobRequest#of(String, TaskSource)}. */
+@FunctionalInterface
+public interface TaskSource {
+
+    /**
+     * Called on a thread of its own, just before FFmpeg starts. The job is still {@link JobState#QUEUED}, but has its
+     * turn. This is the place to save that it starts.
+     *
+     * <p>Closing the engine interrupts this and waits until it returns. Stopping the job doesn't interrupt it: the job
+     * is cancelled at once, and what this returns is ignored.
+     *
+     * @return what FFmpeg runs
+     * @throws java.util.concurrent.CancellationException if the job is no longer wanted. It is then cancelled, with
+     *     {@link StopReason#WITHDRAWN}
+     * @throws Exception if the task can't be made. The job then fails, and FFmpeg doesn't start
+     */
+    FFmpegTask prepare() throws Exception;
+}

@@ -77,6 +77,42 @@ class JobRacesTest {
     }
 
     @RepeatedTest(TIMES)
+    void stopMeetsTheReturnOfTheSource() throws Exception {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults().withMaxRunning(1))) {
+            HeldSource source = new HeldSource();
+            Job job = engine.submit(JobRequest.of("film", source));
+            Job next = engine.submit("next", command("next"));
+            source.awaitCall();
+
+            together(List.of(action(() -> source.giveTask(command("film"))), action(job::stop), job::await));
+
+            assertThat(job.snapshot().state()).isIn(JobState.CANCELLED, JobState.STOPPED);
+            assertThat(job.snapshot().stopReason()).contains(StopReason.REQUESTED);
+            FakeRun last = runner.next();
+            if (job.snapshot().state() == JobState.STOPPED) {
+                last = runner.next();
+            }
+            last.complete();
+            assertThat(next.await().state()).isEqualTo(JobState.COMPLETED);
+        }
+        assertThat(runner.mostRunning()).isEqualTo(1);
+    }
+
+    @RepeatedTest(TIMES)
+    void closeMeetsTheReturnOfTheSource() throws Exception {
+        JobEngine engine = runner.engine(EngineSettings.defaults());
+        HeldSource source = new HeldSource();
+        Job job = engine.submit(JobRequest.of("film", source));
+        source.awaitCall();
+
+        together(List.of(action(() -> source.giveTask(command("film"))), action(engine::close), action(engine::close)));
+
+        assertThat(job.snapshot().state()).isIn(JobState.CANCELLED, JobState.STOPPED);
+        assertThat(job.snapshot().stopReason()).contains(StopReason.ENGINE_CLOSED);
+        assertThat(runner.running()).isZero();
+    }
+
+    @RepeatedTest(TIMES)
     void stopAllMeetsTheEnd() throws Exception {
         try (JobEngine engine = runner.engine(EngineSettings.defaults().withMaxRunning(1))) {
             Job running = engine.submit("first", command("first"));

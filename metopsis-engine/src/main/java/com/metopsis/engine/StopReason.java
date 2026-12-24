@@ -5,5 +5,7 @@ public enum StopReason {
     /** {@link Job#stop()} or {@link JobEngine#stopAll()} was called. */
     REQUESTED,
     /** The engine was closed, or the program ended. */
-    ENGINE_CLOSED
+    ENGINE_CLOSED,
+    /** Its {@link TaskSource} said that the job is no longer wanted, by a {@code CancellationException}. */
+    WITHDRAWN
 }

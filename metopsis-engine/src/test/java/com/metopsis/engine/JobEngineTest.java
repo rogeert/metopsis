@@ -492,7 +492,7 @@ class JobEngineTest {
     void rejectsNull() {
         assertThatNullPointerException().isThrownBy(() -> engine.submit(null, command("film")));
         assertThatNullPointerException().isThrownBy(() -> engine.submit("film", null));
-        assertThatNullPointerException().isThrownBy(() -> engine.find(null));
+        assertThatNullPointerException().isThrownBy(() -> engine.find((JobId) null));
         assertThatNullPointerException().isThrownBy(() -> engine.addListener(null));
         assertThatNullPointerException().isThrownBy(() -> engine.removeListener(null));
         assertThatNullPointerException().isThrownBy(() -> JobEngine.create(null));

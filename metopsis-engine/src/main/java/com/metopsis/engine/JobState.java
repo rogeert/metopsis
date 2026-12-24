@@ -4,7 +4,7 @@ import java.util.Set;
 
 /** Where a job is. A job starts as {@link #QUEUED} and ends in exactly one of the finished states. */
 public enum JobState {
-    /** Waits for its turn. */
+    /** Waits for its turn, or its task is being made. */
     QUEUED,
     /** FFmpeg is working. */
     RUNNING,

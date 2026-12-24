@@ -493,7 +493,7 @@ class JobListenerTest {
         Stuck stuck = new Stuck();
         ListenerQueue queue = new ListenerQueue(stuck, ListenerLimits.DEFAULTS);
         queue.start();
-        queue.addState(JobSnapshot.queued(JobId.FIRST, "film"));
+        queue.addState(JobSnapshot.queued(JobId.FIRST, JobRequest.of("film", command("film"))));
         awaitQuietly(stuck.entered);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         CompletableFuture<Void> waiting =

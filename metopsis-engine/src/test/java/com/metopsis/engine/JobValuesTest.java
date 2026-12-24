@@ -28,8 +28,8 @@ class JobValuesTest {
     private static JobSnapshot snapshot(
             JobState state, Optional<StopReason> reason, Optional<Instant> started, Optional<Instant> finished,
             Optional<JobFailure> failure) {
-        return new JobSnapshot(JobId.FIRST, "name", state, reason, Optional.empty(), Instant.EPOCH, started, finished,
-                failure, List.of());
+        return new JobSnapshot(JobId.FIRST, "name", Optional.empty(), state, reason, Optional.empty(), Instant.EPOCH,
+                started, finished, failure, List.of());
     }
 
     private static Optional<StopReason> reasonOf(JobState state) {
@@ -44,6 +44,22 @@ class JobValuesTest {
         assertThat(JobId.FIRST).isEqualTo(new JobId(1));
         assertThat(JobId.FIRST.next()).isEqualTo(new JobId(2)).hasToString("2");
         assertThatIllegalArgumentException().isThrownBy(() -> new JobId(0)).withMessageContaining("at least 1");
+    }
+
+    @Test
+    void takesAnyKeyThatIsNotBlank() {
+        assertThat(new JobKey("film-7")).hasToString("film-7");
+        assertThatIllegalArgumentException().isThrownBy(() -> new JobKey(" ")).withMessageContaining("blank");
+        assertThatNullPointerException().isThrownBy(() -> new JobKey(null));
+    }
+
+    @Test
+    void requestsNeverChange() {
+        JobRequest request = JobRequest.of("film", FakeRunner.command("film"));
+
+        assertThat(request.withKey(new JobKey("7")).key()).contains(new JobKey("7"));
+
+        assertThat(request.key()).isEmpty();
     }
 
     @Test
@@ -101,8 +117,8 @@ class JobValuesTest {
     void copiesTheErrors() {
         List<String> errors = new ArrayList<>(List.of("first"));
         JobSnapshot snapshot = new JobSnapshot(
-                JobId.FIRST, "name", JobState.COMPLETED, Optional.empty(), Optional.empty(), Instant.EPOCH, TIME,
-                TIME, NO_FAILURE, errors);
+                JobId.FIRST, "name", Optional.empty(), JobState.COMPLETED, Optional.empty(), Optional.empty(),
+                Instant.EPOCH, TIME, TIME, NO_FAILURE, errors);
 
         errors.clear();
 

@@ -114,8 +114,8 @@ class FailureReasonTest {
 
     private static JobSnapshot failed(String... errors) {
         return new JobSnapshot(
-                new JobId(1), "film", JobState.FAILED, Optional.empty(), Optional.empty(), Instant.EPOCH,
-                Optional.empty(), Optional.of(Instant.EPOCH),
+                new JobId(1), "film", Optional.empty(), JobState.FAILED, Optional.empty(), Optional.empty(),
+                Instant.EPOCH, Optional.empty(), Optional.of(Instant.EPOCH),
                 Optional.of(new JobFailure("FFmpeg failed.", OptionalInt.of(1))),
                 List.of(errors));
     }

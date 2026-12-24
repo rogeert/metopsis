@@ -1,7 +1,6 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.FFmpegProcess;
-import com.metopsis.core.FFmpegTask;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 
@@ -14,17 +13,17 @@ public final class Job {
 
     private final JobTable table;
     private final JobId id;
-    private final FFmpegTask task;
+    private final JobRequest request;
     private final CountDownLatch ended = new CountDownLatch(1);
 
     /** Only the table reads and changes it, under its lock. */
     private JobSnapshot current;
 
-    Job(JobTable table, JobSnapshot first, FFmpegTask task) {
+    Job(JobTable table, JobSnapshot first, JobRequest request) {
         this.table = table;
         this.id = first.id();
         this.current = first;
-        this.task = task;
+        this.request = request;
     }
 
     /** The number of this job. */
@@ -40,8 +39,11 @@ public final class Job {
     /**
      * Waits for the end and returns how the job ended. This doesn't throw if the job failed: look at the state. An
      * interrupt ends only the waiting; the job goes on.
+     *
+     * @throws IllegalStateException if the {@link TaskSource} of this job calls it, which would wait for itself
      */
     public JobSnapshot await() throws InterruptedException {
+        table.requireOtherThanSourceOf(this);
         ended.await();
         return snapshot();
     }
@@ -62,8 +64,8 @@ public final class Job {
         return table.process(this);
     }
 
-    FFmpegTask task() {
-        return task;
+    JobRequest request() {
+        return request;
     }
 
     JobSnapshot current() {

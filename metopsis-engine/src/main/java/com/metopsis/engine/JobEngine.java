@@ -49,10 +49,17 @@ public final class JobEngine implements AutoCloseable {
      * @throws IllegalStateException if the engine is closed
      */
     public Job submit(String name, FFmpegTask task) {
-        if (name.isBlank()) {
-            throw new IllegalArgumentException("A job needs a name that isn't blank, so that people can recognise it.");
-        }
-        return table.submit(name, Objects.requireNonNull(task, "task"));
+        return submit(JobRequest.of(name, task));
+    }
+
+    /**
+     * Adds a job with settings, as {@link #submit(String, FFmpegTask)} does.
+     *
+     * @throws IllegalArgumentException if a job with the same key hasn't ended yet
+     * @throws IllegalStateException if the engine is closed
+     */
+    public Job submit(JobRequest request) {
+        return table.submit(Objects.requireNonNull(request, "request"));
     }
 
     /** All jobs that haven't finished and the last ones that have, in the order in which they were submitted. */
@@ -63,6 +70,14 @@ public final class JobEngine implements AutoCloseable {
     /** The job with this number; empty if there never was one, or it finished so long ago that it is no longer kept. */
     public Optional<Job> find(JobId id) {
         return table.find(Objects.requireNonNull(id, "id"));
+    }
+
+    /**
+     * The job with this key, or the newest if several had it. Empty if there never was one, or it finished so long ago
+     * that it is no longer kept.
+     */
+    public Optional<Job> find(JobKey key) {
+        return table.find(Objects.requireNonNull(key, "key"));
     }
 
     /** Stops every job, as {@link Job#stop()} does, without waiting for them to end. The engine takes new jobs. */
@@ -106,12 +121,16 @@ public final class JobEngine implements AutoCloseable {
      *
      * <p>Then waits up to 5 seconds until the listeners have received the last changes. A listener may close the engine
      * itself; it gets the last changes after that.
+     *
+     * <p>A {@link TaskSource} that is working is interrupted, and this waits until it returns.
+     *
+     * @throws IllegalStateException if a {@link TaskSource} of this engine calls it, which would wait for itself
      */
     @Override
     public void close() {
-        List<Job> ending = table.close();
+        List<Uninterrupted.Wait> endings = table.close();
         listeners.whileClosing(() -> {
-            ending.forEach(job -> Uninterrupted.run(job::await));
+            endings.forEach(Uninterrupted::run);
             listeners.finish();
         });
     }

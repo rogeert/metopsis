@@ -13,6 +13,7 @@ import java.util.function.Consumer;
  *
  * @param id the number of the job
  * @param name the name it was submitted with
+ * @param key your own identity of the job; empty if it was submitted without one
  * @param state where it is
  * @param stopReason why it ended early; present exactly when the state is {@link JobState#STOPPING},
  *     {@link JobState#STOPPED}, {@link JobState#ABORTED} or {@link JobState#CANCELLED}
@@ -27,6 +28,7 @@ import java.util.function.Consumer;
 public record JobSnapshot(
         JobId id,
         String name,
+        Optional<JobKey> key,
         JobState state,
         Optional<StopReason> stopReason,
         Optional<Progress> progress,
@@ -60,8 +62,8 @@ public record JobSnapshot(
         }
 
         JobSnapshot build() {
-            return new JobSnapshot(before.id, before.name, state, stopReason, progress, before.submittedAt, startedAt,
-                    finishedAt, failure, errors);
+            return new JobSnapshot(before.id, before.name, before.key, state, stopReason, progress,
+                    before.submittedAt, startedAt, finishedAt, failure, errors);
         }
     }
 
@@ -69,6 +71,7 @@ public record JobSnapshot(
     public JobSnapshot {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(key, "key");
         Objects.requireNonNull(progress, "progress");
         Objects.requireNonNull(submittedAt, "submittedAt");
         errors = List.copyOf(errors);
@@ -81,10 +84,11 @@ public record JobSnapshot(
         }
     }
 
-    static JobSnapshot queued(JobId id, String name) {
+    static JobSnapshot queued(JobId id, JobRequest request) {
         return new JobSnapshot(
                 id,
-                name,
+                request.name(),
+                request.key(),
                 JobState.QUEUED,
                 Optional.empty(),
                 Optional.empty(),

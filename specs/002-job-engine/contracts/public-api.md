@@ -8,18 +8,35 @@ public final class JobEngine implements AutoCloseable {
     static JobEngine create(FFmpeg ffmpeg, EngineSettings settings);
 
     Job submit(String name, FFmpegTask task);                        // IllegalStateException if closed, IllegalArgumentException for a blank name
+    Job submit(JobRequest request);                                  // also IllegalArgumentException if the key is in use
     List<JobSnapshot> snapshots();                                   // in the order of submission
     Optional<Job> find(JobId id);                                    // empty if unknown or dropped
+    Optional<Job> find(JobKey key);                                  // the newest with this key
     void stopAll();                                                  // does not wait for the end
     void addListener(JobListener listener);                          // IllegalArgumentException if already added, IllegalStateException if closed
     void removeListener(JobListener listener);                       // IllegalArgumentException if never added
-    void close();
+    void close();                                                    // IllegalStateException in a source of this engine
+}
+
+public final class JobRequest {                                      // immutable
+    static JobRequest of(String name, FFmpegTask task);              // IllegalArgumentException for a blank name
+    static JobRequest of(String name, TaskSource source);
+    JobRequest withKey(JobKey key);
+}
+
+@FunctionalInterface
+public interface TaskSource {
+    FFmpegTask prepare() throws Exception;                           // CancellationException withdraws the job
+}
+
+public record JobKey(String value) {                                 // not blank
+    String toString();                                               // only the value
 }
 
 public final class Job {
     JobId id();
     JobSnapshot snapshot();
-    JobSnapshot await() throws InterruptedException;                 // the last snapshot, for every ending
+    JobSnapshot await() throws InterruptedException;                 // the last snapshot, for every ending; IllegalStateException in its own source
     void stop();                                                     // does not wait for the end
 }
 
@@ -32,11 +49,12 @@ public enum JobState {
     boolean isFinished();
 }
 
-public enum StopReason { REQUESTED, ENGINE_CLOSED }
+public enum StopReason { REQUESTED, ENGINE_CLOSED, WITHDRAWN }
 
 public record JobSnapshot(
         JobId id,
         String name,
+        Optional<JobKey> key,
         JobState state,
         Optional<StopReason> stopReason,
         Optional<Progress> progress,

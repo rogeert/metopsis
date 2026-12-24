@@ -33,6 +33,17 @@ final class FFmpegRunner implements Runner {
         }
     }
 
+    /** Java tells this only when a hook is added or removed. This one was never added. */
+    @Override
+    public boolean isExiting() {
+        try {
+            Runtime.getRuntime().removeShutdownHook(new Thread());
+            return false;
+        } catch (IllegalStateException e) {
+            return true;
+        }
+    }
+
     private record CoreRun(FFmpegRun run) implements ActiveRun {
 
         @Override

@@ -36,6 +36,7 @@ final class FakeRunner implements Runner {
     private final BlockingQueue<FakeRun> started = new LinkedBlockingQueue<>();
     private final Queue<FakeRun> all = new ConcurrentLinkedQueue<>();
     private final List<FFmpegTask> tasks = new CopyOnWriteArrayList<>();
+    private volatile boolean isExiting;
     private final AtomicInteger running = new AtomicInteger();
     private final AtomicInteger mostRunning = new AtomicInteger();
 
@@ -77,6 +78,15 @@ final class FakeRunner implements Runner {
             started.add(run);
             return new RunStart.Started(run);
         });
+    }
+
+    @Override
+    public boolean isExiting() {
+        return isExiting;
+    }
+
+    void beginExit() {
+        isExiting = true;
     }
 
     /** The run that was started next, once there is one. */

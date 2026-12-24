@@ -71,16 +71,19 @@ JobEngine engine = JobEngine.create(ffmpeg, EngineSettings.defaults().withMaxRun
 
 ## Public types
 
-Nine types, all in `com.metopsis.engine`. Everything else is package-private. Signatures are in [contracts/public-api.md](contracts/public-api.md).
+Twelve types, all in `com.metopsis.engine`. Everything else is package-private. Signatures are in [contracts/public-api.md](contracts/public-api.md).
 
 | Type | What it is |
 | --- | --- |
 | `JobEngine` | The entry point: takes jobs, runs them, lists them. Closing it ends them. |
 | `Job` | A handle on one job: look at it, wait for it, stop it. |
+| `JobRequest` | A job to submit: name, task and settings. |
+| `TaskSource` | Makes the task of a job when its turn comes. |
+| `JobKey` | The application's own identity of a job. |
 | `JobId` | The number of a job, counted from 1 in each engine. |
 | `JobState` | Where a job is, from `QUEUED` to one of five endings. |
 | `JobSnapshot` | Everything about a job at one moment. Never changes. |
-| `StopReason` | Why a job ended early: a stop was asked for, or the engine was closed. |
+| `StopReason` | Why a job ended early: a stop was asked for, the engine was closed, or its source withdrew it. |
 | `JobFailure` | Why a job failed: a message that says what to do, and FFmpeg's exit code. |
 | `EngineSettings` | How many jobs run at once, and how many finished ones are kept. |
 | `JobListener` | Is told about every change. |
@@ -98,7 +101,7 @@ Nine types, all in `com.metopsis.engine`. Everything else is package-private. Si
 | `CANCELLED` | Stopped before it started. Nothing was written. | |
 | `FAILED` | FFmpeg failed or could not be started. | |
 
-`QUEUED` becomes `FAILED` when FFmpeg can't be started, and `CANCELLED` when it is stopped, the engine is closed or the program is exiting. `RUNNING` becomes `STOPPED` or `ABORTED` directly when core stops FFmpeg itself, because the program is exiting. `STOPPING` becomes `COMPLETED` or `FAILED` when FFmpeg ended by itself just before the stop reached it.
+`QUEUED` becomes `FAILED` when its task can't be made or FFmpeg can't be started, and `CANCELLED` when it is stopped, the engine is closed or the program is exiting. `RUNNING` becomes `STOPPED` or `ABORTED` directly when core stops FFmpeg itself, because the program is exiting. `STOPPING` becomes `COMPLETED` or `FAILED` when FFmpeg ended by itself just before the stop reached it.
 
 ## User Scenarios & Testing
 
@@ -179,26 +182,27 @@ A program ends its engine and leaves nothing behind.
 **Submitting and running**
 
 - **FR-001**: An engine MUST be created with an `FFmpeg` and optional settings. It MUST NOT look for FFmpeg itself.
-- **FR-002**: `submit` MUST return at once, except for the time it takes to start a process, and never wait for a row of failing starts. It MUST give the job the next number.
-- **FR-003**: At most `maxRunning` jobs MUST run at once. The next to start MUST always be the one submitted first.
-- **FR-004**: A finished state MUST only be visible once FFmpeg is gone and the job's turn is given to the next one.
+- **FR-002**: `submit` MUST return at once, except for the time it takes to start a process, and never wait for a row of failing starts or for a `TaskSource`. It MUST give the job the next number. It MUST refuse a key whose job hasn't ended, or whose source still works.
+- **FR-003**: At most `maxRunning` jobs MUST have a turn at once, and the next turn MUST go to the one submitted first. A job has its turn while its source works and while FFmpeg runs for it.
+- **FR-004**: A finished state MUST only be visible once FFmpeg is gone and the job's turn is given to the next one. One exception: a job that is stopped while its source works is `CANCELLED` at once, and its turn is free when the source returns.
 - **FR-005**: Whatever goes wrong in a job MUST end only that job, as `FAILED`, and MUST free its turn. A problem that core doesn't document MUST also be logged with its cause.
+- **FR-028**: A source MUST be called when the turn of its job comes, on a thread of its own and without a lock. If it throws, the job is `FAILED`; if it throws `CancellationException`, it is `CANCELLED` as `WITHDRAWN`.
 - **FR-006**: The name of a job MUST NOT be blank. Two jobs may have the same name.
 
 **States and snapshots**
 
 - **FR-007**: Only the transitions in the table above MUST be possible. A finished state never changes.
 - **FR-008**: How a job ended MUST come from core, never from a guess of the engine. Why it ended early comes from the engine: the first reason counts, and a job that completed or failed has none.
-- **FR-009**: A snapshot MUST be immutable, with number, name, state, stop reason, latest progress, times, failure and errors.
+- **FR-009**: A snapshot MUST be immutable, with number, name, key, state, stop reason, latest progress, times, failure and errors.
 - **FR-010**: A failure MUST be present exactly when the state is `FAILED`. Its message says what failed and what to do.
 - **FR-011**: The errors MUST be the last ones that FFmpeg logged, for every ending. They are empty until the job ends.
 
 **Finding and waiting**
 
-- **FR-012**: `snapshots` MUST list all jobs that aren't dropped, in the order of submission. `find` MUST be empty for a number that is unknown or dropped.
+- **FR-012**: `snapshots` MUST list all jobs that aren't dropped, in the order of submission. `find` MUST be empty for a number or key that is unknown or dropped. If several jobs had the key, it finds the newest.
 - **FR-013**: At most `keptFinished` finished jobs MUST be kept. The one that finished first is dropped first. Jobs that haven't finished are never dropped.
 - **FR-014**: A `Job` MUST keep working after its job was dropped.
-- **FR-015**: `await` MUST return the last snapshot for every ending. An interrupt ends only the waiting.
+- **FR-015**: `await` MUST return the last snapshot for every ending. An interrupt ends only the waiting. The source of the job MUST NOT wait for it.
 
 **Listening**
 
@@ -212,9 +216,9 @@ A program ends its engine and leaves nothing behind.
 **Stopping and closing**
 
 - **FR-021**: `stop` and `stopAll` MUST NOT wait for a job to end, and do nothing to finished jobs. Like every method, they may have to wait while another job is being started. `stopAll` MUST NOT let a queued job start. The engine accepts new jobs afterwards.
-- **FR-022**: `close` MUST cancel queued jobs, stop running ones together, and return when all have ended and no FFmpeg that core can prove to be its own is left (FR-024 of `001-run-ffmpeg`). If interrupted, it MUST finish and keep the interrupt.
+- **FR-022**: `close` MUST cancel queued jobs, stop running ones together, interrupt sources that work, and return when all have ended, all sources have returned and no FFmpeg that core can prove to be its own is left (FR-024 of `001-run-ffmpeg`). If interrupted, it MUST finish and keep the interrupt.
 - **FR-023**: Every call of `close` MUST then wait up to 5 seconds for listeners to get the last changes. It MUST NOT wait for a listener that is itself inside `close`.
-- **FR-024**: After closing, `submit` and `addListener` MUST throw. Everything else keeps working, and stopping does nothing. A second `close` also returns only when all jobs have ended.
+- **FR-024**: After closing, `submit` and `addListener` MUST throw. Everything else keeps working, and stopping does nothing. A second `close` also returns only when all jobs have ended. In a source of the engine, `close` MUST throw.
 - **FR-025**: The engine MUST end processes only through `FFmpegRun` of core. Its code MUST NOT use Java's classes for processes.
 - **FR-026**: An engine MUST NOT keep the program running. That jobs end with the program MUST be documented.
 
