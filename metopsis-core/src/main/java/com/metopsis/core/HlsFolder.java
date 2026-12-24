@@ -120,6 +120,16 @@ final class HlsFolder {
                 ? HlsSegmentFormat.FMP4 : HlsSegmentFormat.MPEG_TS;
     }
 
+    /** Whether a finished package has encrypted tracks. */
+    boolean isEncrypted(HlsRecord record) throws IOException {
+        for (String name : record.folders().keySet()) {
+            if (HlsEncryption.isIn(folder.resolve(name))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     boolean has(String name) {
         return Files.exists(folder.resolve(name), LinkOption.NOFOLLOW_LINKS);
     }

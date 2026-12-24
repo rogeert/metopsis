@@ -57,6 +57,7 @@ public final class HlsPackage implements FFmpegTask {
      * @param audio empty for all tracks
      * @param subtitles empty for all tracks
      * @param audioKbps empty for the usual rate of the channels
+     * @param key empty for a package that isn't encrypted
      */
     record Settings(
             Set<HlsSize> sizes,
@@ -73,6 +74,7 @@ public final class HlsPackage implements FFmpegTask {
             HlsFolderPattern audioFolders,
             HlsFolderPattern subtitleFolders,
             TrackNames names,
+            Optional<HlsKey> key,
             boolean skipsUnsupportedSubtitles,
             Existing existing,
             boolean deletesOnFailure) {
@@ -116,6 +118,7 @@ public final class HlsPackage implements FFmpegTask {
         private HlsFolderPattern subtitleFolders =
                 HlsFolderPattern.of(Kind.SUBTITLES, "subtitles/" + HlsFolderPart.LANGUAGE);
         private TrackNames names = TrackNames.NONE;
+        private Optional<HlsKey> key = Optional.empty();
         private boolean skipsUnsupportedSubtitles;
         private Existing existing = Existing.KEEP;
         private boolean deletesOnFailure;
@@ -138,6 +141,7 @@ public final class HlsPackage implements FFmpegTask {
             audioFolders = settings.audioFolders;
             subtitleFolders = settings.subtitleFolders;
             names = settings.names;
+            key = settings.key;
             skipsUnsupportedSubtitles = settings.skipsUnsupportedSubtitles;
             existing = settings.existing;
             deletesOnFailure = settings.deletesOnFailure;
@@ -145,7 +149,7 @@ public final class HlsPackage implements FFmpegTask {
 
         Settings build() {
             return new Settings(sizes, segmentLength, format, preset, encoder, leavesOutVideo, audio, subtitles,
-                    audioKbps, maxAudioChannels, videoFolders, audioFolders, subtitleFolders, names,
+                    audioKbps, maxAudioChannels, videoFolders, audioFolders, subtitleFolders, names, key,
                     skipsUnsupportedSubtitles, existing, deletesOnFailure);
         }
     }
@@ -425,6 +429,18 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
+     * Encrypts video and sound with AES-128, so that only players that get the key can play them. Subtitles stay
+     * readable. All players can do this, and nothing about it is copy protection as in shops for films (DRM).
+     *
+     * <p>FFmpeg writes the segments unencrypted, and they are encrypted when it is done. So publish the folder only when
+     * the run has ended. The package can then be anywhere, but the address of the key should ask who wants it.
+     */
+    public HlsPackage encryptedWith(HlsKey key) {
+        Objects.requireNonNull(key, "key");
+        return with(changed -> changed.key = Optional.of(key));
+    }
+
+    /**
      * Adds the audio and subtitle tracks to the package that is already in the folder, instead of making a new one. The
      * video of the input isn't used.
      *
@@ -440,8 +456,9 @@ public final class HlsPackage implements FFmpegTask {
      * run is refused; see {@link #addOrReplace()}. The default track stays the same. Only packages of Metopsis can be
      * changed.
      *
-     * <p>{@link #segmentFormat} must be the one of the package, and {@link #segmentLength} should be. The settings for
-     * the picture have no effect. The last call of this, {@link #addOrReplace()} and {@link #overwrite()} counts.
+     * <p>{@link #segmentFormat} must be the one of the package, and {@link #segmentLength} should be. New sound for an
+     * encrypted package needs {@link #encryptedWith} too. The settings for the picture have no effect. The last call of
+     * this, {@link #addOrReplace()} and {@link #overwrite()} counts.
      */
     public HlsPackage addToExisting() {
         return with(changed -> changed.existing = Existing.ADD);

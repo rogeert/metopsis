@@ -52,6 +52,7 @@ final class HlsPlaylists {
             LOG.debug("{} was stopped too early to be played.", plan.folder());
             return;
         }
+        encryptTracks();
         Map<String, HlsTrackFiles> files = readTracks();
         double seconds = lengthOf(files);
         if (seconds == 0) {
@@ -65,6 +66,16 @@ final class HlsPlaylists {
         }
         finishTracks(files, seconds);
         writeMaster(plan.folder(), master(files::get));
+    }
+
+    /** Before anything is measured, because that makes the segments a little larger. */
+    void encryptTracks() throws IOException {
+        if (plan.settings().key().isPresent()) {
+            HlsEncryption encryption = new HlsEncryption(plan.settings().key().get());
+            for (String name : plan.mediaFolders()) {
+                encryption.encrypt(plan.folder().resolve(name));
+            }
+        }
     }
 
     /** What FFmpeg made, by the folder. Audio tracks without sound are missing. */

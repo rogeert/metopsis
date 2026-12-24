@@ -26,6 +26,8 @@ class HlsPackageTest {
     private static final MediaInfo FILM =
             Films.info(Films.video(0, 1920, 1080), SOUND, OTHER_SOUND, SUBTITLES, Films.subtitles(4, "ass"));
 
+    private static final HlsKey KEY = HlsKey.random("/keys/1");
+
     private static final HlsPackage DEFAULTS = HlsPackage.of(
             Path.of("film.mkv"), FILM, Path.of("stream"));
 
@@ -49,6 +51,7 @@ class HlsPackageTest {
         UNSUPPORTED("skipsUnsupportedSubtitles", true, HlsPackage::withoutUnsupportedSubtitles),
         NAMES("names", new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")),
                 hls -> hls.language(SOUND, "it").title(OTHER_SOUND, "Comments")),
+        KEY_FOR_PLAYERS("key", Optional.of(KEY), hls -> hls.encryptedWith(KEY)),
         OVERWRITE("existing", HlsPackage.Existing.DELETE, HlsPackage::overwrite),
         DELETE("deletesOnFailure", true, HlsPackage::deleteOutputOnFailure);
 
@@ -70,7 +73,7 @@ class HlsPackageTest {
                 HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, Optional.empty(),
                 Optional.empty(), OptionalInt.empty(), HlsAudioChannels.STEREO, new HlsFolderPattern("video/{quality}"),
                 new HlsFolderPattern("audio/{language}"), new HlsFolderPattern("subtitles/{language}"),
-                TrackNames.NONE, false, HlsPackage.Existing.KEEP, false));
+                TrackNames.NONE, Optional.empty(), false, HlsPackage.Existing.KEEP, false));
     }
 
     @ParameterizedTest
@@ -152,7 +155,7 @@ class HlsPackageTest {
                 VideoEncoder.onGraphicsCard(VideoCodec.H264), true, Optional.of(List.of(OTHER_SOUND)),
                 Optional.of(List.of(SUBTITLES)), OptionalInt.of(256), HlsAudioChannels.SURROUND_5_1,
                 new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"), new HlsFolderPattern("s"),
-                new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), true, HlsPackage.Existing.DELETE, true));
+                new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), Optional.of(KEY), true, HlsPackage.Existing.DELETE, true));
     }
 
     @Test

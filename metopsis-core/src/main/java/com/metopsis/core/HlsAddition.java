@@ -60,6 +60,10 @@ record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements Hls
             throw new HlsFolder.UnusableException("The segments of the package are " + format + ", but the new ones would be "
                     + plan.settings().format() + ". Call segmentFormat(HlsSegmentFormat." + format + ").", null);
         }
+        if (!plan.audio().isEmpty() && plan.settings().key().isEmpty() && existing.isEncrypted(finished.record())) {
+            throw new HlsFolder.UnusableException("The package is encrypted, but the new sound would not be. Call"
+                    + " encryptedWith(...) with its key, or with a new one.", null);
+        }
         for (String name : plan.record().folders().keySet()) {
             boolean isKnown = finished.record().folders().containsKey(name);
             if (isKnown && (finished.record().folders().get(name) != plan.record().folders().get(name)
@@ -101,6 +105,7 @@ record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements Hls
     private void addTracks() throws IOException, HlsFolder.UnusableException, FFmpegRun.UnfinishedException {
         HlsFolder.Finished finished = new HlsFolder(folder).readFinished();
         HlsPlaylists playlists = new HlsPlaylists(plan);
+        playlists.encryptTracks();
         Map<String, HlsTrackFiles> files = playlists.readTracks();
         if (files.isEmpty() && plan.subtitles().isEmpty()) {
             throw new FFmpegRun.UnfinishedException("The input gave no sound, so there is nothing to add. If only a part"

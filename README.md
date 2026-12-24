@@ -210,6 +210,14 @@ ffmpeg.run(HlsPackage.of(italian, Path.of("movie-stream"))
         .language(italian.subtitleStreams().getFirst(), "it"));
 ```
 
+Encrypt video and sound, so that only players that get the key from your server can play them:
+
+```java
+HlsKey key = HlsKey.random("https://example.com/keys/movie");
+ffmpeg.run(HlsPackage.of(film, Path.of("movie-stream")).encryptedWith(key));
+// Your server answers that address with key.bytes(), for those who may watch
+```
+
 ## On the graphics card
 
 A graphics card encodes much faster than the processor, usually into a larger file. Ask once, and use the answer everywhere:
