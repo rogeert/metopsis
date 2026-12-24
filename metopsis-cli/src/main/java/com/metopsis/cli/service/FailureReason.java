@@ -2,7 +2,6 @@ package com.metopsis.cli.service;
 
 import com.metopsis.cli.protocol.Answer;
 import com.metopsis.engine.JobFailure;
-import com.metopsis.engine.JobSnapshot;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -70,13 +69,17 @@ enum FailureReason {
         };
     }
 
-    static String of(JobSnapshot job) {
-        List<String> errors = job.errors();
+    /**
+     * Why FFmpeg failed.
+     *
+     * @param errors the last ones that it logged
+     */
+    static String of(JobFailure failure, List<String> errors) {
+        boolean endedByFFmpeg = failure.exitCode().isPresent();
         // Without an exit code, FFmpeg didn't end the job, so only the message says why.
-        List<String> signs = Stream.concat(
-                        errors.stream(),
-                        job.failure().filter(failure -> failure.exitCode().isEmpty()).map(JobFailure::message).stream())
-                .toList();
+        List<String> signs = endedByFFmpeg
+                ? errors
+                : Stream.concat(errors.stream(), Stream.of(failure.message())).toList();
         for (FailureReason reason : values()) {
             if (reason.isIn(signs)) {
                 return reason.text;
@@ -85,6 +88,6 @@ enum FailureReason {
         if (!errors.isEmpty()) {
             return errors.getLast();
         }
-        return job.failure().filter(failure -> failure.exitCode().isEmpty()).isPresent() ? NOT_BY_FFMPEG : UNKNOWN;
+        return endedByFFmpeg ? UNKNOWN : NOT_BY_FFMPEG;
     }
 }

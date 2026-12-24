@@ -2,7 +2,11 @@ package com.metopsis.core;
 
 import java.util.Optional;
 
-/** Subtitle formats. */
+/**
+ * Subtitle formats.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
+ */
 public enum SubtitleCodec {
     /** Plain text with times, as in {@code .srt} files. */
     SUBRIP("srt", "subrip"),

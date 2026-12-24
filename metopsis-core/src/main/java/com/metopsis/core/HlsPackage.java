@@ -174,18 +174,6 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
-     * A package made from a file.
-     *
-     * @param info what {@link FFmpeg#probe(Path)} says about the file
-     * @param folder where to make it. It may be missing, but not the folder around it
-     * @throws IllegalArgumentException if there is neither video nor sound nor subtitles, or if FFmpeg would change the
-     *     name of the folder
-     */
-    public static HlsPackage of(Path film, MediaInfo info, Path folder) {
-        return of(Input.of(film), info, folder);
-    }
-
-    /**
      * A package made from an address, or from a part of a film.
      *
      * @param info what {@link FFmpeg#probe(String)} says about the same input
@@ -456,12 +444,12 @@ public final class HlsPackage implements FFmpegTask {
      *
      * <p>The new tracks must have the same times as the film. The package can be played while this runs, and changes only
      * when everything is complete; after a failure or a stop, it is as before. If it has a track in the same folder, the
-     * run is refused; see {@link #addOrReplace()}. The default track stays the same. Only packages of Metopsis can be
+     * run is refused; see {@link #addToExistingOrReplace()}. The default track stays the same. Only packages of Metopsis can be
      * changed.
      *
      * <p>{@link #segmentFormat} must be the one of the package, and {@link #segmentLength} should be. New sound for an
      * encrypted package needs {@link #encryptedWith} too. The settings for the picture have no effect. The last call of
-     * this, {@link #addOrReplace()} and {@link #overwrite()} counts.
+     * this, {@link #addToExistingOrReplace()} and {@link #overwrite()} counts.
      */
     public HlsPackage addToExisting() {
         return with(changed -> changed.existing = Existing.ADD);
@@ -471,7 +459,7 @@ public final class HlsPackage implements FFmpegTask {
      * As {@link #addToExisting()}, but tracks of the package that are in the same folders are replaced. One that was the
      * default stays it.
      */
-    public HlsPackage addOrReplace() {
+    public HlsPackage addToExistingOrReplace() {
         return with(changed -> changed.existing = Existing.ADD_OR_REPLACE);
     }
 
@@ -512,6 +500,17 @@ public final class HlsPackage implements FFmpegTask {
      */
     HlsPlan plan() {
         return HlsPlan.of(input, info, settings.addsToExisting() ? folder.resolve(HlsLayout.ADDED) : folder, settings);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof HlsPackage hls && input.equals(hls.input) && info.equals(hls.info)
+                && folder.equals(hls.folder) && settings.equals(hls.settings);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(input, info, folder, settings);
     }
 
     /** Where it is made, for reading only. */

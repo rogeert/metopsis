@@ -431,14 +431,15 @@ class FFmpegRunTest {
     }
 
     @Test
-    void hidesSecretsInTheLogButNotInTheException() {
+    void hidesSecretsInTheLogAndTheException() {
         String address = "http://me:geheim@host/film.mp4";
         List<String> commandLine = FakeTool.command(Behaviour.PROBE_MISSING_FILE, "-i", address);
 
         try (FFmpegRun run = FFmpegRun.start(commandLine, NOBODY)) {
             assertThatExceptionOfType(FFmpegFailedException.class)
                     .isThrownBy(run::await)
-                    .satisfies(failure -> assertThat(failure.commandLine()).endsWith(address));
+                    .satisfies(failure -> assertThat(failure.commandLine())
+                            .endsWith("-i", "http://***@host/film.mp4"));
 
             assertThat(run.log().commandLine()).endsWith("-i", "http://***@host/film.mp4");
             assertThat(run.log().lines()).isNotEmpty();

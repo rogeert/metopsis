@@ -2,7 +2,11 @@ package com.metopsis.core;
 
 import java.util.Arrays;
 
-/** For how many speakers the sound of an HLS package is. */
+/**
+ * For how many speakers the sound of an HLS package is.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
+ */
 public enum HlsAudioChannels {
     MONO(1),
     STEREO(2),

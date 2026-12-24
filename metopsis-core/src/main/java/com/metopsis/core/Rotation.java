@@ -7,7 +7,7 @@ public enum Rotation {
     /** A quarter turn to the right. */
     CLOCKWISE_90(90),
     /** Upside down. */
-    HALF_TURN(180),
+    CLOCKWISE_180(180),
     /** A quarter turn to the left. */
     CLOCKWISE_270(270),
     /** By an angle that isn't a quarter turn. */

@@ -80,7 +80,7 @@ public final class VideoFilter {
         return new VideoFilter(switch (rotation) {
             case NONE -> NOTHING;
             case CLOCKWISE_90 -> "transpose=clock";
-            case HALF_TURN -> "hflip,vflip";
+            case CLOCKWISE_180 -> "hflip,vflip";
             case CLOCKWISE_270 -> "transpose=cclock";
             case OTHER -> throw new IllegalArgumentException("Only quarter turns are possible.");
         });

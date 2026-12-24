@@ -1,6 +1,10 @@
 package com.metopsis.core;
 
-/** The file format of the segments in an {@link HlsPackage}. */
+/**
+ * The file format of the segments in an {@link HlsPackage}.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
+ */
 public enum HlsSegmentFormat {
     /** Fragmented MP4. For all players since about 2017. */
     FMP4("fmp4", ".m4s", 7),

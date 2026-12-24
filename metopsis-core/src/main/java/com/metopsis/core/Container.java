@@ -1,6 +1,10 @@
 package com.metopsis.core;
 
-/** File formats. */
+/**
+ * File formats.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
+ */
 public enum Container {
     /** Plays almost everywhere. */
     MP4("mp4"),

@@ -16,6 +16,21 @@
 
   <name>Metopsis BOM</name>
   <description>Aligned versions of the Metopsis library modules.</description>
+  <url>https://github.com/rogeert/metopsis</url>
+
+  <developers>
+    <developer>
+      <id>rogeert</id>
+      <name>rogeert</name>
+      <url>https://github.com/rogeert</url>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/rogeert/metopsis.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/rogeert/metopsis.git</developerConnection>
+    <url>https://github.com/rogeert/metopsis</url>
+  </scm>
 
   <dependencyManagement>
     <dependencies>
@@ -63,4 +78,38 @@
       </plugins>
     </pluginManagement>
   </build>
+
+  <profiles>
+    <!-- As in ../pom.xml. -->
+    <profile>
+      <id>release</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-gpg-plugin</artifactId>
+            <version>3.2.8</version>
+            <executions>
+              <execution>
+                <id>sign</id>
+                <goals>
+                  <goal>sign</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+          <plugin>
+            <groupId>org.sonatype.central</groupId>
+            <artifactId>central-publishing-maven-plugin</artifactId>
+            <version>0.12.0</version>
+            <extensions>true</extensions>
+            <configuration>
+              <!-- Only uploads and checks. Publishing is a click on central.sonatype.com, because it can't be undone. -->
+              <autoPublish>false</autoPublish>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

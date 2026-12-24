@@ -16,6 +16,7 @@
   <description>Test bench for the Metopsis library: a menu and commands that run jobs in the background.</description>
 
   <properties>
+    <java.module.name>com.metopsis.cli</java.module.name>
     <program.folder>${project.build.directory}/metopsis</program.folder>
   </properties>
 

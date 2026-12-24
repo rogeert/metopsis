@@ -330,7 +330,7 @@ class JobRacesTest {
         int jobsPerThread = 100;
         ConcurrentLinkedQueue<Job> jobs = new ConcurrentLinkedQueue<>();
         AtomicBoolean allEnded = new AtomicBoolean();
-        try (JobEngine engine = runner.engine(new EngineSettings(3, 50))) {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults().withMaxRunning(3).withKeptFinished(50))) {
             Thread completer = Thread.ofVirtual().start(() -> {
                 try {
                     for (int i = 0; i < threads * jobsPerThread; i++) {

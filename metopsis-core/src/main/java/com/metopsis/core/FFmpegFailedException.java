@@ -23,7 +23,7 @@ public final class FFmpegFailedException extends FFmpegException {
         super(message, cause);
         this.exitCode = exitCode.isPresent() ? exitCode.getAsInt() : null;
         this.errors = new ArrayList<>(errors);
-        this.commandLine = new ArrayList<>(commandLine);
+        this.commandLine = new ArrayList<>(Secrets.hideInCommandLine(commandLine));
     }
 
     /** The exit code, or empty if Metopsis had to stop the process or something else than FFmpeg failed. */
@@ -36,7 +36,11 @@ public final class FFmpegFailedException extends FFmpegException {
         return List.copyOf(errors);
     }
 
-    /** The executable and all its arguments, exactly as they were, also with passwords in addresses. */
+    /**
+     * The executable and all its arguments. Secrets are hidden as in {@link RunLog}, also in the message and in {@link
+     * #errors()}. It can't recognize every one, such as a stream key in a path, so look at it before you publish it.
+     * {@link FFmpegTask#arguments()} has the exact arguments.
+     */
     public List<String> commandLine() {
         return List.copyOf(commandLine);
     }

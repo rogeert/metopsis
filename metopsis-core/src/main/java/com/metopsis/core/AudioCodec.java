@@ -4,6 +4,8 @@ package com.metopsis.core;
  * Audio codecs that Metopsis can encode with.
  *
  * <p>For any other encoder, use {@link Output#audioEncoder(String)}.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
  */
 public enum AudioCodec {
     /** The usual choice for MP4. */

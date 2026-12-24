@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -424,6 +425,18 @@ public final class Output {
         if (audioCodec != null && audioCodec.isLossless() && settings.containsKey(Flag.AUDIO_BITRATE)) {
             throw new IllegalArgumentException(audioCodec + " is lossless, so audioKbps has no effect. Remove it.");
         }
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof Output output && target.equals(output.target) && maps.equals(output.maps)
+                && Objects.equals(videoEncoder, output.videoEncoder) && audioCodec == output.audioCodec
+                && settings.equals(output.settings) && options.equals(output.options);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(target, maps, videoEncoder, audioCodec, settings, options);
     }
 
     private boolean isCopied(Flag codec) {

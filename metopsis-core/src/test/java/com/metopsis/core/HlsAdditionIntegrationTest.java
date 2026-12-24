@@ -148,7 +148,7 @@ class HlsAdditionIntegrationTest {
                 .withMessageContaining("already has a track in \"subtitles/it\"");
         assertThat(everything()).isEqualTo(before);
 
-        ffmpeg.run(italianSubtitles("better.srt").addOrReplace());
+        ffmpeg.run(italianSubtitles("better.srt").addToExistingOrReplace());
         assertThat(stream.resolve("subtitles/it/subtitles.vtt")).content().contains("Buongiorno");
         Map<String, String> after = everything();
         after.remove("subtitles/it/subtitles.vtt".replace("/", films.getFileSystem().getSeparator()));
@@ -171,7 +171,7 @@ class HlsAdditionIntegrationTest {
                 .isThrownBy(() -> ffmpeg.start(italianSound().audioFolders("audio/en/more")))
                 .withMessageContaining("has a track of its own");
         assertThatExceptionOfType(FFmpegFailedException.class)
-                .isThrownBy(() -> ffmpeg.start(italianSound().audioFolders("video/360p").addOrReplace()))
+                .isThrownBy(() -> ffmpeg.start(italianSound().audioFolders("video/360p").addToExistingOrReplace()))
                 .withMessageContaining("something of another kind");
         assertThatExceptionOfType(FFmpegFailedException.class)
                 .isThrownBy(() -> ffmpeg.start(italianSound().segmentFormat(HlsSegmentFormat.MPEG_TS)))
@@ -216,12 +216,12 @@ class HlsAdditionIntegrationTest {
         Files.setPosixFilePermissions(stream.resolve("subtitles"), PosixFilePermissions.fromString("r-xr-xr-x"));
 
         assertThatExceptionOfType(FFmpegFailedException.class)
-                .isThrownBy(() -> ffmpeg.run(of("both.mkv").addOrReplace()))
+                .isThrownBy(() -> ffmpeg.run(of("both.mkv").addToExistingOrReplace()))
                 .withMessageContaining("couldn't be added");
 
         Files.setPosixFilePermissions(stream.resolve("subtitles"), writable);
         assertThat(everything()).isEqualTo(before);
-        ffmpeg.run(of("both.mkv").addOrReplace());
+        ffmpeg.run(of("both.mkv").addToExistingOrReplace());
         assertThat(stream.resolve("subtitles/it/subtitles.vtt")).content().contains("Ciao");
     }
 
@@ -233,7 +233,7 @@ class HlsAdditionIntegrationTest {
         Files.writeString(stream.resolve("audio/it/notes.txt"), "mine");
 
         assertThatExceptionOfType(FFmpegFailedException.class)
-                .isThrownBy(() -> ffmpeg.start(italianSound().addOrReplace()))
+                .isThrownBy(() -> ffmpeg.start(italianSound().addToExistingOrReplace()))
                 .withMessageContaining("notes.txt");
     }
 
@@ -259,9 +259,9 @@ class HlsAdditionIntegrationTest {
         }
 
         assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(() -> ffmpeg.run(italianSound()))
-                .withMessageContaining("addOrReplace()");
+                .withMessageContaining("addToExistingOrReplace()");
         assertThat(track.resolve("index.m3u8")).hasContent(old);
-        ffmpeg.run(italianSound().addOrReplace());
+        ffmpeg.run(italianSound().addToExistingOrReplace());
         assertThat(track.resolve("index.m3u8")).exists();
         assertThat(added).doesNotExist();
         assertThat(stream.resolve(HlsLayout.UNFINISHED_MASTER)).doesNotExist();
@@ -274,7 +274,7 @@ class HlsAdditionIntegrationTest {
         ffmpeg.run(italianSubtitles("italian.srt"));
         Path track = stream.resolve("subtitles/it");
         String old = Files.readString(track.resolve("subtitles.vtt"));
-        HlsPlan plan = italianSubtitles("better.srt").addOrReplace().plan();
+        HlsPlan plan = italianSubtitles("better.srt").addToExistingOrReplace().plan();
         List<Path> renamed = new ArrayList<>();
         try (HlsAddition addition = HlsAddition.prepare(plan, (from, to) -> {
             if (!renamed.isEmpty()) {
@@ -296,7 +296,7 @@ class HlsAdditionIntegrationTest {
         assertThatExceptionOfType(FFmpegFailedException.class)
                 .isThrownBy(() -> ffmpeg.start(italianSubtitles("better.srt")));
         assertThat(track.resolve("subtitles.vtt")).hasContent(old);
-        ffmpeg.run(italianSubtitles("better.srt").addOrReplace());
+        ffmpeg.run(italianSubtitles("better.srt").addToExistingOrReplace());
         assertThat(track.resolve("subtitles.vtt")).content().isNotEqualTo(old);
         assertThat(stream.resolve(HlsLayout.ADDED)).doesNotExist();
     }
@@ -320,7 +320,7 @@ class HlsAdditionIntegrationTest {
         AudioStream better = info.audioStreams().getFirst();
         long before = peak();
 
-        ffmpeg.run(HlsPackage.of(info, stream).addOrReplace().language(better, "en").title(better, "New mix")
+        ffmpeg.run(HlsPackage.of(info, stream).addToExistingOrReplace().language(better, "en").title(better, "New mix")
                 .audioKbps(320));
 
         assertThat(master()).contains("NAME=\"New mix\",LANGUAGE=\"en\",DEFAULT=YES", "CHANNELS=\"2\"");
@@ -346,7 +346,7 @@ class HlsAdditionIntegrationTest {
 
         assertThat(master()).contains("# media audio/it", "# subtitles subtitles/it");
         assertThat(ffmpeg.probe(stream.resolve("master.m3u8")).audioStreams()).hasSize(2);
-        HlsAddition.prepare(italianSubtitles("italian.srt").addOrReplace().plan()).lock().close();
+        HlsAddition.prepare(italianSubtitles("italian.srt").addToExistingOrReplace().plan()).lock().close();
         ffmpeg.run(of("silent.mkv").overwrite());
         assertThat(everything().keySet()).doesNotContain("audio", "subtitles", "metopsis.added");
     }

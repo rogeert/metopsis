@@ -5,6 +5,8 @@ package com.metopsis.core;
  *
  * <p>Each is a box that the picture must fit in, turned for an upright picture. The picture keeps its shape: a film of
  * 2.40:1 gets 1920 x 800 in {@link #P1080}.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
  */
 public enum HlsSize {
     /** 3840 x 2160, up to 16 Mbit/s. */

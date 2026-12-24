@@ -9,6 +9,8 @@ import java.util.Set;
 /**
  * An audio stream.
  *
+ * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
+ *
  * @param sampleRate the samples per second; 0 if unknown
  * @param channels the number of channels; 0 if unknown
  * @param channelLayout FFmpeg's name for the layout, such as {@code stereo} or {@code 5.1}

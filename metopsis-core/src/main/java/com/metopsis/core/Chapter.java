@@ -7,6 +7,8 @@ import java.util.Optional;
 /**
  * A chapter of a media file.
  *
+ * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
+ *
  * @param start where it starts
  * @param end where it ends
  * @param title its title, if the file has one

@@ -8,6 +8,8 @@ import java.util.OptionalLong;
 /**
  * How far a run is.
  *
+ * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
+ *
  * @param time how much of the media has been written
  * @param frame the number of video frames written; empty without video
  * @param fps the frames encoded per second; empty without video

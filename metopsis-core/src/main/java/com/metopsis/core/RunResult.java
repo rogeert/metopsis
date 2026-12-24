@@ -8,6 +8,8 @@ import java.util.Optional;
 /**
  * How a run ended. A run that failed has no result: it throws a {@link FFmpegFailedException}.
  *
+ * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
+ *
  * @param ending whether it completed or was stopped
  * @param elapsed how long it took
  * @param lastProgress the last progress; empty if FFmpeg never reported any

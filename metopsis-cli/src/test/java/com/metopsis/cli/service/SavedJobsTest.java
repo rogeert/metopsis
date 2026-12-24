@@ -46,7 +46,7 @@ import org.opentest4j.TestAbortedException;
 @Timeout(60)
 class SavedJobsTest {
 
-    private static final EngineSettings SETTINGS = new EngineSettings(1, 3);
+    private static final EngineSettings SETTINGS = EngineSettings.defaults().withMaxRunning(1).withKeptFinished(3);
     private static final Settings SLOW = new Settings.Options(List.of(TestMedia.slowOptions()));
     private static final Settings COPY =
             new Settings.Codecs(Picture.COPY, Quality.NORMAL, PictureSize.ORIGINAL, Sound.COPY);

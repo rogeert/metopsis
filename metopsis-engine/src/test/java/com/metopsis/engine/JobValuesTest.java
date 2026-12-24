@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import com.metopsis.core.Progress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -89,9 +92,14 @@ class JobValuesTest {
 
     @Test
     void hasSensibleDefaults() {
-        assertThat(EngineSettings.defaults()).isEqualTo(new EngineSettings(2, 100));
-        assertThat(EngineSettings.defaults().withMaxRunning(4).withKeptFinished(0))
-                .isEqualTo(new EngineSettings(4, 0));
+        EngineSettings defaults = EngineSettings.defaults();
+        assertThat(defaults.maxRunning()).isEqualTo(2);
+        assertThat(defaults.keptFinished()).isEqualTo(100);
+
+        EngineSettings changed = defaults.withMaxRunning(4).withKeptFinished(0);
+        assertThat(changed.maxRunning()).isEqualTo(4);
+        assertThat(changed.keptFinished()).isZero();
+        assertThat(changed).isEqualTo(defaults.withKeptFinished(0).withMaxRunning(4)).isNotEqualTo(defaults);
     }
 
     @Test
@@ -157,6 +165,19 @@ class JobValuesTest {
                 JobState.CANCELLED, Optional.of(StopReason.DEPENDENCY), 0, NO_TIME, TIME, NO_FAILURE));
         assertThatIllegalArgumentException().isThrownBy(() -> new JobDependency(
                 JobId.FIRST, "film", Optional.empty(), Optional.of(JobState.RUNNING)));
+    }
+
+    @Test
+    void isEqualToASnapshotOfTheSameMoment() {
+        JobSnapshot running = snapshot(JobState.RUNNING, TIME, NO_TIME, NO_FAILURE);
+
+        assertThat(running).isEqualTo(snapshot(JobState.RUNNING, TIME, NO_TIME, NO_FAILURE))
+                .hasSameHashCodeAs(snapshot(JobState.RUNNING, TIME, NO_TIME, NO_FAILURE))
+                .isNotEqualTo(running.withProgress(new Progress(
+                        Duration.ofSeconds(1), OptionalLong.empty(), OptionalDouble.empty(), OptionalDouble.empty(),
+                        OptionalLong.empty())))
+                .isNotEqualTo(running.stopping(StopReason.REQUESTED))
+                .hasToString("Job 1 \"name\" is " + JobState.RUNNING);
     }
 
     @Test

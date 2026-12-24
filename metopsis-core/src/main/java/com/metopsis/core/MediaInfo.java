@@ -10,8 +10,8 @@ import java.util.OptionalLong;
 /**
  * What ffprobe found out about a file.
  *
- * <p>This record may gain components until version 1.0. Take it from {@link FFmpeg#probe(java.nio.file.Path)} instead
- * of creating it.
+ * <p>Take it from {@link FFmpeg#probe(java.nio.file.Path)}. A minor version may add components, so the constructor and
+ * record patterns can change; the accessors stay.
  *
  * @param input what was probed
  * @param formatName FFmpeg's names for the format, such as {@code matroska,webm}; see {@link #mayBe(Container)}

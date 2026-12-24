@@ -120,7 +120,8 @@ class MediaInfoMapperTest {
 
     @ParameterizedTest
     @CsvSource({
-        "0, NONE", "-90, CLOCKWISE_90", "90, CLOCKWISE_270", "180, HALF_TURN", "-180, HALF_TURN", "270, CLOCKWISE_90",
+        "0, NONE", "-90, CLOCKWISE_90", "90, CLOCKWISE_270", "180, CLOCKWISE_180", "-180, CLOCKWISE_180",
+        "270, CLOCKWISE_90",
         "-360, NONE", "45, OTHER", "1, OTHER"
     })
     void turnsFFmpegsAngleAround(int degrees, Rotation expected) {

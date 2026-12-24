@@ -106,18 +106,18 @@ class CleanupIntegrationTest {
     void emptiesTheFolderOfAPackage() throws InterruptedException, IOException {
         Path film = films.resolve("film.mkv");
         MediaInfo wrong = Films.info(Films.video(0, 128, 72), Films.audio(1, 2, Map.of()));
-        HlsPackage hls = HlsPackage.of(film, wrong, folder.resolve("stream"));
+        HlsPackage hls = HlsPackage.of(Input.of(film), wrong, folder.resolve("stream"));
 
         fails(hls);
         assertThat(folder.resolve("stream")).isNotEmptyDirectory();
         fails(hls.overwrite().deleteOutputOnFailure());
         assertThat(folder.resolve("stream")).isNotEmptyDirectory();
 
-        HlsPackage again = HlsPackage.of(film, wrong, folder.resolve("other")).deleteOutputOnFailure();
+        HlsPackage again = HlsPackage.of(Input.of(film), wrong, folder.resolve("other")).deleteOutputOnFailure();
         fails(again);
         assertThat(folder.resolve("other")).isEmptyDirectory();
 
-        ffmpeg.run(HlsPackage.of(film, ffmpeg.probe(film), folder.resolve("other")).deleteOutputOnFailure());
+        ffmpeg.run(HlsPackage.of(ffmpeg.probe(film), folder.resolve("other")).deleteOutputOnFailure());
         assertThat(folder.resolve("other").resolve("master.m3u8")).isRegularFile();
     }
 
@@ -126,7 +126,8 @@ class CleanupIntegrationTest {
         Path film = films.resolve("film.mkv");
         MediaInfo wrong = Films.info(Films.video(0, 128, 72), Films.audio(1, 2, Map.of()));
 
-        fails(HlsPackage.of(film, wrong, folder.resolve("own")).videoFolders("a/b/{quality}").audioFolders("a/sound")
+        fails(HlsPackage.of(Input.of(film), wrong, folder.resolve("own"))
+                .videoFolders("a/b/{quality}").audioFolders("a/sound")
                 .deleteOutputOnFailure());
 
         assertThat(folder.resolve("own")).isEmptyDirectory();

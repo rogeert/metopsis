@@ -57,7 +57,7 @@ class VideoFilterIntegrationTest {
     void movesThePicture() throws Exception {
         assertCorners(VideoFilter.mirror(), Color.GREEN, Color.RED, Color.WHITE, Color.BLUE);
         assertCorners(VideoFilter.turn(Rotation.CLOCKWISE_90), Color.BLUE, Color.RED, Color.WHITE, Color.GREEN);
-        assertCorners(VideoFilter.turn(Rotation.HALF_TURN), Color.WHITE, Color.BLUE, Color.GREEN, Color.RED);
+        assertCorners(VideoFilter.turn(Rotation.CLOCKWISE_180), Color.WHITE, Color.BLUE, Color.GREEN, Color.RED);
         assertCorners(VideoFilter.turn(Rotation.CLOCKWISE_270), Color.GREEN, Color.WHITE, Color.RED, Color.BLUE);
         assertCorners(VideoFilter.crop(100, 60, 0, 20), Color.RED, Color.RED, Color.RED, Color.RED);
         assertCorners(VideoFilter.crop(100, 60), Color.RED, Color.GREEN, Color.BLUE, Color.WHITE);

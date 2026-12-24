@@ -6,6 +6,8 @@ import java.util.OptionalInt;
 /**
  * Why a job failed.
  *
+ * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
+ *
  * @param message what failed and what to do
  * @param exitCode the exit code of FFmpeg; empty if it never ran or its exit code is unknown
  */

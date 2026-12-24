@@ -5,7 +5,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** A subtitle stream. */
+/**
+ * A subtitle stream.
+ *
+ * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
+ */
 public record SubtitleStream(
         int index,
         Optional<String> codecName,

@@ -16,6 +16,7 @@
   <description>FFmpeg and a job engine as beans of a Spring Boot application.</description>
 
   <properties>
+    <java.module.name>com.metopsis.spring</java.module.name>
     <!-- The oldest version it works with, so that no newer API slips in. Applications bring their own. -->
     <spring-boot.version>4.0.0</spring-boot.version>
   </properties>

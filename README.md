@@ -284,7 +284,7 @@ class JobLog implements JobListener {
 | `metopsis.engine.max-running` | `2` | How many jobs may run at once. |
 | `metopsis.engine.kept-finished` | `100` | How many finished jobs the engine still lists. |
 
-- Without FFmpeg, the application doesn't start and says what to do. For tests on such a computer, set `metopsis.enabled=false` or replace the `FFmpeg` bean with a mock.
+- Without FFmpeg, the application doesn't start and says what to do. For tests on such a computer, set `metopsis.enabled=false` or replace the `FFmpeg` bean with a mock, which Mockito 5 or later can make.
 - An application without a web server ends when its `main` does, and its jobs with it. Wait for them with `await()`, or set `spring.main.keep-alive=true`.
 - An `FFmpeg` or `JobEngine` bean of your own replaces that of the starter.
 - When the application ends, jobs are stopped. That usually takes a moment, but can take about 25 seconds; allow for it, for example with `terminationGracePeriodSeconds` in Kubernetes.
@@ -325,6 +325,18 @@ Metopsis only ends processes that it can prove it started. If you point it at a 
 
 If your program is killed, for example in the Task Manager, FFmpeg goes on until it is done. `job.process()` tells you while the job runs which process it is.
 
+## Compatibility
+
+From version 1.0 on, the numbers follow [semantic versioning](https://semver.org): only a new major version, such as 2.0, may break code that uses the public classes. A minor version may still do this:
+
+- **Add constants to enums that list what FFmpeg or Metopsis can do**, such as `VideoCodec` or `StopReason`. Their Javadoc says so. A `switch` over them needs a `default`. The states and endings, `JobState` and `RunResult.Ending`, stay as they are.
+- **Add components to the records that Metopsis fills in**: `MediaInfo`, the streams, `Chapter`, `Progress`, `RunResult`, `JobFailure` and `JobAttempt`. Reading them keeps working; calling their constructors or taking them apart with record patterns may not.
+- **Add another kind of `FFmpegTask` or `FFmpegException`.**
+- **Need a newer FFmpeg or Spring Boot.** The Java version only rises with a major version.
+- **Change texts, and what FFmpeg gets**: messages, `toString()` unless its Javadoc says what it gives, the exact arguments of a command, and what recipes and HLS packages choose if you don't.
+
+These stay the same as well: the logger names and the MDC key under [Logging](#logging), the properties and the bean names of the starter, `METOPSIS_FFMPEG_HOME`, and that later versions can add to HLS packages of earlier ones.
+
 ## Requirements
 
 - Java 25 or newer.
@@ -337,3 +349,15 @@ If your program is killed, for example in the Task Manager, FFmpeg goes on until
 ```
 
 Maven does not need to be installed: the wrapper downloads it. On Windows, use `.\mvnw verify`. Tests that need FFmpeg are skipped if it isn't on the `PATH`; add `-Dmetopsis.requireFFmpeg=true` to make them fail instead.
+
+### Release it
+
+`./mvnw -Prelease deploy` makes the jars, sources and Javadoc, signs them and uploads them to [Maven Central](https://central.sonatype.com). There they are checked, but not published before you press **Publish**. The list must have no `metopsis-cli`, which is only a test bench. A published version can't be changed or deleted.
+
+It needs a GPG key that is on a public key server, and a token of your account on Maven Central in `~/.m2/settings.xml`, as the server `central`. Before it:
+
+1. Set the version without `-SNAPSHOT` in every `pom.xml`, also in `metopsis-bom`, in this file and in the documentation, and the date in `project.build.outputTimestamp`.
+2. Run `./mvnw verify -Dmetopsis.requireFFmpeg=true`.
+3. Commit it, and tag the commit with the version, such as `v1.0.0`.
+
+To try it without uploading, add `-DskipPublishing=true`.

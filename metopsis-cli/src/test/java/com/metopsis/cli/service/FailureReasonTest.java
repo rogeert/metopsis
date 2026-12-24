@@ -15,15 +15,11 @@ import com.metopsis.core.VideoCodec;
 import com.metopsis.core.VideoEncoder;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobFailure;
-import com.metopsis.engine.JobId;
 import com.metopsis.engine.JobSnapshot;
-import com.metopsis.engine.JobState;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -56,7 +52,7 @@ class FailureReasonTest {
         FFmpeg ffmpeg = InstalledFFmpeg.orSkip();
         Path film = TestMedia.film(ffmpeg, folder.resolve("film.mkv"), "320x180", 3);
         MediaInfo media = ffmpeg.probe(film);
-        HlsPackage hls = HlsPackage.of(film, media, folder.resolve("stream"));
+        HlsPackage hls = HlsPackage.of(Input.of(film), media, folder.resolve("stream"));
         try (JobEngine engine = JobEngine.create(ffmpeg)) {
             Files.writeString(folder.resolve("stream"), "a file");
             assertThat(reason(engine, hls)).isEqualTo("A file with this name is in the way");
@@ -71,7 +67,7 @@ class FailureReasonTest {
             try (AutoCloseable _ = ffmpeg.start(slow)) {
                 assertThat(reason(engine, hls.overwrite())).isEqualTo("Another program is writing to this folder");
             }
-            assertThat(reason(engine, HlsPackage.of(film, media, folder.resolve("none/stream"))))
+            assertThat(reason(engine, HlsPackage.of(Input.of(film), media, folder.resolve("none/stream"))))
                     .isEqualTo("The folder around it is gone");
         }
     }
@@ -84,7 +80,7 @@ class FailureReasonTest {
         try (JobEngine engine = JobEngine.create(ffmpeg)) {
             JobSnapshot end = engine.submit("film", FFmpegCommand.of(
                     Input.of(film), Output.of(folder.resolve("new.mp4")).videoEncoder(card))).await();
-            assertThat(FailureReason.of(end))
+            assertThat(reason(end))
                     .isEqualTo("The picture is too small for the graphics card. Use the processor");
         }
     }
@@ -101,26 +97,26 @@ class FailureReasonTest {
         "Some other reason|The graphics card can't encode this film. Use the processor"
     })
     void explainsWhatTheGraphicsCardRefuses(String error, String reason) {
-        assertThat(FailureReason.of(failed(error, "No capable devices found", "Nothing was written into output file")))
+        assertThat(reasonFor(error, "No capable devices found", "Nothing was written into output file"))
                 .isEqualTo(reason);
     }
 
     @Test
     void explainsThatNothingCameOut() {
-        assertThat(FailureReason.of(failed("Nothing was written into output file, "
-                + "because at least one of its streams received no packets.")))
+        assertThat(reasonFor("Nothing was written into output file, "
+                + "because at least one of its streams received no packets."))
                 .isEqualTo("Nothing was found to write. The time may be too late");
     }
 
-    private static JobSnapshot failed(String... errors) {
-        return new JobSnapshot(
-                new JobId(1), "film", Optional.empty(), JobState.FAILED, Optional.empty(), List.of(), 1, Optional.empty(),
-                Instant.EPOCH, Optional.empty(), Optional.of(Instant.EPOCH),
-                Optional.of(new JobFailure("FFmpeg failed.", OptionalInt.of(1))),
-                List.of(errors));
+    private static String reasonFor(String... errors) {
+        return FailureReason.of(new JobFailure("FFmpeg failed.", OptionalInt.of(1)), List.of(errors));
     }
 
     private static String reason(JobEngine engine, FFmpegTask task) throws InterruptedException {
-        return FailureReason.of(engine.submit("film", task).await());
+        return reason(engine.submit("film", task).await());
+    }
+
+    private static String reason(JobSnapshot end) {
+        return FailureReason.of(end.failure().orElseThrow(), end.errors());
     }
 }

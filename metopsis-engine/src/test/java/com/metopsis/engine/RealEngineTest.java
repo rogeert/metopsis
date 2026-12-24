@@ -7,6 +7,7 @@ import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegCommand;
 import com.metopsis.core.FFmpegUnavailableException;
 import com.metopsis.core.HlsPackage;
+import com.metopsis.core.Input;
 import com.metopsis.core.MediaInfo;
 import com.metopsis.core.MediaStream;
 import com.metopsis.core.Recipes;
@@ -143,7 +144,7 @@ class RealEngineTest {
             Job refused = engine.submit("package", hls);
             Path film = folder.resolve("film.mkv");
             Job withPictures = engine.submit(
-                    "subtitles", HlsPackage.of(film, withDvdSubtitles(ffmpeg.probe(film)), folder.resolve("other")));
+                    "subtitles", HlsPackage.of(Input.of(film), withDvdSubtitles(ffmpeg.probe(film)), folder.resolve("other")));
             Job next = engine.submit("next", quick(file("next.mkv")));
 
             JobSnapshot end = refused.await();
@@ -159,7 +160,7 @@ class RealEngineTest {
     private HlsPackage packageOf(String film, JobEngine engine) throws InterruptedException {
         engine.submit("film", quick(file(film))).await();
         Path source = folder.resolve(film);
-        return HlsPackage.of(source, ffmpeg.probe(source), folder.resolve("package"));
+        return HlsPackage.of(ffmpeg.probe(source), folder.resolve("package"));
     }
 
     private static MediaInfo withDvdSubtitles(MediaInfo film) {

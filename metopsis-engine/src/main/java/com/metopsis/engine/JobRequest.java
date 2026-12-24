@@ -18,7 +18,8 @@ import java.util.Optional;
  *         .withRetries(3, Duration.ofMinutes(1)));
  * }</pre>
  *
- * <p>Requests are immutable: every method returns a new one.
+ * <p>Requests are immutable: every method returns a new one. Two requests are never equal, because a {@link TaskSource}
+ * can't be compared.
  */
 public final class JobRequest {
 

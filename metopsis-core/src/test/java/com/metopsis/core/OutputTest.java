@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -396,6 +397,18 @@ class OutputTest {
     void rejectsTextThatFFmpegWouldReadAsAnOption() {
         assertRejected(Output.of("-out.mkv"), "Output.of(Path)");
         assertThat(Output.of(Path.of("-out.mkv")).arguments(INPUTS)).containsExactly("file:-out.mkv");
+    }
+
+    @Test
+    void isEqualToAnOutputWithTheSameSettings() {
+        Supplier<Output> output = () -> Output.of("a.mp4").map(0, StreamType.VIDEO).videoCodec(VideoCodec.H264)
+                .audioCodec(AudioCodec.AAC).crf(20).option("-shortest");
+
+        assertThat(output.get()).isEqualTo(output.get()).hasSameHashCodeAs(output.get())
+                .isNotEqualTo(output.get().crf(21))
+                .isNotEqualTo(output.get().copyAudio())
+                .isNotEqualTo(output.get().option("-shortest"));
+        assertThat(Output.of("a.mp4")).isNotEqualTo(Output.of("b.mp4"));
     }
 
     @Test

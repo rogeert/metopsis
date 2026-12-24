@@ -2,7 +2,10 @@ package com.metopsis.core;
 
 import java.util.List;
 
-/** What FFmpeg can run: a command, or an HLS package. */
+/**
+ * What FFmpeg can run: a command, or an HLS package. A minor version may add another kind, so a {@code switch} over it
+ * needs a {@code default}.
+ */
 public sealed interface FFmpegTask permits FFmpegCommand, HlsPackage {
 
     /**

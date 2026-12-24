@@ -55,7 +55,7 @@ class HlsPlanTest {
 
     @ParameterizedTest
     @CsvSource({
-        "CLOCKWISE_90, 720, 1280", "CLOCKWISE_270, 720, 1280", "NONE, 1280, 720", "HALF_TURN, 1280, 720",
+        "CLOCKWISE_90, 720, 1280", "CLOCKWISE_270, 720, 1280", "NONE, 1280, 720", "CLOCKWISE_180, 1280, 720",
         "OTHER, 1280, 720"
     })
     void turnsTheSizeWithThePicture(Rotation rotation, int width, int height) {
@@ -252,7 +252,7 @@ class HlsPlanTest {
         MediaInfo info = Films.info(
                 Films.video(0, 1920, 1080), Films.audio(1, 6, Map.of()), Films.audio(2, 1, Map.of()),
                 Films.subtitles(3, "subrip"));
-        HlsPackage hls = HlsPackage.of(Path.of("film.mkv"), info, Path.of("out"))
+        HlsPackage hls = HlsPackage.of(Input.of(Path.of("film.mkv")), info, Path.of("out"))
                 .sizes(HlsSize.P1080, HlsSize.P480)
                 .preset(Preset.FAST);
 
@@ -363,7 +363,7 @@ class HlsPlanTest {
 
     @Test
     void writesTransportStreamsWithoutDelay() {
-        HlsPackage hls = HlsPackage.of(Path.of("a.mp4"), Films.info(Films.video(0, 640, 360)), Path.of("out"))
+        HlsPackage hls = HlsPackage.of(Input.of(Path.of("a.mp4")), Films.info(Films.video(0, 640, 360)), Path.of("out"))
                 .segmentFormat(HlsSegmentFormat.MPEG_TS)
                 .segmentLength(Duration.ofMillis(2500));
         assertThat(String.join(" ", ownArguments(hls)))
@@ -422,9 +422,10 @@ class HlsPlanTest {
     void refusesOnlyFoldersThatFFmpegWouldRename(String name, boolean isFine) {
         MediaInfo info = Films.info(Films.video(0, 640, 360));
         if (isFine) {
-            assertThat(HlsPackage.of(Path.of("a.mp4"), info, Path.of(name)).plan().folder()).isEqualTo(Path.of(name));
+            assertThat(HlsPackage.of(Input.of(Path.of("a.mp4")), info, Path.of(name)).plan().folder())
+                    .isEqualTo(Path.of(name));
         } else {
-            assertThatThrownBy(() -> HlsPackage.of(Path.of("a.mp4"), info, Path.of(name)))
+            assertThatThrownBy(() -> HlsPackage.of(Input.of(Path.of("a.mp4")), info, Path.of(name)))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(name);
         }
     }
@@ -487,7 +488,7 @@ class HlsPlanTest {
     }
 
     private static HlsPackage packageOf(MediaStream... streams) {
-        return HlsPackage.of(Path.of("a.mkv"), Films.info(streams), Path.of("out"));
+        return HlsPackage.of(Input.of(Path.of("a.mkv")), Films.info(streams), Path.of("out"));
     }
 
     private static HlsPicture picture(HlsSize size, int width, int height) {

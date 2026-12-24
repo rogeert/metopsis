@@ -73,7 +73,7 @@ record Outcome(
                 progress.map(Progress::time),
                 progress.map(Progress::speed).filter(OptionalDouble::isPresent).map(OptionalDouble::getAsDouble),
                 progress.map(Progress::sizeBytes).filter(OptionalLong::isPresent).map(OptionalLong::getAsLong),
-                job.failure().map(failure -> FailureReason.of(job)),
+                job.failure().map(failure -> FailureReason.of(failure, job.errors())),
                 job.errors());
     }
 }

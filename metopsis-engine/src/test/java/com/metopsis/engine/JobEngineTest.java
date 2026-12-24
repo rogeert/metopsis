@@ -199,7 +199,7 @@ class JobEngineTest {
 
     @Test
     void dropsTheJobThatFinishedFirst() throws InterruptedException {
-        engine = runner.engine(new EngineSettings(2, 1));
+        engine = runner.engine(EngineSettings.defaults().withMaxRunning(2).withKeptFinished(1));
         Job slow = submit("slow");
         Job quick = submit("quick");
         Job waiting = submit("waiting");

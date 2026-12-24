@@ -32,7 +32,7 @@ class HlsPlaylistsTest {
     @Test
     void listsEverything() {
         HlsPackage hls = HlsPackage.of(
-                Path.of("film.mkv"),
+                Input.of(Path.of("film.mkv")),
                 Films.info(
                         Films.video(0, 1920, 1080),
                         Films.audio(1, 2, Map.of("language", "eng")),
@@ -76,7 +76,7 @@ class HlsPlaylistsTest {
 
     @Test
     void listsAFilmWithoutSoundAndSubtitles() {
-        HlsPackage hls = HlsPackage.of(Path.of("a.mp4"), Films.info(Films.video(0, 640, 360)), Path.of("out"))
+        HlsPackage hls = HlsPackage.of(Input.of(Path.of("a.mp4")), Films.info(Films.video(0, 640, 360)), Path.of("out"))
                 .segmentFormat(HlsSegmentFormat.MPEG_TS);
 
         assertThat(new HlsPlaylists(hls.plan()).master(FILES::get)).isEqualTo("""
@@ -95,7 +95,7 @@ class HlsPlaylistsTest {
     @Test
     void leavesOutTheAddressOfTheSoundThatTheVariantPlays() {
         HlsPackage hls = HlsPackage.of(
-                Path.of("film.mkv"),
+                Input.of(Path.of("film.mkv")),
                 Films.info(
                         Films.video(0, 1920, 1080), Films.audio(1, 2, Map.of("language", "eng")),
                         Films.audio(2, 1, Map.of("language", "ger"), Disposition.DEFAULT),
@@ -130,7 +130,7 @@ class HlsPlaylistsTest {
         Path subtitles = Files.createDirectories(folder.resolve("subtitles/en"));
         Files.writeString(subtitles.resolve("subtitles.vtt"), "WEBVTT\n\n");
         HlsPackage hls = HlsPackage.of(
-                Path.of("film.mkv"),
+                Input.of(Path.of("film.mkv")),
                 Films.info(
                         Films.audio(1, 2, Map.of("language", "eng")), Films.audio(2, 2, Map.of("language", "ger")),
                         Films.subtitles(3, "subrip")),
@@ -211,17 +211,17 @@ class HlsPlaylistsTest {
     void statesAtMost60FramesPerSecond() {
         VideoStream recording = new VideoStream(0, Optional.of("vp9"), 640, 360, Rotation.NONE,
                 OptionalDouble.of(1000), Optional.empty(), OptionalLong.empty(), Set.of(), Map.of(), Map.of());
-        HlsPackage hls = HlsPackage.of(Path.of("a.webm"), Films.info(recording), folder);
+        HlsPackage hls = HlsPackage.of(Input.of(Path.of("a.webm")), Films.info(recording), folder);
         assertThat(new HlsPlaylists(hls.plan()).master(FILES::get)).contains("FRAME-RATE=60.000");
     }
 
     private HlsPackage silent() {
-        return HlsPackage.of(Path.of("a.mp4"), Films.info(Films.video(0, 640, 360)), folder);
+        return HlsPackage.of(Input.of(Path.of("a.mp4")), Films.info(Films.video(0, 640, 360)), folder);
     }
 
     private HlsPackage withTwoSounds() {
         return HlsPackage.of(
-                Path.of("a.mp4"),
+                Input.of(Path.of("a.mp4")),
                 Films.info(
                         Films.video(0, 640, 360), Films.audio(1, 2, Map.of(), Disposition.DEFAULT),
                         Films.audio(2, 2, Map.of())),

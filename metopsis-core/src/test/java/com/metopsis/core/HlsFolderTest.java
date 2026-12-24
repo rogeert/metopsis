@@ -38,7 +38,7 @@ class HlsFolderTest {
     }
 
     private HlsPackage hls() {
-        return HlsPackage.of(around.resolve("film.mkv"), FILM, folder).sizes(HlsSize.P360);
+        return HlsPackage.of(Input.of(around.resolve("film.mkv")), FILM, folder).sizes(HlsSize.P360);
     }
 
     private static void prepare(HlsPackage hls) throws HlsFolder.UnusableException {

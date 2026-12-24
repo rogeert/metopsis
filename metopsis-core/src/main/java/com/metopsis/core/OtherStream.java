@@ -8,6 +8,8 @@ import java.util.Set;
 /**
  * A stream that is neither video, audio nor subtitles, such as an attached font.
  *
+ * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
+ *
  * @param type data or attachment; empty for a type that this version of Metopsis doesn't know
  */
 public record OtherStream(

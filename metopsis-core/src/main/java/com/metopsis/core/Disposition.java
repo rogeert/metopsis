@@ -2,7 +2,11 @@ package com.metopsis.core;
 
 import java.util.Locale;
 
-/** What a stream is marked as. */
+/**
+ * What a stream is marked as.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
+ */
 public enum Disposition {
     /** Players choose this one unless the viewer picks another. */
     DEFAULT,

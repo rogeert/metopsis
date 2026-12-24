@@ -2,7 +2,11 @@ package com.metopsis.core;
 
 import java.util.Arrays;
 
-/** Common ways to store the pixels of a video. */
+/**
+ * Common ways to store the pixels of a video.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
+ */
 public enum PixelFormat {
     /** 8 bits, 4:2:0. The one that every player supports. */
     YUV420P("yuv420p"),

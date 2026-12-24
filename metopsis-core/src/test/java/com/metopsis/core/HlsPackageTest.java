@@ -29,7 +29,7 @@ class HlsPackageTest {
     private static final HlsKey KEY = HlsKey.random("/keys/1");
 
     private static final HlsPackage DEFAULTS = HlsPackage.of(
-            Path.of("film.mkv"), FILM, Path.of("stream"));
+            Input.of(Path.of("film.mkv")), FILM, Path.of("stream"));
 
     /** Each method, and what it does to the names and values of the settings. */
     private enum Change {
@@ -94,14 +94,29 @@ class HlsPackageTest {
 
         assertThat(HlsPackage.of(film, Path.of("stream")).plan())
                 .usingRecursiveComparison()
-                .isEqualTo(HlsPackage.of(Films.FILE, film, Path.of("stream")).plan());
+                .isEqualTo(HlsPackage.of(Input.of(Films.FILE), film, Path.of("stream")).plan());
+    }
+
+    @Test
+    void isEqualToAPackageWithTheSameSettings() {
+        assertThat(DEFAULTS).isEqualTo(HlsPackage.of(Input.of(Path.of("film.mkv")), FILM, Path.of("stream")))
+                .isNotEqualTo(HlsPackage.of(Input.of(Path.of("other.mkv")), FILM, Path.of("stream")))
+                .isNotEqualTo(HlsPackage.of(Input.of(Path.of("film.mkv")), FILM, Path.of("other")));
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void isEqualOnlyWithTheSameChange(Change change) {
+        assertThat(change.method.apply(DEFAULTS)).isEqualTo(change.method.apply(DEFAULTS))
+                .hasSameHashCodeAs(change.method.apply(DEFAULTS))
+                .isNotEqualTo(DEFAULTS);
     }
 
     @Test
     void tellsItsArgumentsWithoutTouchingTheFolder(@TempDir Path around) {
         Path folder = around.resolve("stream");
 
-        List<String> arguments = HlsPackage.of(Path.of("film.mkv"), FILM, folder).arguments();
+        List<String> arguments = HlsPackage.of(Input.of(Path.of("film.mkv")), FILM, folder).arguments();
 
         assertThat(arguments).contains("-i", "file:film.mkv", "-hls_time")
                 .anyMatch(argument -> argument.endsWith("stream/video/1080p/index.m3u8"));
@@ -111,7 +126,7 @@ class HlsPackageTest {
     @Test
     void refusesArgumentsForUnsupportedSubtitles() {
         HlsPackage hls = HlsPackage.of(
-                Path.of("film.mkv"), Films.info(Films.video(0, 640, 360), Films.subtitles(1, "dvd_subtitle")),
+                Input.of(Path.of("film.mkv")), Films.info(Films.video(0, 640, 360), Films.subtitles(1, "dvd_subtitle")),
                 Path.of("stream"));
         assertThatIllegalArgumentException().isThrownBy(hls::arguments)
                 .withMessageContaining("withoutUnsupportedSubtitles()");

@@ -24,7 +24,7 @@ class VideoFilterTest {
         assertThat(VideoFilter.crop(640, 360)).hasToString("crop=640:360");
         assertThat(VideoFilter.crop(640, 360, 0, 7)).hasToString("crop=640:360:0:7");
         assertThat(VideoFilter.turn(Rotation.NONE)).hasToString("null");
-        assertThat(VideoFilter.turn(Rotation.HALF_TURN)).hasToString("hflip,vflip");
+        assertThat(VideoFilter.turn(Rotation.CLOCKWISE_180)).hasToString("hflip,vflip");
         assertThat(VideoFilter.deinterlace()).hasToString("bwdif=mode=send_frame:deint=interlaced");
         assertThat(VideoFilter.denoise(FilterStrength.MEDIUM)).hasToString("hqdn3d=4");
         assertThat(VideoFilter.sharpen(FilterStrength.LIGHT)).hasToString("unsharp=luma_amount=0.5");
@@ -50,7 +50,7 @@ class VideoFilterTest {
     @Test
     void comparesFilters() {
         assertThat(VideoFilter.mirror()).isEqualTo(VideoFilter.of("hflip")).hasSameHashCodeAs(VideoFilter.of("hflip"))
-                .isNotEqualTo(VideoFilter.turn(Rotation.HALF_TURN));
+                .isNotEqualTo(VideoFilter.turn(Rotation.CLOCKWISE_180));
     }
 
     /** Two logos must not mix up their pictures. */

@@ -7,8 +7,8 @@ import java.util.Set;
 /**
  * One stream of a media file.
  *
- * <p>The records may gain components until version 1.0. Take them from {@link FFmpeg#probe(java.nio.file.Path)} instead
- * of creating them.
+ * <p>There will be no other kinds: {@link OtherStream} stands for the rest. A minor version may add components to the
+ * records, so their constructors and record patterns can change; the accessors stay.
  */
 public sealed interface MediaStream permits VideoStream, AudioStream, SubtitleStream, OtherStream {
 

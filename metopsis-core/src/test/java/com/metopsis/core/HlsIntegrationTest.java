@@ -76,7 +76,7 @@ class HlsIntegrationTest {
 
     private HlsPackage packageOf(String film) throws InterruptedException {
         Path file = films.resolve(film);
-        return HlsPackage.of(file, ffmpeg.probe(file), in("")).preset(Preset.ULTRAFAST);
+        return HlsPackage.of(ffmpeg.probe(file), in("")).preset(Preset.ULTRAFAST);
     }
 
     /** In a folder with the signs that people use in names. */
@@ -366,7 +366,7 @@ class HlsIntegrationTest {
         Path film = films.resolve("silent.mp4");
         MediaInfo hdr = Films.info(
                 Films.video(0, 640, 360, Rotation.NONE, Map.of("color_transfer", "smpte2084", "color_space", "ipt-c2")));
-        HlsPackage hls = HlsPackage.of(film, hdr, in("")).sizes(HlsSize.P240).preset(Preset.ULTRAFAST);
+        HlsPackage hls = HlsPackage.of(Input.of(film), hdr, in("")).sizes(HlsSize.P240).preset(Preset.ULTRAFAST);
 
         assertThat(CapturedLog.of(hls::arguments)).isEmpty();
         assertThat(CapturedLog.of(() -> ffmpeg.start(hls).close())).contains("HDR10", "look wrong");

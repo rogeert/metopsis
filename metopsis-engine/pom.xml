@@ -15,6 +15,10 @@
   <name>Metopsis Engine</name>
   <description>Runs FFmpeg work as jobs that can be started, stopped and checked.</description>
 
+  <properties>
+    <java.module.name>com.metopsis.engine</java.module.name>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>com.metopsis</groupId>

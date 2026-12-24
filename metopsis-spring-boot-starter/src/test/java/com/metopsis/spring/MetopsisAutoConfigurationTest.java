@@ -55,8 +55,8 @@ class MetopsisAutoConfigurationTest {
             MetopsisProperties properties = context.getBean(MetopsisProperties.class);
             assertThat(properties.enabled()).isTrue();
             assertThat(properties.ffmpeg().home()).isNull();
-            assertThat(new EngineSettings(properties.engine().maxRunning(), properties.engine().keptFinished()))
-                    .isEqualTo(EngineSettings.defaults());
+            assertThat(properties.engine().maxRunning()).isEqualTo(EngineSettings.defaults().maxRunning());
+            assertThat(properties.engine().keptFinished()).isEqualTo(EngineSettings.defaults().keptFinished());
         });
     }
 

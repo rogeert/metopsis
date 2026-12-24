@@ -13,7 +13,11 @@ import java.util.Objects;
  */
 public record LogLine(long number, Instant time, Level level, String text) {
 
-    /** How serious a line is. */
+    /**
+     * How serious a line is.
+     *
+     * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
+     */
     public enum Level {
         ERROR,
         WARNING,

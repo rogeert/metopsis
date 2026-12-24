@@ -10,6 +10,8 @@ import java.util.Set;
 /**
  * A video stream. Cover art is one too: see {@link #isCoverArt()}.
  *
+ * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
+ *
  * @param width the width in pixels as stored, before rotation; 0 if unknown
  * @param height the height in pixels as stored, before rotation; 0 if unknown
  * @param rotation how a player must turn the picture

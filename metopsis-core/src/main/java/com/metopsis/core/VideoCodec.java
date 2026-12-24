@@ -10,6 +10,8 @@ import java.util.stream.Collectors;
  * Video codecs that Metopsis can encode with.
  *
  * <p>For any other encoder, use {@link Output#videoEncoder(String)}.
+ *
+ * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
  */
 public enum VideoCodec {
     /** Plays almost everywhere. */

@@ -99,7 +99,7 @@ final class HlsAddition implements HlsCompletion {
             }
             if (isKnown && finished.master().lists(name) && plan.settings().existing() != HlsPackage.Existing.ADD_OR_REPLACE) {
                 throw new HlsFolder.UnusableException("The package already has a track in \"" + name + "\". To replace it,"
-                        + " call addOrReplace()." + OTHER_FOLDER, null);
+                        + " call addToExistingOrReplace()." + OTHER_FOLDER, null);
             }
             if (isKnown && existing.has(name)) {
                 existing.requireOnlyTrack(name, finished.record().folders().get(name));

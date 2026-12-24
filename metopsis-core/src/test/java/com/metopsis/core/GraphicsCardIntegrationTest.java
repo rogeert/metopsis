@@ -65,7 +65,7 @@ class GraphicsCardIntegrationTest {
     @Test
     void cutsAllSizesOfAPackageAtTheSameTimes() throws Exception {
         Path film = films.resolve("film.mkv");
-        ffmpeg.run(HlsPackage.of(film, ffmpeg.probe(film), results.resolve("stream"))
+        ffmpeg.run(HlsPackage.of(ffmpeg.probe(film), results.resolve("stream"))
                 .videoEncoder(encoder(VideoCodec.H264)));
 
         for (String size : new String[] {"video/720p", "video/480p", "video/360p"}) {
