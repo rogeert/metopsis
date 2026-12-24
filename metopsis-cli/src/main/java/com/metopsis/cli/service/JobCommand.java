@@ -15,6 +15,7 @@ import com.metopsis.core.Output;
 import com.metopsis.core.PixelFormat;
 import com.metopsis.core.VideoCodec;
 import com.metopsis.core.VideoEncoder;
+import com.metopsis.core.VideoStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -76,6 +77,9 @@ final class JobCommand {
      */
     static HlsPackage streaming(
             String input, MediaInfo media, Path folder, Optional<VideoEncoder> card, boolean replace) {
+        if (media.videoStreams().stream().allMatch(VideoStream::isCoverArt)) {
+            throw new IllegalArgumentException("The input has no picture, so there is no film for streaming.");
+        }
         HlsPackage onProcessor = HlsPackage.of(inputOf(input), media, folder).withoutUnsupportedSubtitles();
         HlsPackage hls = card.map(onProcessor::videoEncoder).orElse(onProcessor);
         return replace ? hls.overwrite() : hls;

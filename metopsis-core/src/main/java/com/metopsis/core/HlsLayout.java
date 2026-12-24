@@ -1,10 +1,10 @@
 package com.metopsis.core;
 
 import java.util.Locale;
-import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /** The names in an HLS package. */
@@ -28,21 +28,48 @@ final class HlsLayout {
     /** FFmpeg puts the number of the segment here. */
     static final String SEGMENT_NUMBER = "%05d";
 
-    private static final String VIDEO = "video-";
-    private static final String AUDIO = "audio-";
-    private static final String SUBTITLE = "subtitles-";
+    /** Names the folders of the package. The last to go when it is deleted. */
+    static final String RECORD = "metopsis.package";
+
+    static final String UNFINISHED_RECORD = RECORD + ".new";
+
     private static final String LINES = "p";
 
-    private static final Predicate<String> MEDIA_FILES = matching(
-            "(index\\.m3u8|codec\\.m3u8|init\\.mp4|\\d{5,}\\.(m4s|ts))(\\.tmp)?");
-    private static final Predicate<String> SUBTITLE_FILES = matching("index\\.m3u8|subtitles\\.vtt");
-    private static final Predicate<String> TOP_FILES = matching("master\\.m3u8(\\.new)?");
+    private static final Predicate<String> TOP_FILES =
+            Set.of(MASTER, UNFINISHED_MASTER, LOCK, RECORD, UNFINISHED_RECORD)::contains;
 
-    /** Which files belong into which folders. */
-    private static final Map<Predicate<String>, Predicate<String>> FOLDERS = Map.of(
-            Stream.of(HlsSize.values()).map(HlsLayout::folderOf).collect(Collectors.toSet())::contains, MEDIA_FILES,
-            matching("audio-\\d+"), MEDIA_FILES,
-            matching("subtitles-\\d+"), SUBTITLE_FILES);
+    /** The folders of packages from before there was a record. */
+    private static final Predicate<String> OLD_MEDIA_FOLDERS =
+            matching("video-(2160|1440|1080|720|480|360|240)p|audio-\\d+");
+    private static final Predicate<String> OLD_SUBTITLE_FOLDERS = matching("subtitles-\\d+");
+
+    /** What a folder of a package has in it. */
+    enum Content {
+        /** The segments of a picture size or an audio track, and their playlist. */
+        MEDIA("media", "(index\\.m3u8|codec\\.m3u8|init\\.mp4|\\d{5,}\\.(m4s|ts))(\\.tmp)?"),
+        SUBTITLES("subtitles", "index\\.m3u8|subtitles\\.vtt");
+
+        private final String text;
+        private final Predicate<String> files;
+
+        Content(String text, String files) {
+            this.text = text;
+            this.files = matching(files);
+        }
+
+        static Optional<Content> of(String text) {
+            return Stream.of(values()).filter(content -> content.text.equals(text)).findFirst();
+        }
+
+        /** As the record calls it. */
+        String text() {
+            return text;
+        }
+
+        boolean mayHave(String file) {
+            return files.test(file);
+        }
+    }
 
     private HlsLayout() {}
 
@@ -50,33 +77,22 @@ final class HlsLayout {
         return Pattern.compile(pattern).asMatchPredicate();
     }
 
-    static String folderOf(HlsPicture picture) {
-        return folderOf(picture.size());
+    /** Such as {@code 720p}. */
+    static String nameOf(HlsSize size) {
+        return size.shortSide() + LINES;
     }
 
-    private static String folderOf(HlsSize size) {
-        return VIDEO + size.shortSide() + LINES;
-    }
-
-    static String audioFolder(HlsTrack<AudioStream> track) {
-        return AUDIO + track.number();
-    }
-
-    static String subtitleFolder(HlsTrack<SubtitleStream> track) {
-        return SUBTITLE + track.number();
-    }
-
+    /** Whether a package has a file of this name next to its folders. */
     static boolean isTopFile(String name) {
         return TOP_FILES.test(name);
     }
 
-    static boolean isFolder(String name) {
-        return FOLDERS.keySet().stream().anyMatch(folder -> folder.test(name));
-    }
-
-    static boolean isFileIn(String folder, String name) {
-        return FOLDERS.entrySet().stream()
-                .anyMatch(entry -> entry.getKey().test(folder) && entry.getValue().test(name));
+    /** What is in a folder of a package without a record; empty if such a package has no such folder. */
+    static Optional<Content> contentOfOldFolder(String name) {
+        if (OLD_MEDIA_FOLDERS.test(name)) {
+            return Optional.of(Content.MEDIA);
+        }
+        return OLD_SUBTITLE_FOLDERS.test(name) ? Optional.of(Content.SUBTITLES) : Optional.empty();
     }
 
     /** Names of folders and files as a player needs them. */

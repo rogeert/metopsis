@@ -355,7 +355,7 @@ class ServiceJobsTest {
     @Test
     void neverReplacesAFolderThatIsBeingRead() throws Exception {
         awaitEnd(jobs.add(job(film, "source", IfTaken.REFUSE, STREAMING)).number());
-        Path inside = folder.resolve("source/video-360p/index.m3u8");
+        Path inside = folder.resolve("source/video/360p/index.m3u8");
         Path file = Files.writeString(folder.resolve("file"), "mine");
 
         assertRefused(

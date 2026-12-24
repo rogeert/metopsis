@@ -67,7 +67,7 @@ class GraphicsCardIntegrationTest {
         ffmpeg.run(HlsPackage.of(film, ffmpeg.probe(film), results.resolve("stream"))
                 .videoEncoder(encoder(VideoCodec.H264)));
 
-        for (String size : new String[] {"video-720p", "video-480p", "video-360p"}) {
+        for (String size : new String[] {"video/720p", "video/480p", "video/360p"}) {
             String playlist = Files.readString(results.resolve("stream").resolve(size).resolve("index.m3u8"));
             double[] lengths = Pattern.compile("#EXTINF:([0-9.]+)").matcher(playlist).results()
                     .mapToDouble(match -> Double.parseDouble(match.group(1))).toArray();

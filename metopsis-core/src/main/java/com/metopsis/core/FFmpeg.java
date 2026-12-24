@@ -202,6 +202,7 @@ public final class FFmpeg {
         List<String> commandLine = commandLine(plan.command());
         HlsFolderLock lock;
         HlsFolder folder = new HlsFolder(plan.folder());
+        plan.film().ifPresent(film -> HdrFormat.warnAbout(film, plan.folder()));
         try {
             lock = folder.prepare(plan);
         } catch (HlsFolder.UnusableException e) {

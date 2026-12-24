@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 /** Starts the service as a process of its own, which goes on when the client ends. */
 final class ServiceStarter {
 
-    private static final Duration START_LIMIT = Duration.ofSeconds(10);
+    static final Duration START_LIMIT = Duration.ofSeconds(10);
 
     /** The engine can need about 25 seconds until all jobs have ended. */
     private static final Duration END_LIMIT = Duration.ofSeconds(40);
@@ -36,14 +36,17 @@ final class ServiceStarter {
 
     private final Home home;
     private final StartOptions options;
+    private final Duration startLimit;
 
-    ServiceStarter(Home home, StartOptions options) {
+    /** @param startLimit how long a new service may take until it answers */
+    ServiceStarter(Home home, StartOptions options, Duration startLimit) {
         this.home = home;
         this.options = options;
+        this.startLimit = startLimit;
     }
 
     StartResult start(Connection connection) throws ServiceException {
-        Instant limit = Instant.now().plus(START_LIMIT);
+        Instant limit = Instant.now().plus(startLimit);
         Process started = null;
         boolean isStopping = false;
         boolean hasHungUp = false;

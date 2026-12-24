@@ -2,6 +2,7 @@ package com.metopsis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.metopsis.core.HlsPicture.Dimensions;
 import java.nio.file.Path;
@@ -14,6 +15,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -68,9 +71,10 @@ class HlsPlanTest {
 
     @Test
     void saysIfTheSizeOfTheFilmIsUnknown() {
-        assertThatThrownBy(() -> packageOf(Films.video(0, 0, 0)))
+        assertThatThrownBy(() -> packageOf(Films.video(0, 0, 0)).plan())
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("no width and height");
+                .hasMessageContaining("no width and height")
+                .hasMessageContaining("withoutVideo()");
     }
 
     @ParameterizedTest
@@ -93,20 +97,17 @@ class HlsPlanTest {
 
     @Test
     void namesTracksByTitleOrLanguageOrNumber() {
-        List<HlsTrack<AudioStream>> tracks = HlsTrack.of(
-                List.of(audio(1, Map.of("title", "Director")), audio(2, Map.of("language", "eng")),
-                        audio(3, Map.of("language", "en")), audio(4, Map.of())),
-                "Audio", true);
+        List<HlsTrack<AudioStream>> tracks = tracks(
+                audio(1, Map.of("title", "Director")), audio(2, Map.of("language", "eng")),
+                audio(3, Map.of("language", "en")), audio(4, Map.of()));
         assertThat(tracks).extracting(HlsTrack::name).containsExactly("Director", "English", "English (2)", "Audio 4");
-        assertThat(tracks).extracting(HlsTrack::number).containsExactly(1, 2, 3, 4);
+        assertThat(tracks).extracting(HlsTrack::folder).containsExactly("1", "2", "3", "4");
         assertThat(tracks.get(2).language()).contains(new LanguageCode("en"));
     }
 
     @Test
     void keepsNamesReadableForPlayers() {
-        assertThat(HlsTrack.of(
-                List.of(audio(1, Map.of("title", "The \"best\"\ncut")), audio(2, Map.of("title", "The 'best' cut"))),
-                "Audio", true))
+        assertThat(tracks(audio(1, Map.of("title", "The \"best\"\ncut")), audio(2, Map.of("title", "The 'best' cut"))))
                 .extracting(HlsTrack::name).containsExactly("The 'best' cut", "The 'best' cut (2)");
     }
 
@@ -116,14 +117,130 @@ class HlsPlanTest {
         AudioStream marked = audio(2, Map.of(), Disposition.DEFAULT);
         AudioStream alsoMarked = audio(3, Map.of(), Disposition.DEFAULT);
 
-        assertThat(defaults(List.of(plain, marked, alsoMarked), true)).containsExactly(false, true, false);
-        assertThat(defaults(List.of(plain, marked), false)).containsExactly(false, false);
-        assertThat(defaults(List.of(plain), true)).containsExactly(true);
-        assertThat(defaults(List.of(), true)).isEmpty();
+        assertThat(HlsTrack.markedOrFirst(List.of(plain, marked, alsoMarked))).contains(marked);
+        assertThat(HlsTrack.markedOrFirst(List.of(plain, plain))).contains(plain);
+        assertThat(HlsTrack.markedOrFirst(List.of())).isEmpty();
+        assertThat(packageOf(video(640, 360), plain, marked).plan().audio())
+                .extracting(HlsTrack::isDefault).containsExactly(false, true);
+        assertThat(packageOf(video(640, 360), Films.subtitles(1, "ass", Disposition.DEFAULT)).plan().subtitles())
+                .extracting(HlsTrack::isDefault).containsExactly(false);
     }
 
-    private static List<Boolean> defaults(List<AudioStream> streams, boolean hasDefault) {
-        return HlsTrack.of(streams, "Audio", hasDefault).stream().map(HlsTrack::isDefault).toList();
+    /** In folders that are called like their streams. */
+    private static List<HlsTrack<AudioStream>> tracks(AudioStream... streams) {
+        return HlsTrack.of(
+                List.of(streams),
+                Stream.of(streams).collect(Collectors.toMap(Function.identity(), track -> "" + track.index())),
+                "Audio", Optional.empty());
+    }
+
+    @Test
+    void makesTheFirstChosenTrackTheDefault() {
+        AudioStream english = audio(1, Map.of("language", "eng"), Disposition.DEFAULT);
+        AudioStream german = audio(2, Map.of("language", "ger"));
+        HlsPackage hls = packageOf(video(640, 360), english, german).audioTracks(List.of(german, english));
+
+        assertThat(hls.plan().audio()).extracting(HlsTrack::folder, HlsTrack::isDefault)
+                .containsExactly(tuple("audio/de", true), tuple("audio/en", false));
+        assertThat(hls.audioTracks(List.of()).plan().audio()).isEmpty();
+    }
+
+    @Test
+    void numbersTracksOfOneLanguage() {
+        HlsPackage hls = packageOf(
+                video(640, 360), audio(1, Map.of("language", "eng")), audio(2, Map.of("language", "en")),
+                audio(3, Map.of("language", "pt-BR")), audio(4, Map.of("language", "EN")));
+        assertThat(audioFolders(hls)).containsExactly("audio/en", "audio/en-2", "audio/pt-br", "audio/en-3");
+        assertThat(audioFolders(hls.audioFolders("{language}/sound")))
+                .containsExactly("en/sound", "en/sound-2", "pt-br/sound", "en/sound-3");
+        assertThat(audioFolders(hls.audioFolders("sound." + HlsFolderPart.NUMBER)))
+                .containsExactly("sound.1", "sound.2", "sound.3", "sound.4");
+        assertThat(audioFolders(hls.audioFolders("sound"))).containsExactly("sound", "sound-2", "sound-3", "sound-4");
+    }
+
+    @Test
+    void keepsFoldersWhateverIsChosen() {
+        AudioStream commentary = audio(2, Map.of("language", "eng"));
+        HlsPackage hls = packageOf(video(640, 360), audio(1, Map.of("language", "eng")), commentary);
+        assertThat(audioFolders(hls.audioTracks(List.of(commentary)))).containsExactly("audio/en-2");
+    }
+
+    @Test
+    void doesNotCountSubtitlesThatCannotBeConverted() {
+        HlsPackage hls = packageOf(
+                video(640, 360), Films.subtitles(1, "hdmv_pgs_subtitle"), Films.subtitles(2, "ass"));
+        assertThat(hls.withoutUnsupportedSubtitles().plan().subtitles())
+                .extracting(HlsTrack::folder).containsExactly("subtitles/en");
+        assertThat(hls.withoutUnsupportedSubtitles().subtitleFolders("{number}").plan().subtitles())
+                .extracting(HlsTrack::folder).containsExactly("1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "con, x-con", "aux, x-aux", "NUL, x-nul", "english, und", "en-US, en-us",
+        "en-aaaaaaaa-bbbbbbbb-cccccccc-dddddddd, en"
+    })
+    void namesFoldersByLanguage(String stated, String name) {
+        assertThat(audioFolders(packageOf(video(640, 360), audio(1, Map.of("language", stated)))))
+                .containsExactly("audio/" + name);
+    }
+
+    private static List<String> audioFolders(HlsPackage hls) {
+        return hls.plan().audio().stream().map(HlsTrack::folder).toList();
+    }
+
+    @Test
+    void refusesFoldersThatCannotBeTogether() {
+        HlsPackage hls = packageOf(
+                video(640, 360), audio(1, Map.of("language", "eng")), Films.subtitles(2, "ass"));
+        refuses(hls.audioFolders("media/{language}").subtitleFolders("media/{language}"),
+                "Two tracks would share the folder \"media/en\"");
+        refuses(hls.audioFolders("subtitles"), "\"subtitles/en\" would be inside \"subtitles\"");
+        refuses(hls.audioFolders("Subtitles/sound"), "\"Subtitles\" and \"subtitles\" differ only in capital letters");
+        refuses(hls.audioFolders("com{number}"), "Windows reserves the name \"com1\"");
+        refuses(hls.audioFolders("a".repeat(98) + "{language}").subtitleFolders("b{number}").videoFolders("v/{quality}"),
+                null);
+        refuses(hls.audioFolders("a".repeat(99) + "{language}"), "more than 100 characters");
+    }
+
+    /** @param reason null if it is fine */
+    private static void refuses(HlsPackage hls, String reason) {
+        if (reason == null) {
+            assertThat(hls.plan()).isNotNull();
+        } else {
+            assertThatThrownBy(hls::plan).isInstanceOf(IllegalArgumentException.class).hasMessageContaining(reason);
+        }
+    }
+
+    @Test
+    void looksOnlyAtChosenSubtitles() {
+        SubtitleStream pictures = Films.subtitles(1, "hdmv_pgs_subtitle");
+        SubtitleStream text = Films.subtitles(2, "ass");
+        HlsPackage hls = packageOf(video(640, 360), pictures, text);
+        assertThat(hls.subtitleTracks(List.of(text)).plan().subtitles()).hasSize(1);
+        refuses(hls.subtitleTracks(List.of(pictures, text)), "stream 1 (hdmv_pgs_subtitle, eng). Call without");
+        assertThat(hls.withoutUnsupportedSubtitles().subtitleTracks(List.of(pictures, text)).plan().subtitles())
+                .hasSize(1);
+    }
+
+    @Test
+    void takesSoundWithoutAPicture() {
+        AudioStream sound = audio(1, Map.of());
+        List<String> expected = new ArrayList<>(List.of("-i", "file:a.mkv"));
+        expected.addAll(audio("0:1", "2", "audio/und"));
+        assertThat(ownArguments(packageOf(Films.coverArt(0), sound))).containsExactlyElementsOf(expected);
+        assertThat(ownArguments(packageOf(video(640, 360), sound).withoutVideo())).containsExactlyElementsOf(expected);
+        assertThat(ownArguments(packageOf(Films.video(0, 0, 0), sound).withoutVideo()))
+                .containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void refusesAPackageWithNothingToPlay() {
+        HlsPackage hls = packageOf(video(640, 360), audio(1, Map.of()), Films.subtitles(2, "ass")).withoutVideo();
+        refuses(hls.audioTracks(List.of()), "neither video nor sound");
+        refuses(packageOf(video(640, 360)).withoutVideo(), "neither video nor sound");
+        assertThatThrownBy(() -> packageOf(Films.coverArt(0), Films.subtitles(1, "ass")))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("needs video or sound");
     }
 
     @Test
@@ -139,14 +256,14 @@ class HlsPlanTest {
                 "-filter_complex", "[0:0]split=2[in0][in1];[in0]scale=1920:1080,setsar=1[out0];"
                         + "[in1]scale=854:480,setsar=1[out1]",
                 "-i", "file:film.mkv"));
-        expected.addAll(video("[out0]", "6000k", "12000k", "video-1080p"));
-        expected.addAll(video("[out1]", "1500k", "3000k", "video-480p"));
-        expected.addAll(audio("0:1", "2", "audio-1"));
-        expected.addAll(audio("0:2", "1", "audio-2"));
+        expected.addAll(video("[out0]", "6000k", "12000k", "video/1080p"));
+        expected.addAll(video("[out1]", "1500k", "3000k", "video/480p"));
+        expected.addAll(audio("0:1", "2", "audio/und"));
+        expected.addAll(audio("0:2", "1", "audio/und-2"));
         expected.addAll(List.of(
                 "-map", "0:3", "-c:s", "webvtt",
                 "-map_metadata", "-1", "-map_chapters", "-1", "-output_ts_offset", "10",
-                "-avoid_negative_ts", "disabled", "file:out/subtitles-1/subtitles.vtt"));
+                "-avoid_negative_ts", "disabled", "file:out/subtitles/en/subtitles.vtt"));
         assertThat(ownArguments(hls)).containsExactlyElementsOf(expected);
     }
 
@@ -210,7 +327,7 @@ class HlsPlanTest {
                 .segmentFormat(HlsSegmentFormat.MPEG_TS)
                 .segmentLength(Duration.ofMillis(2500));
         assertThat(String.join(" ", ownArguments(hls)))
-                .contains("-hls_segment_type mpegts", "out/video-360p/%05d.ts -muxdelay 0 -muxpreload 0", "-hls_time 2.5",
+                .contains("-hls_segment_type mpegts", "out/video/360p/%05d.ts -muxdelay 0 -muxpreload 0", "-hls_time 2.5",
                         "n_forced*2.5")
                 .doesNotContain("init.mp4", "-hls_segment_options");
     }
@@ -219,9 +336,6 @@ class HlsPlanTest {
     void usesTheFirstVideoThatIsNoCoverArt() {
         HlsPackage hls = packageOf(Films.coverArt(0), Films.video(1, 640, 360), Films.video(2, 1920, 1080));
         assertThat(ownArguments(hls).get(1)).startsWith("[0:1]split");
-        assertThatThrownBy(() -> packageOf(Films.coverArt(0), Films.audio(1, 2, Map.of())))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("needs a video");
     }
 
     @Test
@@ -264,7 +378,7 @@ class HlsPlanTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"a%db, false", "a%05d, false", "100%, true", "50% down, true", "a%20b, true"})
+    @CsvSource({"a%db, false", "a%vb, false", "a%%b, true", "a%05d, false", "100%, true", "50% down, true", "a%20b, true"})
     void refusesOnlyFoldersThatFFmpegWouldRename(String name, boolean isFine) {
         MediaInfo info = Films.info(Films.video(0, 640, 360));
         if (isFine) {
@@ -273,12 +387,6 @@ class HlsPlanTest {
             assertThatThrownBy(() -> HlsPackage.of(Path.of("a.mp4"), info, Path.of(name)))
                     .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(name);
         }
-    }
-
-    @Test
-    void warnsAboutHdr() {
-        HlsPackage hls = packageOf(Films.video(0, 640, 360, Rotation.NONE, Map.of("color_transfer", "smpte2084")));
-        assertThat(CapturedLog.of(hls::plan)).contains("HDR10", "pale");
     }
 
     @Test

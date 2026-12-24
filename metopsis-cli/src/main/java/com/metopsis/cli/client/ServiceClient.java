@@ -38,8 +38,12 @@ public final class ServiceClient implements Connection {
 
     /** A client for the service in this folder. If it must be started, it gets these options. */
     public ServiceClient(Home home, StartOptions options) {
+        this(home, options, ServiceStarter.START_LIMIT);
+    }
+
+    ServiceClient(Home home, StartOptions options, Duration startLimit) {
         this.home = home;
-        this.starter = new ServiceStarter(home, options);
+        this.starter = new ServiceStarter(home, options, startLimit);
     }
 
     @Override

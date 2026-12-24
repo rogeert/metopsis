@@ -23,11 +23,11 @@ class HlsPlaylistsTest {
     private Path folder;
 
     private static final Map<String, HlsTrackFiles> FILES = Map.of(
-            "video-1080p", new HlsTrackFiles("avc1.640028", List.of(new Segment(6, 3_000_000), new Segment(6, 1_500_000))),
-            "video-720p", new HlsTrackFiles("avc1.64001f", List.of(new Segment(6, 750_000), new Segment(6, 750_000))),
-            "video-360p", new HlsTrackFiles("avc1.64001e", List.of(new Segment(6, 75_000), new Segment(6, 75_000))),
-            "audio-1", new HlsTrackFiles("mp4a.40.2", List.of(new Segment(6, 96_000), new Segment(6, 75_000))),
-            "audio-2", new HlsTrackFiles("mp4a.40.2", List.of(new Segment(6, 90_000), new Segment(6, 90_000))));
+            "video/1080p", new HlsTrackFiles("avc1.640028", List.of(new Segment(6, 3_000_000), new Segment(6, 1_500_000))),
+            "video/720p", new HlsTrackFiles("avc1.64001f", List.of(new Segment(6, 750_000), new Segment(6, 750_000))),
+            "video/360p", new HlsTrackFiles("avc1.64001e", List.of(new Segment(6, 75_000), new Segment(6, 75_000))),
+            "audio/en", new HlsTrackFiles("mp4a.40.2", List.of(new Segment(6, 96_000), new Segment(6, 75_000))),
+            "audio/de", new HlsTrackFiles("mp4a.40.2", List.of(new Segment(6, 90_000), new Segment(6, 90_000))));
 
     @Test
     void listsEverything() {
@@ -47,22 +47,30 @@ class HlsPlaylistsTest {
                 #EXT-X-VERSION:7
                 #EXT-X-INDEPENDENT-SEGMENTS
                 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,\
-                CHANNELS="2",URI="audio-1/index.m3u8"
+                CHANNELS="2",URI="audio/en/index.m3u8"
                 #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="Kommentar",LANGUAGE="de",DEFAULT=YES,AUTOSELECT=YES,\
-                CHANNELS="1",URI="audio-2/index.m3u8"
+                CHANNELS="1",URI="audio/de/index.m3u8"
                 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subtitles",NAME="English",LANGUAGE="en",DEFAULT=NO,\
-                AUTOSELECT=YES,FORCED=NO,URI="subtitles-1/index.m3u8"
+                AUTOSELECT=YES,FORCED=NO,URI="subtitles/en/index.m3u8"
                 #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subtitles",NAME="English (2)",LANGUAGE="en",DEFAULT=NO,\
-                AUTOSELECT=YES,FORCED=YES,URI="subtitles-2/index.m3u8"
+                AUTOSELECT=YES,FORCED=YES,URI="subtitles/en-2/index.m3u8"
                 #EXT-X-STREAM-INF:BANDWIDTH=1128000,AVERAGE-BANDWIDTH=1120000,RESOLUTION=1280x720,FRAME-RATE=25.000,\
                 CODECS="avc1.64001f,mp4a.40.2",AUDIO="audio",SUBTITLES="subtitles"
-                video-720p/index.m3u8
+                video/720p/index.m3u8
                 #EXT-X-STREAM-INF:BANDWIDTH=4128000,AVERAGE-BANDWIDTH=3120000,RESOLUTION=1920x1080,\
                 FRAME-RATE=25.000,CODECS="avc1.640028,mp4a.40.2",AUDIO="audio",SUBTITLES="subtitles"
-                video-1080p/index.m3u8
+                video/1080p/index.m3u8
                 #EXT-X-STREAM-INF:BANDWIDTH=228000,AVERAGE-BANDWIDTH=220000,RESOLUTION=640x360,FRAME-RATE=25.000,\
                 CODECS="avc1.64001e,mp4a.40.2",AUDIO="audio",SUBTITLES="subtitles"
-                video-360p/index.m3u8
+                video/360p/index.m3u8
+                # Metopsis HLS package 1, checksum a30cb6a1
+                # media video/1080p
+                # media video/720p
+                # media video/360p
+                # media audio/en
+                # media audio/de
+                # subtitles subtitles/en
+                # subtitles subtitles/en-2
                 """);
     }
 
@@ -77,7 +85,41 @@ class HlsPlaylistsTest {
                 #EXT-X-INDEPENDENT-SEGMENTS
                 #EXT-X-STREAM-INF:BANDWIDTH=100000,AVERAGE-BANDWIDTH=100000,RESOLUTION=640x360,FRAME-RATE=25.000,\
                 CODECS="avc1.64001e"
-                video-360p/index.m3u8
+                video/360p/index.m3u8
+                # Metopsis HLS package 1, checksum e70650bc
+                # media video/360p
+                """);
+    }
+
+    /** Its address is in the variant. With the address in both places, hls.js can't switch to another track. */
+    @Test
+    void leavesOutTheAddressOfTheSoundThatTheVariantPlays() {
+        HlsPackage hls = HlsPackage.of(
+                Path.of("film.mkv"),
+                Films.info(
+                        Films.video(0, 1920, 1080), Films.audio(1, 2, Map.of("language", "eng")),
+                        Films.audio(2, 1, Map.of("language", "ger"), Disposition.DEFAULT),
+                        Films.subtitles(3, "subrip")),
+                Path.of("out"))
+                .withoutVideo();
+
+        assertThat(new HlsPlaylists(hls.plan()).master(FILES::get)).isEqualTo("""
+                #EXTM3U
+                #EXT-X-VERSION:7
+                #EXT-X-INDEPENDENT-SEGMENTS
+                #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="English",LANGUAGE="en",DEFAULT=NO,AUTOSELECT=YES,\
+                CHANNELS="2",URI="audio/en/index.m3u8"
+                #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="audio",NAME="German",LANGUAGE="de",DEFAULT=YES,AUTOSELECT=YES,\
+                CHANNELS="1"
+                #EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subtitles",NAME="English",LANGUAGE="en",DEFAULT=NO,\
+                AUTOSELECT=YES,FORCED=NO,URI="subtitles/en/index.m3u8"
+                #EXT-X-STREAM-INF:BANDWIDTH=128000,AVERAGE-BANDWIDTH=120000,CODECS="mp4a.40.2",AUDIO="audio",\
+                SUBTITLES="subtitles"
+                audio/de/index.m3u8
+                # Metopsis HLS package 1, checksum 00da46fe
+                # media audio/en
+                # media audio/de
+                # subtitles subtitles/en
                 """);
     }
 
@@ -170,7 +212,7 @@ class HlsPlaylistsTest {
 
     /** What FFmpeg leaves behind for a track. */
     private void make(String track, String codecs, double seconds) throws IOException {
-        Path made = Files.createDirectory(folder.resolve(track));
+        Path made = Files.createDirectories(folder.resolve(track));
         Files.writeString(made.resolve("codec.m3u8"), "#EXT-X-STREAM-INF:BANDWIDTH=1" + codecs + "\n");
         Files.writeString(made.resolve("index.m3u8"), "#EXTM3U\n#EXTINF:" + seconds + ",\n00000.m4s\n");
         Files.writeString(made.resolve("00000.m4s"), "data");
@@ -182,14 +224,14 @@ class HlsPlaylistsTest {
 
     @Test
     void writesNothingAfterAStopBeforeTheFirstPieces() throws Exception {
-        make("video-360p", ",CODECS=\"avc1.64001e\"", 6);
+        make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
         new HlsPlaylists(withTwoSounds().plan()).write(true);
         assertThat(master()).doesNotExist();
     }
 
     @Test
     void failsIfFFmpegLeftSomethingOut() throws Exception {
-        make("video-360p", ",CODECS=\"avc1.64001e\"", 6);
+        make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
         assertThatExceptionOfType(IOException.class)
                 .isThrownBy(() -> new HlsPlaylists(withTwoSounds().plan()).write(false));
         assertThat(master()).doesNotExist();
@@ -197,19 +239,19 @@ class HlsPlaylistsTest {
 
     @Test
     void leavesOutSoundWithNothingInIt() throws Exception {
-        make("video-360p", ",CODECS=\"avc1.64001e\"", 6);
-        make("audio-1", "", 0);
-        make("audio-2", ",CODECS=\"mp4a.40.2\"", 6);
+        make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
+        make("audio/und", "", 0);
+        make("audio/und-2", ",CODECS=\"mp4a.40.2\"", 6);
 
         new HlsPlaylists(withTwoSounds().plan()).write(false);
 
         assertThat(master()).content()
-                .contains("NAME=\"Audio 2\",DEFAULT=YES", "avc1.64001e,mp4a.40.2").doesNotContain("audio-1");
+                .contains("NAME=\"Audio 2\",DEFAULT=YES", "avc1.64001e,mp4a.40.2").doesNotContain("audio/und/");
     }
 
     @Test
     void saysIfThereIsNoPicture() throws Exception {
-        make("video-360p", "", 0);
+        make("video/360p", "", 0);
         assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
                 .isThrownBy(() -> new HlsPlaylists(silent().plan()).write(false))
                 .withMessageContaining("start after its end");
@@ -220,7 +262,7 @@ class HlsPlaylistsTest {
     /** A master playlist that is half written must never have its final name. */
     @Test
     void writesTheMasterPlaylistUnderAnotherNameFirst() throws Exception {
-        make("video-360p", ",CODECS=\"avc1.64001e\"", 6);
+        make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
         Files.createDirectory(folder.resolve("master.m3u8.new"));
         assertThatExceptionOfType(IOException.class)
                 .isThrownBy(() -> new HlsPlaylists(silent().plan()).write(false));

@@ -159,6 +159,7 @@ public final class FFmpegCommand implements FFmpegTask {
     }
 
     /** All arguments in order, as FFmpeg gets them, without the executable. */
+    @Override
     public List<String> arguments() {
         List<String> arguments = new ArrayList<>(FIXED_ARGUMENTS);
         arguments.add((overwrite ? Flag.REPLACE_OUTPUT : Flag.KEEP_OUTPUT).text());

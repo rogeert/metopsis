@@ -48,7 +48,7 @@ final class HlsFolder {
             if (Files.exists(folder, LinkOption.NOFOLLOW_LINKS)) {
                 // Before the lock, so that nothing at all changes in a folder that can't be used.
                 checkInput(plan.input());
-                checkAndListEarlierPackage(overwrites);
+                findEarlierPackage(overwrites);
             } else {
                 Files.createDirectory(folder);
             }
@@ -75,9 +75,7 @@ final class HlsFolder {
     /** Deletes the package, while the folder is still locked. Nothing at all if there is anything else in it. */
     void deletePackage() {
         try {
-            for (Path file : checkAndListEarlierPackage(true)) {
-                Files.delete(file);
-            }
+            delete(findEarlierPackage(true));
         } catch (IOException | UnusableException e) {
             LOG.warn("Could not delete the package in {}, which a failed run had begun.", folder, e);
         }
@@ -93,11 +91,20 @@ final class HlsFolder {
 
     /** Looks again, because another run may have ended just before the lock was free. */
     private void fill(HlsPlan plan, boolean overwrites) throws IOException, UnusableException {
-        for (Path old : checkAndListEarlierPackage(overwrites)) {
-            Files.delete(old);
-        }
-        for (String name : plan.folders()) {
-            Files.createDirectory(folder.resolve(name));
+        delete(findEarlierPackage(overwrites));
+        HlsRecord record = plan.record();
+        try {
+            // Before the folders, so that they are known even if this program ends in between.
+            record.write(folder);
+            for (String name : record.folders().keySet()) {
+                Path track = folder.resolve(name);
+                Files.createDirectories(track.getParent());
+                Files.createDirectory(track);
+            }
+        } catch (IOException e) {
+            // Otherwise the next try would find a folder that isn't empty.
+            deletePackage();
+            throw e;
         }
     }
 
@@ -105,48 +112,132 @@ final class HlsFolder {
      * Checks that nothing but an earlier package is in the folder, and lists all of it in the order in which it can be
      * deleted. The lock isn't part of it.
      *
+     * <p>Two things must be true for each file: its folder is one that the package says it has, and its name is one that
+     * a package has there.
+     *
      * @throws UnusableException if there is one that may not be deleted, or if there is anything else
      */
-    private List<Path> checkAndListEarlierPackage(boolean overwrites) throws IOException, UnusableException {
+    private EarlierPackage findEarlierPackage(boolean overwrites) throws IOException, UnusableException {
         if (!Files.isDirectory(folder)) {
             throw new UnusableException("\"" + folder + "\" is a file, but the package needs a folder.", null);
         }
-        List<Path> top = entries(folder).stream().filter(entry -> !isLock(entry)).toList();
-        if (!top.isEmpty() && !overwrites) {
+        if (entries(folder).stream().allMatch(this::isLock)) {
+            return new EarlierPackage(List.of(), Optional.empty());
+        }
+        if (!overwrites) {
             throw new UnusableException("The folder \"" + folder + "\" isn't empty. Choose a new one, or call"
                     + " overwrite() on the package to replace an earlier one.", null);
         }
+        Optional<HlsRecord> record = readRecord();
         List<Path> files = new ArrayList<>();
-        List<Path> folders = new ArrayList<>();
-        for (Path entry : top) {
-            String name = entry.getFileName().toString();
-            if (isFile(entry) && HlsLayout.isTopFile(name)) {
-                // First, so that a package that is only half deleted doesn't look usable.
-                files.addFirst(entry);
-            } else if (isFolder(entry) && HlsLayout.isFolder(name)) {
-                folders.add(entry);
-                for (Path file : entries(entry)) {
-                    if (!isFile(file) || !HlsLayout.isFileIn(name, file.getFileName().toString())) {
-                        throw notPartOfPackage(file);
-                    }
-                    files.addLast(file);
+        list(folder, "", record, files);
+        Path master = folder.resolve(HlsLayout.MASTER);
+        if (files.remove(master)) {
+            if (record.isEmpty() && files.stream().noneMatch(Files::isDirectory)) {
+                // An old package had folders for as long as it had this file.
+                throw notPartOfPackage(master, false);
+            }
+            // First, so that a package that is only half deleted doesn't look usable.
+            files.addFirst(master);
+        }
+        files.remove(folder.resolve(HlsLayout.RECORD));
+        return new EarlierPackage(files, record);
+    }
+
+    /**
+     * What may be deleted, in this order.
+     *
+     * @param files without the list of folders
+     * @param record empty if it is from before there was one
+     */
+    private record EarlierPackage(List<Path> files, Optional<HlsRecord> record) {}
+
+    /** The list is in a file of its own from the first step to the last, so that a half deleted package is known. */
+    private void delete(EarlierPackage old) throws IOException {
+        Path list = folder.resolve(HlsLayout.RECORD);
+        if (old.record.isPresent() && !Files.exists(list)) {
+            old.record.get().write(folder);
+        }
+        for (Path file : old.files) {
+            // The unfinished list may just have been finished.
+            Files.deleteIfExists(file);
+        }
+        Files.deleteIfExists(list);
+    }
+
+    /** The file of its own counts if there is one, because only that is there all the time. */
+    private Optional<HlsRecord> readRecord() throws IOException, UnusableException {
+        for (String name : List.of(HlsLayout.RECORD, HlsLayout.MASTER)) {
+            Path file = folder.resolve(name);
+            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            if (!isFile(file)) {
+                throw notPartOfPackage(file, true);
+            }
+            try {
+                Optional<HlsRecord> record = HlsRecord.in(file);
+                if (record.isEmpty() && name.equals(HlsLayout.RECORD)) {
+                    throw damaged(name, null);
                 }
-            } else {
-                throw notPartOfPackage(entry);
+                return record;
+            } catch (HlsRecord.DamagedException e) {
+                throw damaged(name, e);
             }
         }
-        files.addAll(folders);
-        return files;
+        return Optional.empty();
     }
 
-    private static boolean isLock(Path entry) {
-        return entry.getFileName().toString().equals(HlsLayout.LOCK);
+    private UnusableException damaged(String name, Exception cause) {
+        return new UnusableException("The list of folders in \"" + folder.resolve(name) + "\" was changed or is damaged,"
+                + " so it isn't certain what belongs to the package. Nothing was deleted. Delete the folder yourself, or"
+                + " choose another.", cause);
     }
 
-    private UnusableException notPartOfPackage(Path entry) {
+    /** Adds everything below a folder, and what is in a folder before the folder itself. */
+    private void list(Path parent, String name, Optional<HlsRecord> record, List<Path> found)
+            throws IOException, UnusableException {
+        for (Path entry : entries(parent)) {
+            String fileName = entry.getFileName().toString();
+            String inside = name.isEmpty() ? fileName : name + HlsFolderName.SEPARATOR + fileName;
+            if (isFolder(entry) && isKnown(inside, record)) {
+                list(entry, inside, record, found);
+            } else if (!isFile(entry) || !mayHave(name, fileName, record)) {
+                throw notPartOfPackage(entry, record.isPresent());
+            }
+            if (!isLock(entry)) {
+                found.add(entry);
+            }
+        }
+    }
+
+    /** Whether it is the folder of a track, or one around it. */
+    private static boolean isKnown(String name, Optional<HlsRecord> record) {
+        return contentOf(name, record).isPresent() || record.stream()
+                .flatMap(known -> known.folders().keySet().stream())
+                .anyMatch(known -> known.startsWith(name + HlsFolderName.SEPARATOR));
+    }
+
+    /** @param name of the folder; empty for the one of the package */
+    private static boolean mayHave(String name, String file, Optional<HlsRecord> record) {
+        return name.isEmpty() ? HlsLayout.isTopFile(file)
+                : contentOf(name, record).filter(content -> content.mayHave(file)).isPresent();
+    }
+
+    private static Optional<HlsLayout.Content> contentOf(String name, Optional<HlsRecord> record) {
+        return record.isPresent()
+                ? Optional.ofNullable(record.get().folders().get(name)) : HlsLayout.contentOfOldFolder(name);
+    }
+
+    private boolean isLock(Path entry) {
+        return entry.equals(folder.resolve(HlsLayout.LOCK));
+    }
+
+    private UnusableException notPartOfPackage(Path entry, boolean hasRecord) {
         return new UnusableException("The folder \"" + folder + "\" has something in it that isn't part of an HLS"
-                + " package: \"" + folder.relativize(entry) + "\". Nothing was deleted. Move it away, or choose"
-                + " another folder.", null);
+                + " package: \"" + folder.relativize(entry) + "\"."
+                + (hasRecord ? "" : " Its master playlist has no list of folders.")
+                + " Nothing was deleted. Move it away, or choose another folder.", null);
     }
 
     private static List<Path> entries(Path folder) throws IOException {

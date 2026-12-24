@@ -3,7 +3,10 @@ package com.metopsis.core;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
 import java.util.function.Predicate;
@@ -15,13 +18,14 @@ import java.util.stream.Stream;
 /**
  * What an HLS package will have, worked out for one film.
  *
- * @param pictures the largest first
+ * @param film empty for sound only
+ * @param pictures the largest first; none for sound only
  */
 record HlsPlan(
         Input input,
         Path folder,
         HlsPackage.Settings settings,
-        VideoStream film,
+        Optional<VideoStream> film,
         List<HlsPicture> pictures,
         List<HlsTrack<AudioStream>> audio,
         List<HlsTrack<SubtitleStream>> subtitles) {
@@ -41,8 +45,8 @@ record HlsPlan(
     private static final int HIGHEST_SAMPLE_RATE = 48_000;
 
     /**
-     * Recordings of a screen or a browser have times in milliseconds and frames when something changes. FFmpeg takes them
-     * for 1000 frames per second, and would fill them up to that.
+     * Recordings of a screen or a browser have times in milliseconds and frames when something changes. FFmpeg takes
+     * them for 1000 frames per second, and would fill them up to that.
      */
     private static final int MOST_FRAMES = 60;
 
@@ -62,7 +66,7 @@ record HlsPlan(
     /** Otherwise the start time is an empty edit in the start file, which some players ignore. */
     private static final String START_TIME_IN_SEGMENTS = "movflags=+frag_discont";
 
-    private static final Pattern NUMBER_GIVEN_BY_FFMPEG = Pattern.compile("%\\d*d");
+    private static final Pattern FILLED_IN_BY_FFMPEG = Pattern.compile("%(\\d*d|v)");
 
     /** Fills gaps with silence, also the one before sound that starts late. */
     private static final String FILL_WITH_SILENCE = "aresample=async=1:first_pts=0";
@@ -71,16 +75,35 @@ record HlsPlan(
     private static final String UNNAMED_SUBTITLES = "Subtitles";
 
     static HlsPlan of(Input input, MediaInfo info, Path folder, HlsPackage.Settings settings) {
-        VideoStream film = filmOf(info);
-        HdrFormat.warnAbout(film, folder);
-        return new HlsPlan(
+        Optional<VideoStream> film = settings.leavesOutVideo() ? Optional.empty() : MainStreams.film(info);
+        film.ifPresent(HlsPlan::requireSize);
+        List<SubtitleStream> convertible =
+                info.subtitleStreams().stream().filter(SubtitleStream::isConvertible).toList();
+        HlsPlan plan = new HlsPlan(
                 input,
                 folder,
                 settings,
                 film,
-                HlsPicture.of(film, settings.sizes()),
-                HlsTrack.of(info.audioStreams(), UNNAMED_AUDIO, true),
-                HlsTrack.of(textSubtitles(info, settings), UNNAMED_SUBTITLES, false));
+                film.map(video -> HlsPicture.of(video, settings.sizes())).orElse(List.of()),
+                audioTracks(info, settings),
+                HlsTrack.of(
+                        subtitlesFor(info, settings), settings.subtitleFolders().foldersOf(convertible),
+                        UNNAMED_SUBTITLES, Optional.empty()));
+        if (plan.mediaFolders().isEmpty()) {
+            throw new IllegalArgumentException("Nothing is left to play: the package would have neither video nor sound."
+                    + " Keep at least one.");
+        }
+        HlsFolderPattern.checkTogether(
+                Stream.concat(plan.mediaFolders().stream(), plan.subtitleFolders().stream()).toList());
+        return plan;
+    }
+
+    private static List<HlsTrack<AudioStream>> audioTracks(MediaInfo info, HlsPackage.Settings settings) {
+        List<AudioStream> film = info.audioStreams();
+        return HlsTrack.of(
+                settings.audio().orElse(film), settings.audioFolders().foldersOf(film), UNNAMED_AUDIO,
+                settings.audio().map(chosen -> chosen.stream().findFirst())
+                        .orElseGet(() -> HlsTrack.markedOrFirst(film)));
     }
 
     /**
@@ -89,28 +112,36 @@ record HlsPlan(
      * @throws IllegalArgumentException if the film or the folder can't be used
      */
     static void check(MediaInfo info, Path folder) {
-        ShownSize.of(filmOf(info));
-        if (NUMBER_GIVEN_BY_FFMPEG.matcher(folder.toString()).find()) {
-            throw new IllegalArgumentException("FFmpeg would put a number in place of the %d in the folder \"" + folder
-                    + "\". Choose a path without it.");
+        if (MainStreams.film(info).isEmpty() && info.audioStreams().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "An HLS package needs video or sound, but the input has neither. Cover art doesn't count.");
+        }
+        if (FILLED_IN_BY_FFMPEG.matcher(folder.toString()).find()) {
+            throw new IllegalArgumentException("FFmpeg would put something else in place of the %d or %v in the folder"
+                    + " \"" + folder + "\". Choose a path without it.");
         }
     }
 
-    private static VideoStream filmOf(MediaInfo info) {
-        return MainStreams.film(info)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "An HLS package needs a video, but the input has none. Cover art doesn't count."));
+    private static void requireSize(VideoStream film) {
+        try {
+            ShownSize.of(film);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException(
+                    e.getMessage() + " Call withoutVideo() for a package with sound only.", e);
+        }
     }
 
-    private static List<SubtitleStream> textSubtitles(MediaInfo info, HlsPackage.Settings settings) {
+    private static List<SubtitleStream> subtitlesFor(MediaInfo info, HlsPackage.Settings settings) {
+        List<SubtitleStream> chosen = settings.subtitles().orElse(info.subtitleStreams());
         List<SubtitleStream> unsupported =
-                info.subtitleStreams().stream().filter(Predicate.not(SubtitleStream::isConvertible)).toList();
+                chosen.stream().filter(Predicate.not(SubtitleStream::isConvertible)).toList();
         if (!unsupported.isEmpty() && !settings.skipsUnsupportedSubtitles()) {
             String names = unsupported.stream().map(HlsPlan::describe).collect(Collectors.joining(", "));
             throw new IllegalArgumentException("HLS can only have subtitles that can become WebVTT, unlike these: "
-                    + names + ". Call withoutUnsupportedSubtitles() to leave them out.");
+                    + names + ". Call withoutUnsupportedSubtitles() to leave them out, or choose others with"
+                    + " subtitleTracks(...).");
         }
-        return info.subtitleStreams().stream().filter(SubtitleStream::isConvertible).toList();
+        return chosen.stream().filter(SubtitleStream::isConvertible).toList();
     }
 
     /** Such as {@code stream 3 (dvb_teletext, eng)}. */
@@ -122,22 +153,30 @@ record HlsPlan(
 
     /** The frames per second in the package; empty if unknown. */
     OptionalDouble frameRate() {
-        OptionalDouble rate = film.frameRate();
+        OptionalDouble rate = film.map(VideoStream::frameRate).orElse(OptionalDouble.empty());
         return rate.isPresent() ? OptionalDouble.of(Math.min(rate.getAsDouble(), MOST_FRAMES)) : rate;
     }
 
-    /** All folders that FFmpeg writes to. */
-    List<String> folders() {
-        List<String> folders = new ArrayList<>(mediaFolders());
-        subtitles.stream().map(HlsLayout::subtitleFolder).forEach(folders::add);
-        return List.copyOf(folders);
+    /** Where a picture size goes, relative to the package. */
+    String folderOf(HlsPicture picture) {
+        return settings.videoFolders().folderOf(picture.size());
+    }
+
+    /** What the package will have in which folder. */
+    HlsRecord record() {
+        Map<String, HlsLayout.Content> folders = new LinkedHashMap<>();
+        mediaFolders().forEach(name -> folders.put(name, HlsLayout.Content.MEDIA));
+        subtitleFolders().forEach(name -> folders.put(name, HlsLayout.Content.SUBTITLES));
+        return new HlsRecord(folders);
+    }
+
+    private List<String> subtitleFolders() {
+        return subtitles.stream().map(HlsTrack::folder).toList();
     }
 
     /** The folders with segments. */
     List<String> mediaFolders() {
-        return Stream.concat(
-                        pictures.stream().map(HlsLayout::folderOf), audio.stream().map(HlsLayout::audioFolder))
-                .toList();
+        return Stream.concat(pictures.stream().map(this::folderOf), audio.stream().map(HlsTrack::folder)).toList();
     }
 
     /** One run that makes everything, but for the master playlist and the playlists of the subtitles. */
@@ -148,11 +187,12 @@ record HlsPlan(
         }
         audio.forEach(track -> outputs.add(audioOutput(track)));
         subtitles.forEach(track -> outputs.add(subtitleOutput(track)));
-        return FFmpegCommand.of(List.of(input), outputs).option(Flag.COMPLEX_FILTER.text(), pictureFilter());
+        FFmpegCommand command = FFmpegCommand.of(List.of(input), outputs);
+        return film.map(video -> command.option(Flag.COMPLEX_FILTER.text(), pictureFilter(video))).orElse(command);
     }
 
     /** Decodes the film once, and makes all sizes from that. */
-    private String pictureFilter() {
+    private String pictureFilter(VideoStream film) {
         String copies = IntStream.range(0, pictures.size()).mapToObj(i -> label("in", i)).collect(Collectors.joining());
         String split = "[0:" + film.index() + "]split=" + pictures.size() + copies;
         return IntStream.range(0, pictures.size())
@@ -168,7 +208,7 @@ record HlsPlan(
     private Output videoOutput(HlsPicture picture, String source) {
         int rate = picture.size().maxKbps();
         String length = Arguments.seconds(settings.segmentLength());
-        Output output = segments(HlsLayout.folderOf(picture))
+        Output output = segments(folderOf(picture))
                 .option(Flag.MAP.text(), source)
                 .videoEncoder(settings.encoder())
                 .preset(settings.preset())
@@ -183,7 +223,7 @@ record HlsPlan(
     }
 
     private Output audioOutput(HlsTrack<AudioStream> track) {
-        Output output = segments(HlsLayout.audioFolder(track))
+        Output output = segments(track.folder())
                 .map(track.stream())
                 .audioCodec(AudioCodec.AAC)
                 .audioKbps(AUDIO_KBPS)
@@ -220,7 +260,7 @@ record HlsPlan(
     }
 
     private Output subtitleOutput(HlsTrack<SubtitleStream> track) {
-        return output(folder.resolve(HlsLayout.subtitleFolder(track)).resolve(HlsLayout.SUBTITLES))
+        return output(folder.resolve(track.folder()).resolve(HlsLayout.SUBTITLES))
                 .map(track.stream())
                 .subtitleCodec(SubtitleCodec.WEBVTT)
                 .option(Flag.NEGATIVE_TIMES.text(), KEEP_NEGATIVE_TIMES);

@@ -9,13 +9,16 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class HlsFolderTest {
@@ -74,15 +77,16 @@ class HlsFolderTest {
     @Test
     void makesTheFolders() throws Exception {
         prepare(hls());
-        assertThat(folder.resolve("video-360p")).isEmptyDirectory();
-        assertThat(folder.resolve("audio-1")).isEmptyDirectory();
+        assertThat(folder.resolve("video/360p")).isEmptyDirectory();
+        assertThat(folder.resolve("audio/und")).isEmptyDirectory();
+        assertThat(folder.resolve("metopsis.package")).content().contains("# media video/360p", "# media audio/und");
     }
 
     @Test
     void takesAnEmptyFolder() throws Exception {
         Files.createDirectory(folder);
         prepare(hls());
-        assertThat(folder.resolve("audio-1")).isEmptyDirectory();
+        assertThat(folder.resolve("audio/und")).isEmptyDirectory();
     }
 
     @Test
@@ -104,21 +108,188 @@ class HlsFolderTest {
     }
 
     @Test
-    void replacesAnEarlierPackage() throws Exception {
+    void replacesAPackageWithTheOldFolders() throws Exception {
         makeOldPackage();
         refuses(hls(), "overwrite()");
 
         prepare(hls().overwrite());
 
-        assertThat(all()).containsExactlyInAnyOrder(
-                around, folder, folder.resolve("audio-1"), folder.resolve("video-360p"));
+        assertOnlyTheNewPackage();
+    }
+
+    private void assertOnlyTheNewPackage() throws IOException {
+        assertThat(all()).containsExactlyInAnyOrder(around, folder, folder.resolve("metopsis.package"),
+                folder.resolve("audio"), folder.resolve("audio/und"),
+                folder.resolve("video"), folder.resolve("video/360p"));
+    }
+
+    private void write(String file, List<String> lines) throws IOException {
+        make(file);
+        Files.write(folder.resolve(file), lines);
+    }
+
+    private static List<String> listOf(String... mediaFolders) {
+        Map<String, HlsLayout.Content> folders = new LinkedHashMap<>();
+        Stream.of(mediaFolders).forEach(name -> folders.put(name, HlsLayout.Content.MEDIA));
+        folders.put("en/text", HlsLayout.Content.SUBTITLES);
+        return new HlsRecord(folders).lines();
+    }
+
+    /** With folders that somebody chose, two of them inside others. */
+    private void makePackage() throws IOException {
+        for (String file : List.of("big/index.m3u8", "big/init.mp4", "big/00000.m4s", "big/small/00000.m4s",
+                "en/sound/00000.ts", "en/text/subtitles.vtt")) {
+            make(file);
+        }
+    }
+
+    private void makeFinishedPackage() throws IOException {
+        makePackage();
+        write("master.m3u8", concat(List.of("#EXTM3U", "big/index.m3u8"), listOf("big", "big/small", "en/sound")));
+    }
+
+    private static List<String> concat(List<String> first, List<String> second) {
+        return Stream.concat(first.stream(), second.stream()).toList();
+    }
+
+    @Test
+    void replacesAFinishedPackage() throws Exception {
+        makeFinishedPackage();
+        refuses(hls(), "overwrite()");
+
+        prepare(hls().overwrite());
+
+        assertOnlyTheNewPackage();
+    }
+
+    @Test
+    void replacesAPackageThatWasCopied() throws Exception {
+        makeFinishedPackage();
+        String master = Files.readString(folder.resolve("master.m3u8"));
+        Files.writeString(folder.resolve("master.m3u8"), "\uFEFF" + master.replace("\n", " \r\n") + "# über");
+
+        prepare(hls().overwrite());
+
+        assertOnlyTheNewPackage();
+    }
+
+    /** After a crash between the last two steps of a run. */
+    @Test
+    void replacesAPackageWithBothLists() throws Exception {
+        makeFinishedPackage();
+        write("metopsis.package", listOf("big", "big/small", "en/sound"));
+        write("metopsis.package.new", List.of("half"));
+
+        prepare(hls().overwrite());
+
+        assertOnlyTheNewPackage();
+    }
+
+    @Test
+    void trustsTheFileOfItsOwnFirst() throws Exception {
+        makeFinishedPackage();
+        write("metopsis.package", listOf("big"));
+        refuses(hls().overwrite(), "small");
+    }
+
+    static Stream<List<String>> damagedLists() {
+        List<String> list = listOf("big", "big/small", "en/sound");
+        List<String> renamed = list.stream().map(line -> line.replace("en/", "fr/")).toList();
+        return Stream.of(List.of(), List.of("anything"), list.subList(0, 2), list.subList(0, 1), renamed,
+                concat(list, List.of("# media more")), concat(list, list), listOf(".."), listOf("../precious"),
+                listOf("C:/precious"), listOf("/precious"), List.of("x".repeat(1_000_001)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("damagedLists")
+    void deletesNothingIfTheListIsDamaged(List<String> lines) throws IOException {
+        makeFinishedPackage();
+        write("metopsis.package", lines);
+        refuses(hls().overwrite(), "was changed or is damaged");
+    }
+
+    /** With another language that somebody replaced everywhere in the playlist, and a track of their own. */
+    @Test
+    void keepsATrackThatWasPutInByHand() throws IOException {
+        makeFinishedPackage();
+        make("fr/sound/00000.ts");
+        Path master = folder.resolve("master.m3u8");
+        Files.writeString(master, Files.readString(master).replace("en/", "fr/"));
+
+        refuses(hls().overwrite(), "was changed or is damaged");
+    }
+
+    @Test
+    void keepsAForeignMasterPlaylist() throws IOException {
+        make("master.m3u8");
+        refuses(hls().overwrite(), "no list of folders");
+        make("video/720p/index.m3u8");
+        refuses(hls().overwrite(), "no list of folders");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"notes.txt", "big/notes.txt", "other/00000.m4s", "en/00000.m4s", "big/small/more/00000.m4s",
+        "en/text/00000.m4s", "en/sound/subtitles.vtt", "video-360p/00000.m4s"})
+    void deletesNothingThatTheListDoesNotName(String foreign) throws IOException {
+        makeFinishedPackage();
+        make(foreign);
+        refuses(hls().overwrite(), "isn't part of an HLS package");
+    }
+
+    @Test
+    void neverFollowsALinkAboveATrack() throws IOException {
+        Path precious = Files.createDirectories(around.resolve("precious/small"));
+        Files.writeString(precious.resolve("00000.m4s"), "keep me");
+        make("en/text/subtitles.vtt");
+        write("master.m3u8", listOf("big/small"));
+        link(folder.resolve("big"), precious.getParent());
+
+        refuses(hls().overwrite(), "isn't part of an HLS package");
+
+        assertThat(precious.resolve("00000.m4s")).hasContent("keep me");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"metopsis.package", "master.m3u8"})
+    void neverReadsAListThatIsALink(String file) throws IOException {
+        makePackage();
+        link(folder.resolve(file), Files.createDirectory(around.resolve("elsewhere")));
+        refuses(hls().overwrite(), file);
+    }
+
+    /** Whatever can't be deleted, the next try still knows what belongs to the package. */
+    @Test
+    void canGoOnAfterADeletionThatStoppedAnywhere() throws Exception {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows"), "only there a file can refuse to be deleted");
+        for (int i = 0; i < 7; i++) {
+            folder = around.resolve("stream" + i);
+            makeFinishedPackage();
+            Path stubborn = filesIn(folder).get(i);
+            Files.setAttribute(stubborn, "dos:readonly", true);
+
+            assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> prepare(hls().overwrite()));
+
+            assertThat(folder.resolve("metopsis.package")).exists();
+            assertThat(folder.resolve("master.m3u8")).satisfiesAnyOf(
+                    master -> assertThat(master).doesNotExist(), master -> assertThat(master).isEqualTo(stubborn));
+            Files.setAttribute(stubborn, "dos:readonly", false);
+            prepare(hls().overwrite());
+            assertThat(filesIn(folder)).containsExactly(folder.resolve("metopsis.package"));
+        }
+    }
+
+    private static List<Path> filesIn(Path folder) throws IOException {
+        try (Stream<Path> files = Files.walk(folder)) {
+            return files.filter(Files::isRegularFile).sorted().toList();
+        }
     }
 
     @Test
     void replacesAPackageThatWasNeverFinished() throws Exception {
-        make("video-360p/00000.m4s");
+        prepare(hls());
+        make("video/360p/00000.m4s");
         prepare(hls().overwrite());
-        assertThat(folder.resolve("video-360p")).isEmptyDirectory();
+        assertThat(folder.resolve("video/360p")).isEmptyDirectory();
     }
 
     @ParameterizedTest
@@ -172,13 +343,13 @@ class HlsFolderTest {
     void letsOnlyOneRunIn() throws Exception {
         HlsPlan plan = hls().overwrite().plan();
         try (HlsFolderLock _ = new HlsFolder(folder).prepare(plan)) {
-            make("video-360p/00000.m4s");
+            make("video/360p/00000.m4s");
             refuses(hls().overwrite(), "Another run is writing");
             refuses(hls(), "isn't empty");
-            assertThat(folder.resolve("video-360p/00000.m4s")).exists();
+            assertThat(folder.resolve("video/360p/00000.m4s")).exists();
         }
         prepare(hls().overwrite());
-        assertThat(folder.resolve("video-360p")).isEmptyDirectory();
+        assertThat(folder.resolve("video/360p")).isEmptyDirectory();
         assertThat(folder.resolve("metopsis.lock")).doesNotExist();
     }
 
@@ -193,7 +364,7 @@ class HlsFolderTest {
 
         Files.writeString(lock, alive.pid() + " 2001-01-01T00:00:00Z");
         prepare(hls().overwrite());
-        assertThat(folder.resolve("video-360p")).isEmptyDirectory();
+        assertThat(folder.resolve("video/360p")).isEmptyDirectory();
     }
 
     /** An interrupt closes channels, but may not open the lock or leave it locked for ever. */
@@ -222,7 +393,7 @@ class HlsFolderTest {
     void ignoresTheLockOfAProgramThatWasKilled() throws Exception {
         make("metopsis.lock");
         prepare(hls());
-        assertThat(folder.resolve("video-360p")).isEmptyDirectory();
+        assertThat(folder.resolve("video/360p")).isEmptyDirectory();
     }
 
     /** So that a package that can only be deleted in part doesn't look usable. */
@@ -238,6 +409,27 @@ class HlsFolderTest {
         assertThat(stubborn).exists();
         assertThat(folder.resolve("master.m3u8")).doesNotExist();
         Files.setAttribute(stubborn, "dos:readonly", false);
+    }
+
+    /** FFmpeg was content, but there is nothing to play, or the playlists can't be written. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void leavesNothingIfTheLastStepFails(boolean hasFiles) throws Exception {
+        HlsPlan plan = hls().plan();
+        HlsFolder own = new HlsFolder(folder);
+        try (HlsCompletion end = new HlsCompletion(new HlsPlaylists(plan), own.prepare(plan), Optional.of(own))) {
+            if (hasFiles) {
+                for (String track : List.of("video/360p", "audio/und")) {
+                    make(track + "/index.m3u8");
+                    make(track + "/codec.m3u8");
+                }
+            }
+
+            assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
+                    .isThrownBy(() -> end.run(RunResult.Ending.COMPLETED))
+                    .withMessageContaining(hasFiles ? "no picture" : "couldn't be written");
+        }
+        assertThat(folder).isEmptyDirectory();
     }
 
     @Test

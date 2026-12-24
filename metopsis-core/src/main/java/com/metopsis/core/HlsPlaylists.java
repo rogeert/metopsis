@@ -10,7 +10,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,7 +40,7 @@ final class HlsPlaylists {
      * Completes the package after FFmpeg has ended properly.
      *
      * @param mayBeMissing whether FFmpeg was stopped, perhaps before it wrote anything. Then there is nothing to do
-     * @throws FFmpegRun.UnfinishedException if the input had no picture
+     * @throws FFmpegRun.UnfinishedException if the input had nothing to play
      */
     void write(boolean mayBeMissing) throws IOException, FFmpegRun.UnfinishedException {
         Map<String, HlsTrackFiles> files = new LinkedHashMap<>();
@@ -49,18 +52,18 @@ final class HlsPlaylists {
             }
             HlsTrackFiles.read(folder).ifPresent(track -> files.put(name, track));
         }
-        HlsTrackFiles largest = files.get(HlsLayout.folderOf(plan.pictures().getFirst()));
-        if (largest == null) {
+        double seconds = lengthOf(files);
+        if (seconds == 0) {
             if (mayBeMissing) {
-                LOG.debug("{} was stopped before the first picture.", plan.folder());
+                LOG.debug("{} was stopped before there was anything to play.", plan.folder());
                 return;
             }
-            throw new FFmpegRun.UnfinishedException("The input gave no picture, so there is nothing to play. If only a"
-                    + " part of it was asked for, that part may start after its end.", null);
+            throw new FFmpegRun.UnfinishedException("The input gave no "
+                    + (plan.film().isPresent() ? "picture" : "sound") + ", so there is nothing to play. If only a part"
+                    + " of it was asked for, that part may start after its end.", null);
         }
-        double seconds = largest.seconds();
         for (HlsTrack<SubtitleStream> track : plan.subtitles()) {
-            Path folder = plan.folder().resolve(HlsLayout.subtitleFolder(track));
+            Path folder = plan.folder().resolve(track.folder());
             Path subtitles = folder.resolve(HlsLayout.SUBTITLES);
             Files.writeString(subtitles, WebVtt.forSegments(Files.readString(subtitles), HlsPlan.START));
             Files.writeString(folder.resolve(HlsLayout.PLAYLIST), subtitlePlaylist(seconds));
@@ -73,6 +76,25 @@ final class HlsPlaylists {
         Path unfinished = plan.folder().resolve(HlsLayout.UNFINISHED_MASTER);
         Files.writeString(unfinished, master(files::get));
         Files.move(unfinished, plan.folder().resolve(HlsLayout.MASTER), StandardCopyOption.ATOMIC_MOVE);
+        deleteRecord();
+    }
+
+    /** The master playlist has the same list now. If this one stays, that does no harm. */
+    private void deleteRecord() {
+        Path record = plan.folder().resolve(HlsLayout.RECORD);
+        try {
+            Files.deleteIfExists(record);
+        } catch (IOException e) {
+            LOG.debug("{} stays.", record, e);
+        }
+    }
+
+    /** That of the picture, or without one that of the longest sound; 0 if there is none. */
+    private double lengthOf(Map<String, HlsTrackFiles> files) {
+        List<String> deciding = plan.film().isPresent()
+                ? List.of(plan.folderOf(plan.pictures().getFirst())) : plan.mediaFolders();
+        return deciding.stream().map(files::get).filter(Objects::nonNull)
+                .mapToDouble(HlsTrackFiles::seconds).max().orElse(0);
     }
 
     /** One segment for the whole film. */
@@ -95,21 +117,32 @@ final class HlsPlaylists {
                 "#EXT-X-VERSION:" + plan.settings().format().playlistVersion(),
                 "#EXT-X-INDEPENDENT-SEGMENTS"));
         List<HlsTrack<AudioStream>> audible = HlsTrack.withDefault(plan.audio().stream()
-                .filter(track -> files.apply(HlsLayout.audioFolder(track)) != null)
+                .filter(track -> files.apply(track.folder()) != null)
                 .toList());
-        audible.forEach(track -> lines.add(audio(track)));
+        Optional<HlsTrack<AudioStream>> played =
+                audible.stream().filter(track -> plan.film().isEmpty() && track.isDefault()).findFirst();
+        audible.forEach(track -> lines.add(audio(track, played.filter(track::equals).isPresent())));
         plan.subtitles().forEach(track -> lines.add(subtitles(track)));
         List<HlsTrackFiles> audio =
-                audible.stream().map(HlsLayout::audioFolder).map(files).toList();
+                audible.stream().map(HlsTrack::folder).map(files).toList();
         inOrderForPlayers().forEach(picture -> {
-            String folder = HlsLayout.folderOf(picture);
-            lines.add(picture(picture, files.apply(folder), audio));
+            String folder = plan.folderOf(picture);
+            lines.add(variant(Optional.of(picture), audio, files));
             lines.add(HlsLayout.address(folder, HlsLayout.PLAYLIST));
         });
+        played.ifPresent(track -> {
+            lines.add(variant(Optional.empty(), audio, files));
+            lines.add(HlsLayout.address(track.folder(), HlsLayout.PLAYLIST));
+        });
+        // Last, so that a playlist that is cut off has no complete list.
+        lines.addAll(plan.record().lines());
         return lines(lines.toArray(String[]::new));
     }
 
     private List<HlsPicture> inOrderForPlayers() {
+        if (plan.pictures().isEmpty()) {
+            return List.of();
+        }
         HlsPicture first = plan.pictures().stream()
                 .filter(picture -> picture.size().compareTo(FIRST) >= 0)
                 .findFirst()
@@ -119,20 +152,25 @@ final class HlsPlaylists {
                 .toList();
     }
 
-    private String picture(HlsPicture picture, HlsTrackFiles video, List<HlsTrackFiles> audio) {
+    /** What players can choose by their connection. The sound counts with the highest rate of any track. */
+    private String variant(
+            Optional<HlsPicture> picture, List<HlsTrackFiles> audio, Function<String, HlsTrackFiles> files) {
+        Optional<HlsTrackFiles> video = picture.map(plan::folderOf).map(files);
         double usual = plan.settings().segmentLength().toMillis() / 1000.0;
-        long peak = video.peakRate(usual)
+        long peak = video.map(track -> track.peakRate(usual)).orElse(0L)
                 + audio.stream().mapToLong(track -> track.peakRate(usual)).max().orElse(0);
-        long average = video.averageRate()
+        long average = video.map(HlsTrackFiles::averageRate).orElse(0L)
                 + audio.stream().mapToLong(HlsTrackFiles::averageRate).max().orElse(0);
-        String codecs = String.join(",", Stream.concat(Stream.of(video), audio.stream())
-                .map(HlsTrackFiles::codec).distinct().toList());
         Attributes attributes = new Attributes("#EXT-X-STREAM-INF:")
                 .plain("BANDWIDTH", Math.max(peak, average))
-                .plain("AVERAGE-BANDWIDTH", average)
-                .plain("RESOLUTION", picture.dimensions().width() + "x" + picture.dimensions().height());
-        plan.frameRate().ifPresent(rate -> attributes.plain("FRAME-RATE", String.format(Locale.ROOT, "%.3f", rate)));
-        attributes.quoted("CODECS", codecs);
+                .plain("AVERAGE-BANDWIDTH", average);
+        picture.map(HlsPicture::dimensions).ifPresent(size -> {
+            attributes.plain("RESOLUTION", size.width() + "x" + size.height());
+            plan.frameRate().ifPresent(
+                    rate -> attributes.plain("FRAME-RATE", String.format(Locale.ROOT, "%.3f", rate)));
+        });
+        attributes.quoted("CODECS", Stream.concat(video.stream(), audio.stream())
+                .map(HlsTrackFiles::codec).distinct().collect(Collectors.joining(",")));
         if (!audio.isEmpty()) {
             attributes.quoted("AUDIO", AUDIO_GROUP);
         }
@@ -142,17 +180,25 @@ final class HlsPlaylists {
         return attributes.toString();
     }
 
-    private static String audio(HlsTrack<AudioStream> track) {
-        return media("AUDIO", AUDIO_GROUP, track)
-                .quoted("CHANNELS", HlsPlan.channelsOf(track.stream()))
-                .quoted("URI", HlsLayout.address(HlsLayout.audioFolder(track), HlsLayout.PLAYLIST))
-                .toString();
+    /**
+     * One audio track.
+     *
+     * @param isVariant whether the package has only sound, and this is the track that it starts with. Its address is
+     *     then given there. With the address in both places, hls.js goes on with this track when another is picked
+     */
+    private static String audio(HlsTrack<AudioStream> track, boolean isVariant) {
+        Attributes attributes = media("AUDIO", AUDIO_GROUP, track)
+                .quoted("CHANNELS", HlsPlan.channelsOf(track.stream()));
+        if (!isVariant) {
+            attributes.quoted("URI", HlsLayout.address(track.folder(), HlsLayout.PLAYLIST));
+        }
+        return attributes.toString();
     }
 
     private static String subtitles(HlsTrack<SubtitleStream> track) {
         return media("SUBTITLES", SUBTITLE_GROUP, track)
                 .plain("FORCED", yesOrNo(track.stream().dispositions().contains(Disposition.FORCED)))
-                .quoted("URI", HlsLayout.address(HlsLayout.subtitleFolder(track), HlsLayout.PLAYLIST))
+                .quoted("URI", HlsLayout.address(track.folder(), HlsLayout.PLAYLIST))
                 .toString();
     }
 

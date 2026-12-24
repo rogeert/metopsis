@@ -157,7 +157,27 @@ ffmpeg.run(hls);
 // Give players movie-stream/master.m3u8
 ```
 
-All audio tracks and text subtitles come along. Sizes, segment length, format and speed can be chosen. The engine takes a package like any command.
+All audio tracks and text subtitles come along, each in its own folder:
+
+```text
+movie-stream/
+  master.m3u8
+  video/1080p/  video/720p/  ...
+  audio/en/     audio/de/
+  subtitles/en/
+```
+
+Choose what to keep, and how the folders are called:
+
+```java
+HlsPackage chosen = HlsPackage.of(film, Path.of("movie-stream"))
+        .sizes(HlsSize.P1080, HlsSize.P720)
+        .audioTracks(film.audioStreams().subList(0, 1))
+        .subtitleTracks(List.of())
+        .audioFolders("sound/{language}");
+```
+
+`withoutVideo()` makes a package with sound only. The engine takes a package like any command.
 
 ## On the graphics card
 

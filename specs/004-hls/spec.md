@@ -81,12 +81,14 @@ Four new types in `com.metopsis.core`. Everything else is package-private. The e
 ```text
 holiday-stream/
   master.m3u8            the address for players; written last
-  video-1080p/           index.m3u8, init.mp4, 00000.m4s, 00001.m4s, ...
-  video-720p/
-  audio-1/
-  audio-2/
-  subtitles-1/           index.m3u8, subtitles.vtt
+  video/1080p/           index.m3u8, init.mp4, 00000.m4s, 00001.m4s, ...
+  video/720p/
+  audio/en/
+  audio/de/
+  subtitles/en/          index.m3u8, subtitles.vtt
 ```
+
+The folders can be chosen since [spec 010](../010-hls-tracks-and-folders/spec.md), and so can the tracks. That spec also tells how a package knows its folders.
 
 Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files by relative addresses with `/`, so the folder can be moved, renamed and uploaded anywhere.
 
@@ -104,7 +106,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 | Box | 3840 x 2160 | 2560 x 1440 | 1920 x 1080 | 1280 x 720 | 854 x 480 | 640 x 360 | 426 x 240 |
 | Limit in Mbit/s | 16 | 9 | 6 | 3.5 | 1.5 | 0.8 | 0.4 |
 
-**Video**: the first video stream that isn't cover art. Without one, or if its size is unknown, it is refused. It becomes H.264, `yuv420p`, with constant quality 23 and about the limit above, over a buffer of twice the limit. A single segment can be slightly above it. It has at most 60 frames per second: recordings of a screen or a browser have times in milliseconds, which FFmpeg takes for 1000 frames per second and would fill up to that.
+**Video**: the first video stream that isn't cover art. Without one, or if its size is unknown, it is refused, unless `withoutVideo()` is called. It becomes H.264, `yuv420p`, with constant quality 23 and about the limit above, over a buffer of twice the limit. A single segment can be slightly above it. It has at most 60 frames per second: recordings of a screen or a browser have times in milliseconds, which FFmpeg takes for 1000 frames per second and would fill up to that.
 
 **HDR**: the colours of an HDR film look pale, because they aren't converted yet. The log has a warning that names the format.
 
@@ -132,12 +134,12 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 **The folder**
 
 - It is made if it is missing; its parent must exist. If it has anything in it, the run fails and says so.
-- With `overwrite()`, the files of an earlier package are deleted first, also those of one that failed. If the folder has anything else in it, the run fails and nothing is deleted. Only names that this library makes count as a package, each at its own level. Links count as something else and are never followed.
+- With `overwrite()`, the files of an earlier package are deleted first, also those of one that failed. If the folder has anything else in it, the run fails and nothing is deleted. Only the folders in the list of the package count, and in them only names that this library makes. Links count as something else and are never followed.
 - Everything is checked before anything is deleted, and `master.m3u8` goes first. The old package is gone even if the new run then fails.
 - With `deleteOutputOnFailure()` and without `overwrite()`, a run that fails leaves the folder empty. If anything foreign is in it by then, nothing is deleted.
 - An input inside the folder is refused, also one that is given as text.
 - Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. The file names the FFmpeg that writes there. If the program is killed, the file stays, and a new run is refused only as long as that FFmpeg goes on. On Linux and macOS, a run that is refused by another one of the same program may open the lock for other programs; runs of the same program stay out. This isn't tested.
-- A path with `%d` or `%05d` in it is refused, because FFmpeg would replace that.
+- A path with `%d`, `%05d` or `%v` in it is refused, because FFmpeg would replace that.
 - Making and clearing the folder is part of starting. In the engine, other calls wait for that, which can be long for a large package in a network folder.
 
 **Old versions of FFmpeg**
@@ -193,7 +195,7 @@ All by the reviewer, on 2026-12-23 unless a row says otherwise.
 
 ## Left out
 
-Encryption, DRM, live streams, signed links, hardware encoders, adding tracks to an existing package, uploading. Also: video codecs other than H.264, surround sound, packages with sound only, pictures for the seek bar, removing interlace lines, converting HDR colours.
+Encryption, DRM, live streams, signed links, hardware encoders, adding tracks to an existing package, uploading. Also: video codecs other than H.264, surround sound, pictures for the seek bar, removing interlace lines, converting HDR colours.
 
 ## User Scenarios & Testing
 
@@ -214,7 +216,7 @@ Encryption, DRM, live streams, signed links, hardware encoders, adding tracks to
 
 1. **Given** a folder with any file in it, **When** a run starts, **Then** it fails with the name of the folder and what to do, and the folder is unchanged.
 2. **Given** `overwrite()` and an earlier package, **Then** no file of the earlier one is left.
-3. **Given** `overwrite()` and a folder that also has a foreign file, **Then** the run fails and nothing is deleted. The same goes for a foreign file inside `video-720p`, and for a link.
+3. **Given** `overwrite()` and a folder that also has a foreign file, **Then** the run fails and nothing is deleted. The same goes for a foreign file inside `video/720p`, and for a link.
 
 ### User Story 3 - Follow and stop (Priority: P2)
 

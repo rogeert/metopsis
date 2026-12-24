@@ -6,17 +6,27 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 import com.metopsis.core.HlsPackage.Settings;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /** What can be set on an HLS package. */
 class HlsPackageTest {
 
+    private static final AudioStream SOUND = Films.audio(1, 2, Map.of());
+    private static final AudioStream OTHER_SOUND = Films.audio(2, 2, Map.of());
+    private static final SubtitleStream SUBTITLES = Films.subtitles(3, "ass");
+    private static final MediaInfo FILM =
+            Films.info(Films.video(0, 1920, 1080), SOUND, OTHER_SOUND, SUBTITLES, Films.subtitles(4, "ass"));
+
     private static final HlsPackage DEFAULTS = HlsPackage.of(
-            Path.of("film.mkv"), Films.info(Films.video(0, 1920, 1080)), Path.of("stream"));
+            Path.of("film.mkv"), FILM, Path.of("stream"));
 
     /** Each method, and what it does to the names and values of the settings. */
     private enum Change {
@@ -26,7 +36,13 @@ class HlsPackageTest {
         PRESET("preset", Preset.ULTRAFAST, hls -> hls.preset(Preset.ULTRAFAST)),
         ENCODER("encoder", VideoEncoder.onGraphicsCard(VideoCodec.H264),
                 hls -> hls.videoEncoder(VideoEncoder.onGraphicsCard(VideoCodec.H264))),
-        SUBTITLES("skipsUnsupportedSubtitles", true, HlsPackage::withoutUnsupportedSubtitles),
+        NO_VIDEO("leavesOutVideo", true, HlsPackage::withoutVideo),
+        AUDIO_TRACKS("audio", Optional.of(List.of(OTHER_SOUND)), hls -> hls.audioTracks(List.of(OTHER_SOUND))),
+        SUBTITLE_TRACKS("subtitles", Optional.of(List.of(SUBTITLES)), hls -> hls.subtitleTracks(List.of(SUBTITLES))),
+        VIDEO_FOLDERS("videoFolders", new HlsFolderPattern("{quality}"), hls -> hls.videoFolders("{quality}")),
+        AUDIO_FOLDERS("audioFolders", new HlsFolderPattern("a{number}"), hls -> hls.audioFolders("a{number}")),
+        SUBTITLE_FOLDERS("subtitleFolders", new HlsFolderPattern("s"), hls -> hls.subtitleFolders("s")),
+        UNSUPPORTED("skipsUnsupportedSubtitles", true, HlsPackage::withoutUnsupportedSubtitles),
         OVERWRITE("overwrites", true, HlsPackage::overwrite),
         DELETE("deletesOnFailure", true, HlsPackage::deleteOutputOnFailure);
 
@@ -45,8 +61,9 @@ class HlsPackageTest {
     void startsWithTheDefaults() {
         assertThat(DEFAULTS.plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P1080, HlsSize.P720, HlsSize.P480, HlsSize.P360), Duration.ofSeconds(6),
-                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, false,
-                false));
+                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, Optional.empty(),
+                Optional.empty(), new HlsFolderPattern("video/{quality}"), new HlsFolderPattern("audio/{language}"),
+                new HlsFolderPattern("subtitles/{language}"), false, false, false));
     }
 
     @ParameterizedTest
@@ -71,6 +88,43 @@ class HlsPackageTest {
     }
 
     @Test
+    void tellsItsArgumentsWithoutTouchingTheFolder(@TempDir Path around) {
+        Path folder = around.resolve("stream");
+
+        List<String> arguments = HlsPackage.of(Path.of("film.mkv"), FILM, folder).arguments();
+
+        assertThat(arguments).contains("-i", "file:film.mkv", "-hls_time")
+                .anyMatch(argument -> argument.endsWith("stream/video/1080p/index.m3u8"));
+        assertThat(folder).doesNotExist();
+    }
+
+    @Test
+    void refusesArgumentsForUnsupportedSubtitles() {
+        HlsPackage hls = HlsPackage.of(
+                Path.of("film.mkv"), Films.info(Films.video(0, 640, 360), Films.subtitles(1, "dvd_subtitle")),
+                Path.of("stream"));
+        assertThatIllegalArgumentException().isThrownBy(hls::arguments)
+                .withMessageContaining("withoutUnsupportedSubtitles()");
+    }
+
+    @Test
+    void refusesATrackOfAnotherFilm() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> DEFAULTS.audioTracks(List.of(SOUND, Films.audio(7, 2, Map.of()))))
+                .withMessageContaining("Stream 7 isn't an audio track of this film");
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> DEFAULTS.subtitleTracks(List.of(Films.subtitles(3, "subrip"))))
+                .withMessageContaining("Stream 3 isn't a subtitle track of this film");
+    }
+
+    @Test
+    void refusesATrackTwice() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> DEFAULTS.audioTracks(List.of(SOUND, OTHER_SOUND, SOUND)))
+                .withMessageContaining("Stream 1 is chosen twice");
+    }
+
+    @Test
     void refusesAnEncoderForAnotherCodec() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> DEFAULTS.videoEncoder(VideoEncoder.onProcessor(VideoCodec.H265)))
@@ -88,6 +142,8 @@ class HlsPackageTest {
 
         assertThat(last.method.apply(hls).plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P240), Duration.ofSeconds(4), HlsSegmentFormat.MPEG_TS, Preset.ULTRAFAST,
-                VideoEncoder.onGraphicsCard(VideoCodec.H264), true, true, true));
+                VideoEncoder.onGraphicsCard(VideoCodec.H264), true, Optional.of(List.of(OTHER_SOUND)),
+                Optional.of(List.of(SUBTITLES)), new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"),
+                new HlsFolderPattern("s"), true, true, true));
     }
 }

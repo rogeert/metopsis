@@ -1,5 +1,7 @@
 package com.metopsis.core;
 
+import java.util.List;
+
 /** What FFmpeg can run: a command, or an HLS package. */
 public sealed interface FFmpegTask permits FFmpegCommand, HlsPackage {
 
@@ -12,4 +14,12 @@ public sealed interface FFmpegTask permits FFmpegCommand, HlsPackage {
      * stopped, or if {@code overwrite()} was called: then the next run replaces the files anyway.
      */
     FFmpegTask deleteOutputOnFailure();
+
+    /**
+     * What FFmpeg gets, for example to show it before the start. Nothing is started or checked on the disk. This is
+     * exact, so it can have logins in it; {@link FFmpegRun#log()} hides them.
+     *
+     * @throws IllegalArgumentException if the settings don't fit the film or each other
+     */
+    List<String> arguments();
 }

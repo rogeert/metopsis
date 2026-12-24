@@ -120,4 +120,15 @@ class CleanupIntegrationTest {
         ffmpeg.run(HlsPackage.of(film, ffmpeg.probe(film), folder.resolve("other")).deleteOutputOnFailure());
         assertThat(folder.resolve("other").resolve("master.m3u8")).isRegularFile();
     }
+
+    @Test
+    void leavesNothingInOwnFolders() throws InterruptedException {
+        Path film = films.resolve("film.mkv");
+        MediaInfo wrong = Films.info(Films.video(0, 128, 72), Films.audio(1, 2, Map.of()));
+
+        fails(HlsPackage.of(film, wrong, folder.resolve("own")).videoFolders("a/b/{quality}").audioFolders("a/sound")
+                .deleteOutputOnFailure());
+
+        assertThat(folder.resolve("own")).isEmptyDirectory();
+    }
 }

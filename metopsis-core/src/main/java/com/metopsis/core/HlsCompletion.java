@@ -17,12 +17,20 @@ record HlsCompletion(HlsPlaylists playlists, HlsFolderLock lock, Optional<HlsFol
         try {
             playlists.write(ending == Ending.STOPPED);
         } catch (IOException e) {
-            if (ending == Ending.COMPLETED) {
-                failed();
-            }
+            failedAfter(ending);
             throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the playlists couldn't be written, so the"
-                    + " package can't be played: " + e + "\nCheck the free space, and that no other program uses the folder."
-                    + " Then run it again.", e);
+                    + " package can't be played: " + e + "\nCheck the free space, and that no other program uses the"
+                    + " folder. Then run it again.", e);
+        } catch (FFmpegRun.UnfinishedException e) {
+            failedAfter(ending);
+            throw e;
+        }
+    }
+
+    /** What was stopped stays, whatever comes of it. */
+    private void failedAfter(Ending ending) {
+        if (ending == Ending.COMPLETED) {
+            failed();
         }
     }
 

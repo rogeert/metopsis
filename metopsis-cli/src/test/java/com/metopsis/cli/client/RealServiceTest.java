@@ -99,12 +99,13 @@ class RealServiceTest {
         assertThat(home.socket()).doesNotExist();
     }
 
+    /** Twenty programs at once can take longer than the usual limit on a busy computer. */
     @Test
     void manyStartsAtOnceGiveOneService() throws Exception {
         try (ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<String>> runs = IntStream.range(0, 20)
                     .mapToObj(_ -> executor.submit(() -> {
-                        ServiceClient own = new ServiceClient(home, StartOptions.NONE);
+                        ServiceClient own = new ServiceClient(home, StartOptions.NONE, Duration.ofMinutes(1));
                         own.start();
                         return own.ask(new Request.Jobs()).run();
                     }))

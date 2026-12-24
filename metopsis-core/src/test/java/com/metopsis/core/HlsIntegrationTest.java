@@ -13,6 +13,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -93,11 +94,11 @@ class HlsIntegrationTest {
         assertThat(result.ending()).isEqualTo(Ending.COMPLETED);
         assertThat(updates).isSortedAccordingTo((a, b) -> a.time().compareTo(b.time()));
         assertThat(updates.getLast().time()).isBetween(Duration.ofMillis(13_900), Duration.ofMillis(14_100));
-        for (String size : List.of("video-720p", "video-480p", "video-360p")) {
+        for (String size : List.of("video/720p", "video/480p", "video/360p")) {
             assertThat(lengths(size)).containsExactly(6, 6, 2);
             assertStartsWithKeyFrames(size);
         }
-        for (String track : List.of("audio-1", "audio-2")) {
+        for (String track : List.of("audio/en", "audio/de")) {
             assertThat(lengths(track)).hasSize(3).satisfies(lengths -> {
                 assertThat(lengths[0]).isCloseTo(6, within(AAC_BLOCK));
                 assertThat(lengths[1]).isCloseTo(6, within(AAC_BLOCK));
@@ -109,7 +110,9 @@ class HlsIntegrationTest {
         assertThat(info.audioStreams()).extracting(track -> track.language().orElseThrow()).contains("en", "de");
         assertThat(logOf(readingAll(hls.masterPlaylist(), "info")))
                 .contains("(en): Subtitle: webvtt", "(nl): Subtitle: webvtt");
-        assertThat(everyFile()).noneMatch(name -> name.endsWith("codec.m3u8") || name.endsWith(".new") || name.endsWith(".lock"));
+        assertThat(everyFile()).noneMatch(name -> name.endsWith("codec.m3u8"));
+        assertThat(in("").toFile().list())
+                .containsExactlyInAnyOrder("master.m3u8", "video", "audio", "subtitles");
     }
 
     @ParameterizedTest
@@ -118,10 +121,10 @@ class HlsIntegrationTest {
         ffmpeg.run(packageOf("film.mkv").sizes(HlsSize.P240).segmentFormat(format));
 
         // Counted from the 10 seconds at which every track starts.
-        assertThat(firstMatch("video-240p", "blackdetect=d=0.5", "black_end:([0-9.]+)")).isCloseTo(13, within(FRAME));
-        assertThat(firstMatch("audio-1", "silencedetect=n=-20dB:d=0.5", "silence_end: ([0-9.]+)"))
+        assertThat(firstMatch("video/240p", "blackdetect=d=0.5", "black_end:([0-9.]+)")).isCloseTo(13, within(FRAME));
+        assertThat(firstMatch("audio/en", "silencedetect=n=-20dB:d=0.5", "silence_end: ([0-9.]+)"))
                 .isCloseTo(13, within(FRAME));
-        assertThat(in("subtitles-1/subtitles.vtt")).hasContent("""
+        assertThat(in("subtitles/en/subtitles.vtt")).hasContent("""
                 WEBVTT
                 X-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000
 
@@ -138,7 +141,7 @@ class HlsIntegrationTest {
     void hasTheStartTimeInTheSegments() throws Exception {
         ffmpeg.run(packageOf("film.mkv").sizes(HlsSize.P720, HlsSize.P240).preset(Preset.MEDIUM));
 
-        for (String track : List.of("video-720p", "video-240p", "audio-1", "audio-2")) {
+        for (String track : List.of("video/720p", "video/240p", "audio/en", "audio/de")) {
             assertStartTimeIsInSegments(track);
             assertThat(startOf(track, "00001.m4s")).as("second segment of " + track).isCloseTo(16, within(AAC_BLOCK));
         }
@@ -160,13 +163,13 @@ class HlsIntegrationTest {
 
         ffmpeg.run(packageOf("early-sound.mkv"));
 
-        double flash = firstMatch("video-360p", "blackdetect=d=0.5", "black_end:([0-9.]+)");
-        double beep = firstMatch("audio-1", "silencedetect=n=-20dB:d=0.5", "silence_end: ([0-9.]+)");
-        double cue = firstCue("subtitles-1");
+        double flash = firstMatch("video/360p", "blackdetect=d=0.5", "black_end:([0-9.]+)");
+        double beep = firstMatch("audio/und", "silencedetect=n=-20dB:d=0.5", "silence_end: ([0-9.]+)");
+        double cue = firstCue("subtitles/und");
         assertThat(cue).isCloseTo(13.5, within(FRAME));
         assertThat(flash).isCloseTo(beep, within(FRAME)).isCloseTo(cue, within(FRAME));
         assertThat(beep).isCloseTo(cue, within(FRAME));
-        assertStartTimeIsInSegments("video-360p", "audio-1");
+        assertStartTimeIsInSegments("video/360p", "audio/und");
     }
 
     /** When the first subtitle starts, in seconds. */
@@ -203,24 +206,24 @@ class HlsIntegrationTest {
         HlsPackage hls = packageOf("silent.mp4").segmentLength(Duration.ofSeconds(4));
         ffmpeg.run(hls);
 
-        assertThat(lengths("video-360p")).hasSize(3);
-        assertThat(lengths("video-360p")[0]).isCloseTo(4, within(FRAME));
+        assertThat(lengths("video/360p")).hasSize(3);
+        assertThat(lengths("video/360p")[0]).isCloseTo(4, within(FRAME));
         assertReadsWithoutError(hls.masterPlaylist());
         assertThat(hls.masterPlaylist()).content()
                 .contains("FRAME-RATE=29.970", "RESOLUTION=640x360").doesNotContain("AUDIO", "mp4a");
-        assertThat(in("video-480p")).doesNotExist();
+        assertThat(in("video/480p")).doesNotExist();
     }
 
     @Test
     void turnsAnUprightFilm() throws Exception {
         ffmpeg.run(packageOf("upright.mp4"));
-        assertThat(ffmpeg.probe(in("video-360p/index.m3u8")).videoStreams().getFirst().height()).isEqualTo(640);
+        assertThat(ffmpeg.probe(in("video/360p/index.m3u8")).videoStreams().getFirst().height()).isEqualTo(640);
     }
 
     @Test
     void cutsLateSoundLikeThePicture() throws Exception {
         ffmpeg.run(packageOf("late-sound.mkv"));
-        assertThat(lengths("audio-1")).hasSize(3).satisfies(
+        assertThat(lengths("audio/und")).hasSize(3).satisfies(
                 lengths -> assertThat(lengths[0]).isCloseTo(6, within(AAC_BLOCK)));
     }
 
@@ -230,9 +233,10 @@ class HlsIntegrationTest {
         Input part = Input.of(film).startAt(Duration.ofSeconds(5)).duration(Duration.ofSeconds(8));
         ffmpeg.run(HlsPackage.of(part, ffmpeg.probe(film), in("")).sizes(HlsSize.P240).preset(Preset.ULTRAFAST));
 
-        assertThat(lengths("video-240p")).containsExactly(6, 2);
-        assertThat(in("subtitles-1/subtitles.vtt")).content().contains("00:17.000 --> ", "Later").doesNotContain("Hello");
-        assertStartTimeIsInSegments("video-240p", "audio-1", "audio-2");
+        assertThat(lengths("video/240p")).containsExactly(6, 2);
+        assertThat(in("subtitles/en/subtitles.vtt")).content().contains("00:17.000 --> ", "Later")
+                .doesNotContain("Hello");
+        assertStartTimeIsInSegments("video/240p", "audio/en", "audio/de");
     }
 
     /** With key frames so far apart that FFmpeg finds a cue long before the part. */
@@ -253,7 +257,7 @@ class HlsIntegrationTest {
         Path film = films.resolve("far.mkv");
         ffmpeg.run(HlsPackage.of(Input.of(film).startAt(Duration.ofSeconds(30)), ffmpeg.probe(film), in("")));
 
-        assertThat(in("subtitles-1/subtitles.vtt")).content().contains("00:15.000 --> 00:16.000").doesNotContain("Over");
+        assertThat(in("subtitles/und/subtitles.vtt")).content().contains("00:15.000 --> 00:16.000").doesNotContain("Over");
     }
 
     @Test
@@ -282,7 +286,7 @@ class HlsIntegrationTest {
         InstalledFFmpeg.generate(films, "-f", "lavfi", "-i", "testsrc2=s=320x180:r=1000:d=2", "-c:v", "libx264",
                 "-preset", "ultrafast", "fast.mkv");
         ffmpeg.run(packageOf("fast.mkv"));
-        assertThat(ffmpeg.probe(in("video-360p/index.m3u8")).videoStreams().getFirst().frameRate()).hasValue(60);
+        assertThat(ffmpeg.probe(in("video/360p/index.m3u8")).videoStreams().getFirst().frameRate()).hasValue(60);
         assertThat(in("master.m3u8")).content().contains("FRAME-RATE=60.000");
     }
 
@@ -323,17 +327,19 @@ class HlsIntegrationTest {
         }
 
         assertReadsWithoutError(hls.masterPlaylist());
-        assertThat(Arrays.stream(lengths("video-360p")).sum()).isBetween(3.0, 8.5);
-        assertThat(lengths("video-240p")).containsExactly(lengths("video-360p"));
+        assertThat(in("metopsis.package")).doesNotExist();
+        assertThat(Arrays.stream(lengths("video/360p")).sum()).isBetween(3.0, 8.5);
+        assertThat(lengths("video/240p")).containsExactly(lengths("video/360p"));
     }
 
     @Test
-    void hasNoMasterPlaylistAfterAFailureOrAKill() throws Exception {
+    void hasOnlyTheListOfFoldersAfterAFailureOrAKill() throws Exception {
         Path film = films.resolve("film.mkv");
         MediaInfo info = ffmpeg.probe(film);
         HlsPackage broken = HlsPackage.of(Input.of(film).option("-f", "nonsense"), info, in(""));
         assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(() -> ffmpeg.run(broken));
         assertThat(broken.masterPlaylist()).doesNotExist();
+        assertThat(in("metopsis.package")).exists();
 
         HlsPackage killed = HlsPackage.of(Input.of(film).option("-re"), info, in("")).overwrite();
         try (FFmpegRun run = ffmpeg.start(killed)) {
@@ -341,6 +347,90 @@ class HlsIntegrationTest {
             run.await();
         }
         assertThat(killed.masterPlaylist()).doesNotExist();
+        assertThat(in("metopsis.package")).exists();
+    }
+
+    @Test
+    void runsExactlyItsArguments() throws Exception {
+        HlsPackage hls = packageOf("silent.mp4").sizes(HlsSize.P240);
+        try (FFmpegRun run = ffmpeg.start(hls)) {
+            run.await();
+            List<String> commandLine = run.log().commandLine();
+            assertThat(commandLine.subList(1, commandLine.size())).isEqualTo(hls.arguments());
+        }
+    }
+
+    @Test
+    void warnsAboutHdrOnlyAtTheStart() throws Exception {
+        Path film = films.resolve("silent.mp4");
+        MediaInfo hdr = Films.info(
+                Films.video(0, 640, 360, Rotation.NONE, Map.of("color_transfer", "smpte2084")));
+        HlsPackage hls = HlsPackage.of(film, hdr, in("")).sizes(HlsSize.P240).preset(Preset.ULTRAFAST);
+
+        assertThat(CapturedLog.of(hls::arguments)).isEmpty();
+        assertThat(CapturedLog.of(() -> ffmpeg.start(hls).close())).contains("HDR10", "pale");
+    }
+
+    /** Three audio and three subtitle tracks, two of each in English. */
+    private MediaInfo filmWithManyTracks() throws Exception {
+        InstalledFFmpeg.generate(films, "-i", "film.mkv", "-map", "0:v", "-map", "0:a:0",
+                "-map", "0:a:0", "-map", "0:a:1",
+                "-map", "0:s:0", "-map", "0:s:0", "-map", "0:s:1", "-c", "copy", "-t", "3",
+                "-metadata:s:a:1", "title=Commentary", "many.mkv");
+        return ffmpeg.probe(films.resolve("many.mkv"));
+    }
+
+    @Test
+    void makesOnlyWhatWasChosen() throws Exception {
+        MediaInfo film = filmWithManyTracks();
+        HlsPackage hls = HlsPackage.of(film, in("")).sizes(HlsSize.P240).preset(Preset.ULTRAFAST)
+                .audioTracks(List.of(film.audioStreams().get(2), film.audioStreams().get(1)))
+                .subtitleTracks(List.of(film.subtitleStreams().get(1)))
+                .videoFolders("picture/{quality}").audioFolders("{language}/sound").subtitleFolders("{language}/text");
+
+        ffmpeg.run(hls);
+
+        assertThat(foldersWithPlaylists())
+                .containsExactlyInAnyOrder("picture/240p", "de/sound", "en/sound-2", "en/text-2");
+        assertReadsWithoutError(hls.masterPlaylist());
+        MediaInfo made = ffmpeg.probe(hls.masterPlaylist());
+        assertThat(made.audioStreams()).hasSize(2);
+        assertThat(hls.masterPlaylist()).content().contains(
+                "LANGUAGE=\"de\",DEFAULT=YES", "NAME=\"Commentary\",LANGUAGE=\"en\",DEFAULT=NO",
+                "URI=\"en/text-2/index.m3u8\"");
+    }
+
+    @Test
+    void makesAPackageWithSoundOnly() throws Exception {
+        MediaInfo film = filmWithManyTracks();
+        HlsPackage hls = HlsPackage.of(film, in("")).withoutVideo();
+
+        ffmpeg.run(hls);
+
+        assertThat(foldersWithPlaylists()).containsExactlyInAnyOrder(
+                "audio/en", "audio/en-2", "audio/de", "subtitles/en", "subtitles/en-2", "subtitles/nl");
+        assertReadsWithoutError(hls.masterPlaylist());
+        assertThat(ffmpeg.probe(hls.masterPlaylist()).videoStreams()).isEmpty();
+        assertThat(in("subtitles/en/index.m3u8")).content().contains("#EXTINF:3.0");
+    }
+
+    @Test
+    void takesAPartOfTheSound() throws Exception {
+        MediaInfo film = ffmpeg.probe(films.resolve("film.mkv"));
+        Input part = Input.of(films.resolve("film.mkv")).startAt(Duration.ofSeconds(5)).duration(Duration.ofSeconds(8));
+        ffmpeg.run(HlsPackage.of(part, film, in("")).withoutVideo());
+        assertThat(in("subtitles/en/subtitles.vtt")).content().contains("00:17.000 --> ", "Later")
+                .doesNotContain("Hello");
+
+        Input beyond = Input.of(films.resolve("film.mkv")).startAt(Duration.ofSeconds(60));
+        assertThatExceptionOfType(FFmpegFailedException.class)
+                .isThrownBy(() -> ffmpeg.run(HlsPackage.of(beyond, film, in("")).withoutVideo().overwrite()))
+                .withMessageContaining("no sound");
+    }
+
+    private List<String> foldersWithPlaylists() throws IOException {
+        return everyFile().stream().map(name -> name.replace('\\', '/')).filter(name -> name.endsWith("/index.m3u8"))
+                .map(name -> name.substring(0, name.lastIndexOf('/'))).toList();
     }
 
     @Test
@@ -356,7 +446,8 @@ class HlsIntegrationTest {
         assertThat(everyFile()).isEqualTo(before);
 
         ffmpeg.run(hls.overwrite().sizes(HlsSize.P240));
-        assertThat(everyFile()).contains("video-240p").doesNotContain("video-360p");
+        assertThat(in("video/240p")).isDirectory();
+        assertThat(in("video/360p")).doesNotExist();
     }
 
     private List<String> everyFile() throws IOException {
@@ -415,7 +506,7 @@ class HlsIntegrationTest {
             arguments.addAll(List.of("-strict", "experimental", "-allowed_extensions", "ALL"));
         }
         arguments.addAll(List.of(
-                "-loglevel", logLevel, "-i", playlist.toString(), "-map", "0:v", "-map", "0:a?", "-map", "0:s?",
+                "-loglevel", logLevel, "-i", playlist.toString(), "-map", "0:v?", "-map", "0:a?", "-map", "0:s?",
                 "-c:s", "copy", "-f", "null", "-"));
         return arguments.toArray(String[]::new);
     }
