@@ -126,7 +126,7 @@ ffmpeg.run(HlsPackage.of(subtitles, Path.of("stream"))
         .language(subtitles.subtitleStreams().getFirst(), "it"));
 ```
 
-The run fails if the package already has a track in the same folder. `addOrReplace()` replaces it.
+The run fails if the package already has a track in the same folder. `addToExistingOrReplace()` replaces it.
 
 ### Unsupported subtitles
 

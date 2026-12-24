@@ -11,6 +11,7 @@
     "graphics-card",
     "errors",
     "logging",
+    "compatibility",
     "---Packages---",
     "core",
     "engine",
