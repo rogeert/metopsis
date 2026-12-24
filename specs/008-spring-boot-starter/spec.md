@@ -12,7 +12,7 @@
 
 ```xml
 <dependency>
-  <groupId>com.metopsis</groupId>
+  <groupId>io.github.rogeert</groupId>
   <artifactId>metopsis-spring-boot-starter</artifactId>
 </dependency>
 ```

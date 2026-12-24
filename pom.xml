@@ -5,7 +5,7 @@
          child.project.url.inherit.append.path="false">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>com.metopsis</groupId>
+  <groupId>io.github.rogeert</groupId>
   <artifactId>metopsis-parent</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>

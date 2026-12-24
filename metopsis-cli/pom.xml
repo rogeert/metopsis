@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
-    <groupId>com.metopsis</groupId>
+    <groupId>io.github.rogeert</groupId>
     <artifactId>metopsis-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
@@ -22,7 +22,7 @@
 
   <dependencies>
     <dependency>
-      <groupId>com.metopsis</groupId>
+      <groupId>io.github.rogeert</groupId>
       <artifactId>metopsis-engine</artifactId>
       <version>${project.version}</version>
     </dependency>

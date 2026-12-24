@@ -19,7 +19,7 @@ Run `./mvnw install` here first. Then import the BOM and pick a module:
 <dependencyManagement>
   <dependencies>
     <dependency>
-      <groupId>com.metopsis</groupId>
+      <groupId>io.github.rogeert</groupId>
       <artifactId>metopsis-bom</artifactId>
       <version>0.1.0-SNAPSHOT</version>
       <type>pom</type>
@@ -30,7 +30,7 @@ Run `./mvnw install` here first. Then import the BOM and pick a module:
 
 <dependencies>
   <dependency>
-    <groupId>com.metopsis</groupId>
+    <groupId>io.github.rogeert</groupId>
     <artifactId>metopsis-engine</artifactId> <!-- or only metopsis-core, or metopsis-spring-boot-starter -->
   </dependency>
 </dependencies>
