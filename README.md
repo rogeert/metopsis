@@ -187,7 +187,7 @@ HlsPackage chosen = HlsPackage.of(film, Path.of("movie-stream"))
         .audioFolders("sound/{language}");
 ```
 
-The sound is AAC with 128 kbit/s, in stereo at most. `audioKbps(256)` and `maxAudioChannels(ChannelLayout.SURROUND_5_1)` change that.
+The sound is AAC with 128 kbit/s, in stereo at most. `audioKbps(192)` changes the rate. `maxAudioChannels(HlsAudioChannels.SURROUND_5_1)` keeps surround sound, with 384 kbit/s.
 
 `withoutVideo()` makes a package with sound only. The engine takes a package like any command.
 

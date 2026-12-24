@@ -409,7 +409,7 @@ class HlsIntegrationTest {
         InstalledFFmpeg.generate(results, "-f", "lavfi", "-i", "color=black:s=320x180:r=25:d=4", "-f", "lavfi", "-i",
                 "sine=d=4:r=48000,pan=" + layout + "|FC=c0", "-c:v", "libx264", "-c:a", "flac", file.toString());
 
-        HlsPackage hls = HlsPackage.of(ffmpeg.probe(file), in("")).maxAudioChannels(ChannelLayout.SURROUND_5_1);
+        HlsPackage hls = HlsPackage.of(ffmpeg.probe(file), in("")).maxAudioChannels(HlsAudioChannels.SURROUND_5_1);
         ffmpeg.run(hls);
 
         AudioStream sound = ffmpeg.probe(in("audio/und/index.m3u8")).audioStreams().getFirst();

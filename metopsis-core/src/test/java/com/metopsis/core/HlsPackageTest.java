@@ -44,8 +44,8 @@ class HlsPackageTest {
         AUDIO_FOLDERS("audioFolders", new HlsFolderPattern("a{number}"), hls -> hls.audioFolders("a{number}")),
         SUBTITLE_FOLDERS("subtitleFolders", new HlsFolderPattern("s"), hls -> hls.subtitleFolders("s")),
         AUDIO_KBPS("audioKbps", OptionalInt.of(256), hls -> hls.audioKbps(256)),
-        CHANNELS("maxAudioChannels", ChannelLayout.SURROUND_5_1,
-                hls -> hls.maxAudioChannels(ChannelLayout.SURROUND_5_1)),
+        CHANNELS("maxAudioChannels", HlsAudioChannels.SURROUND_5_1,
+                hls -> hls.maxAudioChannels(HlsAudioChannels.SURROUND_5_1)),
         UNSUPPORTED("skipsUnsupportedSubtitles", true, HlsPackage::withoutUnsupportedSubtitles),
         OVERWRITE("overwrites", true, HlsPackage::overwrite),
         DELETE("deletesOnFailure", true, HlsPackage::deleteOutputOnFailure);
@@ -66,7 +66,7 @@ class HlsPackageTest {
         assertThat(DEFAULTS.plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P1080, HlsSize.P720, HlsSize.P480, HlsSize.P360), Duration.ofSeconds(6),
                 HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, Optional.empty(),
-                Optional.empty(), OptionalInt.empty(), ChannelLayout.STEREO, new HlsFolderPattern("video/{quality}"),
+                Optional.empty(), OptionalInt.empty(), HlsAudioChannels.STEREO, new HlsFolderPattern("video/{quality}"),
                 new HlsFolderPattern("audio/{language}"), new HlsFolderPattern("subtitles/{language}"), false, false,
                 false));
     }
@@ -148,7 +148,7 @@ class HlsPackageTest {
         assertThat(last.method.apply(hls).plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P240), Duration.ofSeconds(4), HlsSegmentFormat.MPEG_TS, Preset.ULTRAFAST,
                 VideoEncoder.onGraphicsCard(VideoCodec.H264), true, Optional.of(List.of(OTHER_SOUND)),
-                Optional.of(List.of(SUBTITLES)), OptionalInt.of(256), ChannelLayout.SURROUND_5_1,
+                Optional.of(List.of(SUBTITLES)), OptionalInt.of(256), HlsAudioChannels.SURROUND_5_1,
                 new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"), new HlsFolderPattern("s"), true,
                 true, true));
     }

@@ -227,7 +227,7 @@ record HlsPlan(
     }
 
     private Output audioOutput(HlsTrack<AudioStream> track) {
-        ChannelLayout layout = layoutOf(track.stream());
+        HlsAudioChannels layout = layoutOf(track.stream());
         Output output = segments(track.folder())
                 .map(track.stream())
                 .audioCodec(AudioCodec.AAC)
@@ -240,13 +240,13 @@ record HlsPlan(
         return sampleRate.isPresent() ? output.audioSampleRate(sampleRate.getAsInt()) : output;
     }
 
-    private int kbpsFor(ChannelLayout layout) {
-        int kbps = settings.audioKbps().orElse(layout == ChannelLayout.SURROUND_5_1 ? SURROUND_KBPS : AUDIO_KBPS);
-        return layout == ChannelLayout.MONO ? Math.min(kbps, AacSettings.HIGHEST_SAFE_MONO) : kbps;
+    private int kbpsFor(HlsAudioChannels layout) {
+        int kbps = settings.audioKbps().orElse(layout == HlsAudioChannels.SURROUND_5_1 ? SURROUND_KBPS : AUDIO_KBPS);
+        return layout == HlsAudioChannels.MONO ? Math.min(kbps, AacSettings.HIGHEST_SAFE_MONO) : kbps;
     }
 
     /** The channels that a track gets. */
-    ChannelLayout layoutOf(AudioStream track) {
+    HlsAudioChannels layoutOf(AudioStream track) {
         return settings.maxAudioChannels().fitting(track);
     }
 

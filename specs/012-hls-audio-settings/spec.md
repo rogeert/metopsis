@@ -14,14 +14,15 @@ This adds to [spec 004](../004-hls/spec.md).
 
 ```java
 HlsPackage hls = HlsPackage.of(film, Path.of("holiday-stream"))
-        .audioKbps(256)
-        .maxAudioChannels(ChannelLayout.SURROUND_5_1);
+        .audioKbps(448)
+        .maxAudioChannels(HlsAudioChannels.SURROUND_5_1);
 ```
 
 ## Rules
 
 - `audioKbps` is the bit rate of each audio track, from 32 to 640. Without it, a track gets 128, or 384 in 5.1.
-- A mono track gets at most 128, whatever was asked for.
+- The rate is for all tracks, so it also replaces the 384 of 5.1.
+- A mono track gets at most 128, whatever was asked for. FFmpeg lowers what AAC doesn't allow, such as more than 576 for stereo at 48 kHz.
 - `maxAudioChannels` is the most a track can have: `MONO`, `STEREO` or `SURROUND_5_1`. Without it, that is stereo.
 - A track is never spread to more channels than it needs: mono stays mono, and stereo stays stereo. Tracks with 3 to 5 channels become 5.1 if it is allowed, and the missing channels are silent. An unknown number counts as stereo.
 - `CHANNELS` in the master playlist says what each track got. `BANDWIDTH` is measured from the segments, as before.

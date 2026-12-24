@@ -67,7 +67,7 @@ public final class HlsPackage implements FFmpegTask {
             Optional<List<AudioStream>> audio,
             Optional<List<SubtitleStream>> subtitles,
             OptionalInt audioKbps,
-            ChannelLayout maxAudioChannels,
+            HlsAudioChannels maxAudioChannels,
             HlsFolderPattern videoFolders,
             HlsFolderPattern audioFolders,
             HlsFolderPattern subtitleFolders,
@@ -87,7 +87,7 @@ public final class HlsPackage implements FFmpegTask {
         private Optional<List<AudioStream>> audio = Optional.empty();
         private Optional<List<SubtitleStream>> subtitles = Optional.empty();
         private OptionalInt audioKbps = OptionalInt.empty();
-        private ChannelLayout maxAudioChannels = ChannelLayout.STEREO;
+        private HlsAudioChannels maxAudioChannels = HlsAudioChannels.STEREO;
         private HlsFolderPattern videoFolders = HlsFolderPattern.of(Kind.VIDEO, "video/" + HlsFolderPart.QUALITY);
         private HlsFolderPattern audioFolders = HlsFolderPattern.of(Kind.AUDIO, "audio/" + HlsFolderPart.LANGUAGE);
         private HlsFolderPattern subtitleFolders =
@@ -237,9 +237,9 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
-     * Sets the bit rate of each audio track, from 32 to 640 kbit/s. Without this, it is 128, and 384 for {@link
-     * ChannelLayout#SURROUND_5_1}. A mono track never gets more than 128, because FFmpeg 9.1 can hang at some higher
-     * rates.
+     * Sets the bit rate of every audio track, from 32 to 640 kbit/s. Without this, a track gets 128, or 384 if it has
+     * {@link HlsAudioChannels#SURROUND_5_1}. A mono track never gets more than 128, because FFmpeg 9.1 can hang at some
+     * higher rates, and no track gets more than AAC allows: 576 for stereo at 48 kHz.
      */
     public HlsPackage audioKbps(int kilobitsPerSecond) {
         if (kilobitsPerSecond < LOWEST_AUDIO_KBPS || kilobitsPerSecond > HIGHEST_AUDIO_KBPS) {
@@ -250,10 +250,11 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
-     * Mixes tracks with more channels down to this layout. Tracks with fewer keep theirs, so mono stays mono. Without
-     * this, it is {@link ChannelLayout#STEREO}, which every player can play.
+     * Mixes tracks with more channels down to this. Mono stays mono, and stereo stays stereo. If 5.1 is allowed, tracks
+     * with 3 to 5 channels become 5.1, with silence in the missing ones. Without this, it is {@link
+     * HlsAudioChannels#STEREO}, which every player can play.
      */
-    public HlsPackage maxAudioChannels(ChannelLayout most) {
+    public HlsPackage maxAudioChannels(HlsAudioChannels most) {
         Objects.requireNonNull(most, "most");
         return with(changed -> changed.maxAudioChannels = most);
     }

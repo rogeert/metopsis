@@ -3,7 +3,7 @@ package com.metopsis.core;
 import java.util.Arrays;
 
 /** For how many speakers the sound of an HLS package is. */
-public enum ChannelLayout {
+public enum HlsAudioChannels {
     MONO(1),
     STEREO(2),
     /** Six channels: left, right, center, bass and two behind the listener. */
@@ -11,7 +11,7 @@ public enum ChannelLayout {
 
     private final int channels;
 
-    ChannelLayout(int channels) {
+    HlsAudioChannels(int channels) {
         this.channels = channels;
     }
 
@@ -20,7 +20,7 @@ public enum ChannelLayout {
     }
 
     /** The smallest layout with room for all channels of the track, but not more than this one. */
-    ChannelLayout fitting(AudioStream track) {
+    HlsAudioChannels fitting(AudioStream track) {
         // 0 means that the number is unknown.
         int wanted = track.channels() == 0 ? STEREO.channels : track.channels();
         return Arrays.stream(values())

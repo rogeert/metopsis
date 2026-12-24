@@ -1,6 +1,7 @@
 package com.metopsis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -400,7 +401,7 @@ class HlsPlanTest {
         "6, MONO, 1, 128, 128", "0, MONO, 1, 128, 128"
     })
     void givesTheSoundItsChannelsAndBitRate(
-            int inFilm, ChannelLayout most, int channels, int usualKbps, int kbpsFor192) {
+            int inFilm, HlsAudioChannels most, int channels, int usualKbps, int kbpsFor192) {
         HlsPackage hls = packageOf(Films.video(0, 640, 360), Films.audio(1, inFilm, Map.of())).maxAudioChannels(most);
 
         assertThat(ownArguments(hls)).containsSequence("-b:a", usualKbps + "k")
@@ -416,7 +417,7 @@ class HlsPlanTest {
     void raisesALowSampleRateOfStereoThatBecomesMono() {
         AudioStream voice = new AudioStream(1, Optional.of("pcm_s16le"), 32_000, 2, Optional.empty(),
                 OptionalLong.empty(), Set.of(), Map.of(), Map.of());
-        assertThat(ownArguments(packageOf(Films.video(0, 640, 360), voice).maxAudioChannels(ChannelLayout.MONO)))
+        assertThat(ownArguments(packageOf(Films.video(0, 640, 360), voice).maxAudioChannels(HlsAudioChannels.MONO)))
                 .containsSequence("-ar", "48000");
     }
 
@@ -425,6 +426,7 @@ class HlsPlanTest {
         HlsPackage hls = packageOf(Films.video(0, 640, 360));
         assertThatThrownBy(() -> hls.audioKbps(31)).hasMessageContaining("32 to 640 kbit/s, but is 31");
         assertThatThrownBy(() -> hls.audioKbps(641)).hasMessageContaining("32 to 640 kbit/s, but is 641");
+        assertThatCode(() -> hls.audioKbps(32).audioKbps(640)).doesNotThrowAnyException();
     }
 
     @Test
