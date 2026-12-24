@@ -2,13 +2,15 @@
   "name": "metopsis-docs",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "serve out",
-    "check:types": "next typegen && tsc --noEmit",
-    "check:examples": "node scripts/check-examples.mjs",
-    "check:links": "node scripts/check-links.mjs"
+    "dev": "bun --bun next dev",
+    "build": "bun --bun next build",
+    "start": "bun --bun serve out",
+    "check:types": "bun --bun next typegen && bun --bun tsc --noEmit",
+    "check:links": "bun scripts/check-links.ts",
+    "check:examples": "bun scripts/check-examples.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

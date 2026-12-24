@@ -47,7 +47,13 @@ try {
   rmSync(work, { recursive: true, force: true });
 }
 
-function examples() {
+interface Example {
+  page: string;
+  line: number;
+  code: string;
+}
+
+function examples(): Example[] {
   return readdirSync(PAGES)
     .filter((name) => name.endsWith('.mdx'))
     .flatMap((page) => {
@@ -60,7 +66,7 @@ function examples() {
     });
 }
 
-function wrapped(code) {
+function wrapped(code: string): string {
   const body = code.replace(/^import .*\n/gm, '').trim();
   if (/^(@\w+\s+)*(final )?class /.test(body)) return body;
   if (body.startsWith('@Bean')) return `@Configuration class Beans {\n${body}\n}`;
@@ -68,21 +74,21 @@ function wrapped(code) {
 }
 
 /** An example may show only a value, which isn't a statement in Java. */
-function withResults(body) {
+function withResults(body: string): string {
   let count = 0;
   return body.replace(/^(Output\.of|HlsPackage\.of|Recipes\.join|JobEngine\.create)\(/gm, (start) => `var value${count++} = ${start}`);
 }
 
-function classpath() {
+function classpath(): string {
   const list = join(work, 'classpath.txt');
   const maven = join(LIBRARY, IS_WINDOWS ? 'mvnw.cmd' : 'mvnw');
   const args = ['-q', '-B', '-pl', STARTER, 'dependency:build-classpath', `-Dmdep.outputFile=${list}`];
-  const [command, all] = IS_WINDOWS ? ['cmd.exe', ['/c', maven, ...args]] : ['sh', [maven, ...args]];
-  execFileSync(command, all, { cwd: LIBRARY, stdio: ['ignore', 'inherit', 'inherit'] });
+  const [command, ...before] = IS_WINDOWS ? ['cmd.exe', '/c', maven] : ['sh', maven];
+  execFileSync(command, [...before, ...args], { cwd: LIBRARY, stdio: ['ignore', 'inherit', 'inherit'] });
   return readFileSync(list, 'utf8').trim();
 }
 
 /** Names the page instead of the temporary file. */
-function explained(errors) {
-  return errors.replace(/^(.*Example\d+\.java):\d+:/gm, (_, file) => readFileSync(file, 'utf8').split('\n')[0].slice(3) + ':');
+function explained(errors: string): string {
+  return errors.replace(/^(.*Example\d+\.java):\d+:/gm, (_, file: string) => `${readFileSync(file, 'utf8').split('\n')[0].slice(3)}:`);
 }

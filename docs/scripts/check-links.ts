@@ -1,15 +1,15 @@
-// Finds links in the built site that lead nowhere. Run `npm run build` first.
+// Finds links in the built site that lead nowhere. Run `bun run build` first.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const OUT = resolve('out');
-const pages = new Map(
+const pages = new Map<string, string>(
   readdirSync(OUT)
     .filter((name) => name.endsWith('.html') && !name.startsWith('_') && name !== '404.html')
     .map((name) => [name === 'index.html' ? '/' : `/${name.slice(0, -'.html'.length)}`, readFileSync(join(OUT, name), 'utf8')]),
 );
 
-const broken = [];
+const broken: string[] = [];
 for (const [url, html] of pages) {
   for (const [, link] of html.matchAll(/<a\b[^>]*?\bhref="([^"]+)"/g)) {
     if (/^[a-z]+:/.test(link)) continue;

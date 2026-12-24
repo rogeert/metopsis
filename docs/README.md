@@ -1,12 +1,12 @@
 # Documentation of Metopsis
 
-A static website, made with [Fumadocs](https://fumadocs.dev) and Next.js. It isn't a Maven module, and the library doesn't need it. You need Node.js 22.15 or later.
+A static website, made with [Fumadocs](https://fumadocs.dev) and Next.js. It isn't a Maven module, and the library doesn't need it. You need [Bun](https://bun.sh) 1.5 or later.
 
 ```sh
-npm install
-npm run dev      # shows the site at http://localhost:3000 while you write
-npm run build    # makes the finished site in out/
-npm start        # serves out/
+bun install
+bun run dev      # shows the site at http://localhost:3000 while you write
+bun run build    # makes the finished site in out/
+bun run start    # serves out/
 ```
 
 Or with Docker: `docker build -t metopsis-docs .`, then `docker run --rm -p 8080:80 metopsis-docs`.
@@ -20,7 +20,7 @@ Or with Docker: `docker build -t metopsis-docs .`, then `docker run --rm -p 8080
 ## Checks
 
 ```sh
-npm run check:types
-npm run check:links      # after the build
-npm run check:examples   # compiles every Java example; needs JDK 25 and ./mvnw install
+bun run check:types
+bun run check:links      # after the build
+bun run check:examples   # compiles every Java example; needs JDK 25 and ./mvnw install
 ```
