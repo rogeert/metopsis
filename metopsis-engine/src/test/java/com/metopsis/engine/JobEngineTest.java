@@ -17,6 +17,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -270,6 +271,7 @@ class JobEngineTest {
         runner.next().end(Ending.ABORTED);
 
         assertThat(job.await().state()).isEqualTo(JobState.ABORTED);
+        assertThat(job.await().stopReason()).contains(StopReason.ENGINE_CLOSED);
     }
 
     @Test
@@ -412,6 +414,7 @@ class JobEngineTest {
 
         for (Job job : queued) {
             assertThat(job.await().state()).isEqualTo(JobState.CANCELLED);
+            assertThat(job.await().stopReason()).contains(StopReason.ENGINE_CLOSED);
         }
         assertThat(exiting.tasks()).hasSize(2);
         assertThatIllegalStateException()
@@ -432,6 +435,51 @@ class JobEngineTest {
 
         assertThat(stateOf(running)).isEqualTo(JobState.RUNNING);
         assertThat(run.stops()).isZero();
+    }
+
+    @Test
+    void saysThatAUserStoppedAJob() throws InterruptedException {
+        Job stopped = submit("first");
+        Job cancelled = submit("second");
+        FakeRun run = runner.next().keepGoingWhenStopped();
+
+        engine.stopAll();
+        assertThat(stopped.snapshot().stopReason()).contains(StopReason.REQUESTED);
+        run.end(Ending.ABORTED);
+
+        assertThat(stopped.await().stopReason()).contains(StopReason.REQUESTED);
+        assertThat(cancelled.await().stopReason()).contains(StopReason.REQUESTED);
+    }
+
+    @Test
+    void saysThatClosingTheEngineStoppedAJob() throws InterruptedException {
+        engine = runner.engine(EngineSettings.defaults());
+        Job stopped = submit("first");
+        Job byUser = submit("second");
+        Job cancelled = submit("third");
+        runner.next();
+        FakeRun second = runner.next().keepGoingWhenStopped();
+        byUser.stop();
+        CompletableFuture<Void> closed = CompletableFuture.runAsync(engine::close);
+        assertThat(cancelled.await().stopReason()).contains(StopReason.ENGINE_CLOSED);
+        second.end(Ending.STOPPED);
+        closed.join();
+
+        assertThat(stopped.await().stopReason()).contains(StopReason.ENGINE_CLOSED);
+        assertThat(byUser.await().stopReason()).contains(StopReason.REQUESTED);
+    }
+
+    @Test
+    void givesNoReasonIfTheJobEndedByItselfAfterAll() throws InterruptedException {
+        for (Consumer<FakeRun> end : List.<Consumer<FakeRun>>of(FakeRun::complete, FakeRun::fail)) {
+            Job job = submit("film");
+            FakeRun run = runner.next().keepGoingWhenStopped();
+            job.stop();
+
+            end.accept(run);
+
+            assertThat(job.await().stopReason()).isEmpty();
+        }
     }
 
     @Test

@@ -22,8 +22,21 @@ class JobValuesTest {
 
     private static JobSnapshot snapshot(
             JobState state, Optional<Instant> started, Optional<Instant> finished, Optional<JobFailure> failure) {
-        return new JobSnapshot(
-                JobId.FIRST, "name", state, Optional.empty(), Instant.EPOCH, started, finished, failure, List.of());
+        return snapshot(state, reasonOf(state), started, finished, failure);
+    }
+
+    private static JobSnapshot snapshot(
+            JobState state, Optional<StopReason> reason, Optional<Instant> started, Optional<Instant> finished,
+            Optional<JobFailure> failure) {
+        return new JobSnapshot(JobId.FIRST, "name", state, reason, Optional.empty(), Instant.EPOCH, started, finished,
+                failure, List.of());
+    }
+
+    private static Optional<StopReason> reasonOf(JobState state) {
+        return switch (state) {
+            case STOPPING, STOPPED, ABORTED, CANCELLED -> Optional.of(StopReason.REQUESTED);
+            case QUEUED, RUNNING, COMPLETED, FAILED -> Optional.empty();
+        };
     }
 
     @Test
@@ -70,6 +83,11 @@ class JobValuesTest {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> snapshot(state, started, finished, failure.isEmpty() ? FAILURE : NO_FAILURE))
                 .withMessageContaining("failure");
+        Optional<StopReason> wrongReason =
+                reasonOf(state).isEmpty() ? Optional.of(StopReason.REQUESTED) : Optional.empty();
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> snapshot(state, wrongReason, started, finished, failure))
+                .withMessageContaining("stopReason");
         if (state == JobState.FAILED) {
             assertThat(snapshot(state, NO_TIME, finished, failure).startedAt()).isEmpty();
         } else {
@@ -83,8 +101,8 @@ class JobValuesTest {
     void copiesTheErrors() {
         List<String> errors = new ArrayList<>(List.of("first"));
         JobSnapshot snapshot = new JobSnapshot(
-                JobId.FIRST, "name", JobState.COMPLETED, Optional.empty(), Instant.EPOCH, TIME, TIME, NO_FAILURE,
-                errors);
+                JobId.FIRST, "name", JobState.COMPLETED, Optional.empty(), Optional.empty(), Instant.EPOCH, TIME,
+                TIME, NO_FAILURE, errors);
 
         errors.clear();
 

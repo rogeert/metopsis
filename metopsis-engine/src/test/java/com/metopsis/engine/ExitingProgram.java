@@ -37,6 +37,7 @@ final class ExitingProgram {
     private static void printEndings(List<Job> jobs) {
         Thread waiting = Thread.ofPlatform().daemon().start(() -> jobs.forEach(job -> Uninterrupted.run(job::await)));
         Uninterrupted.run(() -> waiting.join(LONGEST_WAIT));
-        jobs.stream().map(Job::snapshot).forEach(job -> System.out.println(job.name() + " " + job.state()));
+        jobs.stream().map(Job::snapshot).forEach(job -> System.out.println(
+                job.name() + " " + job.state() + job.stopReason().map(reason -> " " + reason).orElse("")));
     }
 }

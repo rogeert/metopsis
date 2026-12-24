@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Everything about a job at one moment. It never changes; ask the {@link Job} or the engine for a newer one.
@@ -13,6 +14,8 @@ import java.util.Optional;
  * @param id the number of the job
  * @param name the name it was submitted with
  * @param state where it is
+ * @param stopReason why it ended early; present exactly when the state is {@link JobState#STOPPING},
+ *     {@link JobState#STOPPED}, {@link JobState#ABORTED} or {@link JobState#CANCELLED}
  * @param progress how far FFmpeg is; empty until it reports for the first time
  * @param submittedAt when it was submitted
  * @param startedAt when FFmpeg was started; empty if it wasn't
@@ -25,12 +28,42 @@ public record JobSnapshot(
         JobId id,
         String name,
         JobState state,
+        Optional<StopReason> stopReason,
         Optional<Progress> progress,
         Instant submittedAt,
         Optional<Instant> startedAt,
         Optional<Instant> finishedAt,
         Optional<JobFailure> failure,
         List<String> errors) {
+
+    /** Changes single values by name, so that no change of state has to repeat the others. */
+    private static final class Builder {
+
+        private final JobSnapshot before;
+        private JobState state;
+        private Optional<StopReason> stopReason;
+        private Optional<Progress> progress;
+        private Optional<Instant> startedAt;
+        private Optional<Instant> finishedAt;
+        private Optional<JobFailure> failure;
+        private List<String> errors;
+
+        Builder(JobSnapshot before) {
+            this.before = before;
+            state = before.state;
+            stopReason = before.stopReason;
+            progress = before.progress;
+            startedAt = before.startedAt;
+            finishedAt = before.finishedAt;
+            failure = before.failure;
+            errors = before.errors;
+        }
+
+        JobSnapshot build() {
+            return new JobSnapshot(before.id, before.name, state, stopReason, progress, before.submittedAt, startedAt,
+                    finishedAt, failure, errors);
+        }
+    }
 
     /** Copies the errors, and checks that nothing is null and that the values fit the state. */
     public JobSnapshot {
@@ -40,6 +73,7 @@ public record JobSnapshot(
         Objects.requireNonNull(submittedAt, "submittedAt");
         errors = List.copyOf(errors);
         requirePresent(state == JobState.FAILED, failure, "failure", state);
+        requirePresent(state.isEarlyEnd(), stopReason, "stopReason", state);
         requirePresent(state.isFinished(), finishedAt, "finishedAt", state);
         // A failed job may never have started.
         if (state != JobState.FAILED) {
@@ -53,6 +87,7 @@ public record JobSnapshot(
                 name,
                 JobState.QUEUED,
                 Optional.empty(),
+                Optional.empty(),
                 Instant.now(),
                 Optional.empty(),
                 Optional.empty(),
@@ -61,27 +96,27 @@ public record JobSnapshot(
     }
 
     JobSnapshot running() {
-        requireCanBecome(JobState.RUNNING);
-        return new JobSnapshot(
-                id, name, JobState.RUNNING, progress, submittedAt, now(), finishedAt, failure, errors);
+        return become(JobState.RUNNING, next -> next.startedAt = now());
     }
 
-    JobSnapshot stopping() {
-        requireCanBecome(JobState.STOPPING);
-        return new JobSnapshot(
-                id, name, JobState.STOPPING, progress, submittedAt, startedAt, finishedAt, failure, errors);
+    JobSnapshot stopping(StopReason reason) {
+        return become(JobState.STOPPING, next -> next.stopReason = Optional.of(reason));
     }
 
-    JobSnapshot cancelled() {
-        requireCanBecome(JobState.CANCELLED);
-        return new JobSnapshot(
-                id, name, JobState.CANCELLED, progress, submittedAt, startedAt, now(), failure, errors);
+    JobSnapshot cancelled(StopReason reason) {
+        return become(JobState.CANCELLED, next -> {
+            next.stopReason = Optional.of(reason);
+            next.finishedAt = now();
+        });
     }
 
     JobSnapshot failed(JobFailure reason, List<String> lastErrors) {
-        requireCanBecome(JobState.FAILED);
-        return new JobSnapshot(
-                id, name, JobState.FAILED, progress, submittedAt, startedAt, now(), Optional.of(reason), lastErrors);
+        return become(JobState.FAILED, next -> {
+            next.stopReason = Optional.empty();
+            next.finishedAt = now();
+            next.failure = Optional.of(reason);
+            next.errors = lastErrors;
+        });
     }
 
     JobSnapshot ended(RunResult result) {
@@ -90,32 +125,35 @@ public record JobSnapshot(
             case STOPPED -> JobState.STOPPED;
             case ABORTED -> JobState.ABORTED;
         };
-        requireCanBecome(end);
-        return new JobSnapshot(
-                id,
-                name,
-                end,
-                result.lastProgress().or(() -> progress),
-                submittedAt,
-                startedAt,
-                now(),
-                failure,
-                result.errors());
+        return become(end, next -> {
+            // If nobody asked the engine, core stopped FFmpeg by itself, because the program is exiting.
+            next.stopReason = end.isEarlyEnd() ? stopReason.or(() -> Optional.of(StopReason.ENGINE_CLOSED))
+                    : Optional.empty();
+            next.progress = result.lastProgress().or(() -> progress);
+            next.finishedAt = now();
+            next.errors = result.errors();
+        });
     }
 
     JobSnapshot withProgress(Progress latest) {
-        return new JobSnapshot(
-                id, name, state, Optional.of(latest), submittedAt, startedAt, finishedAt, failure, errors);
+        return with(next -> next.progress = Optional.of(latest));
+    }
+
+    private JobSnapshot become(JobState next, Consumer<Builder> change) {
+        if (!state.canBecome(next)) {
+            throw new IllegalStateException("Job " + id + " is " + state + " and can't become " + next + ".");
+        }
+        return with(change.andThen(changed -> changed.state = next));
+    }
+
+    private JobSnapshot with(Consumer<Builder> change) {
+        Builder changed = new Builder(this);
+        change.accept(changed);
+        return changed.build();
     }
 
     private static Optional<Instant> now() {
         return Optional.of(Instant.now());
-    }
-
-    private void requireCanBecome(JobState next) {
-        if (!state.canBecome(next)) {
-            throw new IllegalStateException("Job " + id + " is " + state + " and can't become " + next + ".");
-        }
     }
 
     private static void requirePresent(boolean expected, Optional<?> value, String name, JobState state) {

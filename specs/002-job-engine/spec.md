@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Built on 2026-12-23; the owner has not reviewed it yet
+**Status**: Built on 2026-12-23. `009-job-engine-for-java` extends it since 2026-12-24
 
 **Input**: Owner: "I want it to have a menu where I can start, stop, check state jobs. it must be like a service." Chosen on 2026-12-23: "Job engine, then the CLI". This piece is `metopsis-engine`; the service and its menu come later.
 
@@ -71,7 +71,7 @@ JobEngine engine = JobEngine.create(ffmpeg, EngineSettings.defaults().withMaxRun
 
 ## Public types
 
-Eight types, all in `com.metopsis.engine`. Everything else is package-private. Signatures are in [contracts/public-api.md](contracts/public-api.md).
+Nine types, all in `com.metopsis.engine`. Everything else is package-private. Signatures are in [contracts/public-api.md](contracts/public-api.md).
 
 | Type | What it is |
 | --- | --- |
@@ -80,6 +80,7 @@ Eight types, all in `com.metopsis.engine`. Everything else is package-private. S
 | `JobId` | The number of a job, counted from 1 in each engine. |
 | `JobState` | Where a job is, from `QUEUED` to one of five endings. |
 | `JobSnapshot` | Everything about a job at one moment. Never changes. |
+| `StopReason` | Why a job ended early: a stop was asked for, or the engine was closed. |
 | `JobFailure` | Why a job failed: a message that says what to do, and FFmpeg's exit code. |
 | `EngineSettings` | How many jobs run at once, and how many finished ones are kept. |
 | `JobListener` | Is told about every change. |
@@ -187,8 +188,8 @@ A program ends its engine and leaves nothing behind.
 **States and snapshots**
 
 - **FR-007**: Only the transitions in the table above MUST be possible. A finished state never changes.
-- **FR-008**: How a job ended MUST come from core, never from a guess of the engine.
-- **FR-009**: A snapshot MUST be immutable, with number, name, state, latest progress, times, failure and errors.
+- **FR-008**: How a job ended MUST come from core, never from a guess of the engine. Why it ended early comes from the engine: the first reason counts, and a job that completed or failed has none.
+- **FR-009**: A snapshot MUST be immutable, with number, name, state, stop reason, latest progress, times, failure and errors.
 - **FR-010**: A failure MUST be present exactly when the state is `FAILED`. Its message says what failed and what to do.
 - **FR-011**: The errors MUST be the last ones that FFmpeg logged, for every ending. They are empty until the job ends.
 
@@ -230,7 +231,7 @@ A program ends its engine and leaves nothing behind.
 - [x] The five usage examples compile and run.
 - [x] Every requirement has at least one test that can fail.
 - [x] `mvnw verify` passes with and without FFmpeg installed.
-- [x] There are eight public types, or fewer, each with Javadoc.
+- [x] There are no more public types than in the table, each with Javadoc.
 - [x] No class does more than one of: public entry point, job state and queue, running one job, listeners.
 - [x] No magic strings or numbers in the main code.
 

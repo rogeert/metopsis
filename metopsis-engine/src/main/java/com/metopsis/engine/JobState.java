@@ -26,6 +26,14 @@ public enum JobState {
         return next().isEmpty();
     }
 
+    /** Whether something other than FFmpeg ended the job, or is about to. */
+    boolean isEarlyEnd() {
+        return switch (this) {
+            case STOPPING, STOPPED, ABORTED, CANCELLED -> true;
+            case QUEUED, RUNNING, COMPLETED, FAILED -> false;
+        };
+    }
+
     boolean canBecome(JobState state) {
         return next().contains(state);
     }

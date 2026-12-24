@@ -99,8 +99,8 @@ final class JobTable {
     void stop(Job job) {
         locked(() -> {
             switch (job.current().state()) {
-                case QUEUED -> cancel(job);
-                case RUNNING -> stopRun(job);
+                case QUEUED -> cancel(job, StopReason.REQUESTED);
+                case RUNNING -> stopRun(job, StopReason.REQUESTED);
                 case STOPPING, COMPLETED, STOPPED, ABORTED, CANCELLED, FAILED -> {}
             }
             return null;
@@ -108,7 +108,7 @@ final class JobTable {
     }
 
     void stopAll() {
-        locked(this::stopEverything);
+        locked(() -> stopEverything(StopReason.REQUESTED));
     }
 
     /**
@@ -119,30 +119,30 @@ final class JobTable {
     List<Job> close() {
         return locked(() -> {
             closed = true;
-            return stopEverything();
+            return stopEverything(StopReason.ENGINE_CLOSED);
         });
     }
 
-    private List<Job> stopEverything() {
-        cancelQueue();
+    private List<Job> stopEverything(StopReason reason) {
+        cancelQueue(reason);
         running.keySet().stream()
                 .filter(job -> job.current().state() == JobState.RUNNING)
                 .toList()
-                .forEach(this::stopRun);
+                .forEach(job -> stopRun(job, reason));
         return List.copyOf(running.keySet());
     }
 
-    private void cancelQueue() {
-        List.copyOf(queue).forEach(this::cancel);
+    private void cancelQueue(StopReason reason) {
+        List.copyOf(queue).forEach(job -> cancel(job, reason));
     }
 
-    private void cancel(Job job) {
+    private void cancel(Job job, StopReason reason) {
         queue.remove(job);
-        finish(job, job.current().cancelled());
+        finish(job, job.current().cancelled(reason));
     }
 
-    private void stopRun(Job job) {
-        changeState(job, job.current().stopping());
+    private void stopRun(Job job, StopReason reason) {
+        changeState(job, job.current().stopping(reason));
         running.get(job).stop();
     }
 
@@ -171,8 +171,8 @@ final class JobTable {
             case RunStart.Exiting() -> {
                 // Core stops the jobs that are running.
                 closed = true;
-                cancel(job);
-                cancelQueue();
+                cancel(job, StopReason.ENGINE_CLOSED);
+                cancelQueue(StopReason.ENGINE_CLOSED);
             }
         }
         return true;

@@ -32,10 +32,13 @@ public enum JobState {
     boolean isFinished();
 }
 
+public enum StopReason { REQUESTED, ENGINE_CLOSED }
+
 public record JobSnapshot(
         JobId id,
         String name,
         JobState state,
+        Optional<StopReason> stopReason,
         Optional<Progress> progress,
         Instant submittedAt,
         Optional<Instant> startedAt,
@@ -59,4 +62,4 @@ public interface JobListener {
 }
 ```
 
-A record checks its own rules: a `JobSnapshot` has a failure exactly when it is `FAILED`, a start time unless it never ran, and an end time exactly when it is finished.
+A record checks its own rules: a `JobSnapshot` has a failure exactly when it is `FAILED`, a stop reason exactly when it is `STOPPING`, `STOPPED`, `ABORTED` or `CANCELLED`, a start time unless it never ran, and an end time exactly when it is finished.

@@ -217,7 +217,8 @@ class RealEngineTest {
                 .toList();
         assertThat(processes).isNotEmpty();
         assertThat(processes).noneMatch(pid -> ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false));
-        assertThat(lines).contains("running STOPPED", "second CANCELLED", "third CANCELLED");
+        assertThat(lines).contains("running STOPPED ENGINE_CLOSED", "second CANCELLED ENGINE_CLOSED",
+                "third CANCELLED ENGINE_CLOSED");
     }
 
     @Test
