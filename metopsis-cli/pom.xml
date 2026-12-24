@@ -13,7 +13,7 @@
   <artifactId>metopsis-cli</artifactId>
 
   <name>Metopsis CLI</name>
-  <description>Background service with a menu to start, stop and check jobs.</description>
+  <description>Test bench for the Metopsis library: a menu and commands that run jobs in the background.</description>
 
   <properties>
     <program.folder>${project.build.directory}/metopsis</program.folder>

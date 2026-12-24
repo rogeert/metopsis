@@ -6,6 +6,8 @@
 
 Adding Metopsis to a Java project MUST take one dependency and a few lines of code. The public API stays small, with one obvious entry point. Dependencies stay few, and the library never requires a framework.
 
+The library is the product, and Java callers are its users. The CLI is a test bench: it MUST NOT decide what the library offers.
+
 ### II. Immutable Data and Sealed Types
 
 Data passed through the API is immutable, using records where they fit. A closed set of alternatives is a sealed type, so the compiler checks that every case is handled.
@@ -41,7 +43,7 @@ Where a type or a named constant can hold a value, it MUST be used. Callers get 
 ## Technical Constraints
 
 - Java 25 or newer, without preview features.
-- Five modules only: `metopsis-bom`, `metopsis-core`, `metopsis-engine`, `metopsis-cli`, `metopsis-spring-boot-starter`. No server and no website.
+- Five modules only: `metopsis-bom`, `metopsis-core`, `metopsis-engine`, `metopsis-cli`, `metopsis-spring-boot-starter`. No server. The documentation site is in `docs`.
 - `metopsis-core` may depend only on `slf4j-api` at compile scope, `metopsis-engine` only on `metopsis-core`, and `metopsis-spring-boot-starter` only on `metopsis-engine` and `spring-boot-starter`.
 - Compiler warnings fail the build.
 
@@ -56,4 +58,4 @@ Where a type or a named constant can hold a value, it MUST be used. Callers get 
 
 This constitution takes precedence over other project guidance. A change to it needs the owner's approval and a new version number: major for a removed or redefined principle, minor for an added one, patch for wording. Specs, plans and reviews check their work against it.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-24
+**Version**: 1.3.0 | **Ratified**: 2026-12-23 | **Last Amended**: 2026-12-24

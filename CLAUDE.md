@@ -1,6 +1,8 @@
 # Metopsis
 
-FFmpeg library for Java 25 that must be easy to add to any project, plus a CLI service and a Spring Boot starter. No server, no website.
+FFmpeg library for Java 25 that must be easy to add to any project: a typed wrapper, and an engine that runs work as jobs. A starter adds it to Spring Boot. No server. The documentation site is in `docs`.
+
+The library is the product. The CLI is a test bench for it: useful to try things by hand, but it never decides what the library offers. Design and document for Java callers first.
 
 ## Modules
 
@@ -8,8 +10,8 @@ FFmpeg library for Java 25 that must be easy to add to any project, plus a CLI s
 
 - core: FFmpeg/ffprobe wrapper. Its only compile dependency may be `slf4j-api`.
 - engine: job engine. Its only compile dependency may be core.
-- cli: background service with a menu. May use third-party libraries once code needs them.
 - spring-boot-starter: auto-configuration for Spring Boot. Its only compile dependencies may be engine and `spring-boot-starter`. Compiled against the oldest supported Spring Boot; test the newest with `-Dspring-boot.version=<version>`.
+- cli: test bench, a background service with a menu. May use third-party libraries once code needs them. The main README only links to its README.
 - bom: has no parent, so it never leaks third-party versions. Keep its version equal to the parent's.
 
 The build enforces the rules of core, engine and the starter. Do not add a module or loosen a rule without asking.

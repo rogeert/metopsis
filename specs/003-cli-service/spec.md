@@ -8,6 +8,8 @@
 
 **Input**: Owner: "The cli I want it to have a menu where I can start, stop, check state jobs. it must be like a service." Decided on 2026-12-23: "Accept, show the menu first". This piece is `metopsis-cli`.
 
+**Place in the project** (2026-12-24): the owner calls the CLI "just a testing bench". It tries the library by hand and doesn't decide what the library offers.
+
 ## The menu
 
 `metopsis` opens the menu. **[menu-preview.html](menu-preview.html) shows it in colour, moving, and reacting to keys and clicks**: open it in a browser. Its jobs are made up. The pictures below show the same screens without colour, for a terminal of 80 columns.

@@ -1,39 +1,99 @@
 # Metopsis
 
-An FFmpeg library that is easy to add to any Java project, plus a command-line service to run and watch jobs.
+A Java library for FFmpeg: read media files, convert them with typed commands, and run the work as jobs that you can watch, stop and wait for.
 
-> **Status:** `metopsis-core` can find FFmpeg, read media files, run FFmpeg with progress and a clean stop, make HLS packages for streaming, and has ready-made recipes for sound, pictures, parts and joined films. `metopsis-engine` runs many commands as jobs. `metopsis-cli` is a menu and commands for scripts, with a service that works in the background. `metopsis-spring-boot-starter` adds the library to a Spring Boot application.
+- **Typed:** codecs, formats and options are enums and methods, not text. For everything else, `option(...)` takes any FFmpeg option.
+- **Jobs:** submit as many as you like. The engine runs a few at once, and reports progress and every change.
+- **Safe:** it replaces no file unless you say so, stops FFmpeg when your program exits, and its error messages say what to do.
+- **Small:** no framework needed. The only dependency is `slf4j-api`. There is a starter for Spring Boot.
 
-## Modules
+More examples are in the [documentation](docs/content/docs/index.mdx). [docs/README.md](docs/README.md) says how to open it as a website.
 
-| Module | What it is |
+> **Status:** 0.1.0-SNAPSHOT, not published yet. The API can still change.
+
+## Add it to a project
+
+Run `./mvnw install` here first. Then import the BOM and pick a module:
+
+```xml
+<dependencyManagement>
+  <dependencies>
+    <dependency>
+      <groupId>com.metopsis</groupId>
+      <artifactId>metopsis-bom</artifactId>
+      <version>0.1.0-SNAPSHOT</version>
+      <type>pom</type>
+      <scope>import</scope>
+    </dependency>
+  </dependencies>
+</dependencyManagement>
+
+<dependencies>
+  <dependency>
+    <groupId>com.metopsis</groupId>
+    <artifactId>metopsis-engine</artifactId> <!-- or only metopsis-core, or metopsis-spring-boot-starter -->
+  </dependency>
+</dependencies>
+```
+
+| Module | Take it for |
 | --- | --- |
-| `metopsis-bom` | Aligned versions of the library modules. |
-| `metopsis-core` | Typed wrapper for `ffmpeg` and `ffprobe`. |
-| `metopsis-engine` | Job engine on top of core: start, stop and check jobs. |
-| `metopsis-cli` | Background service with a menu, on top of engine. |
-| `metopsis-spring-boot-starter` | FFmpeg and the engine as beans, on top of engine. |
+| `metopsis-core` | Reading files and running FFmpeg: commands, recipes, streaming. |
+| `metopsis-engine` | The same, and many jobs. |
+| `metopsis-spring-boot-starter` | The same in Spring Boot, with everything set up. |
+| `metopsis-bom` | The versions of the three, so that they fit together. |
 
-## Example
+There is also [`metopsis-cli`](metopsis-cli/README.md), a small program to try the library by hand. No project needs it.
+
+## Run a command
 
 ```java
 FFmpeg ffmpeg = FFmpeg.find();
 
 MediaInfo movie = ffmpeg.probe(Path.of("movie.mkv"));
-System.out.println(movie.duration());
+movie.duration().ifPresent(System.out::println);
 
-ffmpeg.run(FFmpegCommand.of(
+FFmpegCommand command = FFmpegCommand.of(
         Input.of(Path.of("movie.mkv")),
-        Output.of(Path.of("movie.mp4")).videoCodec(VideoCodec.H264).crf(23).audioCodec(AudioCodec.AAC)));
+        Output.of(Path.of("movie.mp4")).videoCodec(VideoCodec.H264).crf(23).audioCodec(AudioCodec.AAC));
+
+ffmpeg.run(command);
 ```
 
-`ffmpeg.run(command, listener)` also reports progress. `ffmpeg.start(command)` runs in the background and can be stopped; use it in try-with-resources.
+`run` waits for the end, and throws an `FFmpegFailedException` if it fails. Its message says what to do, and `errors()` holds what FFmpeg logged. `ffmpeg.run(command, listener)` also reports progress. `ffmpeg.start(command)` runs in the background and can be stopped; use it in try-with-resources.
 
-Metopsis replaces no output that exists unless you call `overwrite()` (in the CLI: `--replace`). That includes numbered names such as `s-%03d.png`. Not protected are files that FFmpeg names itself, such as the segments of `-f hls` and `-f dash`, the targets of `-f tee`, names with `-strftime`, logs, and files that appear while FFmpeg runs. Use a folder of its own for these. Replacing deletes nothing: higher numbers of a longer earlier run stay.
+`probe`, `run` and `await` can be interrupted, so your method must declare or catch `InterruptedException`. The classes are in `com.metopsis.core` and `com.metopsis.engine`.
 
-Metopsis only ends processes that it can prove it started. If you point it at a wrapper script with another name than the program behind it, stopping by force ends the script but not that program.
+## Run jobs
 
-### Ready-made recipes
+With more than a few files, hand the work to a `JobEngine`. It runs some jobs at once and lets the others wait for their turn:
+
+```java
+try (JobEngine engine = JobEngine.create(FFmpeg.find())) {
+    engine.addListener(change -> System.out.println(change.name() + ": " + change.state()));
+
+    Job job = engine.submit("Holiday film", command.overwrite());   // movie.mp4 exists from above
+
+    JobSnapshot end = job.await();
+    end.failure().ifPresent(failure -> System.out.println(failure.message()));
+}
+```
+
+A job can be your own command, a recipe or an HLS package for streaming.
+
+| You want to | Call |
+| --- | --- |
+| Know how a job is doing | `job.snapshot()`: state, progress, times, errors |
+| Wait for its end | `job.await()`. It returns for every ending, also for a failure, so look at the state |
+| Stop it | `job.stop()`. A waiting job is cancelled, a running one finishes its files |
+| List the jobs | `engine.snapshots()`: all that haven't finished, and the last 100 that have. `withKeptFinished(...)` changes that number |
+| Find one again | `engine.find(id)` |
+| Hear of every change, also of progress | `engine.addListener(listener)` |
+| Choose how many run at once | `JobEngine.create(ffmpeg, EngineSettings.defaults().withMaxRunning(4))` |
+
+A job is `QUEUED`, then `RUNNING`, after `stop()` also `STOPPING`, and ends as `COMPLETED`, `FAILED`, `STOPPED` (shorter, but playable), `ABORTED` (files may be unusable) or `CANCELLED` (never started). Closing the engine stops its jobs. Jobs live in memory only: after a restart of your program, the list is empty.
+
+## Ready-made recipes
 
 The usual things take one call each. Probe the film once and hand it over:
 
@@ -60,7 +120,7 @@ ffmpeg.run(Recipes.join(List.of(film, party), Path.of("all.mp4")));
 - `join` always encodes. The new film gets the size and the frame rate of the first one; others get black bars if needed.
 - Parts and joined films have no subtitles and chapters. HDR films can look pale.
 
-### Streaming
+## Streaming
 
 Websites and phones play films as HLS: a folder with the film in several sizes, cut into short pieces.
 
@@ -73,7 +133,7 @@ ffmpeg.run(hls);
 
 All audio tracks and text subtitles come along. Sizes, segment length, format and speed can be chosen. The engine takes a package like any command.
 
-### On the graphics card
+## On the graphics card
 
 A graphics card encodes much faster than the processor, usually into a larger file. Ask once, and use the answer everywhere:
 
@@ -82,27 +142,13 @@ VideoEncoder encoder = ffmpeg.graphicsCardOrProcessor(VideoCodec.H264);
 System.out.println(encoder.usesGraphicsCard() ? "Graphics card" : "Processor");
 
 ffmpeg.run(FFmpegCommand.of(
-        Input.of(film),
-        Output.of(target).videoEncoder(encoder).crf(23).pixelFormat(PixelFormat.YUV420P)));
+        Input.of(Path.of("movie.mkv")),
+        Output.of(Path.of("small.mp4")).videoEncoder(encoder).crf(23).pixelFormat(PixelFormat.YUV420P)));
 ```
 
 `HlsPackage` has `videoEncoder(encoder)` too. `ffmpeg.graphicsCard(codec)` throws if the card can't be used, and says why. Metopsis can use NVIDIA cards, for H.264, H.265 and AV1. It was tried on one card, with FFmpeg 9.1 on Windows.
 
-### Many jobs
-
-`metopsis-engine` runs a few commands at once and lets the others wait for their turn:
-
-```java
-try (JobEngine engine = JobEngine.create(FFmpeg.find())) {
-    Job job = engine.submit("Holiday film", command);
-    JobSnapshot end = job.await();
-    System.out.println(end.name() + ": " + end.state());   // Holiday film: COMPLETED
-}
-```
-
-`await()` returns for every ending, also for a failure, so look at the state. `engine.snapshots()` lists the jobs, `engine.find(id)` gets one to stop it, and `engine.addListener(...)` reports every change. Closing the engine stops its jobs. Jobs live in memory only.
-
-### In Spring Boot
+## In Spring Boot
 
 Add `metopsis-spring-boot-starter`, and inject what you need:
 
@@ -152,69 +198,23 @@ class JobLog implements JobListener {
 - For Spring events, one line is enough: `@Bean JobListener jobEvents(ApplicationEventPublisher events) { return events::publishEvent; }`
 - Works with Spring Boot 4.0 to 4.2.
 
-## The menu
+## What it protects
 
-```powershell
-.\mvnw package -DskipTests
-.\metopsis-cli\target\metopsis\metopsis.cmd
-```
+Metopsis replaces no output that exists unless you call `overwrite()`. That includes numbered names such as `s-%03d.png`. Not protected are files that FFmpeg names itself, such as the segments of `-f hls` and `-f dash`, the targets of `-f tee`, names with `-strftime`, logs, and files that appear while FFmpeg runs. Use a folder of its own for these. Replacing deletes nothing: higher numbers of a longer earlier run stay.
 
-The folder `metopsis-cli/target/metopsis` is the whole program. Copy it anywhere, and add it to the `PATH` to call it `metopsis`. On Linux and macOS, use `sh metopsis` in the same folder.
+Metopsis only ends processes that it can prove it started. If you point it at a wrapper script with another name than the program behind it, stopping by force ends the script but not that program.
 
-Pick a file, pick a goal, and the job runs. The jobs go on when the menu is closed, because a service in the background does the work; it starts by itself. It can only be used by you, and keeps its files in `.metopsis` in your home folder, or in the folder that `METOPSIS_HOME` names.
-
-The list of jobs survives the end of the service and a restart of the PC. When Metopsis starts again, jobs that were waiting go on. A job that was running is shown as interrupted, and only runs again if you say so. If you stop the service yourself, waiting jobs are cancelled. The list holds the names, addresses and FFmpeg options of the jobs as you gave them, also passwords in them, in a folder that only you can open. An older Metopsis can't read the list of a newer one, says so and leaves it alone. `metopsis clear` takes finished jobs off it; a damaged list that was put aside, `jobs-damaged.dat`, you delete yourself.
-
-The commands for scripts do the same:
-
-```sh
-metopsis start holiday.mkv holiday.mp4 --wait
-metopsis start holiday.mkv holiday-stream --hls
-metopsis audio holiday.mp4 holiday.mp3
-metopsis thumbnail holiday.mp4 holiday.jpg --at 1:30
-metopsis thumbnail holiday.mp4 holiday.jpg --count 12
-metopsis trim holiday.mp4 beach.mp4 --from 2:00 --to 5:00
-metopsis join beach.mp4 party.mp4 --output all.mp4
-```
-
-`--graphics-card` works with `start`, `trim` and `join`. Then there are `metopsis list`, `metopsis status 7`, `metopsis stop 7`, `metopsis clear`, `metopsis service stop`. `metopsis --help` tells more. In the menu, `G` on the list of goals switches to the graphics card.
+If your program is killed, for example in the Task Manager, FFmpeg goes on until it is done. `job.process()` tells you while the job runs which process it is.
 
 ## Requirements
 
-- Java 25 or newer. `UnsupportedClassVersionError` or `Unrecognized option` at the start means that an older Java was found: set `JAVA_HOME` to Java 25, which goes before the `PATH`
-- FFmpeg and ffprobe on the `PATH`, or in a folder you name. Tested with FFmpeg 9.1 on Windows and Linux, and with 6.1.1 on Linux; accepts 6.1 and later
+- Java 25 or newer.
+- FFmpeg and ffprobe on the `PATH`, in the folder that `METOPSIS_FFMPEG_HOME` names, or in one you give to `FFmpeg.in(folder)`. Tested with FFmpeg 9.1 on Windows and Linux, and with 6.1.1 on Linux; accepts 6.1 and later
 
-Maven does not need to be installed: the wrapper downloads it.
-
-## Build
+## Build Metopsis itself
 
 ```sh
 ./mvnw verify
 ```
 
-On Windows, use `.\mvnw verify`. Tests that need FFmpeg are skipped if it isn't on the `PATH`; add `-Dmetopsis.requireFFmpeg=true` to make them fail instead.
-
-## Use it in a project
-
-Nothing is published yet. Run `./mvnw install` first, then import the BOM and pick a module:
-
-```xml
-<dependencyManagement>
-  <dependencies>
-    <dependency>
-      <groupId>com.metopsis</groupId>
-      <artifactId>metopsis-bom</artifactId>
-      <version>0.1.0-SNAPSHOT</version>
-      <type>pom</type>
-      <scope>import</scope>
-    </dependency>
-  </dependencies>
-</dependencyManagement>
-
-<dependencies>
-  <dependency>
-    <groupId>com.metopsis</groupId>
-    <artifactId>metopsis-engine</artifactId> <!-- or only metopsis-core, or metopsis-spring-boot-starter -->
-  </dependency>
-</dependencies>
-```
+Maven does not need to be installed: the wrapper downloads it. On Windows, use `.\mvnw verify`. Tests that need FFmpeg are skipped if it isn't on the `PATH`; add `-Dmetopsis.requireFFmpeg=true` to make them fail instead.
