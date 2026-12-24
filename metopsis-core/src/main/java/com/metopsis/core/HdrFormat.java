@@ -32,7 +32,7 @@ enum HdrFormat {
     private static final Set<String> PRIMARIES = Set.of(USUAL_PRIMARIES, "bt709", "smpte431", "smpte432");
 
     /** The others can't be converted: Dolby Vision without a picture for other screens has a matrix of its own. */
-    private static final Set<String> MATRICES = Set.of(USUAL_MATRIX, "bt2020c", "bt709");
+    private static final Set<String> MATRICES = Set.of(USUAL_MATRIX, "bt709");
 
     private static final Set<String> RANGES = Set.of("tv", "pc");
 
@@ -107,9 +107,17 @@ enum HdrFormat {
 
     /** Says that the colours will look wrong, if they should be converted but can't. */
     static void warnAbout(VideoStream film, Path target) {
+        warn(film, "the film for " + target);
+    }
+
+    /** As {@link #warnAbout(VideoStream, Path)}, if nobody knows yet what is made. */
+    static void warnAbout(VideoStream film) {
+        warn(film, "an HDR film");
+    }
+
+    private static void warn(VideoStream film, String name) {
         of(film).filter(format -> convertible(film).isEmpty()).ifPresent(format -> LOG.warn(
-                "The colours of the film for {} will look wrong. It is in {} with \"{}\" colours, which Metopsis can't"
-                        + " convert.",
-                target, format, property(film, ProbeKey.COLOR_SPACE)));
+                "The colours of {} will look wrong. It is in {} with \"{}\" colours, which Metopsis can't convert.",
+                name, format, property(film, ProbeKey.COLOR_SPACE)));
     }
 }

@@ -1,7 +1,7 @@
 package com.metopsis.core;
 
 /** How much a {@link VideoFilter} changes the picture. */
-public enum Strength {
+public enum FilterStrength {
     LIGHT(2, "0.5"),
     MEDIUM(4, "1"),
     STRONG(8, "1.5");
@@ -9,7 +9,7 @@ public enum Strength {
     private final int denoising;
     private final String sharpening;
 
-    Strength(int denoising, String sharpening) {
+    FilterStrength(int denoising, String sharpening) {
         this.denoising = denoising;
         this.sharpening = sharpening;
     }

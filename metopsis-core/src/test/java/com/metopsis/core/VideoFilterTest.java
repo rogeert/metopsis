@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
@@ -23,12 +24,25 @@ class VideoFilterTest {
         assertThat(VideoFilter.turn(Rotation.NONE)).hasToString("null");
         assertThat(VideoFilter.turn(Rotation.HALF_TURN)).hasToString("hflip,vflip");
         assertThat(VideoFilter.deinterlace()).hasToString("bwdif=mode=send_frame:deint=interlaced");
-        assertThat(VideoFilter.denoise(Strength.MEDIUM)).hasToString("hqdn3d=4");
-        assertThat(VideoFilter.sharpen(Strength.LIGHT)).hasToString("unsharp=luma_amount=0.5");
+        assertThat(VideoFilter.denoise(FilterStrength.MEDIUM)).hasToString("hqdn3d=4");
+        assertThat(VideoFilter.sharpen(FilterStrength.LIGHT)).hasToString("unsharp=luma_amount=0.5");
         assertThat(VideoFilter.brightness(-0.25)).hasToString("eq=brightness=-0.25");
         assertThat(VideoFilter.fadeOut(Duration.ofMillis(1500), Duration.ofSeconds(1)))
                 .hasToString("fade=out:st=1.5:d=1");
         assertThat(VideoFilter.burnIn(Path.of("film.mkv"), 1)).hasToString("subtitles=filename=file\\\\:film.mkv:si=1");
+    }
+
+    /** At both ends, FFmpeg would leave it out. */
+    @Test
+    void keepsSpacesAndBracesInNames() {
+        assertThat(VideoFilter.burnIn(Path.of("a{number} ")))
+                .hasToString("subtitles=filename=file\\\\:a{number}\\\\\\ ");
+    }
+
+    @Test
+    void comparesFilters() {
+        assertThat(VideoFilter.mirror()).isEqualTo(VideoFilter.of("hflip")).hasSameHashCodeAs(VideoFilter.of("hflip"))
+                .isNotEqualTo(VideoFilter.turn(Rotation.HALF_TURN));
     }
 
     /** Two logos must not mix up their pictures. */
@@ -50,6 +64,11 @@ class VideoFilterTest {
 
         assertThat(VideoFilter.hdrToSdr(hdr).toString()).startsWith("zscale=t=linear").endsWith("format=yuv420p");
         assertThat(VideoFilter.hdrToSdr(usual)).hasToString("null");
+        for (String matrix : List.of("ictcp", "bt2020c")) {
+            VideoStream other = Films.video(
+                    0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "smpte2084", "color_space", matrix));
+            assertThat(VideoFilter.hdrToSdr(other)).as(matrix).hasToString("null");
+        }
     }
 
     @Test

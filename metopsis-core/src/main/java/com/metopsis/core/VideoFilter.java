@@ -2,6 +2,7 @@ package com.metopsis.core;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -26,21 +27,19 @@ public final class VideoFilter {
     private static final double HIGHEST_CONTRAST = 2;
     private static final double HIGHEST_SATURATION = 3;
 
-    /** What a filter would read as the end of an option. */
-    private static final Pattern SPECIAL_IN_OPTION = Pattern.compile("[\\\\':]");
+    /** What a filter would read as the end of an option, or leave out there. */
+    private static final Pattern SPECIAL_IN_OPTION = Pattern.compile("[\\\\':\\s]");
 
-    /** What FFmpeg would read as the end of a filter. */
-    private static final Pattern SPECIAL_IN_CHAIN = Pattern.compile("[\\\\'\\[\\],;]");
+    /** What FFmpeg would read as the end of a filter, or leave out there. */
+    private static final Pattern SPECIAL_IN_CHAIN = Pattern.compile("[\\\\'\\[\\],;\\s]");
 
     private static final String WITH_BACKSLASH = "\\\\$0";
 
-    /** Stands for a number that is different for each filter of an output. */
-    private static final String NUMBER = "{number}";
+    /** Between them goes a number that is different for each filter of an output. */
+    private final List<String> parts;
 
-    private final String text;
-
-    private VideoFilter(String text) {
-        this.text = text;
+    private VideoFilter(String... parts) {
+        this.parts = List.of(parts);
     }
 
     /** As {@link Output#maxPictureSize(int, int)}. */
@@ -98,12 +97,12 @@ public final class VideoFilter {
     }
 
     /** Removes noise. That also makes the file smaller. */
-    public static VideoFilter denoise(Strength strength) {
+    public static VideoFilter denoise(FilterStrength strength) {
         return new VideoFilter("hqdn3d=" + strength.denoising());
     }
 
     /** Makes edges clearer. */
-    public static VideoFilter sharpen(Strength strength) {
+    public static VideoFilter sharpen(FilterStrength strength) {
         return new VideoFilter("unsharp=luma_amount=" + strength.sharpening());
     }
 
@@ -155,10 +154,9 @@ public final class VideoFilter {
      */
     public static VideoFilter logo(Path picture, Corner corner, int distance) {
         Arguments.requireAtLeast(0, distance, "The distance from the edges");
-        String film = "[film" + NUMBER + "]";
-        String logo = "[logo" + NUMBER + "]";
-        return new VideoFilter(NOTHING + film + ";movie=filename=" + file(picture) + logo + ";" + film + logo
-                + "overlay=" + corner.position(distance) + ":format=auto");
+        return new VideoFilter(
+                NOTHING + "[film", "];movie=filename=" + file(picture) + "[logo", "];[film", "][logo",
+                "]overlay=" + corner.position(distance) + ":format=auto");
     }
 
     /**
@@ -178,19 +176,24 @@ public final class VideoFilter {
      * @param track the position among the subtitle tracks, counted from 0
      */
     public static VideoFilter burnIn(Path film, int track) {
-        return new VideoFilter(burnIn(film).text + ":si=" + Arguments.requireAtLeast(0, track, "The track"));
+        return new VideoFilter(burnIn(film) + ":si=" + Arguments.requireAtLeast(0, track, "The track"));
     }
 
     /**
      * Converts the colours of an HDR film for ordinary screens, as {@link Recipes} and {@link HlsPackage} do by
      * themselves. The result has 8 bits. Any other film stays as it is.
      *
-     * <p>This is slow, so make the picture smaller before it, not after. Width and height must be even. Needs an FFmpeg
-     * with zimg, which most have.
+     * <p>This is slow, so make the picture smaller before it, not after. Width and height must be even. What adds or
+     * changes colours comes after it, such as {@link #logo}, {@link #burnIn(Path)} and {@link #brightness}. Needs an
+     * FFmpeg with zimg, which most have.
+     *
+     * <p>Dolby Vision without a picture for other screens can't be converted. It stays as it is, with a warning in the
+     * log.
      *
      * @param film from {@link FFmpeg#probe(Path)}
      */
     public static VideoFilter hdrToSdr(VideoStream film) {
+        HdrFormat.warnAbout(film);
         return new VideoFilter(HdrFormat.sdrFilter(film).orElse(NOTHING));
     }
 
@@ -206,8 +209,18 @@ public final class VideoFilter {
     /** This filter after others; empty for none. */
     String after(String others) {
         // Unique, because the text gets longer with each filter.
-        String filter = text.replace(NUMBER, Integer.toString(others.length()));
+        String filter = String.join(Integer.toString(others.length()), parts);
         return others.isEmpty() ? filter : others + "," + filter;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof VideoFilter filter && parts.equals(filter.parts);
+    }
+
+    @Override
+    public int hashCode() {
+        return parts.hashCode();
     }
 
     /** As FFmpeg takes it after {@code -vf}. */

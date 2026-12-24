@@ -31,6 +31,9 @@ class VideoFilterIntegrationTest {
     private static final String DIFFICULT =
             File.separatorChar == '/' ? "it's [a], b;c: d\\e = 100%" : "it's [a], b;c = 100%";
 
+    /** FFmpeg leaves out spaces at the end, and Windows too. */
+    private static final String AT_THE_END = File.separatorChar == '/' ? " " : "";
+
     @TempDir
     private static Path films;
 
@@ -95,7 +98,7 @@ class VideoFilterIntegrationTest {
 
     @Test
     void putsLogosIntoTheCorners() throws Exception {
-        Path logo = Files.copy(films.resolve("logo.png"), folder.resolve(DIFFICULT + ".png"));
+        Path logo = Files.copy(films.resolve("logo.png"), folder.resolve(DIFFICULT + ".png" + AT_THE_END));
 
         BufferedImage picture = pictureAt(
                 SECOND, VideoFilter.logo(logo, Corner.TOP_LEFT, 10), VideoFilter.logo(logo, Corner.TOP_RIGHT, 0),
@@ -113,7 +116,7 @@ class VideoFilterIntegrationTest {
     @Test
     void burnsSubtitlesIn() throws Exception {
         Path early = Files.writeString(
-                folder.resolve(DIFFICULT + ".srt"), "1\n00:00:00,000 --> 00:00:01,000\nMMMMMMMM\n");
+                folder.resolve(DIFFICULT + ".srt" + AT_THE_END), "1\n00:00:00,000 --> 00:00:01,000\nMMMMMMMM\n");
         Files.writeString(folder.resolve("late.srt"), "1\n00:01:00,000 --> 00:01:01,000\nMMMMMMMM\n");
         Path film = folder.resolve(DIFFICULT + ".mkv");
         InstalledFFmpeg.generate(folder, "-i", films.resolve("film.mkv").toString(), "-i", "late.srt", "-i",
@@ -128,7 +131,7 @@ class VideoFilterIntegrationTest {
 
     @ParameterizedTest
     @EnumSource
-    void takesEveryStrength(Strength strength) throws Exception {
+    void takesEveryStrength(FilterStrength strength) throws Exception {
         assertCorners(VideoFilter.denoise(strength), Color.RED, Color.GREEN, Color.BLUE, Color.WHITE);
         assertCorners(VideoFilter.sharpen(strength), Color.RED, Color.GREEN, Color.BLUE, Color.WHITE);
     }

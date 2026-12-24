@@ -32,8 +32,8 @@ Output.of(Path.of("small.mp4"))
 - Filters run in the order of the calls. `maxPictureSize` is one of them, so a second call no longer replaces the first; both apply.
 - They can't be used with `-vf`, `-filter:v` or `-s` in `option(...)`, or with a copied video. The message says so.
 - Values outside of what FFmpeg takes, and odd sizes, are refused before FFmpeg starts.
-- File names may have any character, also those that mean something to FFmpeg.
-- `hdrToSdr` needs the probed film, because FFmpeg 9.1 doesn't pass on what only the file says about its colours. For other films it does nothing.
+- File names may have any character, also those that mean something to FFmpeg. With FFmpeg 6.1, a logo can't be called like a series of pictures, such as `logo%03d.png`.
+- `hdrToSdr` needs the probed film, because FFmpeg 9.1 doesn't pass on what only the file says about its colours. For other films it does nothing. If a film can't be converted, the log has a warning.
 
 The CLI converts HDR films with it now, when it makes H.264.
 

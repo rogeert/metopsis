@@ -35,7 +35,7 @@ public final class Output {
     private static final int HIGHEST_FRAME_RATE = 1000;
 
     /**
-     * FFmpeg uses only the last of these, also if it is for one track. With a slash, it reads the filter from a file.
+     * FFmpeg uses only the last of the filters, also if it is for one track, and applies the size after them. With a slash, it reads the filter from a file.
      * Not those for sound.
      */
     private static final Pattern SETS_VIDEO_FILTER = Pattern.compile("-/?(vf|s|filter)(:(?!a).*)?");
@@ -141,7 +141,8 @@ public final class Output {
      * upright film the box is turned, so the order of the two numbers doesn't matter. In 1280 and 720, a film of
      * 1920 x 800 gets 1280 x 534. Width and height become even, and the pixels square.
      *
-     * <p>The same as {@code videoFilter(VideoFilter.maxSize(longSide, shortSide))}.
+     * <p>The same as {@code videoFilter(VideoFilter.maxSize(longSide, shortSide))}, so it doesn't replace an earlier
+     * size or filter.
      *
      * @throws IllegalArgumentException if a side is below 16
      */
@@ -151,7 +152,7 @@ public final class Output {
 
     /**
      * Changes the picture, after the filters that are already there. It can't be used with {@code -vf}, {@code
-     * -filter:v} or {@code -s} of your own, because FFmpeg would only use one of them.
+     * -filter:v} or {@code -s} of your own, because FFmpeg would ignore one of them or change their order.
      */
     public Output videoFilter(VideoFilter filter) {
         return with(Flag.VIDEO_FILTER, filter.after(settings.getOrDefault(Flag.VIDEO_FILTER, "")));
@@ -347,9 +348,9 @@ public final class Output {
         }
         if (settings.containsKey(Flag.VIDEO_FILTER)) {
             options.stream().filter(SETS_VIDEO_FILTER.asMatchPredicate()).findFirst().ifPresent(option -> {
-                throw new IllegalArgumentException("FFmpeg would use only one of "
-                        + VIDEO_ENCODING.get(Flag.VIDEO_FILTER) + " and " + option
-                        + ". Remove one, or add your own filter with videoFilter(VideoFilter.of(...)).");
+                throw new IllegalArgumentException(option + " can't be used together with "
+                        + VIDEO_ENCODING.get(Flag.VIDEO_FILTER) + ": FFmpeg would ignore one of them or change their"
+                        + " order. Remove one, or add your own filter with videoFilter(VideoFilter.of(...)).");
             });
         }
         if (settings.containsKey(Flag.CRF)) {
