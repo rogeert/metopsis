@@ -226,6 +226,7 @@ A developer has a working command line and wants to run it as it is.
 - **FR-009**: Options MUST be written directly before the input or output they belong to.
 - **FR-010**: Every command MUST contain exactly one of `-y` and `-n`. The default is `-n`.
 - **FR-010a**: Without `overwrite()`, a run MUST fail before anything is written if a file exists under a name that was given as an output, whatever FFmpeg would do with it. For a numbered name, that is every file of the series from its first number on. The message names the first such file. `existingOutputs()` MUST tell the same without running anything; only in a raw command, a single file directly after an unknown option can be missing there, and FFmpeg keeps that one itself. See "Outputs that exist".
+- **FR-010b**: After `deleteOutputOnFailure()`, a run that fails by itself MUST delete the files that are certain to be its own, and nothing else: single files that didn't exist before and were there when FFmpeg first reported progress. Not with `overwrite()`, and not after a stop. See `009-job-engine-for-java`.
 - **FR-011**: Any FFmpeg option MUST be usable on an input, an output or the whole command, and a complete raw argument list MUST be accepted.
 - **FR-012**: Arguments that Metopsis controls (overwriting, progress, log level, stdin and stdout) MUST be rejected with a message that names the alternative.
 

@@ -32,7 +32,11 @@ final class Preparation {
 
     /** @param whenDone called on the thread of the source, whatever happens */
     Preparation(JobId id, TaskSource source, Consumer<Outcome> whenDone) {
-        this.thread = Thread.ofVirtual().name(THREAD_NAME + id).unstarted(() -> whenDone.accept(call(id, source)));
+        // The thread that gives the turn can be that of another source, whose values are not for this one.
+        this.thread = Thread.ofVirtual()
+                .name(THREAD_NAME + id)
+                .inheritInheritableThreadLocals(false)
+                .unstarted(() -> whenDone.accept(call(id, source)));
     }
 
     void start() {
@@ -61,7 +65,7 @@ final class Preparation {
             FFmpegTask task = source.prepare();
             return new Outcome.Ready(Objects.requireNonNull(task, "The source returned null."));
         } catch (CancellationException e) {
-            LOG.debug("Job {} was withdrawn by its source.", id, e);
+            LOG.debug("Job {} was withdrawn by its source.", id);
             return new Outcome.Withdrawn();
         } catch (Throwable e) {
             // Also for an Error: otherwise the job would never end, and keep its turn for ever.
@@ -73,8 +77,10 @@ final class Preparation {
     }
 
     private static Outcome failed(JobId id, Throwable problem) {
-        LOG.warn("The task of job {} couldn't be made.", id, problem);
-        String reason = problem.getMessage() == null ? problem.toString() : problem.getMessage();
+        String reason = ThrownProblem.logAndDescribe(
+                problem,
+                () -> LOG.warn("The task of job {} couldn't be made.", id, problem),
+                thrown -> thrown.getMessage() == null ? thrown.toString() : thrown.getMessage());
         return new Outcome.Failed(new JobFailure(
                 "The task of this job couldn't be made, so FFmpeg wasn't started: " + reason
                         + "\nThe log has the details.",

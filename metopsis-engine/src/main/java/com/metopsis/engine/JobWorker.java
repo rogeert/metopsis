@@ -29,9 +29,11 @@ final class JobWorker {
 
     /** For a problem that core doesn't document. The log has its cause, which a snapshot can't hold. */
     static JobFailure unexpected(JobId id, Throwable problem) {
-        LOG.error("Job {} failed because of an unexpected problem.", id, problem);
+        String reason = ThrownProblem.logAndDescribe(
+                problem, () -> LOG.error("Job {} failed because of an unexpected problem.", id, problem),
+                Throwable::toString);
         return new JobFailure(
-                "Metopsis had an unexpected problem with this job: " + problem
+                "Metopsis had an unexpected problem with this job: " + reason
                         + "\nDon't rely on its output. The log has the details; please report them.",
                 OptionalInt.empty());
     }

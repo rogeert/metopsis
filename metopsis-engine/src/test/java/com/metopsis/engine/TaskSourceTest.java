@@ -6,10 +6,12 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import com.metopsis.core.RunResult.Ending;
 import com.metopsis.engine.FakeRunner.FakeRun;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -216,6 +218,89 @@ class TaskSourceTest {
         }
         assertThat(runner.tasks()).isEmpty();
         assertThatIllegalStateException().isThrownBy(() -> engine.submit("late", command("late")));
+    }
+
+    /** Finding of the review: it could save that the job runs. */
+    @Test
+    void callsNoSourceWhenTheProgramIsExiting() throws InterruptedException {
+        engine.submit("first", command("first"));
+        Job waiting = engine.submit(JobRequest.of("waiting", source));
+        FakeRun run = runner.next();
+
+        runner.beginExit();
+        run.end(Ending.STOPPED);
+
+        assertThat(waiting.await().stopReason()).contains(StopReason.ENGINE_CLOSED);
+        assertThat(source.wasCalled()).isFalse();
+    }
+
+    /** Finding of the review: the job never ended. */
+    @Test
+    void endsAJobWhoseProblemCannotBePrinted() throws InterruptedException {
+        class Unprintable extends RuntimeException {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String getMessage() {
+                throw new IllegalStateException("no message");
+            }
+        }
+        Job fromSource = engine.submit(JobRequest.of("film", () -> {
+            throw new Unprintable();
+        }));
+        assertThat(fromSource.await().failure().orElseThrow().message()).contains("Unprintable");
+
+        Job fromRun = engine.submit("film", command("film"));
+        runner.next().breakDown(new Unprintable());
+        assertThat(fromRun.await().state()).isEqualTo(JobState.FAILED);
+    }
+
+    @Test
+    void goesOnWithTheQueueWhenASourceAndTheNextStartsFail() throws InterruptedException {
+        FakeRunner refusing = new FakeRunner(task -> task.equals(command("bad"))
+                ? Optional.of(new RunStart.NotStarted(FakeRunner.FAILURE)) : Optional.empty());
+        engine = refusing.engine(ONE_AT_ONCE);
+        submitPrepared();
+        engine.submit("bad", command("bad"));
+        engine.submit("bad", command("bad"));
+        Job good = engine.submit("good", command("good"));
+
+        source.fail(new IOException("The database is down."));
+
+        refusing.next().complete();
+        assertThat(good.await().state()).isEqualTo(JobState.COMPLETED);
+    }
+
+    @Test
+    void anInterruptThatTheSourceLeavesBehindDoesNotReachTheStart() throws InterruptedException {
+        engine.submit(JobRequest.of("film", () -> {
+            Thread.currentThread().interrupt();
+            return command("film");
+        }));
+
+        runner.next().complete();
+
+        assertThat(runner.startedInterrupted()).isFalse();
+    }
+
+    /** Finding of the review: the first source can be the one whose thread calls the second. */
+    @Test
+    void aSourceDoesNotSeeTheThreadValuesOfAnother() throws InterruptedException {
+        InheritableThreadLocal<String> user = new InheritableThreadLocal<>();
+        CompletableFuture<Optional<String>> seen = new CompletableFuture<>();
+        engine.submit(JobRequest.of("first", () -> {
+            user.set("somebody else");
+            source.prepare();
+            throw new CancellationException("done");
+        }));
+        engine.submit(JobRequest.of("second", () -> {
+            seen.complete(Optional.ofNullable(user.get()));
+            return command("second");
+        }));
+
+        source.giveTask(command("unused"));
+
+        assertThat(seen.join()).isEmpty();
     }
 
     @Test

@@ -11,7 +11,8 @@ public interface TaskSource {
      * turn. This is the place to save that it starts.
      *
      * <p>Closing the engine interrupts this and waits until it returns. Stopping the job doesn't interrupt it: the job
-     * is cancelled at once, and what this returns is ignored.
+     * is cancelled at once, and what this returns is ignored. If the
+     * program exits without closing the engine, this isn't interrupted, but may be cut off.
      *
      * @return what FFmpeg runs
      * @throws java.util.concurrent.CancellationException if the job is no longer wanted. It is then cancelled, with

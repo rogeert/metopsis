@@ -37,6 +37,7 @@ final class FakeRunner implements Runner {
     private final Queue<FakeRun> all = new ConcurrentLinkedQueue<>();
     private final List<FFmpegTask> tasks = new CopyOnWriteArrayList<>();
     private volatile boolean isExiting;
+    private volatile boolean startedInterrupted;
     private final AtomicInteger running = new AtomicInteger();
     private final AtomicInteger mostRunning = new AtomicInteger();
 
@@ -75,6 +76,7 @@ final class FakeRunner implements Runner {
     @Override
     public RunStart start(FFmpegTask task, Consumer<Progress> progress) {
         tasks.add(task);
+        startedInterrupted |= Thread.currentThread().isInterrupted();
         return refusal.apply(task).orElseGet(() -> {
             mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
             FakeRun run = new FakeRun(progress);
@@ -87,6 +89,11 @@ final class FakeRunner implements Runner {
     @Override
     public boolean isExiting() {
         return isExiting;
+    }
+
+    /** Whether a start could have been cut short by an interrupt. */
+    boolean startedInterrupted() {
+        return startedInterrupted;
     }
 
     void beginExit() {

@@ -74,7 +74,10 @@ public final class JobRequest {
         return new JobRequest(name, work, Settings.DEFAULTS);
     }
 
-    /** Sets your own identity of the job. No two jobs that haven't ended can have the same. */
+    /**
+     * Sets your own identity of the job. Another job can have it when this one has ended and its {@link TaskSource} has
+     * returned.
+     */
     public JobRequest withKey(JobKey key) {
         return with(new Settings(Optional.of(key), settings.priority, settings.timeLimit));
     }

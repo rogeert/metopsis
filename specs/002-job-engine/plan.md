@@ -13,7 +13,7 @@
 | I. Easy integration first | Pass. One dependency, one entry point, five lines. |
 | II. Immutable data and sealed types | Pass. Snapshots are records; how a run ended is a sealed type. |
 | III. Behaviour changes come with tests | Pass. A fake run makes every race repeatable. |
-| V. No abstraction without a second use | Pass, with a note: the second use of the `Runner` interface is the fake in the tests. |
+| V. No abstraction without a second use | Pass, with a note: the second use of the `Runner` and `Timers` interfaces is the fake in the tests. |
 | VI. No hidden global state | Pass. The `FFmpeg` and the settings are passed in; numbers are counted per engine. |
 | VII. Errors say what to do | Pass. Failures carry core's advice. |
 | IX. No magic strings or numbers | Pass. States are an enum; limits are named constants. |
@@ -26,6 +26,8 @@ IV doesn't apply: the engine builds no arguments. VIII: the owner sees the finis
 JobEngine            public methods, nothing else
   └─ JobTable        all jobs, the queue, the lock; decides who runs next
        ├─ Job            the public handle on one job: its state, and who waits for it
+       ├─ Preparation    calls the source of one job, on a thread of its own
+       ├─ Timers         interface: calls something later. ThreadTimers has one thread for the engine
        ├─ JobWorker      waits for one run to end and reports it, on a thread of its own
        ├─ Listeners      all listeners
        │    └─ ListenerQueue   one listener: its changes and its thread
@@ -37,19 +39,22 @@ JobEngine            public methods, nothing else
 
 ## Rules for concurrency
 
-One lock guards the queue and every job. Each listener's queue has a small lock of its own, which is never held while the listener is called, or while waiting for the big one. Each running job and each listener has a virtual thread.
+One lock guards the queue and every job. Each listener's queue has a small lock of its own, which is never held while the listener is called, or while waiting for the big one. Each running job, each source that works and each listener has a virtual thread, and so have the timers of an engine.
 
-1. A job is `RUNNING` or `STOPPING` from the start of its run until its finished state is set. There are at most `maxRunning` of them.
+1. A job is `RUNNING` or `STOPPING` from the start of its run until its finished state is set. Together with the jobs whose source works, there are at most `maxRunning` of them.
 2. FFmpeg is started inside the lock. So a stop comes either before the start, and the job is `CANCELLED`, or after it, and reaches the run. The cost: other calls wait while a start takes place, usually tens of milliseconds.
-3. The next job is always the oldest `QUEUED` one.
+3. The next job is always the one with the highest priority, and among equals the oldest.
 4. A running job gets its finished state once, from its own thread, from what core said.
 5. That thread waits for the end, closes the run, and only then takes the lock. So a finished job has no process, and its last progress came before.
 6. The lock is never held while waiting for a run, closing one, or calling a listener.
 7. Setting the finished state, dropping old jobs and one attempt to start the next happen without letting go of the lock. If that attempt fails, the lock is free before the next attempt. `stopAll` and `close` empty the queue and ask all runs to stop in one go, so no job starts in between. `close` marks the engine as closed in the same go, so no job can be submitted in between.
 8. Progress takes the lock, and is ignored for a finished job.
 9. Changes are queued for listeners inside the big lock, so their order is the order in which they happened.
-10. If a start says that the program is exiting, the engine marks itself as closed and cancels the whole queue.
+10. If the program is exiting, the engine marks itself as closed and cancels the whole queue. It learns that from a start, and asks before it calls a source and after that has returned. Core stops the jobs that run.
 11. Every `close` first waits for all jobs to end, then for the listeners, each at most 5 seconds in total. It skips listeners whose own thread is inside `close`, also if they enter it later.
+
+12. A source is called without the lock. `close` interrupts it once, under the lock, and waits for it without. When it has returned, the job is looked at again under the lock.
+13. A timer takes the lock and looks whether what it was set for is still there. So one that comes too late does nothing.
 
 Accepted limit: if the Java program is so short of memory that it can't start the virtual thread of a job, that job never ends.
 

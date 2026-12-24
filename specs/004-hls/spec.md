@@ -134,6 +134,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 - It is made if it is missing; its parent must exist. If it has anything in it, the run fails and says so.
 - With `overwrite()`, the files of an earlier package are deleted first, also those of one that failed. If the folder has anything else in it, the run fails and nothing is deleted. Only names that this library makes count as a package, each at its own level. Links count as something else and are never followed.
 - Everything is checked before anything is deleted, and `master.m3u8` goes first. The old package is gone even if the new run then fails.
+- With `deleteOutputOnFailure()` and without `overwrite()`, a run that fails leaves the folder empty. If anything foreign is in it by then, nothing is deleted.
 - An input inside the folder is refused, also one that is given as text.
 - Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. The file names the FFmpeg that writes there. If the program is killed, the file stays, and a new run is refused only as long as that FFmpeg goes on. On Linux and macOS, a run that is refused by another one of the same program may open the lock for other programs; runs of the same program stay out. This isn't tested.
 - A path with `%d` or `%05d` in it is refused, because FFmpeg would replace that.

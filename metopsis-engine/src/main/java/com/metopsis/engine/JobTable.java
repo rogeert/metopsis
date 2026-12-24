@@ -110,8 +110,8 @@ final class JobTable {
                 .filter(job -> job.request().key().equals(Optional.of(key)))
                 .anyMatch(job -> preparing.containsKey(job) || !job.current().state().isFinished());
         if (isUsed) {
-            throw new IllegalArgumentException("There is already a job with the key " + key + ". Wait for its end, or"
-                    + " choose another key.");
+            throw new IllegalArgumentException("The key " + key + " is in use: its job hasn't ended, or was stopped but"
+                    + " its source still works. Try again later, or choose another key.");
         }
     }
 
@@ -238,6 +238,11 @@ final class JobTable {
         switch (job.request().work()) {
             case JobRequest.Work.Ready(FFmpegTask task) -> run(job, task);
             case JobRequest.Work.Later(TaskSource source) -> {
+                if (runner.isExiting()) {
+                    // Otherwise the source could save that the job runs, although it only waited.
+                    exit(job);
+                    return true;
+                }
                 Preparation preparation = new Preparation(job.id(), source, outcome -> prepared(job, outcome));
                 preparing.put(job, preparation);
                 preparation.start();
