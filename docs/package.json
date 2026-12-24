@@ -5,10 +5,10 @@
   "type": "module",
   "packageManager": "bun@1.5.0",
   "scripts": {
-    "dev": "bun --bun next dev",
-    "build": "bun --bun next build",
-    "start": "bun --bun serve out",
-    "check:types": "bun --bun next typegen && bun --bun tsc --noEmit",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "serve out",
+    "check:types": "next typegen && tsc --noEmit",
     "check:links": "bun scripts/check-links.ts",
     "check:examples": "bun scripts/check-examples.ts"
   },
