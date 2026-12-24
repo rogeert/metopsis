@@ -144,10 +144,14 @@ class HlsEncryptionIntegrationTest {
                 () -> ffmpeg.run(HlsPackage.of(broken, film, stream).preset(Preset.ULTRAFAST).encryptedWith(key)));
         assertThat(stream).isEmptyDirectory();
 
-        Input slow = Input.of(films.resolve("film.mkv")).option("-re");
-        try (FFmpegRun run = ffmpeg.start(HlsPackage.of(slow, film, stream).preset(Preset.ULTRAFAST)
+        Input endless = Input.of(films.resolve("film.mkv")).option("-re").option("-stream_loop", "-1");
+        try (FFmpegRun run = ffmpeg.start(HlsPackage.of(endless, film, stream).preset(Preset.ULTRAFAST)
                 .segmentLength(Duration.ofSeconds(1)).encryptedWith(key))) {
-            Thread.sleep(2500);
+            Path begun = stream.resolve("video/360p").resolve(HlsLayout.START_FILE);
+            while (!Files.exists(begun) && run.isRunning()) {
+                Thread.sleep(50);
+            }
+            assertThat(begun).exists();
             run.handle().destroyForcibly();
             // Whether that is a failure or an abort depends on what FFmpeg logged before.
             catchThrowable(run::await);
