@@ -39,7 +39,7 @@ record AmdLinuxEncoder(VideoCodec codec, String node, boolean uploads) implement
         CardEncoder.takeQuality(translated, codec).ifPresent(quality -> {
             translated.put(Flag.RATE_CONTROL_OF_VAAPI, CONSTANT_QUALITY);
             if (codec == VideoCodec.AV1) {
-                translated.put(Flag.QUALITY_OF_AV1, Integer.toString(quality * AV1_STEPS));
+                translated.put(Flag.GLOBAL_QUALITY_OF_VAAPI, Integer.toString(quality * AV1_STEPS));
             } else {
                 translated.put(Flag.QUALITY_OF_ALL_FRAMES, Integer.toString(quality));
             }
@@ -65,7 +65,7 @@ record AmdLinuxEncoder(VideoCodec codec, String node, boolean uploads) implement
 
     private String filter(PixelFormat format) {
         if (format != null) {
-            return "format=" + CardEncoder.layoutOnCard(format).ffmpegName() + UPLOAD;
+            return "format=" + CardEncoder.layoutOnCard(format, codec).ffmpegName() + UPLOAD;
         }
         // FFmpeg takes the one that is closest to the film. H.264 on a card has only 8 bits.
         String tenBits = codec == VideoCodec.H264 ? "" : "|" + PixelFormat.P010.ffmpegName();

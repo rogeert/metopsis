@@ -12,6 +12,7 @@ enum AmdWindowsEncoder implements CardEncoder {
 
     private static final String CONSTANT_QUALITY = "cqp";
     private static final String YES = "1";
+    private static final String ONLY_FORCED = "0";
 
     private final VideoCodec codec;
     private final String ffmpegName;
@@ -43,13 +44,19 @@ enum AmdWindowsEncoder implements CardEncoder {
             }
         });
         // Always, so that an FFmpeg that is too old is found out by the trial.
-        translated.put(Flag.FULL_KEY_FRAMES_OF_AMD, YES);
-        CardEncoder.replacePixelFormat(translated);
+        translated.put(Flag.FULL_KEY_FRAMES_OF_AMF, YES);
+        CardEncoder.replacePixelFormat(translated, codec);
         String preset = translated.remove(Flag.PRESET);
         if (preset != null) {
-            translated.put(Flag.SPEED_OF_AMD, speedOf(Preset.named(preset)));
+            translated.put(Flag.SPEED_OF_AMF, speedOf(Preset.named(preset)));
         }
         return translated;
+    }
+
+    /** AMD's documentation says that forced key frames need a distance of 0. Then there are no others. */
+    @Override
+    public Map<Flag, String> forSegments() {
+        return Map.of(Flag.KEY_FRAME_DISTANCE, ONLY_FORCED);
     }
 
     private static String speedOf(Preset preset) {

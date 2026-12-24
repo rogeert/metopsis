@@ -82,21 +82,26 @@ sealed interface CardEncoder permits NvidiaEncoder, AppleEncoder, AmdWindowsEnco
     /**
      * How the cards store pixels like these.
      *
-     * @throws IllegalArgumentException if they can't
+     * @throws IllegalArgumentException if they can't, or if they can't encode them with this codec
      */
-    static PixelFormat layoutOnCard(PixelFormat format) {
-        return switch (format) {
+    static PixelFormat layoutOnCard(PixelFormat format, VideoCodec codec) {
+        PixelFormat layout = switch (format) {
             case YUV420P, NV12 -> PixelFormat.NV12;
             case YUV420P10, P010 -> PixelFormat.P010;
             case YUV422P, YUV444P, YUV422P10, YUV444P10 -> throw new IllegalArgumentException("The graphics card can't"
                     + " encode " + format + ". Use YUV420P or YUV420P10, or encode on the processor with"
                     + " videoCodec(...).");
         };
+        if (layout == PixelFormat.P010 && codec == VideoCodec.H264) {
+            throw new IllegalArgumentException("The graphics card can encode H264 only with 8 bits, not " + format
+                    + ". Use YUV420P or H265.");
+        }
+        return layout;
     }
 
     /** For the encoders that take pictures from the usual memory. */
-    static void replacePixelFormat(Map<Flag, String> settings) {
+    static void replacePixelFormat(Map<Flag, String> settings, VideoCodec codec) {
         settings.computeIfPresent(
-                Flag.PIXEL_FORMAT, (_, name) -> layoutOnCard(PixelFormat.named(name)).ffmpegName());
+                Flag.PIXEL_FORMAT, (_, name) -> layoutOnCard(PixelFormat.named(name), codec).ffmpegName());
     }
 }

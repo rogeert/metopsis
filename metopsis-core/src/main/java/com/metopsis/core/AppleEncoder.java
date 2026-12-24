@@ -42,7 +42,7 @@ enum AppleEncoder implements CardEncoder {
         CardEncoder.takeQuality(translated, codec).ifPresent(quality -> translated.put(
                 Flag.PICTURE_QUALITY, Integer.toString(Math.max(1, BEST - STEPS * quality))));
         translated.put(Flag.KEY_FRAME_DISTANCE, KEY_FRAME_DISTANCE);
-        CardEncoder.replacePixelFormat(translated);
+        CardEncoder.replacePixelFormat(translated, codec);
         String preset = translated.remove(Flag.PRESET);
         if (preset != null) {
             translated.put(Flag.PREFER_SPEED, Preset.named(preset).compareTo(Preset.MEDIUM) < 0 ? YES : NO);

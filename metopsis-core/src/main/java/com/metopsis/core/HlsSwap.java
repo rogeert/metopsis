@@ -9,8 +9,10 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,11 +25,15 @@ final class HlsSwap {
 
     private static final Logger LOG = LoggerFactory.getLogger(HlsSwap.class);
 
-    /** Where replaced tracks wait in the folder for new ones, until everything is in its place. */
-    private static final String REPLACED = "replaced-";
+    /**
+     * Where replaced tracks wait in the folder for new ones, until everything is in its place. The number is that of the
+     * new track in the list of that folder, from 1 on, so that a later run can tell where the old one belongs.
+     */
+    private static final String REPLACED = "metopsis.replaced-";
 
     private final Path folder;
     private final HlsPlan plan;
+    private final Renaming renaming;
     private final Deque<Move> done = new ArrayDeque<>();
 
     /** The package is neither as before nor complete. The message says which folders are in the wrong place. */
@@ -40,16 +46,13 @@ final class HlsSwap {
         }
     }
 
-    private record Move(Path from, Path to) {
+    /** So that tests can let a step fail. */
+    interface Renaming {
 
-        void run() throws IOException {
-            Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
-        }
-
-        void undo() throws IOException {
-            Files.move(to, from, StandardCopyOption.ATOMIC_MOVE);
-        }
+        void rename(Path from, Path to) throws IOException;
     }
+
+    private record Move(Path from, Path to) {}
 
     /**
      * Prepares the swap.
@@ -58,8 +61,55 @@ final class HlsSwap {
      * @param plan of the new tracks, in their own folder
      */
     HlsSwap(Path folder, HlsPlan plan) {
+        this(folder, plan, HlsSwap::rename);
+    }
+
+    HlsSwap(Path folder, HlsPlan plan, Renaming renaming) {
         this.folder = folder;
         this.plan = plan;
+        this.renaming = renaming;
+    }
+
+    private static void rename(Path from, Path to) throws IOException {
+        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /**
+     * Puts replaced tracks back if a run ended in the middle of a swap: it was killed, or could not undo it. The
+     * unfinished master playlist tells: it gets its name in the last step. Must come before anything else in a run,
+     * because that would delete them.
+     *
+     * @param folder of the package, which is locked
+     * @throws HlsFolder.UnusableException if a track can't be put back. Then nothing is lost, and the next run tries again
+     */
+    static void recover(Path folder) throws IOException, HlsFolder.UnusableException {
+        Path unfinished = folder.resolve(HlsLayout.UNFINISHED_MASTER);
+        Path newTracks = folder.resolve(HlsLayout.ADDED);
+        if (!Files.exists(unfinished) || !Files.isDirectory(newTracks)) {
+            return;
+        }
+        Optional<HlsRecord> record = new HlsFolder(newTracks).readRecord();
+        List<String> names = record.map(known -> List.copyOf(known.folders().keySet())).orElse(List.of());
+        for (int i = 0; i < names.size(); i++) {
+            Path old = newTracks.resolve(REPLACED + (i + 1));
+            Path place = folder.resolve(names.get(i));
+            if (!Files.exists(old)) {
+                continue;
+            }
+            try {
+                if (Files.exists(place)) {
+                    rename(place, newTracks.resolve(names.get(i)));
+                }
+                Files.createDirectories(place.getParent());
+                rename(old, place);
+            } catch (IOException e) {
+                throw new HlsFolder.UnusableException("An earlier run ended while it replaced \"" + place + "\", and the"
+                        + " old track can't be put back from \"" + old + "\": " + e + "\nClose the programs that use the"
+                        + " folder, and run it again.", e);
+            }
+            LOG.info("Put {} back, which an earlier run had not finished replacing.", place);
+        }
+        Files.delete(unfinished);
     }
 
     /**
@@ -91,6 +141,7 @@ final class HlsSwap {
             }
             HlsPlaylists.publishMaster(folder);
         } catch (IOException | RuntimeException e) {
+            // If that fails, the unfinished master playlist stays, as a sign for the next run.
             undo(added, e);
             try {
                 Files.deleteIfExists(folder.resolve(HlsLayout.UNFINISHED_MASTER));
@@ -111,15 +162,14 @@ final class HlsSwap {
     private Map<String, Path> placesForReplaced(HlsFolder existing, Map<String, HlsLayout.Content> added)
             throws IOException, HlsFolder.UnusableException {
         Map<String, Path> places = new HashMap<>();
-        Map<String, HlsLayout.Content> known = new HashMap<>(plan.record().folders());
+        List<String> names = List.copyOf(plan.record().folders().keySet());
+        Map<String, HlsLayout.Content> known = new LinkedHashMap<>(plan.record().folders());
         for (Map.Entry<String, HlsLayout.Content> track : added.entrySet()) {
             if (existing.has(track.getKey())) {
                 existing.requireOnlyTrack(track.getKey(), track.getValue());
-                int number = 1;
-                while (known.putIfAbsent(REPLACED + number, track.getValue()) != null) {
-                    number++;
-                }
-                places.put(track.getKey(), plan.folder().resolve(REPLACED + number));
+                String place = REPLACED + (names.indexOf(track.getKey()) + 1);
+                known.put(place, track.getValue());
+                places.put(track.getKey(), plan.folder().resolve(place));
             }
         }
         new HlsRecord(known).write(plan.folder());
@@ -127,9 +177,8 @@ final class HlsSwap {
     }
 
     private void move(Path from, Path to) throws IOException {
-        Move move = new Move(from, to);
-        move.run();
-        done.push(move);
+        renaming.rename(from, to);
+        done.push(new Move(from, to));
     }
 
     /** @throws NotUndoneException if a folder can't go back. The others still do */
@@ -138,7 +187,7 @@ final class HlsSwap {
         while (!done.isEmpty()) {
             Move move = done.pop();
             try {
-                move.undo();
+                renaming.rename(move.to, move.from);
             } catch (IOException e) {
                 cause.addSuppressed(e);
                 lost.add(move);

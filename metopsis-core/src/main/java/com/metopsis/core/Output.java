@@ -29,11 +29,15 @@ public final class Output {
             Flag.CRF, "crf",
             Flag.PRESET, "preset",
             Flag.VIDEO_BITRATE, "videoKbps",
+            Flag.HIGHEST_RATE, "maxVideoKbps",
             Flag.PIXEL_FORMAT, "pixelFormat",
             Flag.FRAME_RATE, "frameRate",
             Flag.VIDEO_FILTER, "videoFilter or maxPictureSize");
 
     private static final int HIGHEST_FRAME_RATE = 1000;
+
+    /** How much of the highest bitrate a player must hold. */
+    private static final int BUFFER_SECONDS = 2;
 
     /**
      * FFmpeg uses only the last of the filters, also if it is for one track, and applies the size after them. With a slash, it reads the filter from a file.
@@ -130,6 +134,16 @@ public final class Output {
     /** Sets the average video bitrate. Use this or {@link #crf(int)}, not both. */
     public Output videoKbps(int kilobitsPerSecond) {
         return with(Flag.VIDEO_BITRATE, kilobits(kilobitsPerSecond, "The video bitrate"));
+    }
+
+    /**
+     * Limits the video bitrate, for example to what a connection allows. It can be higher for a moment, but not over two
+     * seconds. Use it with {@link #crf(int)}: scenes that need less get less. AMD cards and Apple chips can't combine the
+     * two. They then take an average of two thirds of the limit instead of the quality.
+     */
+    public Output maxVideoKbps(int kilobitsPerSecond) {
+        return with(Flag.HIGHEST_RATE, kilobits(kilobitsPerSecond, "The highest video bitrate"))
+                .with(Flag.RATE_BUFFER, kilobits(Math.multiplyExact(BUFFER_SECONDS, kilobitsPerSecond), "The buffer"));
     }
 
     /** Sets how the pixels are stored. {@link PixelFormat#YUV420P} plays everywhere. */
@@ -346,12 +360,6 @@ public final class Output {
     /** Empty if no card must be opened for the whole command. */
     Optional<String> device() {
         return Optional.ofNullable(videoEncoder).flatMap(VideoEncoder::device);
-    }
-
-    /** Never lets the picture take more than this, in thousands of bits per second. */
-    Output maxVideoKbps(int kilobitsPerSecond, int buffer) {
-        return with(Flag.HIGHEST_RATE, kilobits(kilobitsPerSecond, "The highest bitrate"))
-                .with(Flag.RATE_BUFFER, kilobits(buffer, "The buffer"));
     }
 
     private void checkVideo() {

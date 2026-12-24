@@ -12,7 +12,9 @@ import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -233,6 +235,65 @@ class HlsAdditionIntegrationTest {
         assertThatExceptionOfType(FFmpegFailedException.class)
                 .isThrownBy(() -> ffmpeg.start(italianSound().addOrReplace()))
                 .withMessageContaining("notes.txt");
+    }
+
+    /** The next run must put the old track back before it does anything else, even if it then fails itself. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void putsATrackBackAfterAProgramThatWasKilledWhileReplacing(boolean newOneWasThere) throws Exception {
+        ffmpeg.run(of("film.mkv"));
+        ffmpeg.run(italianSound());
+        Path track = stream.resolve("audio/it");
+        String old = Files.readString(track.resolve("index.m3u8"));
+        Path added = Files.createDirectory(stream.resolve(HlsLayout.ADDED));
+        Map<String, HlsLayout.Content> known = new LinkedHashMap<>();
+        known.put("subtitles/x", HlsLayout.Content.SUBTITLES);
+        known.put("audio/it", HlsLayout.Content.MEDIA);
+        known.put("metopsis.replaced-2", HlsLayout.Content.MEDIA);
+        new HlsRecord(known).write(added);
+        Files.createDirectory(added.resolve("audio"));
+        Files.move(track, added.resolve("metopsis.replaced-2"));
+        Files.writeString(stream.resolve(HlsLayout.UNFINISHED_MASTER), "new");
+        if (newOneWasThere) {
+            Files.writeString(Files.createDirectory(track).resolve("index.m3u8"), "new");
+        }
+
+        assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(() -> ffmpeg.run(italianSound()))
+                .withMessageContaining("addOrReplace()");
+        assertThat(track.resolve("index.m3u8")).hasContent(old);
+        ffmpeg.run(italianSound().addOrReplace());
+        assertThat(track.resolve("index.m3u8")).exists();
+        assertThat(added).doesNotExist();
+        assertThat(stream.resolve(HlsLayout.UNFINISHED_MASTER)).doesNotExist();
+    }
+
+    /** On Windows, another program can hold a folder at any moment. */
+    @Test
+    void keepsTheOldTrackIfEvenTheUndoFails() throws Exception {
+        ffmpeg.run(of("film.mkv"));
+        ffmpeg.run(italianSound());
+        Path track = stream.resolve("audio/it");
+        String old = Files.readString(track.resolve("index.m3u8"));
+        Path added = stream.resolve(HlsLayout.ADDED);
+        HlsPlan plan = italianSound().addOrReplace().plan();
+        String name = plan.record().folders().keySet().iterator().next();
+        Files.createDirectories(added.resolve(name));
+        HlsRecord before = new HlsFolder(stream).readFinished().record();
+        List<Path> renamed = new ArrayList<>();
+        HlsSwap swap = new HlsSwap(stream, plan, (from, to) -> {
+            if (!renamed.isEmpty()) {
+                throw new IOException("in use: " + from);
+            }
+            renamed.add(from);
+            Files.move(from, to);
+        });
+
+        assertThatExceptionOfType(HlsSwap.NotUndoneException.class)
+                .isThrownBy(() -> swap.run(before, before, plan.record().folders(), "new"))
+                .withMessageContaining("metopsis.replaced-1");
+        assertThat(track).doesNotExist();
+        HlsSwap.recover(stream);
+        assertThat(track.resolve("index.m3u8")).hasContent(old);
     }
 
     @Test

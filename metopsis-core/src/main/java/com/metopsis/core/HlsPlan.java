@@ -51,9 +51,6 @@ record HlsPlan(
      */
     private static final int MOST_FRAMES = 60;
 
-    /** How much of the highest rate the buffer holds, in seconds. */
-    private static final int BUFFER_SECONDS = 2;
-
     private static final String HLS = "hls";
     private static final String COMPLETE_PLAYLIST = "vod";
     private static final String NO_DELAY = "0";
@@ -229,7 +226,7 @@ record HlsPlan(
                 .preset(settings.preset())
                 .pixelFormat(PIXELS)
                 .crf(QUALITY)
-                .maxVideoKbps(rate, BUFFER_SECONDS * rate)
+                .maxVideoKbps(rate)
                 .option(Flag.HIGHEST_FRAME_RATE.text(), String.valueOf(MOST_FRAMES))
                 .option(Flag.KEY_FRAMES.text(), "expr:gte(t,n_forced*" + length + ")");
         for (Map.Entry<Flag, String> setting : settings.encoder().forSegments().entrySet()) {

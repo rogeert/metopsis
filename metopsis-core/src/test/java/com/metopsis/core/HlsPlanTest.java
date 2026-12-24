@@ -301,7 +301,7 @@ class HlsPlanTest {
         List<String> windows = new ArrayList<>(onProcessor);
         replace(windows, old, List.of("-c:v", "h264_amf", "-b:v", "533k", "-quality", "balanced", "-forced_idr", "1",
                 "-pix_fmt", "nv12", "-maxrate", "800k"));
-        replace(windows, noSceneCuts, List.of());
+        replace(windows, noSceneCuts, List.of("-g", "0"));
         assertThat(ownArguments(packageOf(video(640, 360)).videoEncoder(TestCards.amdOnWindows(VideoCodec.H264))))
                 .containsExactlyElementsOf(windows);
     }

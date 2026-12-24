@@ -131,6 +131,18 @@ class EncoderFinderTest {
                 .withMessageContaining("CreateComponent failed");
     }
 
+    /** Otherwise nobody would know why the slower card is used. */
+    @Test
+    void logsThatABetterCardFailed() {
+        String log = CapturedLog.of(() -> assertThat(inOneGo(
+                windowsWhere("OpenEncodeSessionEx failed: out of memory (10)", null), VideoCodec.H264))
+                .isEqualTo(TestCards.amdOnWindows(VideoCodec.H264)));
+
+        assertThat(log).contains("h264_amf encodes H264, because another graphics card failed", "takes no more encodes");
+        assertThat(CapturedLog.of(() -> inOneGo(windowsWhere("Cannot load nvcuda.dll", null), VideoCodec.H264)))
+                .isEmpty();
+    }
+
     /** Older versions only warn that the option for key frames has no effect. */
     @Test
     void needsAnFFmpegThatCanPlaceKeyFramesOnAmdCards() {

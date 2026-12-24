@@ -221,7 +221,7 @@ final class HlsFolder {
      * If there are two lists, the other one must have all folders of the master playlist, and may have more if a run
      * ended while it added tracks. Otherwise the master playlist is from another tool.
      */
-    private Optional<HlsRecord> readRecord() throws IOException, UnusableException {
+    Optional<HlsRecord> readRecord() throws IOException, UnusableException {
         Path own = folder.resolve(HlsLayout.RECORD);
         Path master = folder.resolve(HlsLayout.MASTER);
         boolean hasOwn = Files.exists(own, LinkOption.NOFOLLOW_LINKS);

@@ -59,6 +59,7 @@ final class HlsAddition implements HlsCompletion {
             existing.checkInput(plan.input());
             HlsFolderLock lock = HlsFolderLock.take(folder);
             try {
+                HlsSwap.recover(folder);
                 checkFolders(existing, plan);
                 new HlsFolder(plan.folder()).prepareInside(plan);
                 return new HlsAddition(folder, plan, lock);
@@ -120,8 +121,8 @@ final class HlsAddition implements HlsCompletion {
         } catch (HlsSwap.NotUndoneException e) {
             hasLostTrack = true;
             throw new FFmpegRun.UnfinishedException("The tracks couldn't be added, and the package in \"" + folder
-                    + "\" is damaged: " + e.getMessage() + "\nClose the programs that use the folder, and run it again with"
-                    + " addOrReplace(), or move the folders back yourself.", e);
+                    + "\" is damaged: " + e.getMessage() + "\nClose the programs that use the folder. The next run that"
+                    + " adds tracks puts them back first, or do it yourself.", e);
         } catch (IOException | HlsFolder.UnusableException e) {
             throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the tracks couldn't be added to the package"
                     + " in \"" + folder + "\": " + e + "\nCheck the free space, and that no other program uses the"

@@ -69,6 +69,8 @@ final class EncoderFinder {
         for (VideoEncoder card : cards.encodersFor(codec)) {
             Optional<FFmpegFailedException> failure = tryOut(card);
             if (failure.isEmpty()) {
+                failures.stream().filter(EncoderFinder::isForThisComputer).forEach(problem -> LOG.warn(
+                        "{} encodes {}, because another graphics card failed. {}", card, codec, problem.getMessage()));
                 return card;
             }
             failures.add(failure.get());
@@ -79,11 +81,16 @@ final class EncoderFinder {
                     OptionalInt.empty(), List.of(), List.of());
         }
         FFmpegFailedException shown = failures.stream()
-                .filter(failure -> failure.errors().stream().noneMatch(NOT_THERE.asPredicate()))
+                .filter(EncoderFinder::isForThisComputer)
                 .findFirst()
                 .orElseGet(failures::getLast);
         failures.stream().filter(failure -> failure != shown).forEach(shown::addSuppressed);
         throw shown;
+    }
+
+    /** Whether the failure is of a card that seems to be there. */
+    private static boolean isForThisComputer(FFmpegFailedException failure) {
+        return failure.errors().stream().noneMatch(NOT_THERE.asPredicate());
     }
 
     private Optional<FFmpegFailedException> tryOut(VideoEncoder card) throws InterruptedException {
@@ -103,11 +110,11 @@ final class EncoderFinder {
                     FailureAdvice.messageOfTrial(card.codec(), exit.errors()),
                     OptionalInt.of(exit.code()), exit.errors(), trial));
         }
-        String keyFrames = Flag.FULL_KEY_FRAMES_OF_AMD.text().substring(Arguments.OPTION_PREFIX.length());
+        String keyFrames = Flag.FULL_KEY_FRAMES_OF_AMF.text().substring(Arguments.OPTION_PREFIX.length());
         if (process.log().stream().map(LogLine::text).anyMatch(line -> line.contains(keyFrames) && line.contains(UNUSED_OPTION))) {
             return Optional.of(new FFmpegFailedException(
                     TOO_OLD_FOR_AMD + "\nInstall a newer one, or encode on the processor.",
-                    OptionalInt.of(exit.code()), exit.errors(), trial));
+                    OptionalInt.empty(), exit.errors(), trial));
         }
         return Optional.empty();
     }

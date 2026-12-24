@@ -124,6 +124,21 @@ class VideoEncoderTest {
     }
 
     @Test
+    void limitsTheBitrate() {
+        Output limited = FILE.crf(20).maxVideoKbps(3000);
+        assertRendered(
+                limited.videoCodec(VideoCodec.H264), "-c:v", "libx264", "-crf", "20", "-maxrate", "3000k", "-bufsize", "6000k");
+        assertRendered(
+                limited.videoEncoder(TestCards.amdOnLinux(VideoCodec.H264)),
+                "-c:v", "h264_vaapi", "-b:v", "2000k", "-vf", "format=nv12,hwupload", "-maxrate", "3000k", "-bufsize",
+                "6000k");
+        assertRendered(
+                FILE.videoKbps(1000).maxVideoKbps(3000).videoEncoder(TestCards.amdOnWindows(VideoCodec.H264)),
+                "-c:v", "h264_amf", "-b:v", "1000k", "-forced_idr", "1", "-maxrate", "3000k", "-bufsize", "6000k");
+        assertRejected(FILE.copyVideo().maxVideoKbps(3000), "maxVideoKbps can't be applied");
+    }
+
+    @Test
     void opensTheCardOnceForAllOutputs() {
         Output output = FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.H264));
         Input film = Input.of(Path.of("film.mkv"));
@@ -145,6 +160,11 @@ class VideoEncoderTest {
                 TestCards.amdOnLinux(VideoCodec.H265))) {
             assertRejected(FILE.videoEncoder(card).pixelFormat(PixelFormat.YUV444P), "can't encode YUV444P");
             assertRejected(FILE.videoEncoder(card).crf(0), "from 1 to 51");
+        }
+        for (VideoEncoder card : List.of(
+                TestCards.apple(VideoCodec.H264), TestCards.amdOnWindows(VideoCodec.H264),
+                TestCards.amdOnLinux(VideoCodec.H264))) {
+            assertRejected(FILE.videoEncoder(card).pixelFormat(PixelFormat.YUV420P10), "H264 only with 8 bits");
         }
         assertRejected(
                 FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.H264)).option("-vf", "hflip"),
