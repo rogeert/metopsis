@@ -9,19 +9,36 @@ A Java library for FFmpeg: read media files, convert them with typed commands, a
 
 More examples are in the [documentation](docs/content/docs/index.mdx). [docs/README.md](docs/README.md) says how to open it as a website.
 
-> **Status:** 0.1.0-SNAPSHOT, not published yet. The API can still change.
-
 ## Add it to a project
 
-Run `./mvnw install` here first. Then import the BOM and pick a module:
+The packages are in this repository's [GitHub Packages](https://github.com/rogeert/metopsis/packages). GitHub asks for a login even to read them: a [personal access token](https://github.com/settings/tokens) (classic) with the rights `read:packages` and, while this repository is private, `repo`, in `~/.m2/settings.xml`:
 
 ```xml
+<servers>
+  <server>
+    <id>metopsis</id>
+    <username>your GitHub name</username>
+    <password>the token</password>
+  </server>
+</servers>
+```
+
+In the `pom.xml`, add the repository, import the BOM and pick a module:
+
+```xml
+<repositories>
+  <repository>
+    <id>metopsis</id>
+    <url>https://maven.pkg.github.com/rogeert/metopsis</url>
+  </repository>
+</repositories>
+
 <dependencyManagement>
   <dependencies>
     <dependency>
       <groupId>io.github.rogeert</groupId>
       <artifactId>metopsis-bom</artifactId>
-      <version>0.1.0-SNAPSHOT</version>
+      <version>1.0.0</version>
       <type>pom</type>
       <scope>import</scope>
     </dependency>
@@ -35,6 +52,8 @@ Run `./mvnw install` here first. Then import the BOM and pick a module:
   </dependency>
 </dependencies>
 ```
+
+The jars are also on the page of each [release](https://github.com/rogeert/metopsis/releases). To use the newest code instead, run `./mvnw install` here and take the version in `pom.xml`.
 
 | Module | Take it for |
 | --- | --- |
@@ -352,16 +371,12 @@ Maven does not need to be installed: the wrapper downloads it. On Windows, use `
 
 ### Release it
 
-`./mvnw -Prelease deploy` makes the jars, sources and Javadoc, signs them and uploads them to [Maven Central](https://central.sonatype.com). There they are checked, but not published before you press **Publish**. The list must have no `metopsis-cli`, which is only a test bench. A published version can't be changed or deleted.
+1. Set the new version in this file, `docs/content/docs/index.mdx` and `docs/lib/shared.ts`, and push it to `main`.
+2. On GitHub, run the workflow **Release** with the version, such as `1.0.0`. It runs all tests, publishes the packages and makes the release. `metopsis-cli` is not part of it.
+3. Run the workflow **Publish docs**.
+4. Set the next version with `-SNAPSHOT` in every `pom.xml`, also in `metopsis-bom`.
 
-It needs the namespace `io.github.rogeert` on Maven Central, which signing up there with the GitHub account `rogeert` gives. It also needs a GPG key that is on a public key server, and a token of the account in `~/.m2/settings.xml`, as the server `central`. Before it:
-
-1. Set the version without `-SNAPSHOT` in every `pom.xml`, also in `metopsis-bom`, and the date in `project.build.outputTimestamp`.
-2. Set the version in this file, `docs/content/docs/index.mdx` and `docs/lib/shared.ts`. Remove what says that it isn't published or is a preview: the status line and "Run `./mvnw install` here first" in this file, the first sentence under "Installation" in `index.mdx`, and the preview line in `docs/components/hero.tsx`. In `index.mdx`, also replace `mavenLocal()` with `mavenCentral()`.
-3. Run `./mvnw -Prelease verify -Dmetopsis.requireFFmpeg=true`.
-4. Commit it, and tag the commit with the version, such as `v1.0.0`.
-
-To try it without uploading, add `-DskipPublishing=true`.
+The tag marks the commit on `main`; the version is set only during the build. A published version can't be replaced, so a mistake needs a new version. If the workflow fails after "Publish the packages", delete that version of each package on GitHub before you run it again.
 
 ## License
 

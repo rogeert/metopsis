@@ -11,7 +11,7 @@
   -->
   <groupId>io.github.rogeert</groupId>
   <artifactId>metopsis-bom</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>1.0.0-SNAPSHOT</version>
   <packaging>pom</packaging>
 
   <name>Metopsis BOM</name>
@@ -86,58 +86,4 @@
       </plugins>
     </pluginManagement>
   </build>
-
-  <profiles>
-    <!-- As in ../pom.xml. -->
-    <profile>
-      <id>release</id>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-enforcer-plugin</artifactId>
-            <version>3.7.0</version>
-            <executions>
-              <execution>
-                <id>enforce-release-version</id>
-                <goals>
-                  <goal>enforce</goal>
-                </goals>
-                <configuration>
-                  <rules>
-                    <requireReleaseVersion>
-                      <message>Set the version without -SNAPSHOT first. README.md says how to release.</message>
-                    </requireReleaseVersion>
-                  </rules>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-gpg-plugin</artifactId>
-            <version>3.2.8</version>
-            <executions>
-              <execution>
-                <id>sign</id>
-                <goals>
-                  <goal>sign</goal>
-                </goals>
-              </execution>
-            </executions>
-          </plugin>
-          <plugin>
-            <groupId>org.sonatype.central</groupId>
-            <artifactId>central-publishing-maven-plugin</artifactId>
-            <version>0.12.0</version>
-            <extensions>true</extensions>
-            <configuration>
-              <!-- Only uploads and checks. Publishing is a click on central.sonatype.com, because it can't be undone. -->
-              <autoPublish>false</autoPublish>
-            </configuration>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-  </profiles>
 </project>

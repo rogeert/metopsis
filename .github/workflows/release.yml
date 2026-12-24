@@ -1,0 +1,89 @@
+# Releases the library: metopsis-core, metopsis-engine, metopsis-spring-boot-starter and metopsis-bom.
+# metopsis-cli is only a test bench and is tested, but never released.
+#
+# Run it by hand: Actions, "Release", Run workflow, with a version such as 1.0.0. The packages go to
+# GitHub Packages, and the jars to a GitHub release with the tag v<version>. The version is set only
+# for the build: main keeps its -SNAPSHOT.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, such as 1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write # the tag and the release
+  packages: write # the Maven packages
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ inputs.version }} # never pasted into a script
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Check the version
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || [[ "$VERSION" == *SNAPSHOT* ]]; then
+            echo "::error::'$VERSION' is not a version such as 1.0.0 or 1.1.0-rc.1"; exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v$VERSION" > /dev/null; then
+            echo "::error::v$VERSION is already released"; exit 1
+          fi
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          server-id: github # as in altDeploymentRepository below
+          server-username: GITHUB_ACTOR
+          server-password: GH_TOKEN
+
+      - name: Install FFmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Set the version
+        run: |
+          ./mvnw -B -ntp org.codehaus.mojo:versions-maven-plugin:2.25.3:set \
+            -DnewVersion="$VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true
+          if grep -n SNAPSHOT pom.xml metopsis-*/pom.xml; then
+            echo "::error::Not every module has the version $VERSION"; exit 1
+          fi
+          # The date in the jars. The same commit always gives the same jars.
+          ./mvnw -B -ntp org.codehaus.mojo:versions-maven-plugin:2.25.3:set-property \
+            -Dproperty=project.build.outputTimestamp -DnewVersion="$(git show -s --format=%cI)" -DgenerateBackupPoms=false
+
+      # First everything, so that nothing is published if a test fails.
+      - name: Build and test
+        run: |
+          ./mvnw -B -ntp -Prelease verify -Dmetopsis.requireFFmpeg=true
+          ls metopsis-{core,engine,spring-boot-starter}/target/*-"$VERSION"{,-sources,-javadoc}.jar
+
+      - name: Publish the packages
+        run: |
+          ./mvnw -B -ntp -Prelease deploy -DskipTests -pl '!metopsis-cli' -DdeployAtEnd=true \
+            -DaltDeploymentRepository="github::https://maven.pkg.github.com/$GITHUB_REPOSITORY"
+
+      - name: Create the release
+        run: |
+          options=()
+          if [[ "$VERSION" == *-* ]]; then options+=(--prerelease); fi
+          gh release create "v$VERSION" "${options[@]}" \
+            --target "$(git rev-parse HEAD)" \
+            --title "Metopsis $VERSION" \
+            --notes "The Maven packages are \`io.github.rogeert:metopsis-core\`, \`metopsis-engine\`, \`metopsis-spring-boot-starter\` and \`metopsis-bom\`. README.md says how to add them to a project." \
+            metopsis-{core,engine,spring-boot-starter}/target/*-"$VERSION"{,-sources,-javadoc}.jar

@@ -7,7 +7,7 @@
 
   <groupId>io.github.rogeert</groupId>
   <artifactId>metopsis-parent</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>1.0.0-SNAPSHOT</version>
   <packaging>pom</packaging>
 
   <name>Metopsis Parent</name>
@@ -53,7 +53,7 @@
 
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
-    <!-- Fixed so that the same sources always give byte-identical jars. Update it on release. -->
+    <!-- Fixed so that the same sources always give byte-identical jars. The workflow "Release" sets it to the date of the commit. -->
     <project.build.outputTimestamp>2026-12-23T00:00:00Z</project.build.outputTimestamp>
 
     <slf4j.version>2.0.20</slf4j.version>
@@ -63,13 +63,11 @@
     <jline.version>4.7.1</jline.version>
     <picocli.version>4.7.7</picocli.version>
 
-    <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
     <maven-clean-plugin.version>3.5.0</maven-clean-plugin.version>
     <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
     <maven-dependency-plugin.version>3.9.0</maven-dependency-plugin.version>
     <maven-deploy-plugin.version>3.2.0</maven-deploy-plugin.version>
     <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
-    <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
     <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
     <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
     <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
@@ -240,30 +238,11 @@
   </build>
 
   <profiles>
-    <!-- What Maven Central needs besides the jars. README.md says how to release. -->
+    <!-- What a release has besides the jars. -->
     <profile>
       <id>release</id>
       <build>
         <plugins>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-enforcer-plugin</artifactId>
-            <executions>
-              <execution>
-                <id>enforce-release-version</id>
-                <goals>
-                  <goal>enforce</goal>
-                </goals>
-                <configuration>
-                  <rules>
-                    <requireReleaseVersion>
-                      <message>Set the version without -SNAPSHOT first. README.md says how to release.</message>
-                    </requireReleaseVersion>
-                  </rules>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
           <plugin>
             <groupId>org.apache.maven.plugins</groupId>
             <artifactId>maven-source-plugin</artifactId>
@@ -293,32 +272,6 @@
               <!-- Broken links and tags fail the build. Not every constant needs a text. -->
               <doclint>all,-missing</doclint>
               <failOnWarnings>true</failOnWarnings>
-            </configuration>
-          </plugin>
-          <plugin>
-            <groupId>org.apache.maven.plugins</groupId>
-            <artifactId>maven-gpg-plugin</artifactId>
-            <version>${maven-gpg-plugin.version}</version>
-            <executions>
-              <execution>
-                <id>sign</id>
-                <goals>
-                  <goal>sign</goal>
-                </goals>
-              </execution>
-            </executions>
-          </plugin>
-          <plugin>
-            <groupId>org.sonatype.central</groupId>
-            <artifactId>central-publishing-maven-plugin</artifactId>
-            <version>${central-publishing-maven-plugin.version}</version>
-            <extensions>true</extensions>
-            <configuration>
-              <!-- Only uploads and checks. Publishing is a click on central.sonatype.com, because it can't be undone. -->
-              <autoPublish>false</autoPublish>
-              <excludeArtifacts>
-                <excludeArtifact>metopsis-cli</excludeArtifact>
-              </excludeArtifacts>
             </configuration>
           </plugin>
         </plugins>
