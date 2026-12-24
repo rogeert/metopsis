@@ -38,7 +38,7 @@ public final class FFmpegFailedException extends FFmpegException {
 
     /**
      * The executable and all its arguments. Secrets are hidden as in {@link RunLog}, also in the message and in {@link
-     * #errors()}. It can't recognize every one, such as a stream key in a path, so look at it before you publish it.
+     * #errors()}. Not every secret is recognized, such as a stream key in a path, so look at it before you publish it.
      * {@link FFmpegTask#arguments()} has the exact arguments.
      */
     public List<String> commandLine() {

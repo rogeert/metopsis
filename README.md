@@ -332,7 +332,7 @@ From version 1.0 on, the numbers follow [semantic versioning](https://semver.org
 - **Add constants to enums that list what FFmpeg or Metopsis can do**, such as `VideoCodec` or `StopReason`. Their Javadoc says so. A `switch` over them needs a `default`. The states and endings, `JobState` and `RunResult.Ending`, stay as they are.
 - **Add components to the records that Metopsis fills in**: `MediaInfo`, the streams, `Chapter`, `Progress`, `RunResult`, `JobFailure` and `JobAttempt`. Reading them keeps working; calling their constructors or taking them apart with record patterns may not.
 - **Add another kind of `FFmpegTask` or `FFmpegException`.**
-- **Need a newer FFmpeg or Spring Boot.** The Java version only rises with a major version.
+- **Need a newer FFmpeg or Spring Boot.** Now the oldest are FFmpeg 6.1 and Spring Boot 4.0. The Java version only rises with a major version.
 - **Change texts, and what FFmpeg gets**: messages, `toString()` unless its Javadoc says what it gives, the exact arguments of a command, and what recipes and HLS packages choose if you don't.
 
 These stay the same as well: the logger names and the MDC key under [Logging](#logging), the properties and the bean names of the starter, `METOPSIS_FFMPEG_HOME`, and that later versions can add to HLS packages of earlier ones.
@@ -340,7 +340,7 @@ These stay the same as well: the logger names and the MDC key under [Logging](#l
 ## Requirements
 
 - Java 25 or newer.
-- FFmpeg and ffprobe on the `PATH`, in the folder that `METOPSIS_FFMPEG_HOME` names, or in one you give to `FFmpeg.in(folder)`. Tested with FFmpeg 9.1 on Windows and Linux, and with 6.1.1 on Linux; accepts 6.1 and later
+- FFmpeg and ffprobe on the `PATH`, in the folder that `METOPSIS_FFMPEG_HOME` names, or in one you give to `FFmpeg.in(folder)`. Tested with FFmpeg 9.1 on Windows and Linux, and with 6.1.1 on Linux; accepts 6.1 and later.
 
 ## Build Metopsis itself
 
@@ -356,8 +356,9 @@ Maven does not need to be installed: the wrapper downloads it. On Windows, use `
 
 It needs a GPG key that is on a public key server, and a token of your account on Maven Central in `~/.m2/settings.xml`, as the server `central`. Before it:
 
-1. Set the version without `-SNAPSHOT` in every `pom.xml`, also in `metopsis-bom`, in this file and in the documentation, and the date in `project.build.outputTimestamp`.
-2. Run `./mvnw verify -Dmetopsis.requireFFmpeg=true`.
-3. Commit it, and tag the commit with the version, such as `v1.0.0`.
+1. Set the version without `-SNAPSHOT` in every `pom.xml`, also in `metopsis-bom`, and the date in `project.build.outputTimestamp`.
+2. Set the version in this file, `docs/content/docs/index.mdx` and `docs/lib/shared.ts`. Remove the notes that it isn't published yet, here and in `docs/components/hero.tsx`.
+3. Run `./mvnw verify -Dmetopsis.requireFFmpeg=true`.
+4. Commit it, and tag the commit with the version, such as `v1.0.0`.
 
 To try it without uploading, add `-DskipPublishing=true`.
