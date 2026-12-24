@@ -1,0 +1,35 @@
+---
+title: Logging
+description: Loggers, levels and the job number
+---
+
+Metopsis logs with SLF4J. The application chooses the logging backend and the levels.
+
+| Logger | Level | Content |
+| --- | --- | --- |
+| `com.metopsis.engine` | ERROR | Unexpected problems, with the stack trace |
+| | WARN | Failed attempts and jobs, with the reason |
+| | INFO | Start and end of each job |
+| | DEBUG | Submitted jobs and stop requests |
+| `com.metopsis.core` | WARN | Problems with a media file or the system |
+| | DEBUG | FFmpeg commands and exit codes |
+| `com.metopsis.ffmpeg` | DEBUG | Warnings and errors from FFmpeg |
+| | TRACE | All other FFmpeg output |
+
+Logins and query parameters in URLs are masked. A stream key in the path of a URL is not.
+
+## Job number
+
+All log lines of a job have its number in the MDC, with the key `metopsis.job`.
+
+This Spring Boot configuration adds it to each line and shows FFmpeg’s warnings:
+
+```yaml title="application.yml"
+logging:
+  level:
+    com.metopsis.ffmpeg: debug
+  pattern:
+    level: "%5p [job %X{metopsis.job:-}]"
+```
+
+The pattern is for Logback, the default in Spring Boot. To read the log of a single job in code, use [`attempts()`](/jobs#logs).

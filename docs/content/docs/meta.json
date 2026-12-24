@@ -10,6 +10,7 @@
     "examples",
     "graphics-card",
     "errors",
+    "logging",
     "---Packages---",
     "core",
     "engine",
