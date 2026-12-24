@@ -10,7 +10,7 @@
 
 ## Rules
 
-- From 1.0 on, the public API follows semantic versioning. README.md says under "Compatibility" what a minor version may still change. Every open enum and growing record says so in its Javadoc.
+- From 1.0 on, the public API follows semantic versioning. The documentation page "Compatibility" says what a minor version may still change. Every open enum and growing record says so in its Javadoc.
 - The published modules are `metopsis-bom`, `metopsis-parent`, `metopsis-core`, `metopsis-engine` and `metopsis-spring-boot-starter`. The CLI is a test bench and isn't published.
 - Releases are on GitHub, not on Maven Central (the owner, 2026-12-25). The workflow "Release" is started by hand. It tests everything with FFmpeg first, then publishes to GitHub Packages and makes a GitHub release with the jars, their sources and Javadoc.
 - The group ID is `io.github.rogeert`, chosen by the owner on 2026-12-24, who doesn't own metopsis.com. The packages and the module names stay `com.metopsis`, and are fixed from 1.0 on.

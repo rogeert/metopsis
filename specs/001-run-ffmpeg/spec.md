@@ -287,7 +287,7 @@ HLS, ready-made recipes, a filter graph builder, hardware profiles, the job engi
 - [x] There are 26 public types plus one nested enum, or fewer.
 - [x] No example uses an FFmpeg name as text, except the raw one.
 - [x] Every FFmpeg flag, ffprobe key and environment variable name is defined once in the main code.
-- [x] The README says what was tested: FFmpeg 9.1 on Windows and Linux, 6.1.1 on Linux. Versions from 6.1 are accepted.
+- [x] The documentation says what was tested: FFmpeg 9.1 on Windows and Linux, 6.1.1 on Linux. Versions from 6.1 are accepted.
 - [x] Every public type and method has a short Javadoc comment.
 
 ## Decisions

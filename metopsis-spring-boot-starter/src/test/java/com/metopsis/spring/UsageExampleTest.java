@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.stereotype.Service;
 
-/** The example of the README in a whole application. */
+/** The example of the documentation in a whole application. */
 @SpringBootTest
 class UsageExampleTest {
 
