@@ -1,0 +1,85 @@
+---
+title: Command examples
+description: Common FFmpeg commands in Java
+---
+
+For audio extraction, trimming, joining and thumbnails, use [Recipes](/recipes).
+
+## Change the container
+
+Copies the streams without encoding:
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("input.mkv")),
+        Output.of(Path.of("output.mp4"))
+                .copyVideo()
+                .copyAudio());
+```
+
+## Compress with H.265
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("input.mp4")),
+        Output.of(Path.of("output.mp4"))
+                .videoCodec(VideoCodec.H265)
+                .crf(28)
+                .preset(Preset.SLOW)
+                .audioCodec(AudioCodec.AAC)
+                .audioKbps(128));
+```
+
+## Scale
+
+Filters are passed with `option()`:
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("input.mp4")),
+        Output.of(Path.of("output.mp4"))
+                .videoCodec(VideoCodec.H264)
+                .crf(23)
+                .option("-vf", "scale=1280:-2")
+                .copyAudio());
+```
+
+## Replace the audio
+
+Inputs are counted from 0:
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        List.of(
+                Input.of(Path.of("video.mp4")),
+                Input.of(Path.of("audio.mp3"))),
+        List.of(
+                Output.of(Path.of("output.mp4"))
+                        .map(0, StreamType.VIDEO)
+                        .map(1, StreamType.AUDIO)
+                        .copyVideo()
+                        .audioCodec(AudioCodec.AAC)));
+```
+
+## Several outputs
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("input.mp4")),
+        Output.of(Path.of("output.mp4"))
+                .videoCodec(VideoCodec.H264)
+                .audioCodec(AudioCodec.AAC),
+        Output.of(Path.of("audio.mp3"))
+                .map(StreamType.AUDIO)
+                .audioCodec(AudioCodec.MP3));
+```
+
+## Raw arguments
+
+```java
+FFmpegCommand command = FFmpegCommand.raw(
+        "-i", "input.mp4",
+        "-c", "copy",
+        "-an",
+        "output.mp4");
+```

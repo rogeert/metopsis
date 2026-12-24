@@ -1,88 +1,42 @@
 ---
 title: Jobs
-description: Create jobs, follow them, stop them and see how they ended
+description: Run commands in the background with a queue, states and listeners
 ---
 
-A *job* is FFmpeg work that runs in the background. The [engine](/engine) runs a few jobs at once and lets the others wait for their turn. Use one engine for the whole program, and close it at the end.
+`JobEngine` runs a limited number of jobs at once and queues the others. Use one engine per application, and close it at the end.
 
-## Creating a job
+## Submitting
+
+A job runs an `FFmpegCommand`, a [recipe](/recipes) or an [HLS package](/streaming).
 
 ```java
 import com.metopsis.engine.*;
 
 try (JobEngine engine = JobEngine.create(FFmpeg.find())) {
-    Job job = engine.submit("Holiday film", command);
+    Job job = engine.submit("Convert input.mkv", command);
 
-    JobSnapshot end = job.await();
-    System.out.println(end.name() + ": " + end.state());
-    // => Holiday film: COMPLETED
+    JobSnapshot result = job.await();
+    result.state();  // => COMPLETED
 }
 ```
 
-<Callout title="A failed job doesn’t throw">
-  `await()` returns for every ending, so look at the state.
-</Callout>
+`await()` doesn’t throw if the job failed. Check the state.
 
-### What can be a job
+## Progress
 
-Everything that `ffmpeg.run` takes: your own command, a [recipe](/everyday-tasks) or an [HLS package](/streaming).
+`snapshot()` returns the current state of a job.
 
 ```java
-engine.submit("Convert", command);
+Job job = engine.submit("Convert input.mkv", command);
+Duration duration = info.duration().orElseThrow();
 
-engine.submit("Sound",
-        Recipes.audioOnly(film, Path.of("holiday.mp3")));
-
-engine.submit("Stream",
-        HlsPackage.of(film, Path.of("holiday-stream")));
+job.snapshot().progress().ifPresent(progress ->
+        System.out.printf("%.0f %%%n", progress.percentOf(duration)));
 ```
 
-`submit` returns at once. Whether the work can succeed shows only when its turn comes, so a wrong file name makes a `FAILED` job, not an exception here.
+## Listeners
 
-## Looking at a job
-
-A `JobSnapshot` is everything about a job at one moment. It never changes, so ask for a new one when you need it.
-
-```java
-Job job = engine.submit("Holiday film", command);
-
-JobSnapshot now = job.snapshot();
-now.state();       // => RUNNING
-now.startedAt();   // => Optional<Instant>
-now.finishedAt();  // => Optional.empty
-
-// How far is it?
-Duration length = film.duration().orElseThrow();
-now.progress().ifPresent(progress ->
-        System.out.printf("%.0f %%%n", progress.percentOf(length)));
-```
-
-## Job states
-
-A job starts as `QUEUED` and ends in exactly one of the five finished states.
-
-| State | Comes after | What it means |
-| --- | --- | --- |
-| `QUEUED` | submit | Waits for its turn |
-| `RUNNING` | QUEUED | FFmpeg is working |
-| `STOPPING` | RUNNING | A stop was asked for, and FFmpeg is finishing its files |
-| `COMPLETED` | RUNNING, STOPPING | FFmpeg did everything |
-| `STOPPED` | RUNNING, STOPPING | Ended early. The files are shorter, but playable |
-| `ABORTED` | RUNNING, STOPPING | Ended early. The files may be unusable |
-| `CANCELLED` | QUEUED | Stopped before it started. Nothing was written |
-| `FAILED` | any unfinished state | FFmpeg failed or could not be started |
-
-### Looking at a failure
-
-```java
-if (end.state() == JobState.FAILED) {
-    System.err.println(end.failure().orElseThrow().message());
-}
-```
-
-## Following changes
-
-A listener hears about every new job, every change of state and all progress. It runs on a thread of its own, so it can’t slow the jobs down.
+A listener receives every change of state and the progress of all jobs. It runs on its own thread.
 
 ```java
 engine.addListener(job ->
@@ -92,46 +46,38 @@ engine.addListener(job ->
 ## Finding and stopping
 
 ```java
-for (JobSnapshot job : engine.snapshots()) {
-    System.out.println(job.id() + "  " + job.name());
-}
+List<JobSnapshot> jobs = engine.snapshots();
 
 engine.find(new JobId(7)).ifPresent(Job::stop);
 engine.stopAll();
 ```
 
-A job that waits is cancelled. One that runs gets 10 seconds to finish its files.
+A queued job is cancelled. A running job has 10 seconds to finish its files.
 
-## Converting a whole folder
+## States
 
-Submit everything at once. The engine runs as many as its settings allow, and the others wait.
+| State | Meaning |
+| --- | --- |
+| `QUEUED` | Waiting to start |
+| `RUNNING` | FFmpeg is running |
+| `STOPPING` | A stop was requested |
+| `COMPLETED` | Finished |
+| `STOPPED` | Stopped early. The output is shorter, but playable |
+| `ABORTED` | Stopped early. The output may be unusable |
+| `CANCELLED` | Stopped before it started |
+| `FAILED` | FFmpeg failed or could not be started |
+
+A failed job has a message:
 
 ```java
-List<Job> jobs = new ArrayList<>();
-
-try (DirectoryStream<Path> files =
-        Files.newDirectoryStream(Path.of("films"), "*.mkv")) {
-    for (Path file : files) {
-        String name = file.getFileName().toString();
-        jobs.add(engine.submit(name, FFmpegCommand.of(
-                Input.of(file),
-                Output.of(Path.of("converted", name.replace(".mkv", ".mp4")))
-                        .videoCodec(VideoCodec.H264)
-                        .audioCodec(AudioCodec.AAC))));
-    }
-}
-
-for (Job job : jobs) {
-    JobSnapshot end = job.await();
-    System.out.println(end.name() + ": " + end.state());
+if (result.state() == JobState.FAILED) {
+    System.err.println(result.failure().orElseThrow().message());
 }
 ```
 
-The folder `converted` must exist.
-
 ## Settings
 
-By default, 2 jobs run at once and the last 100 finished ones stay in the list.
+By default, 2 jobs run at once, and the last 100 finished jobs are kept.
 
 ```java
 JobEngine.create(ffmpeg, EngineSettings.defaults()
@@ -139,6 +85,6 @@ JobEngine.create(ffmpeg, EngineSettings.defaults()
         .withKeptFinished(20));
 ```
 
-<Callout type="warn" title="Jobs live in memory only">
-  When the program exits, its jobs are stopped, so wait for those that matter. If the program is killed, for example in the Task Manager, FFmpeg can go on without it.
+<Callout type="warn" title="Jobs are kept in memory only">
+  Jobs are stopped when the program exits. If the process is killed, FFmpeg may keep running.
 </Callout>

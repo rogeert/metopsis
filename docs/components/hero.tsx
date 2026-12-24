@@ -12,7 +12,6 @@ const links = [
   ['Basic usage', '/basic-usage'],
   ['Jobs', '/jobs'],
   ['HLS', '/streaming'],
-  ['More examples', '/more-examples'],
 ] as const;
 
 export function Hero() {

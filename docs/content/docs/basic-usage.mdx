@@ -1,50 +1,30 @@
 ---
 title: Basic usage
-description: Find FFmpeg, read a film, convert it and follow the progress
+description: Probe a file, run a command, track progress and stop it
 ---
 
-This page shows how to read a film, convert it, follow the progress and stop early. To run commands in the background with a queue, see [Jobs](/jobs). For ready-made commands, see [Everyday tasks](/everyday-tasks).
+## Probing
 
-## Reading a film
-
-Create one `FFmpeg` and keep it. Any number of threads can share it.
+Create one `FFmpeg` instance and reuse it. It is thread-safe.
 
 ```java
 FFmpeg ffmpeg = FFmpeg.find();
 
-MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
+MediaInfo info = ffmpeg.probe(Path.of("input.mkv"));
 
-film.duration();      // => Optional<Duration>
-film.videoStreams();  // => List<VideoStream>
-film.audioStreams();  // => List<AudioStream>
+info.duration();      // => Optional<Duration>
+info.videoStreams();  // => List<VideoStream>
+info.audioStreams();  // => List<AudioStream>
 ```
 
-Each stream tells what is in it:
+## Running a command
 
-```java
-for (VideoStream video : film.videoStreams()) {
-    System.out.println(video.width() + " x " + video.height());
-    video.hasCodec(VideoCodec.H264);  // => true
-}
-
-for (AudioStream audio : film.audioStreams()) {
-    System.out.println(audio.language().orElse("unknown")
-            + ", " + audio.channels() + " channels");
-}
-```
-
-<Callout title="Keep the answer">
-  The recipes and HLS packages take a `MediaInfo`, so you probe a film once and use it for all of them.
-</Callout>
-
-## Converting
-
-A command has inputs and outputs. The ending of the output decides the format.
+A command has inputs and outputs. The output format follows from the file extension.
 
 ```java
 FFmpegCommand command = FFmpegCommand.of(
-        Input.of(Path.of("movie.mkv")),
-        Output.of(Path.of("movie.mp4"))
+        Input.of(Path.of("input.mkv")),
+        Output.of(Path.of("output.mp4"))
                 .videoCodec(VideoCodec.H264)
                 .crf(23)
                 .audioCodec(AudioCodec.AAC));
@@ -52,11 +32,11 @@ FFmpegCommand command = FFmpegCommand.of(
 ffmpeg.run(command);
 ```
 
-Commands never change, so you can keep them, share them and run them again. There are [more examples](/more-examples) to copy.
+Commands are immutable and can be reused. See [Command examples](/examples) and [Recipes](/recipes).
 
 ### Existing files
 
-If `movie.mp4` exists, the run fails before anything is written. Allow the replacement with `overwrite()`:
+Existing files are not replaced: the run fails before anything is written. To replace them, use `overwrite()`:
 
 ```java
 ffmpeg.run(command.overwrite());
@@ -64,28 +44,28 @@ ffmpeg.run(command.overwrite());
 
 ### Other options
 
-An option that has no method goes in with `option()`:
+Options without a method of their own are passed with `option()`:
 
 ```java
-Output.of(Path.of("movie.mp4"))
+Output.of(Path.of("output.mp4"))
         .videoCodec(VideoCodec.H264)
         .option("-movflags", "+faststart");
 ```
 
-## Following progress
+## Progress
 
-Give `run` a listener. It is called about twice per second.
+The listener is called about twice per second.
 
 ```java
-Duration length = film.duration().orElseThrow();
+Duration duration = info.duration().orElseThrow();
 
 ffmpeg.run(command, progress ->
-        System.out.printf("%.0f %%%n", progress.percentOf(length)));
+        System.out.printf("%.0f %%%n", progress.percentOf(duration)));
 ```
 
-## Stopping early
+## Stopping
 
-`start` runs the command in the background. Use it in try-with-resources, so that no FFmpeg is left when the block ends.
+`start` runs a command in the background. Closing the run stops FFmpeg.
 
 ```java
 try (FFmpegRun run = ffmpeg.start(command)) {
@@ -96,8 +76,10 @@ try (FFmpegRun run = ffmpeg.start(command)) {
 }
 ```
 
-| Ending | What it means |
+| Ending | Meaning |
 | --- | --- |
-| `COMPLETED` | FFmpeg did everything |
-| `STOPPED` | Stopped early. The files are shorter, but playable |
-| `ABORTED` | Stopped early. The files may be unusable |
+| `COMPLETED` | FFmpeg finished |
+| `STOPPED` | Stopped early. The output is shorter, but playable |
+| `ABORTED` | Stopped early. The output may be unusable |
+
+To run several commands with a queue, use [Jobs](/jobs).

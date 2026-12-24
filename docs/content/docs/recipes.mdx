@@ -1,0 +1,90 @@
+---
+title: Recipes
+description: Predefined commands for common operations
+---
+
+`Recipes` creates an `FFmpegCommand` for common operations. Run it with `ffmpeg.run`, or submit it as a [job](/jobs).
+
+```java
+FFmpeg ffmpeg = FFmpeg.find();
+MediaInfo info = ffmpeg.probe(Path.of("input.mp4"));
+```
+
+## Extract audio
+
+```java
+ffmpeg.run(Recipes.audioOnly(info, Path.of("audio.mp3")));
+```
+
+- Supported extensions: `.m4a`, `.mp3`, `.opus`, `.flac` and `.wav`.
+- The audio is copied if the target format supports the codec, and encoded otherwise.
+- With several audio tracks, the default track is used.
+
+## Trim
+
+```java
+ffmpeg.run(Recipes.trim(
+        info,
+        Duration.ofMinutes(2),
+        Duration.ofMinutes(5),
+        Path.of("clip.mp4")));
+```
+
+- Frame-accurate. Video is encoded as H.264 and audio as AAC. All audio tracks are kept.
+- Subtitles, chapters and cover art are dropped. HDR is not tone-mapped.
+- Supported video extensions: `.mp4`, `.m4v`, `.mov` and `.mkv`.
+
+### Without encoding
+
+`trimFast` copies the streams. It is much faster, but starts at the key frame before the given time. It doesn’t support `.ts` and `.mpg` input.
+
+```java
+ffmpeg.run(Recipes.trimFast(
+        info,
+        Duration.ofMinutes(2),
+        Duration.ofMinutes(5),
+        Path.of("clip.mp4")));
+```
+
+## Join
+
+```java
+MediaInfo first = ffmpeg.probe(Path.of("part-1.mp4"));
+MediaInfo second = ffmpeg.probe(Path.of("part-2.mp4"));
+
+ffmpeg.run(Recipes.join(List.of(first, second), Path.of("output.mp4")));
+```
+
+- Accepts 2 to 50 inputs of any format. The output is always encoded.
+- Resolution and frame rate come from the first input, with at most 60 frames per second. Other aspect ratios are padded.
+- Inputs without audio get silence.
+
+## Thumbnails
+
+```java
+// at 10 % of the duration
+ffmpeg.run(Recipes.thumbnail(info, Path.of("thumbnail.jpg")));
+
+// at a given time
+ffmpeg.run(Recipes.thumbnail(
+        info, Duration.ofSeconds(90), Path.of("thumbnail-90s.jpg")));
+
+// at most 640 pixels wide
+ffmpeg.run(Recipes.smallThumbnail(
+        info, 640, Path.of("thumbnail-small.jpg")));
+```
+
+Supported extensions: `.jpg`, `.jpeg`, `.png` and `.webp`.
+
+### Several thumbnails
+
+Creates 1 to 20 images, evenly spread over the duration:
+
+```java
+Path target = Path.of("thumbnail.jpg");
+
+ffmpeg.run(Recipes.thumbnails(info, 12, target));
+
+Recipes.thumbnailFiles(12, target);
+// => thumbnail-01.jpg to thumbnail-12.jpg
+```

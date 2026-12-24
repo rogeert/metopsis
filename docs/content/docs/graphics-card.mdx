@@ -1,36 +1,28 @@
 ---
-title: Using the graphics card
-description: Encode on an NVIDIA card, or on the processor if there is none
+title: Hardware encoding
+description: Encode with NVIDIA NVENC, with the processor as a fallback
 ---
 
-A graphics card encodes much faster than the processor and leaves it free. The file is usually larger.
-
-## Asking for an encoder
-
-Ask once and keep the answer. The question takes about 0.2 seconds, because it encodes one picture to find out.
+NVIDIA cards are supported for H.264, H.265 and AV1. Hardware encoding is much faster, but the files are usually larger.
 
 ```java
 VideoEncoder encoder =
         ffmpeg.graphicsCardOrProcessor(VideoCodec.H264);
 
 ffmpeg.run(FFmpegCommand.of(
-        Input.of(Path.of("movie.mkv")),
-        Output.of(Path.of("movie.mp4"))
+        Input.of(Path.of("input.mkv")),
+        Output.of(Path.of("output.mp4"))
                 .videoEncoder(encoder)
                 .crf(23)
                 .pixelFormat(PixelFormat.YUV420P)));
 ```
 
-## With recipes and HLS
+`graphicsCardOrProcessor` encodes a test frame to check the card. This takes about 0.2 seconds, so reuse the result. `graphicsCard(codec)` throws an exception instead of using the processor.
 
-`trim`, `join` and HLS packages take the same encoder:
+`trim`, `join` and HLS packages accept the same encoder:
 
 ```java
-Recipes.join(films, target, encoder);
+Recipes.join(inputs, target, encoder);
 
-HlsPackage.of(film, folder).videoEncoder(encoder);
+HlsPackage.of(info, folder).videoEncoder(encoder);
 ```
-
-## What works
-
-Metopsis can use NVIDIA cards, for H.264, H.265 and AV1. For other codecs, you get the processor. To insist on the card, call `graphicsCard(codec)`: it throws if the card can’t be used, and says why.

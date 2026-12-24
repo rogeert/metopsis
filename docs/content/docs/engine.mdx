@@ -1,9 +1,9 @@
 ---
 title: Metopsis Engine
-description: Create, follow and stop jobs
+description: Background jobs
 ---
 
-Runs commands, recipes and HLS packages from [Core](/core) as jobs. For how to use it, see [Jobs](/jobs).
+The engine module runs commands, recipes and HLS packages from [Core](/core) as [jobs](/jobs).
 
 ```java
 import com.metopsis.engine.*;
@@ -11,13 +11,13 @@ import com.metopsis.engine.*;
 
 ## The main types
 
-| Type | What it is for |
+| Type | Description |
 | --- | --- |
-| `JobEngine` | Takes jobs and runs a few at once |
-| `Job` | One job: look at it, wait for it or stop it |
-| `JobSnapshot` | Everything about a job at one moment |
-| `JobState` | Where a job is |
-| `JobId` | The number of a job, to find it again |
+| `JobEngine` | Queues and runs jobs |
+| `Job` | A submitted job |
+| `JobSnapshot` | The immutable state of a job at one moment |
+| `JobState` | The state of a job |
+| `JobId` | The number of a job |
 | `JobFailure` | Why a job failed |
-| `JobListener` | Hears about every change |
-| `EngineSettings` | How many run at once, and how many finished ones are kept |
+| `JobListener` | Receives every change |
+| `EngineSettings` | Number of running and kept jobs |

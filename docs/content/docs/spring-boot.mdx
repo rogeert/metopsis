@@ -1,13 +1,13 @@
 ---
 title: Spring Boot starter
-description: FFmpeg and the job engine as beans of your application
+description: Auto-configuration for FFmpeg and the job engine
 ---
 
-Add the starter to a Spring Boot application, and inject `FFmpeg` and `JobEngine` where you need them. It works with Spring Boot 4.0 to 4.2.
+The starter provides `FFmpeg` and `JobEngine` as beans. It supports Spring Boot 4.0 to 4.2.
 
-## Adding the starter
+## Installation
 
-The library isn’t on Maven Central yet. Build it first, as [Installation](/#installation) shows. Then add the BOM from that page and this dependency:
+Import the BOM as described in [Installation](/#installation), and add the starter:
 
 <BuildTabs>
 <Tab>
@@ -29,35 +29,35 @@ implementation("com.metopsis:metopsis-spring-boot-starter")
 </Tab>
 </BuildTabs>
 
-FFmpeg must be installed on the computer that runs the application. Without it, the application doesn’t start and says what to do.
+FFmpeg must be installed on the host. Otherwise, the application fails to start.
 
-## Running a job
+## Usage
 
 ```java
 @Service
-class Films {
+class AudioService {
 
     private final FFmpeg ffmpeg;
     private final JobEngine engine;
 
-    Films(FFmpeg ffmpeg, JobEngine engine) {
+    AudioService(FFmpeg ffmpeg, JobEngine engine) {
         this.ffmpeg = ffmpeg;
         this.engine = engine;
     }
 
-    JobId sound(Path film, Path target) throws InterruptedException {
-        MediaInfo info = ffmpeg.probe(film);
-        return engine.submit("Sound of " + film.getFileName(),
+    JobId extract(Path input, Path target) throws InterruptedException {
+        MediaInfo info = ffmpeg.probe(input);
+        return engine.submit("Audio of " + input.getFileName(),
                 Recipes.audioOnly(info, target)).id();
     }
 }
 ```
 
-Keep the `JobId` to look at the job later or to stop it. See [Finding and stopping](/jobs#finding-and-stopping).
+Use the `JobId` to [find or stop](/jobs#finding-and-stopping) the job later.
 
-## Following jobs
+## Listeners
 
-Declare a bean that is a `JobListener`. It is connected by itself, and can use your other beans until the last change.
+`JobListener` beans are registered automatically.
 
 ```java
 @Component
@@ -70,9 +70,7 @@ class JobLog implements JobListener {
 }
 ```
 
-### As Spring events
-
-One bean turns every change into an event:
+To publish changes as Spring events:
 
 ```java
 @Bean
@@ -81,9 +79,7 @@ JobListener jobEvents(ApplicationEventPublisher events) {
 }
 ```
 
-<Callout title="Listeners start with the application">
-  They don’t hear of jobs that were submitted before that, such as from `@PostConstruct`.
-</Callout>
+Listeners are registered when the application has started. They don’t receive changes of jobs submitted earlier, such as in `@PostConstruct`.
 
 ## Settings
 
@@ -95,27 +91,25 @@ metopsis:
     max-running: 4
 ```
 
-| Property | Default | What it does |
+| Property | Default | Description |
 | --- | --- | --- |
-| `metopsis.enabled` | `true` | `false` adds nothing to the application |
-| `metopsis.ffmpeg.home` | the `PATH` | The folder of FFmpeg |
-| `metopsis.engine.max-running` | `2` | How many jobs may run at once |
-| `metopsis.engine.kept-finished` | `100` | How many finished jobs the engine still lists |
+| `metopsis.enabled` | `true` | Enables the auto-configuration |
+| `metopsis.ffmpeg.home` | the `PATH` | The FFmpeg folder |
+| `metopsis.engine.max-running` | `2` | Maximum number of running jobs |
+| `metopsis.engine.kept-finished` | `100` | Number of finished jobs to keep |
 
-The environment variable `METOPSIS_FFMPEG_HOME` works too. Write its value without quotes.
+`metopsis.ffmpeg.home` can also be set with the environment variable `METOPSIS_FFMPEG_HOME`.
 
-## Your own beans
+## Custom beans
 
-An `FFmpeg` or `JobEngine` bean of your own replaces that of the starter.
+The starter backs off if the application defines its own `FFmpeg` or `JobEngine` bean.
 
-## Tests without FFmpeg
+## Testing
 
-Set `metopsis.enabled=false`, or replace the `FFmpeg` bean with a mock. With `false`, there are no `FFmpeg` and `JobEngine` beans, so nothing may inject them.
+To test without FFmpeg, mock the `FFmpeg` bean, or set `metopsis.enabled=false`. The latter removes both beans.
 
-## When the application ends
+## Shutdown
 
-Jobs are stopped before your other beans are destroyed. That usually takes a moment, but can take about 25 seconds. Allow for it, for example with `terminationGracePeriodSeconds` in Kubernetes.
+Jobs are stopped before other beans are destroyed. This can take up to about 25 seconds. Set timeouts such as `terminationGracePeriodSeconds` in Kubernetes accordingly.
 
-<Callout type="warn" title="Applications without a web server">
-  They end when `main` does, and their jobs with them. Wait for the jobs with `await()`, or set `spring.main.keep-alive=true`.
-</Callout>
+An application without a web server exits after `main`, which stops its jobs. Call `await()`, or set `spring.main.keep-alive=true`.

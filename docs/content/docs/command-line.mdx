@@ -1,15 +1,15 @@
 ---
 title: Command line
-description: A small tool to try the library
+description: A tool for testing the library
 ---
 
-The command line is a test bench for the library: it runs the same recipes and jobs, without any code. In an application, use the [library](/basic-usage) and its [jobs](/jobs).
+The command line is a tool for testing the library. Applications use the [Java API](/basic-usage).
 
 ```sh
 metopsis                                    # a menu
-metopsis start holiday.mkv holiday.mp4      # adds a job
+metopsis start input.mkv output.mp4         # adds a job
 metopsis list                               # shows all jobs
 metopsis stop 7                             # stops job 7
 ```
 
-`metopsis --help` lists the other commands. The jobs run in a small service in the background, so they go on when you close the window. `metopsis service stop` ends it.
+`metopsis --help` lists all commands. Jobs run in a background service, which `metopsis service stop` ends.

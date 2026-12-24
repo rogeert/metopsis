@@ -1,9 +1,9 @@
 ---
 title: Metopsis Core
-description: FFmpeg and ffprobe with types
+description: Probing, commands, recipes and HLS
 ---
 
-The part that talks to FFmpeg. It depends on `slf4j-api` and nothing else.
+The core module runs FFmpeg and ffprobe. Its only dependency is `slf4j-api`.
 
 ```java
 import com.metopsis.core.*;
@@ -11,26 +11,26 @@ import com.metopsis.core.*;
 
 ## The main types
 
-| Type | What it is for |
+| Type | Description |
 | --- | --- |
-| `FFmpeg` | An installed FFmpeg: `probe`, `run` and `start` |
+| `FFmpeg` | The installed FFmpeg: `probe`, `run` and `start` |
 | `FFmpegCommand` | Inputs, outputs and their settings |
-| `Recipes` | Ready-made commands for [everyday tasks](/everyday-tasks) |
-| `HlsPackage` | A folder for [streaming](/streaming) |
-| `MediaInfo` | What ffprobe says about a file |
-| `FFmpegRun` | A command that runs in the background |
-| `VideoEncoder` | The [graphics card](/graphics-card) or the processor |
+| `Recipes` | Predefined commands for [common operations](/recipes) |
+| `HlsPackage` | An [HLS](/streaming) package |
+| `MediaInfo` | The result of a probe |
+| `FFmpegRun` | A command running in the background |
+| `VideoEncoder` | A processor or [hardware](/graphics-card) encoder |
 
 ## Codecs
 
-For any other encoder, give FFmpeg’s own name: `videoEncoder("libsvtav1")`.
+Other encoders are set by their FFmpeg name: `videoEncoder("libsvtav1")`.
 
-| Video | What it is good for |
+| Video codec | Typical use |
 | --- | --- |
-| `H264` | Plays almost everywhere |
-| `H265` | Smaller files, with less support in browsers |
-| `AV1` | Small files, slow to encode |
-| `VP9` | The usual choice for WebM |
-| `PRORES` | Large files for video editing |
+| `H264` | Best compatibility |
+| `H265` | Smaller files, limited browser support |
+| `AV1` | Smallest files, slow to encode |
+| `VP9` | WebM |
+| `PRORES` | Video editing |
 
-`VP8` and `MPEG2` are there for old players and DVDs.
+`VP8` and `MPEG2` are available for legacy players.
