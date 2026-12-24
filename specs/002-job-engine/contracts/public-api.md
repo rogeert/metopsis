@@ -46,6 +46,7 @@ public final class Job {
     JobSnapshot await() throws InterruptedException;                 // the last snapshot, for every ending; IllegalStateException in its own source
     Optional<JobSnapshot> await(Duration limit) throws InterruptedException;  // empty if the job hasn't ended by then
     void stop();                                                     // does not wait for the end
+    List<JobAttempt> attempts();                                     // the last 5, with their logs; the last may still go on
 }
 
 public record JobId(long value) {                                    // at least 1
@@ -56,6 +57,8 @@ public enum JobState {
     QUEUED, RUNNING, STOPPING, COMPLETED, STOPPED, ABORTED, CANCELLED, FAILED;
     boolean isFinished();
 }
+
+public record JobAttempt(int number, Optional<RunLog> log, Optional<JobFailure> failure) {}   // RunLog: see 001-run-ffmpeg
 
 public enum StopReason { REQUESTED, TIME_LIMIT, ENGINE_CLOSED, WITHDRAWN, DEPENDENCY }
 

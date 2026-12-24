@@ -7,6 +7,7 @@ import com.metopsis.core.FFmpegProcess;
 import com.metopsis.core.FFmpegRun;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.Progress;
+import com.metopsis.core.RunLog;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
@@ -54,6 +55,11 @@ final class FFmpegRunner implements Runner {
         @Override
         public Optional<FFmpegProcess> process() {
             return run.process();
+        }
+
+        @Override
+        public RunLog log() {
+            return run.log();
         }
 
         @Override

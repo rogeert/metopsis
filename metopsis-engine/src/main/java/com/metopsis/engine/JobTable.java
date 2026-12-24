@@ -183,6 +183,13 @@ final class JobTable {
         return locked(() -> Optional.ofNullable(running.get(job)).flatMap(current -> current.run().process()));
     }
 
+    List<JobAttempt> attempts(Job job) {
+        return locked(() -> {
+            Running now = running.get(job);
+            return job.attempts(Optional.ofNullable(now).map(current -> current.run().log()));
+        });
+    }
+
     void stop(Job job) {
         locked(() -> {
             switch (job.current().state()) {
@@ -315,6 +322,7 @@ final class JobTable {
             case Preparation.Outcome.Ready(FFmpegTask task) -> run(job, task);
             case Preparation.Outcome.Withdrawn() -> cancel(job, StopReason.WITHDRAWN);
             case Preparation.Outcome.Failed(JobFailure failure, boolean isMistake) -> {
+                job.addAttempt(Optional.empty(), Optional.of(failure));
                 if (isMistake) {
                     finish(job, job.current().failed(failure, List.of()));
                 } else {
@@ -333,8 +341,10 @@ final class JobTable {
                 changeState(job, job.current().running());
                 JobWorker.start(job.id(), run, end -> ended(job, end));
             }
-            case RunStart.NotStarted(JobFailure failure) ->
+            case RunStart.NotStarted(JobFailure failure) -> {
+                job.addAttempt(Optional.empty(), Optional.of(failure));
                 finish(job, job.current().failed(withEarlier(job, failure), List.of()));
+            }
             case RunStart.Exiting() -> exit(job);
         }
     }
@@ -421,7 +431,9 @@ final class JobTable {
     /** Called by the worker of the job, once no process of it is left. */
     private void ended(Job job, RunEnd end) {
         locked(() -> {
-            running.remove(job).limit().ifPresent(Timers.Timer::cancel);
+            Running over = running.remove(job);
+            over.limit().ifPresent(Timers.Timer::cancel);
+            job.addAttempt(Optional.of(over.run().log()), end.reason());
             switch (end) {
                 case RunEnd.Ended(var result) -> finish(job, job.current().ended(result));
                 case RunEnd.Failed(var failure, var errors) -> attemptFailed(job, failure, errors);

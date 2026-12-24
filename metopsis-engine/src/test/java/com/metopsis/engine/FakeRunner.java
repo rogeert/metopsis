@@ -3,7 +3,9 @@ package com.metopsis.engine;
 import com.metopsis.core.FFmpegCommand;
 import com.metopsis.core.FFmpegProcess;
 import com.metopsis.core.FFmpegTask;
+import com.metopsis.core.LogLine;
 import com.metopsis.core.Progress;
+import com.metopsis.core.RunLog;
 import com.metopsis.core.RunResult;
 import com.metopsis.core.RunResult.Ending;
 import java.time.Duration;
@@ -140,6 +142,7 @@ final class FakeRunner implements Runner {
         private final Consumer<Progress> progress;
         private final CompletableFuture<RunEnd> end = new CompletableFuture<>();
         private final AtomicInteger stops = new AtomicInteger();
+        private final List<LogLine> lines = new CopyOnWriteArrayList<>();
         private volatile boolean endsWhenStopped = true;
 
         private FakeRun(Consumer<Progress> progress) {
@@ -149,6 +152,15 @@ final class FakeRunner implements Runner {
         @Override
         public Optional<FFmpegProcess> process() {
             return Optional.of(PROCESS);
+        }
+
+        @Override
+        public RunLog log() {
+            return new RunLog(List.of("ffmpeg"), lines);
+        }
+
+        void write(String text) {
+            lines.add(new LogLine(lines.size() + 1L, Instant.EPOCH, LogLine.Level.INFO, text));
         }
 
         void report(int seconds) {

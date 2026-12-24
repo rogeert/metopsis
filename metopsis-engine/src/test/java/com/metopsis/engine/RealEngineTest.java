@@ -9,6 +9,7 @@ import com.metopsis.core.FFmpegUnavailableException;
 import com.metopsis.core.HlsPackage;
 import com.metopsis.core.MediaInfo;
 import com.metopsis.core.MediaStream;
+import com.metopsis.core.Recipes;
 import com.metopsis.core.SubtitleStream;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -219,6 +220,26 @@ class RealEngineTest {
                     .await();
             assertThat(last.failedAttempts()).isEqualTo(2);
             assertThat(folder.resolve("other.mkv")).isNotEmptyFile();
+        }
+    }
+
+    /** As the documentation shows it. */
+    @Test
+    void showsTheLogOfEachAttemptAndRunsAJobAfterAnother() throws InterruptedException {
+        Path target = folder.resolve("result.mkv");
+        FFmpegCommand command = FFmpegCommand.raw("-f", "lavfi", "-i", "testsrc2=size=128x72:rate=25:duration=2",
+                "-c:v", "mpeg4", target.toString());
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            Job film = engine.submit("Film", command);
+            Job pictures = engine.submit(JobRequest.of("Pictures", () ->
+                            Recipes.thumbnails(ffmpeg.probe(target), 2, folder.resolve("picture-%d.jpg")))
+                    .withDependencies(film));
+
+            assertThat(pictures.await().state()).isEqualTo(JobState.COMPLETED);
+            JobAttempt attempt = film.attempts().getFirst();
+            assertThat(film.attempts()).hasSize(1);
+            assertThat(attempt.failure()).isEmpty();
+            assertThat(attempt.log().orElseThrow().toString()).contains("-c:v mpeg4", "Video: mpeg4");
         }
     }
 

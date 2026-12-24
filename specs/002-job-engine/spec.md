@@ -197,6 +197,8 @@ A program ends its engine and leaves nothing behind.
 - **FR-031**: A job with dependencies MUST get its turn only when all of them are `COMPLETED`. If one ends otherwise, the job MUST be `CANCELLED` with `DEPENDENCY`, and so must all that depend on it, in one step. `stopAll`, `close` and the exit of the program give all waiting jobs their own reason instead.
 - **FR-032**: Jobs that have ended MUST NOT be held by those that needed them.
 
+- **FR-033**: A job MUST tell its last 5 attempts at any time, each with its number, its log and why it failed. An attempt whose source failed or whose start was refused has no log. All is there before the end of the job is visible.
+
 **States and snapshots**
 
 - **FR-007**: Only the transitions in the table above MUST be possible. A finished state never changes.
@@ -266,4 +268,4 @@ The reviewer made these on 2026-12-23. The owner can overrule each one.
 
 13. **The list is called `snapshots`**, because it holds snapshots, while `find` gives a `Job`. This came from the review of this spec, as did what happens to queued jobs when the program exits, and to a listener that closes the engine.
 
-**Left out**, because nothing needs it now: tasks other than FFmpeg, listeners for one job, stopping with another grace period, closing after the work is done, keeping jobs across a restart, errors while a job runs, and the command in the snapshot.
+**Left out**, because nothing needs it now: tasks other than FFmpeg, listeners for one job, stopping with another grace period, closing after the work is done and keeping jobs across a restart.

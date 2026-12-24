@@ -1,7 +1,12 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.FFmpegProcess;
+import com.metopsis.core.RunLog;
 import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -13,12 +18,15 @@ import java.util.concurrent.TimeUnit;
  */
 public final class Job {
 
+    private static final int KEPT_ATTEMPTS = 5;
+
     private final JobTable table;
     private final JobId id;
     private final JobRequest request;
     private final CountDownLatch ended = new CountDownLatch(1);
 
-    /** Only the table reads and changes it, under its lock. */
+    // Only the table reads and changes these, under its lock.
+    private final Deque<JobAttempt> pastAttempts = new ArrayDeque<>();
     private JobSnapshot current;
 
     Job(JobTable table, JobSnapshot first, JobRequest request) {
@@ -89,8 +97,39 @@ public final class Job {
         return table == other;
     }
 
+    /**
+     * The last 5 attempts, oldest first, each with its log. The last one may still be going on, so this can show a log
+     * while it grows. Everything is there once the job has ended, also if the engine no longer lists it.
+     *
+     * <p>Empty if nothing was tried yet, or if the job was cancelled before that.
+     */
+    public List<JobAttempt> attempts() {
+        return table.attempts(this);
+    }
+
     JobRequest request() {
         return request;
+    }
+
+    /** @param now the log of the attempt that goes on; empty if none does */
+    List<JobAttempt> attempts(Optional<RunLog> now) {
+        List<JobAttempt> attempts = new ArrayList<>(pastAttempts);
+        if (now.isPresent()) {
+            attempts.add(attempt(now, Optional.empty()));
+        }
+        return List.copyOf(attempts.subList(Math.max(0, attempts.size() - KEPT_ATTEMPTS), attempts.size()));
+    }
+
+    /** To be called before the end of the attempt is reported. */
+    void addAttempt(Optional<RunLog> log, Optional<JobFailure> failure) {
+        if (pastAttempts.size() == KEPT_ATTEMPTS) {
+            pastAttempts.removeFirst();
+        }
+        pastAttempts.addLast(attempt(log, failure));
+    }
+
+    private JobAttempt attempt(Optional<RunLog> log, Optional<JobFailure> failure) {
+        return new JobAttempt(current.failedAttempts() + 1, log, failure);
     }
 
     JobSnapshot current() {
