@@ -1,0 +1,74 @@
+---
+title: Streaming with HLS
+description: A folder that browsers and phones can play
+---
+
+Websites and phones play films as *HLS*: a folder with the film in several sizes, cut into short pieces. The player picks the size that fits the connection.
+
+## Making a package
+
+<LanguageTabs>
+<Tab>
+
+```java
+MediaInfo film = ffmpeg.probe(Path.of("holiday.mkv"));
+HlsPackage hls = HlsPackage.of(film, Path.of("holiday-stream"));
+
+ffmpeg.run(hls);
+
+hls.masterPlaylist();  // => holiday-stream/master.m3u8
+```
+
+</Tab>
+<Tab>
+
+```sh
+metopsis start holiday.mkv holiday-stream --hls
+```
+
+</Tab>
+</LanguageTabs>
+
+Give players the address of `master.m3u8`. It is written last, so if it is there, the package is usable.
+
+## Sizes
+
+Without a choice, you get 1080p, 720p, 480p and 360p. The picture is never made larger than the film.
+
+```java
+HlsPackage.of(film, folder)
+        .sizes(HlsSize.P1080, HlsSize.P720);
+```
+
+| Size | Fits in | At most |
+| --- | --- | --- |
+| `P2160` | 3840 × 2160 | 16 Mbit/s |
+| `P1440` | 2560 × 1440 | 9 Mbit/s |
+| `P1080` | 1920 × 1080 | 6 Mbit/s |
+| `P720` | 1280 × 720 | 3.5 Mbit/s |
+| `P480` | 854 × 480 | 1.5 Mbit/s |
+| `P360` | 640 × 360 | 0.8 Mbit/s |
+| `P240` | 426 × 240 | 0.4 Mbit/s |
+
+## Segments
+
+Pieces are 6 seconds long. You can choose from 1 to 60 seconds. Older players may need `MPEG_TS`.
+
+```java
+HlsPackage.of(film, folder)
+        .segmentLength(Duration.ofSeconds(4))
+        .segmentFormat(HlsSegmentFormat.MPEG_TS);
+```
+
+## Subtitles
+
+All audio tracks and text subtitles come along. Subtitles made of pictures, as on DVDs and Blu-ray discs, don’t exist in HLS, so a film that has them is refused. Leave them out like this:
+
+```java
+HlsPackage.of(film, folder)
+        .withoutUnsupportedSubtitles();
+```
+
+<Callout title="HDR films look pale">
+  The picture becomes H.264 with 8 bits, and the colours aren’t converted.
+</Callout>

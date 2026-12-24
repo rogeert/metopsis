@@ -1,0 +1,53 @@
+---
+title: Using the graphics card
+description: Encode on an NVIDIA card, or on the processor if there is none
+---
+
+A graphics card encodes much faster than the processor and leaves it free. The file is usually larger.
+
+## Asking for an encoder
+
+Ask once and keep the answer. The question takes about 0.2 seconds, because it encodes one picture to find out.
+
+<LanguageTabs>
+<Tab>
+
+```java
+VideoEncoder encoder =
+        ffmpeg.graphicsCardOrProcessor(VideoCodec.H264);
+
+ffmpeg.run(FFmpegCommand.of(
+        Input.of(Path.of("movie.mkv")),
+        Output.of(Path.of("movie.mp4"))
+                .videoEncoder(encoder)
+                .crf(23)
+                .pixelFormat(PixelFormat.YUV420P)));
+```
+
+</Tab>
+<Tab>
+
+```sh
+metopsis start movie.mkv movie.mp4 --graphics-card
+```
+
+</Tab>
+</LanguageTabs>
+
+<Callout type="warn" title="The command line has no fallback">
+  `--graphics-card` fails if there is no card that can do it.
+</Callout>
+
+## With recipes and HLS
+
+`trim`, `join` and HLS packages take the same encoder:
+
+```java
+Recipes.join(films, target, encoder);
+
+HlsPackage.of(film, folder).videoEncoder(encoder);
+```
+
+## What works
+
+Metopsis can use NVIDIA cards, for H.264, H.265 and AV1. For other codecs, you get the processor. To insist on the card, call `graphicsCard(codec)`: it throws if the card can’t be used, and says why.

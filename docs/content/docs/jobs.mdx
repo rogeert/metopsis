@@ -1,0 +1,83 @@
+---
+title: Running many jobs
+description: A queue with states, listeners and a clean end
+---
+
+The [engine](/engine) runs a few commands at once and lets the others wait for their turn. Use one engine for the whole program, and close it at the end.
+
+## Submitting
+
+```java
+import com.metopsis.engine.*;
+
+try (JobEngine engine = JobEngine.create(FFmpeg.find())) {
+    Job job = engine.submit("Holiday film", command);
+
+    JobSnapshot end = job.await();
+    System.out.println(end.name() + ": " + end.state());
+    // => Holiday film: COMPLETED
+}
+```
+
+<Callout title="A failed job doesn’t throw">
+  `await()` returns for every ending, so look at the state.
+</Callout>
+
+## Job states
+
+A job starts as `QUEUED` and ends in exactly one of the five finished states.
+
+| State | Comes after | What it means |
+| --- | --- | --- |
+| `QUEUED` | submit | Waits for its turn |
+| `RUNNING` | QUEUED | FFmpeg is working |
+| `STOPPING` | RUNNING | A stop was asked for, and FFmpeg is finishing its files |
+| `COMPLETED` | RUNNING, STOPPING | FFmpeg did everything |
+| `STOPPED` | RUNNING, STOPPING | Ended early. The files are shorter, but playable |
+| `ABORTED` | RUNNING, STOPPING | Ended early. The files may be unusable |
+| `CANCELLED` | QUEUED | Stopped before it started. Nothing was written |
+| `FAILED` | any unfinished state | FFmpeg failed or could not be started |
+
+### Looking at a failure
+
+```java
+if (end.state() == JobState.FAILED) {
+    System.err.println(end.failure().orElseThrow().message());
+}
+```
+
+## Following changes
+
+A listener hears about every job. It runs on a thread of its own, so it can’t slow the jobs down.
+
+```java
+engine.addListener(job ->
+        System.out.println(job.name() + ": " + job.state()));
+```
+
+## Finding and stopping
+
+```java
+for (JobSnapshot job : engine.snapshots()) {
+    System.out.println(job.id() + "  " + job.name());
+}
+
+engine.find(new JobId(7)).ifPresent(Job::stop);
+engine.stopAll();
+```
+
+A job that waits is cancelled. One that runs gets 10 seconds to finish its files.
+
+## Settings
+
+By default, 2 jobs run at once and the last 100 finished ones stay in the list.
+
+```java
+JobEngine.create(ffmpeg, EngineSettings.defaults()
+        .withMaxRunning(4)
+        .withKeptFinished(20));
+```
+
+<Callout type="warn" title="Jobs live in memory only">
+  When the program exits, its jobs are stopped, so wait for those that matter.
+</Callout>

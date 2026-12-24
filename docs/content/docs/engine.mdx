@@ -1,0 +1,21 @@
+---
+title: Metopsis Engine
+description: Many commands as jobs
+---
+
+Runs commands from [Core](/core) as jobs. For how to use it, see [Running many jobs](/jobs).
+
+```java
+import com.metopsis.engine.*;
+```
+
+## The main types
+
+| Type | What it is for |
+| --- | --- |
+| `JobEngine` | Takes jobs and runs a few at once |
+| `Job` | One job: look at it, wait for it or stop it |
+| `JobSnapshot` | Everything about a job at one moment |
+| `JobState` | Where a job is |
+| `JobListener` | Hears about every change |
+| `EngineSettings` | How many run at once, and how many finished ones are kept |

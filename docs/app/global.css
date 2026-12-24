@@ -1,0 +1,78 @@
+@import 'tailwindcss';
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+
+@theme {
+  --font-sans: 'Inter Variable', 'Segoe UI', sans-serif;
+  --color-brand: #047857;
+  --color-fd-background: #fafafa;
+  --color-fd-foreground: #0a0a0a;
+  --color-fd-card: #fefefe;
+  --color-fd-muted: #e6e6e6;
+  --color-fd-muted-foreground: #6b6b6b;
+  --color-fd-border: #e5e5e5;
+  --color-fd-secondary: #f5f5f5;
+  --color-fd-primary: #047857;
+  --color-fd-ring: #047857;
+}
+
+.dark {
+  --color-fd-background: #050505;
+  --color-fd-foreground: #cccccc;
+  --color-fd-card: #0a0a0a;
+  --color-fd-muted: #262626;
+  --color-fd-muted-foreground: #999999;
+  --color-fd-border: #262626;
+  --color-fd-secondary: #1a1a1a;
+  --color-fd-primary: #4ade80;
+  --color-fd-ring: #4ade80;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html > body[data-scroll-locked] {
+  margin-right: 0px !important;
+  --removed-body-scroll-bar-size: 0px !important;
+}
+
+/* Names of the groups */
+#nd-sidebar p.inline-flex {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.prose {
+  h2 {
+    padding-block: 0.75rem;
+    border-bottom: 1px solid var(--color-fd-border);
+  }
+
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  :not(pre) > code {
+    background: var(--color-fd-muted);
+    border: 0;
+    white-space: nowrap;
+  }
+
+  a:not([data-card]):not(:is(h2, h3) a) {
+    text-decoration-color: var(--color-fd-primary);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3.5px;
+  }
+}
+
+.hero-link {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--color-fd-primary);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3.5px;
+}

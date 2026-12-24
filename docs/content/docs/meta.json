@@ -1,0 +1,18 @@
+{
+  "title": "Metopsis",
+  "pages": [
+    "---Documentation---",
+    "index",
+    "basic-usage",
+    "everyday-tasks",
+    "streaming",
+    "graphics-card",
+    "jobs",
+    "errors",
+    "---Packages---",
+    "core",
+    "engine",
+    "command-line",
+    "spring-boot"
+  ]
+}

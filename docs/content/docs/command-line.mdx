@@ -1,0 +1,54 @@
+---
+title: Command line
+description: A menu, commands for scripts and a background service
+---
+
+Convert films without writing Java. The jobs go on when you close the window, because a service in the background does the work. It starts by itself.
+
+## The menu
+
+Type `metopsis` without a command. Pick a file, pick a goal, and the job runs.
+
+```sh
+metopsis
+```
+
+## Adding jobs
+
+```sh
+metopsis start holiday.mkv holiday.mp4
+metopsis start holiday.mkv holiday-stream --hls
+metopsis audio holiday.mp4 holiday.mp3
+metopsis thumbnail holiday.mp4 holiday.jpg --at 1:30
+metopsis trim holiday.mp4 beach.mp4 --from 2:00 --to 5:00
+metopsis join beach.mp4 party.mp4 --output all.mp4
+```
+
+| Option | What it does |
+| --- | --- |
+| `--wait` | Waits until the job has ended. Ctrl+C ends only the waiting |
+| `--replace` | Replaces output files that exist |
+| `--graphics-card` | Encodes on an NVIDIA card. For start, trim and join |
+
+## Watching and stopping
+
+| Command | What it does |
+| --- | --- |
+| `list` | Lists all jobs, in the order in which they were added |
+| `status 7` | Shows how job 7 is. Without a number: the service |
+| `stop 7` | Stops job 7. Use `--all` for all of them |
+| `clear` | Takes finished jobs off the list. Their files stay |
+| `service stop` | Stops the service and waits for its end |
+
+## In scripts
+
+Add `--wait` and look at the exit code.
+
+| Exit code | What it means |
+| --- | --- |
+| `0` | Done |
+| `1` | Failed |
+| `2` | The command was typed wrongly |
+| `3` | The service isn’t running |
+| `4` | FFmpeg wasn’t found |
+| `5` | The service is another version of Metopsis |

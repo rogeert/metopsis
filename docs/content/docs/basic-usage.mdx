@@ -1,0 +1,102 @@
+---
+title: Basic usage
+description: Find FFmpeg, read a film, convert it and follow the progress
+---
+
+This page shows how to read a film, convert it, follow the progress and stop early. For ready-made calls, see [Everyday tasks](/everyday-tasks).
+
+## Reading a film
+
+Create one `FFmpeg` and keep it. Any number of threads can share it.
+
+```java
+FFmpeg ffmpeg = FFmpeg.find();
+
+MediaInfo film = ffmpeg.probe(Path.of("holiday.mp4"));
+
+film.duration();      // => Optional<Duration>
+film.videoStreams();  // => List<VideoStream>
+film.audioStreams();  // => List<AudioStream>
+```
+
+<Callout title="Keep the answer">
+  The recipes and HLS packages take a `MediaInfo`, so you probe a film once and use it for all of them.
+</Callout>
+
+## Converting
+
+A command has inputs and outputs. The ending of the output decides the format.
+
+<LanguageTabs>
+<Tab>
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("movie.mkv")),
+        Output.of(Path.of("movie.mp4"))
+                .videoCodec(VideoCodec.H264)
+                .crf(23)
+                .audioCodec(AudioCodec.AAC));
+
+ffmpeg.run(command);
+```
+
+</Tab>
+<Tab>
+
+```sh
+metopsis start movie.mkv movie.mp4
+```
+
+</Tab>
+</LanguageTabs>
+
+Commands never change, so you can keep them, share them and run them again.
+
+### Existing files
+
+If `movie.mp4` exists, the run fails before anything is written. Allow the replacement with `overwrite()`:
+
+```java
+ffmpeg.run(command.overwrite());
+```
+
+### Other options
+
+An option that has no method goes in with `option()`:
+
+```java
+Output.of(Path.of("movie.mp4"))
+        .videoCodec(VideoCodec.H264)
+        .option("-movflags", "+faststart");
+```
+
+## Following progress
+
+Give `run` a listener. It is called about twice per second.
+
+```java
+Duration length = film.duration().orElseThrow();
+
+ffmpeg.run(command, progress ->
+        System.out.printf("%.0f %%%n", progress.percentOf(length)));
+```
+
+## Stopping early
+
+`start` runs the command in the background. Use it in try-with-resources, so that no FFmpeg is left when the block ends.
+
+```java
+try (FFmpegRun run = ffmpeg.start(command)) {
+    Thread.sleep(Duration.ofSeconds(30));
+
+    run.stop();
+    run.await().ending();  // => STOPPED
+}
+```
+
+| Ending | What it means |
+| --- | --- |
+| `COMPLETED` | FFmpeg did everything |
+| `STOPPED` | Stopped early. The files are shorter, but playable |
+| `ABORTED` | Stopped early. The files may be unusable |

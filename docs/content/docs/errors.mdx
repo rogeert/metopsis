@@ -1,0 +1,33 @@
+---
+title: When something fails
+description: What the exceptions tell you, and the common causes
+---
+
+Metopsis reads what FFmpeg logs and turns the usual errors into a message that says what to do.
+
+## Reading the message
+
+```java
+try {
+    ffmpeg.run(command);
+} catch (FFmpegFailedException e) {
+    System.err.println(e.getMessage());  // what to do
+    e.errors();                          // what FFmpeg logged
+    e.commandLine();                     // what was run
+}
+```
+
+## Common causes
+
+| What happened | What to do |
+| --- | --- |
+| The output exists | Call `overwrite()`, or choose another output |
+| The file is missing | Check the file and its folder. A relative path starts where the program runs |
+| The input can’t be read | It is damaged, incomplete or not a media file |
+| No encoder with that name | Choose another codec, or install an FFmpeg that has it |
+| The card takes no more encodes | Run fewer at once, or encode on the processor |
+| Nothing at the wanted time | Choose an earlier time |
+
+## FFmpeg is missing
+
+`FFmpeg.find()` and `FFmpeg.in()` throw an `FFmpegUnavailableException` if FFmpeg or ffprobe is missing, older than 6.1, or can’t be started. See [Finding FFmpeg](/#finding-ffmpeg).
