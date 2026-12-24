@@ -1,6 +1,7 @@
 package com.metopsis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +42,10 @@ class HdrIntegrationTest {
         makeFilm("hdr10.mkv", "smpte2084", true, "573,512,512", "464,512,512", "358,451,599", "493,490,530");
         makeFilm("hlg.mkv", "arib-std-b67", true, "721,512,512", "531,512,512", "344,418,692", "584,460,552");
         makeFilm("untagged.mkv", "arib-std-b67", false, "721,512,512", "531,512,512", "344,418,692", "584,460,552");
+        // The video itself says nothing about its colours, only the file around it.
+        InstalledFFmpeg.generate(films, "-i", "hdr10.mkv", "-c", "copy", "-bsf:v",
+                "hevc_metadata=colour_primaries=2:transfer_characteristics=2:matrix_coefficients=2", "-color_primaries",
+                "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-color_range", "tv", "in-file.mkv");
     }
 
     /** One column for each colour, given as Y, Cb and Cr in 10 bits. */
@@ -57,13 +62,17 @@ class HdrIntegrationTest {
         String tags = hasAllTags ? ":colorprim=bt2020:colormatrix=bt2020nc" : "";
         InstalledFFmpeg.generate(films, "-f", "lavfi", "-i",
                 "color=s=640x360:r=25:d=2,format=yuv420p10le,geq=" + values, "-c:v", "libx265", "-x265-params",
-                "log-level=error:range=limited:transfer=" + transfer + tags, name);
+                "log-level=error:range=limited:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)"
+                        + "L(10000000,1):max-cll=1000,400:transfer=" + transfer + tags, name);
     }
 
     @ParameterizedTest
-    @CsvSource({"hdr10.mkv, smpte2084, bt2020", "hlg.mkv, arib-std-b67, bt2020", "untagged.mkv, arib-std-b67, "})
+    @CsvSource({"hdr10.mkv, smpte2084, bt2020", "hlg.mkv, arib-std-b67, bt2020", "untagged.mkv, arib-std-b67, ",
+        "in-file.mkv, smpte2084, bt2020"})
     void looksRightOnOrdinaryScreens(String name, String transfer, String primaries) throws Exception {
         MediaInfo film = ffmpeg.probe(films.resolve(name));
+        assumeTrue(!name.equals("in-file.mkv") || HdrFormat.of(film.videoStreams().getFirst()).isPresent(),
+                "This ffprobe doesn't tell colours that only the file names.");
         assertThat(film.videoStreams().getFirst().properties()).containsEntry("color_transfer", transfer);
         assertThat(film.videoStreams().getFirst().properties().get("color_primaries")).isEqualTo(primaries);
 
@@ -75,6 +84,7 @@ class HdrIntegrationTest {
         ffmpeg.run(Recipes.thumbnail(film, folder.resolve("p.jpg")));
         ffmpeg.run(Recipes.thumbnail(film, folder.resolve("p.webp")));
 
+        assertThat(everythingAbout(films.resolve(name).toString())).contains("Mastering display", "Content light");
         for (String result : List.of("stream/video/360p/index.m3u8", "stream/video/240p/index.m3u8", "part.mp4", "all.mp4",
                 "p.png", "p.jpg", "p.webp")) {
             assertColours(result);
@@ -85,7 +95,20 @@ class HdrIntegrationTest {
                 assertThat(video.properties()).containsEntry("color_transfer", "bt709")
                         .containsEntry("color_primaries", "bt709").containsEntry("color_space", "bt709");
             });
+            assertThat(everythingAbout(result)).contains("color_transfer=bt709")
+                    .doesNotContain("Mastering display", "Content light");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"p.png", "p.jpg", "p.webp"})
+    void makesPicturesWithOddSizes(String picture) throws Exception {
+        MediaInfo film = ffmpeg.probe(films.resolve("hdr10.mkv"));
+
+        ffmpeg.run(Recipes.thumbnail(film, Duration.ofSeconds(1), 301, folder.resolve(picture)));
+
+        assertColours(picture);
+        assertThat(ffmpeg.probe(folder.resolve(picture)).videoStreams().getFirst().width()).isEqualTo(301);
     }
 
     /** Not HDR, but pictures of HD films also need other colours than the film has. */
@@ -100,6 +123,17 @@ class HdrIntegrationTest {
         ffmpeg.run(Recipes.thumbnail(ffmpeg.probe(folder.resolve("hd.mp4")), folder.resolve(picture)));
 
         assertColours(picture);
+    }
+
+    /** Of the first picture. */
+    private String everythingAbout(String film) throws Exception {
+        Path answer = folder.resolve("frame.txt");
+        Process process = new ProcessBuilder(
+                        BinaryFinder.find(System::getenv).ffprobe().toString(), "-v", "error", "-select_streams", "v",
+                        "-show_frames", "-read_intervals", "%+#1", film)
+                .directory(folder.toFile()).redirectErrorStream(true).redirectOutput(answer.toFile()).start();
+        assertThat(process.waitFor(Duration.ofSeconds(20))).isTrue();
+        return Files.readString(answer);
     }
 
     /** Looks at one pixel in the middle of each column. */

@@ -24,6 +24,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** What the recipes tell FFmpeg, and what they refuse. */
 class RecipesTest {
 
+    private static final String TONES = "tonemap=mobius:param=0.5:desat=0:peak=4.926108374384237,"
+            + "sidedata=delete:MASTERING_DISPLAY_METADATA,sidedata=delete:CONTENT_LIGHT_LEVEL";
+
     private static final List<String> FIXED = List.of(
             "-hide_banner", "-nostats", "-loglevel", "level+info", "-progress", "pipe:1", "-n",
             "-abort_on", "empty_output_stream");
@@ -296,9 +299,24 @@ class RecipesTest {
                 0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "smpte2084", "color_primaries", "smpte432")));
 
         assertThat(argumentsOf(Recipes.thumbnail(film, Duration.ofSeconds(2), 640, Path.of("p.jpg")))).contains(
-                ",scale=640:360,setsar=1,zscale=t=linear:p=bt709:npl=203:tin=smpte2084:min=bt2020nc,format=gbrpf32le,"
-                        + "tonemap=mobius:param=0.5:desat=0:peak=4.926108374384237,zscale=t=bt709:m=bt709:r=tv:d=ordered,"
-                        + "format=yuv420p,scale=out_color_matrix=bt601:out_range=pc ");
+                ",scale=640:360,setsar=1,format=yuv444p10le,zscale=t=linear:p=bt709:npl=203:tin=smpte2084:pin=smpte432:"
+                        + "min=bt2020nc,format=gbrpf32le," + TONES
+                        + ",zscale=t=bt709:r=pc:d=ordered,format=gbrp,scale=out_color_matrix=bt601:"
+                        + "flags=accurate_rnd+full_chroma_int:out_range=pc,format=yuvj420p ");
+    }
+
+    /** In full range, with all tags that a film can have. */
+    @Test
+    void convertsHdrInPartsAndJoinedFilms() {
+        MediaInfo film = Films.info(Films.video(0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "arib-std-b67",
+                "color_primaries", "bt2020", "color_space", "bt2020nc", "color_range", "pc")));
+        String toSdr = "zscale=t=linear:p=bt709:npl=203:agamma=0:tin=arib-std-b67:pin=bt2020:min=bt2020nc:rin=pc,"
+                + "format=gbrpf32le," + TONES + ",zscale=t=bt709:m=bt709:r=tv:d=ordered,format=yuv420p";
+
+        assertThat(argumentsOf(Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4"))))
+                .contains(" -vf fps=25:start_time=0," + toSdr + " ");
+        assertThat(argumentsOf(Recipes.join(List.of(film, film), Path.of("all.mp4"))))
+                .contains("[0:0]scale=1920:1080,setsar=1," + toSdr + ",pad=1920:1080:-1:-1,fps=");
     }
 
     /** Dolby Vision without a picture for other screens. */

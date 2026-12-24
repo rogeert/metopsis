@@ -28,8 +28,16 @@ enum HdrFormat {
     private static final String USUAL_MATRIX = "bt2020nc";
     private static final String UNKNOWN = "unknown";
 
+    /** Those that zscale and ffprobe call the same. */
+    private static final Set<String> PRIMARIES = Set.of(USUAL_PRIMARIES, "bt709", "smpte431", "smpte432");
+
     /** The others can't be converted: Dolby Vision without a picture for other screens has a matrix of its own. */
-    private static final Set<String> MATRICES = Set.of(USUAL_MATRIX, "bt2020c", "bt709", UNKNOWN);
+    private static final Set<String> MATRICES = Set.of(USUAL_MATRIX, "bt2020c", "bt709");
+
+    private static final Set<String> RANGES = Set.of("tv", "pc");
+
+    /** Pictures can have an odd width or height, which only works if each pixel has a colour of its own. */
+    private static final String FULL_COLOUR = "format=yuv444p10le,";
 
     private final String ffmpegName;
     private final String accuracy;
@@ -47,29 +55,47 @@ enum HdrFormat {
     }
 
     /**
-     * The filters that make the colours fit for ordinary screens and give 8 bits, with a comma before them; empty if the
-     * film needs none. It is slow, so the picture should have its final size before.
+     * The filters that make the colours of a film fit for ordinary screens and give 8 bits, with a comma before them;
+     * empty if it needs none. They are slow, so the picture should have its final size before, which must be even.
      */
     static String toSdr(VideoStream film) {
-        return of(film).filter(format -> isConvertible(film)).map(format -> "," + format.filter(film)).orElse("");
+        return convertible(film)
+                .map(format -> "," + format.filter(film) + ",zscale=t=bt709:m=bt709:r=tv:d=ordered,format="
+                        + PixelFormat.YUV420P.ffmpegName())
+                .orElse("");
     }
 
-    private static boolean isConvertible(VideoStream film) {
-        return MATRICES.contains(property(film, ProbeKey.COLOR_SPACE));
+    /** As {@link #toSdr}, but for single pictures of any size: gives red, green and blue. */
+    static String toRgb(VideoStream film) {
+        return convertible(film)
+                .map(format -> "," + FULL_COLOUR + format.filter(film) + ",zscale=t=bt709:r=pc:d=ordered,format=gbrp")
+                .orElse("");
     }
 
+    /** Empty if the film needs no conversion, or there is none for it. */
+    static Optional<HdrFormat> convertible(VideoStream film) {
+        String matrix = property(film, ProbeKey.COLOR_SPACE);
+        return of(film).filter(format -> matrix.equals(UNKNOWN) || MATRICES.contains(matrix));
+    }
+
+    /** Gives light itself, without a curve. What the film says about its colours is only in the file with FFmpeg 9.1. */
     private String filter(VideoStream film) {
-        String missing = ":tin=" + ffmpegName
-                + (isMissing(film, ProbeKey.COLOR_PRIMARIES) ? ":pin=" + USUAL_PRIMARIES : "")
-                + (isMissing(film, ProbeKey.COLOR_SPACE) ? ":min=" + USUAL_MATRIX : "");
-        return "zscale=t=linear:p=bt709:npl=" + WHITE + accuracy + missing
+        String matrix = property(film, ProbeKey.COLOR_SPACE);
+        String primaries = property(film, ProbeKey.COLOR_PRIMARIES);
+        String range = property(film, ProbeKey.COLOR_RANGE);
+        return "zscale=t=linear:p=bt709:npl=" + WHITE + accuracy
+                + ":tin=" + ffmpegName
+                + (primaries.equals(UNKNOWN) ? ":pin=" + USUAL_PRIMARIES : named(":pin=", primaries, PRIMARIES))
+                + ":min=" + (matrix.equals(UNKNOWN) ? USUAL_MATRIX : matrix)
+                + named(":rin=", range, RANGES)
                 + ",format=gbrpf32le"
                 + ",tonemap=mobius:param=" + UNCHANGED + ":desat=0:peak=" + BRIGHTEST / WHITE
-                + ",zscale=t=bt709:m=bt709:r=tv:d=ordered,format=" + PixelFormat.YUV420P.ffmpegName();
+                // They describe the brightness of the HDR film.
+                + ",sidedata=delete:MASTERING_DISPLAY_METADATA,sidedata=delete:CONTENT_LIGHT_LEVEL";
     }
 
-    private static boolean isMissing(VideoStream film, ProbeKey key) {
-        return property(film, key).equals(UNKNOWN);
+    private static String named(String option, String value, Set<String> known) {
+        return known.contains(value) ? option + value : "";
     }
 
     private static String property(VideoStream film, ProbeKey key) {
@@ -78,7 +104,7 @@ enum HdrFormat {
 
     /** Says that the colours will look wrong, if they should be converted but can't. */
     static void warnAbout(VideoStream film, Path target) {
-        of(film).filter(format -> !isConvertible(film)).ifPresent(format -> LOG.warn(
+        of(film).filter(format -> convertible(film).isEmpty()).ifPresent(format -> LOG.warn(
                 "The colours of the film for {} will look wrong. It is in {} with \"{}\" colours, which Metopsis can't"
                         + " convert.",
                 target, format, property(film, ProbeKey.COLOR_SPACE)));

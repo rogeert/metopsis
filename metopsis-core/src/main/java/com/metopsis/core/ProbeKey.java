@@ -25,6 +25,7 @@ enum ProbeKey {
     AVG_FRAME_RATE,
     R_FRAME_RATE,
     PIX_FMT,
+    COLOR_RANGE,
     COLOR_SPACE,
     COLOR_TRANSFER,
     COLOR_PRIMARIES,

@@ -429,6 +429,19 @@ class HlsPlanTest {
         assertThatCode(() -> hls.audioKbps(32).audioKbps(640)).doesNotThrowAnyException();
     }
 
+    /** Once and in the largest size, because it is slow. */
+    @Test
+    void convertsHdrBeforeItMakesTheSizes() {
+        VideoStream hdr = Films.video(0, 3840, 2160, Rotation.NONE, Map.of("color_transfer", "smpte2084"));
+
+        assertThat(ownArguments(packageOf(hdr).sizes(HlsSize.P720, HlsSize.P360)).get(1)).isEqualTo(
+                "[0:0]scale=1280:720,setsar=1,zscale=t=linear:p=bt709:npl=203:tin=smpte2084:pin=bt2020:min=bt2020nc,"
+                        + "format=gbrpf32le,tonemap=mobius:param=0.5:desat=0:peak=4.926108374384237,"
+                        + "sidedata=delete:MASTERING_DISPLAY_METADATA,sidedata=delete:CONTENT_LIGHT_LEVEL,"
+                        + "zscale=t=bt709:m=bt709:r=tv:d=ordered,format=yuv420p,split=2[in0][in1];"
+                        + "[in0]scale=1280:720,setsar=1[out0];[in1]scale=640:360,setsar=1[out1]");
+    }
+
     @Test
     void takesOnlySensibleSegmentLengths() {
         HlsPackage hls = packageOf(Films.video(0, 640, 360));
