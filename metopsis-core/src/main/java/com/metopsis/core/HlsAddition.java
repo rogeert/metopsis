@@ -31,14 +31,16 @@ final class HlsAddition implements HlsCompletion {
     private final HlsPlan plan;
 
     private final HlsFolderLock lock;
+    private final HlsSwap.Renaming renaming;
 
     /** Whether a track of the package could not go back to its place. */
     private boolean hasLostTrack;
 
-    private HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) {
+    private HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock, HlsSwap.Renaming renaming) {
         this.folder = folder;
         this.plan = plan;
         this.lock = lock;
+        this.renaming = renaming;
     }
 
     @Override
@@ -52,6 +54,10 @@ final class HlsAddition implements HlsCompletion {
      * @throws HlsFolder.UnusableException if there is no package, or if the tracks can't be added. Then nothing changed
      */
     static HlsAddition prepare(HlsPlan plan) throws HlsFolder.UnusableException {
+        return prepare(plan, HlsSwap::rename);
+    }
+
+    static HlsAddition prepare(HlsPlan plan, HlsSwap.Renaming renaming) throws HlsFolder.UnusableException {
         Path folder = plan.folder().getParent();
         HlsFolder existing = new HlsFolder(folder);
         try {
@@ -62,7 +68,7 @@ final class HlsAddition implements HlsCompletion {
                 HlsSwap.recover(folder);
                 checkFolders(existing, plan);
                 new HlsFolder(plan.folder()).prepareInside(plan);
-                return new HlsAddition(folder, plan, lock);
+                return new HlsAddition(folder, plan, lock, renaming);
             } catch (IOException | HlsFolder.UnusableException | RuntimeException e) {
                 lock.close();
                 throw e;
@@ -122,7 +128,7 @@ final class HlsAddition implements HlsCompletion {
             hasLostTrack = true;
             throw new FFmpegRun.UnfinishedException("The tracks couldn't be added, and the package in \"" + folder
                     + "\" is damaged: " + e.getMessage() + "\nClose the programs that use the folder. The next run that"
-                    + " adds tracks puts them back first, or do it yourself.", e);
+                    + " adds tracks puts the replaced ones back first, or do it yourself.", e);
         } catch (IOException | HlsFolder.UnusableException e) {
             throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the tracks couldn't be added to the package"
                     + " in \"" + folder + "\": " + e + "\nCheck the free space, and that no other program uses the"
@@ -161,7 +167,7 @@ final class HlsAddition implements HlsCompletion {
                     HlsTrackFiles.highestPeak(newSound) - HlsTrackFiles.highestPeak(oldSound),
                     HlsTrackFiles.highestAverage(newSound) - HlsTrackFiles.highestAverage(oldSound));
         }
-        new HlsSwap(folder, plan).run(finished.record(), record, added, master.textWith(record));
+        new HlsSwap(folder, plan, renaming).run(finished.record(), record, added, master.textWith(record));
     }
 
     private double lengthOf(HlsRecord record) throws IOException {

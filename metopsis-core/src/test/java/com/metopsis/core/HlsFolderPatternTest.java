@@ -32,6 +32,7 @@ class HlsFolderPatternTest {
         "a}, can't be used. Names", "x/{title}, have {title}", "{Language}, have {Language}", "{}, have {}",
         "{quality}, have {quality}", "nul/{language}, reserves the name \"nul\"",
         "a/COM1.txt, reserves the name \"COM1.txt\"", "metopsis.lock/a, is something else in a package",
+        "Metopsis.replaced-1, Metopsis itself needs names that begin with",
         "Master.M3U8/a, is something else in a package",
         "metopsis.added, is something else in a package"
     })

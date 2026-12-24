@@ -140,6 +140,8 @@ public final class Output {
      * Limits the video bitrate, for example to what a connection allows. It can be higher for a moment, but not over two
      * seconds. Use it with {@link #crf(int)}: scenes that need less get less. AMD cards and Apple chips can't combine the
      * two. They then take an average of two thirds of the limit instead of the quality.
+     *
+     * <p>Only for {@link VideoCodec#H264} and {@link VideoCodec#H265}, and for {@link VideoCodec#AV1} on a graphics card.
      */
     public Output maxVideoKbps(int kilobitsPerSecond) {
         return with(Flag.HIGHEST_RATE, kilobits(kilobitsPerSecond, "The highest video bitrate"))
@@ -377,6 +379,9 @@ public final class Output {
         if (settings.containsKey(Flag.CRF)) {
             requireCodecFor(Flag.CRF, VideoCodec::supportsCrf);
             checkCrf();
+        }
+        if (settings.containsKey(Flag.HIGHEST_RATE) && (videoEncoder == null || !videoEncoder.usesGraphicsCard())) {
+            requireCodecFor(Flag.HIGHEST_RATE, VideoCodec::keepsHighestRate);
         }
         if (settings.containsKey(Flag.PRESET)) {
             requireCodecFor(Flag.PRESET, VideoCodec::supportsPreset);

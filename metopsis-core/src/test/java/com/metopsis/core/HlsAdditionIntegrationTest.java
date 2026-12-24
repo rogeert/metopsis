@@ -271,29 +271,46 @@ class HlsAdditionIntegrationTest {
     @Test
     void keepsTheOldTrackIfEvenTheUndoFails() throws Exception {
         ffmpeg.run(of("film.mkv"));
-        ffmpeg.run(italianSound());
-        Path track = stream.resolve("audio/it");
-        String old = Files.readString(track.resolve("index.m3u8"));
-        Path added = stream.resolve(HlsLayout.ADDED);
-        HlsPlan plan = italianSound().addOrReplace().plan();
-        String name = plan.record().folders().keySet().iterator().next();
-        Files.createDirectories(added.resolve(name));
-        HlsRecord before = new HlsFolder(stream).readFinished().record();
+        ffmpeg.run(italianSubtitles("italian.srt"));
+        Path track = stream.resolve("subtitles/it");
+        String old = Files.readString(track.resolve("subtitles.vtt"));
+        HlsPlan plan = italianSubtitles("better.srt").addOrReplace().plan();
         List<Path> renamed = new ArrayList<>();
-        HlsSwap swap = new HlsSwap(stream, plan, (from, to) -> {
+        try (HlsAddition addition = HlsAddition.prepare(plan, (from, to) -> {
             if (!renamed.isEmpty()) {
                 throw new IOException("in use: " + from);
             }
             renamed.add(from);
             Files.move(from, to);
-        });
+        })) {
+            // In place of FFmpeg.
+            Files.writeString(stream.resolve("metopsis.added/subtitles/it/subtitles.vtt"), "WEBVTT\n");
 
-        assertThatExceptionOfType(HlsSwap.NotUndoneException.class)
-                .isThrownBy(() -> swap.run(before, before, plan.record().folders(), "new"))
-                .withMessageContaining("metopsis.replaced-1");
+            assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
+                    .isThrownBy(() -> addition.run(Ending.COMPLETED))
+                    .withMessageContainingAll("is damaged", "metopsis.replaced-1");
+        }
         assertThat(track).doesNotExist();
-        HlsSwap.recover(stream);
-        assertThat(track.resolve("index.m3u8")).hasContent(old);
+        assertThat(stream.resolve("metopsis.added/metopsis.replaced-1/subtitles.vtt")).hasContent(old);
+
+        assertThatExceptionOfType(FFmpegFailedException.class)
+                .isThrownBy(() -> ffmpeg.start(italianSubtitles("better.srt")));
+        assertThat(track.resolve("subtitles.vtt")).hasContent(old);
+        ffmpeg.run(italianSubtitles("better.srt").addOrReplace());
+        assertThat(track.resolve("subtitles.vtt")).content().isNotEqualTo(old);
+        assertThat(stream.resolve(HlsLayout.ADDED)).doesNotExist();
+    }
+
+    /** Somebody deleted the list. The track must not be deleted too. */
+    @Test
+    void refusesToGoOnIfNobodyKnowsWhereATrackBelongs() throws Exception {
+        ffmpeg.run(of("film.mkv"));
+        Path lost = Files.createDirectories(stream.resolve("metopsis.added/metopsis.replaced-1"));
+        Files.writeString(stream.resolve(HlsLayout.UNFINISHED_MASTER), "new");
+
+        assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(() -> ffmpeg.start(italianSound()))
+                .withMessageContaining("metopsis.replaced-1");
+        assertThat(lost).exists();
     }
 
     @Test

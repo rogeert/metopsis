@@ -70,6 +70,10 @@ record HlsFolderPattern(String text) {
         HlsFolderName.problemWith(PART.matcher(text).replaceAll(ANY)).ifPresent(problem -> {
             throw new IllegalArgumentException(subject + problem);
         });
+        if (text.toLowerCase(Locale.ROOT).startsWith(HlsLayout.PRIVATE_NAMES)) {
+            throw new IllegalArgumentException(subject + "can't be used, because Metopsis itself needs names that begin"
+                    + " with \"" + HlsLayout.PRIVATE_NAMES + "\".");
+        }
         return new HlsFolderPattern(text);
     }
 

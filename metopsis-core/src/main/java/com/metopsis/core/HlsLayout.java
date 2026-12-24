@@ -21,6 +21,9 @@ final class HlsLayout {
     /** Where new tracks for a finished package are until they are complete. */
     static final String ADDED = "metopsis.added";
 
+    /** How the names of folders begin that a run makes for itself. */
+    static final String PRIVATE_NAMES = "metopsis.";
+
     static final String PLAYLIST = "index.m3u8";
     static final String START_FILE = "init.mp4";
     static final String SUBTITLES = "subtitles.vtt";

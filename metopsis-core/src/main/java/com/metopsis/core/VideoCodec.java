@@ -66,6 +66,11 @@ public enum VideoCodec {
         return qualityControl == QualityControl.X26X;
     }
 
+    /** Whether the encoder really keeps to a highest bitrate. The others exceed it by far, or need an average too. */
+    boolean keepsHighestRate() {
+        return qualityControl == QualityControl.X26X;
+    }
+
     /** The settings that the caller made, and those that this encoder needs besides. */
     Map<Flag, String> withRequiredSettings(Map<Flag, String> settings) {
         Map<Flag, String> complete = new EnumMap<>(settings);

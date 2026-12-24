@@ -2,6 +2,7 @@ package com.metopsis.core;
 
 import java.io.IOException;
 import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -29,7 +30,7 @@ final class HlsSwap {
      * Where replaced tracks wait in the folder for new ones, until everything is in its place. The number is that of the
      * new track in the list of that folder, from 1 on, so that a later run can tell where the old one belongs.
      */
-    private static final String REPLACED = "metopsis.replaced-";
+    private static final String REPLACED = HlsLayout.PRIVATE_NAMES + "replaced-";
 
     private final Path folder;
     private final HlsPlan plan;
@@ -59,18 +60,15 @@ final class HlsSwap {
      *
      * @param folder of the package
      * @param plan of the new tracks, in their own folder
+     * @param renaming usually {@link #rename}
      */
-    HlsSwap(Path folder, HlsPlan plan) {
-        this(folder, plan, HlsSwap::rename);
-    }
-
     HlsSwap(Path folder, HlsPlan plan, Renaming renaming) {
         this.folder = folder;
         this.plan = plan;
         this.renaming = renaming;
     }
 
-    private static void rename(Path from, Path to) throws IOException {
+    static void rename(Path from, Path to) throws IOException {
         Files.move(from, to, StandardCopyOption.ATOMIC_MOVE);
     }
 
@@ -108,6 +106,13 @@ final class HlsSwap {
                         + " folder, and run it again.", e);
             }
             LOG.info("Put {} back, which an earlier run had not finished replacing.", place);
+        }
+        try (DirectoryStream<Path> lost = Files.newDirectoryStream(newTracks, REPLACED + "*")) {
+            for (Path old : lost) {
+                throw new HlsFolder.UnusableException("An earlier run ended while it replaced tracks, and nothing tells"
+                        + " where \"" + old + "\" belongs. Compare it with the folders in \"" + HlsLayout.MASTER
+                        + "\", and move it to the one that is missing.", null);
+            }
         }
         Files.delete(unfinished);
     }
