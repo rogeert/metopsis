@@ -30,7 +30,11 @@ final class JobTable {
             .comparing((Job job) -> job.request().priority(), Comparator.reverseOrder())
             .thenComparing(job -> job.id().value());
 
+    /** @param limit stops it after a while */
+    private record Running(ActiveRun run, Optional<Timers.Timer> limit) {}
+
     private final Runner runner;
+    private final Timers timers;
     private final EngineSettings settings;
     private final Listeners listeners;
 
@@ -48,7 +52,7 @@ final class JobTable {
     /** The jobs whose source works, also if they were stopped meanwhile. They have their turn, like those that run. */
     private final Map<Job, Preparation> preparing = new LinkedHashMap<>();
 
-    private final Map<Job, ActiveRun> running = new LinkedHashMap<>();
+    private final Map<Job, Running> running = new LinkedHashMap<>();
 
     /** The newest listed job of each key. */
     private final Map<JobKey, Job> keys = new HashMap<>();
@@ -61,8 +65,9 @@ final class JobTable {
     /** Also if the program is exiting. */
     private boolean closed;
 
-    JobTable(Runner runner, EngineSettings settings, Listeners listeners) {
+    JobTable(Runner runner, Timers timers, EngineSettings settings, Listeners listeners) {
         this.runner = runner;
+        this.timers = timers;
         this.settings = settings;
         this.listeners = listeners;
     }
@@ -142,7 +147,7 @@ final class JobTable {
     }
 
     Optional<FFmpegProcess> process(Job job) {
-        return locked(() -> Optional.ofNullable(running.get(job)).flatMap(ActiveRun::process));
+        return locked(() -> Optional.ofNullable(running.get(job)).flatMap(current -> current.run().process()));
     }
 
     void stop(Job job) {
@@ -212,7 +217,7 @@ final class JobTable {
 
     private void stopRun(Job job, StopReason reason) {
         changeState(job, job.current().stopping(reason));
-        running.get(job).stop();
+        running.get(job).run().stop();
     }
 
     /** Lets go of the lock between two starts, because each can take a moment. */
@@ -270,13 +275,25 @@ final class JobTable {
     private void run(Job job, FFmpegTask task) {
         switch (start(job, task)) {
             case RunStart.Started(ActiveRun run) -> {
-                running.put(job, run);
+                running.put(job, new Running(run, job.request().timeLimit()
+                        .map(limit -> timers.after(limit, () -> stopAfterLimit(job, run)))));
                 changeState(job, job.current().running());
                 JobWorker.start(job.id(), run, end -> ended(job, end));
             }
             case RunStart.NotStarted(JobFailure failure) -> finish(job, job.current().failed(failure, List.of()));
             case RunStart.Exiting() -> exit(job);
         }
+    }
+
+    /** Can come late, so it looks whether this run is still the one of the job. */
+    private void stopAfterLimit(Job job, ActiveRun run) {
+        locked(() -> {
+            Running current = running.get(job);
+            if (current != null && current.run() == run && job.current().state() == JobState.RUNNING) {
+                stopRun(job, StopReason.TIME_LIMIT);
+            }
+            return null;
+        });
     }
 
     /** Takes no more jobs, and cancels those that wait. Core stops the ones that are running. */
@@ -308,7 +325,7 @@ final class JobTable {
     /** Called by the worker of the job, once no process of it is left. */
     private void ended(Job job, RunEnd end) {
         locked(() -> {
-            running.remove(job);
+            running.remove(job).limit().ifPresent(Timers.Timer::cancel);
             finish(job, switch (end) {
                 case RunEnd.Ended(var result) -> job.current().ended(result);
                 case RunEnd.Failed(var failure, var errors) -> job.current().failed(failure, errors);

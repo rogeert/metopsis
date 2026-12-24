@@ -183,6 +183,21 @@ class RealEngineTest {
         assertThat(ffmpeg.probe(folder.resolve("film.mkv")).duration().orElseThrow()).isPositive();
     }
 
+    /** A recording with a limit is a success: the file can be played. */
+    @Test
+    void stopsAJobAfterItsTimeLimit() throws InterruptedException {
+        try (JobEngine engine = JobEngine.create(ffmpeg)) {
+            JobSnapshot end = engine.submit(JobRequest.of("film", slow(file("film.mkv")))
+                            .withTimeLimit(Duration.ofSeconds(2)))
+                    .await();
+
+            assertThat(end.state()).isEqualTo(JobState.STOPPED);
+            assertThat(end.stopReason()).contains(StopReason.TIME_LIMIT);
+            assertThat(started()).isEmpty();
+        }
+        assertThat(ffmpeg.probe(folder.resolve("film.mkv")).duration().orElseThrow()).isPositive();
+    }
+
     @Test
     void leavesNothingRunningWhenClosed() throws InterruptedException {
         CountDownLatch working = new CountDownLatch(3);

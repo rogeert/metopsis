@@ -4,6 +4,8 @@ package com.metopsis.engine;
 public enum StopReason {
     /** {@link Job#stop()} or {@link JobEngine#stopAll()} was called. */
     REQUESTED,
+    /** FFmpeg ran as long as {@link JobRequest#withTimeLimit} allows. */
+    TIME_LIMIT,
     /** The engine was closed, or the program ended. */
     ENGINE_CLOSED,
     /** Its {@link TaskSource} said that the job is no longer wanted, by a {@code CancellationException}. */

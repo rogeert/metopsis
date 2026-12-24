@@ -19,11 +19,13 @@ import java.util.Optional;
 public final class JobEngine implements AutoCloseable {
 
     private final Listeners listeners;
+    private final Timers timers;
     private final JobTable table;
 
-    JobEngine(Runner runner, EngineSettings settings, ListenerLimits limits) {
+    JobEngine(Runner runner, Timers timers, EngineSettings settings, ListenerLimits limits) {
+        this.timers = timers;
         this.listeners = new Listeners(limits);
-        this.table = new JobTable(runner, settings, listeners);
+        this.table = new JobTable(runner, timers, settings, listeners);
     }
 
     /** An engine that runs 2 jobs at once and still lists the last 100 that have finished. */
@@ -34,7 +36,8 @@ public final class JobEngine implements AutoCloseable {
     /** An engine with other settings, such as {@code EngineSettings.defaults().withMaxRunning(4)}. */
     public static JobEngine create(FFmpeg ffmpeg, EngineSettings settings) {
         return new JobEngine(
-                new FFmpegRunner(ffmpeg), Objects.requireNonNull(settings, "settings"), ListenerLimits.DEFAULTS);
+                new FFmpegRunner(ffmpeg), new ThreadTimers(), Objects.requireNonNull(settings, "settings"),
+                ListenerLimits.DEFAULTS);
     }
 
     /**
@@ -132,6 +135,7 @@ public final class JobEngine implements AutoCloseable {
         List<Uninterrupted.Wait> endings = table.close();
         listeners.whileClosing(() -> {
             endings.forEach(Uninterrupted::run);
+            timers.close();
             listeners.finish();
         });
     }

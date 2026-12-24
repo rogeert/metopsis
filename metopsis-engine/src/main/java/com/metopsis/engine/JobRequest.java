@@ -1,6 +1,7 @@
 package com.metopsis.engine;
 
 import com.metopsis.core.FFmpegTask;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -32,9 +33,10 @@ public final class JobRequest {
     private final Settings settings;
 
     /** What can be chosen. */
-    private record Settings(Optional<JobKey> key, JobPriority priority) {
+    private record Settings(Optional<JobKey> key, JobPriority priority, Optional<Duration> timeLimit) {
 
-        private static final Settings DEFAULTS = new Settings(Optional.empty(), JobPriority.NORMAL);
+        private static final Settings DEFAULTS = 
+                new Settings(Optional.empty(), JobPriority.NORMAL, Optional.empty());
     }
 
     private JobRequest(String name, Work work, Settings settings) {
@@ -74,12 +76,27 @@ public final class JobRequest {
 
     /** Sets your own identity of the job. No two jobs that haven't ended can have the same. */
     public JobRequest withKey(JobKey key) {
-        return with(new Settings(Optional.of(key), settings.priority));
+        return with(new Settings(Optional.of(key), settings.priority, settings.timeLimit));
     }
 
     /** Sets which waiting jobs come first. Without this, it is {@link JobPriority#NORMAL}. */
     public JobRequest withPriority(JobPriority priority) {
-        return with(new Settings(settings.key, Objects.requireNonNull(priority, "priority")));
+        Objects.requireNonNull(priority, "priority");
+        return with(new Settings(settings.key, priority, settings.timeLimit));
+    }
+
+    /**
+     * Stops the job when FFmpeg has run for this long, as {@link Job#stop()} does. The file is then shorter, but
+     * playable, so this can also record something for a certain time. Waiting for the turn and a {@link TaskSource}
+     * don't count. The job ends with {@link StopReason#TIME_LIMIT}.
+     *
+     * @throws IllegalArgumentException if the limit isn't above zero
+     */
+    public JobRequest withTimeLimit(Duration limit) {
+        if (!limit.isPositive()) {
+            throw new IllegalArgumentException("The time limit must be above zero, but is " + limit + ".");
+        }
+        return with(new Settings(settings.key, settings.priority, Optional.of(limit)));
     }
 
     private JobRequest with(Settings changed) {
@@ -100,5 +117,9 @@ public final class JobRequest {
 
     JobPriority priority() {
         return settings.priority;
+    }
+
+    Optional<Duration> timeLimit() {
+        return settings.timeLimit;
     }
 }

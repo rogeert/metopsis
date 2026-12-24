@@ -84,7 +84,7 @@ Thirteen types, all in `com.metopsis.engine`. Everything else is package-private
 | `JobId` | The number of a job, counted from 1 in each engine. |
 | `JobState` | Where a job is, from `QUEUED` to one of five endings. |
 | `JobSnapshot` | Everything about a job at one moment. Never changes. |
-| `StopReason` | Why a job ended early: a stop was asked for, the engine was closed, or its source withdrew it. |
+| `StopReason` | Why a job ended early: a stop was asked for, its time was up, the engine was closed, or its source withdrew it. |
 | `JobFailure` | Why a job failed: a message that says what to do, and FFmpeg's exit code. |
 | `EngineSettings` | How many jobs run at once, and how many finished ones are kept. |
 | `JobListener` | Is told about every change. |
@@ -190,6 +190,8 @@ A program ends its engine and leaves nothing behind.
 - **FR-028**: A source MUST be called when the turn of its job comes, on a thread of its own and without a lock. If it throws, the job is `FAILED`; if it throws `CancellationException`, it is `CANCELLED` as `WITHDRAWN`.
 - **FR-006**: The name of a job MUST NOT be blank. Two jobs may have the same name.
 
+- **FR-029**: A time limit MUST count from the start of FFmpeg, and stop the job as `stop` does, with `TIME_LIMIT` as the reason.
+
 **States and snapshots**
 
 - **FR-007**: Only the transitions in the table above MUST be possible. A finished state never changes.
@@ -221,7 +223,7 @@ A program ends its engine and leaves nothing behind.
 - **FR-023**: Every call of `close` MUST then wait up to 5 seconds for listeners to get the last changes. It MUST NOT wait for a listener that is itself inside `close`.
 - **FR-024**: After closing, `submit` and `addListener` MUST throw. Everything else keeps working, and stopping does nothing. A second `close` also returns only when all jobs have ended. In a source of the engine, `close` MUST throw.
 - **FR-025**: The engine MUST end processes only through `FFmpegRun` of core. Its code MUST NOT use Java's classes for processes.
-- **FR-026**: An engine MUST NOT keep the program running. That jobs end with the program MUST be documented.
+- **FR-026**: An engine MUST NOT keep the program running, not even while a timer waits. That jobs end with the program MUST be documented.
 
 ## Success Criteria
 

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +65,14 @@ class JobValuesTest {
         assertThat(changed.key()).contains(new JobKey("8"));
         assertThat(changed.priority()).isEqualTo(JobPriority.HIGH);
         assertThat(request.priority()).isEqualTo(JobPriority.NORMAL);
+        assertThat(changed.withTimeLimit(Duration.ofHours(2)).timeLimit()).contains(Duration.ofHours(2));
+        assertThat(changed.withTimeLimit(Duration.ofHours(2)).withPriority(JobPriority.LOW).timeLimit()).isPresent();
+        assertThat(changed.timeLimit()).isEmpty();
+        for (Duration wrong : List.of(Duration.ZERO, Duration.ofSeconds(-1))) {
+            assertThatIllegalArgumentException()
+                    .isThrownBy(() -> request.withTimeLimit(wrong))
+                    .withMessageContaining("above zero");
+        }
         assertThatNullPointerException().isThrownBy(() -> request.withPriority(null));
         assertThatNullPointerException().isThrownBy(() -> request.withKey(null));
     }

@@ -52,7 +52,11 @@ final class FakeRunner implements Runner {
 
     /** An engine that runs its jobs here. */
     JobEngine engine(EngineSettings settings) {
-        return new JobEngine(this, settings, ListenerLimits.DEFAULTS);
+        return engine(settings, new ThreadTimers());
+    }
+
+    JobEngine engine(EngineSettings settings, Timers timers) {
+        return new JobEngine(this, timers, settings, ListenerLimits.DEFAULTS);
     }
 
     static FFmpegCommand command(String name) {

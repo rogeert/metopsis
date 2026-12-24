@@ -23,6 +23,7 @@ public final class JobRequest {                                      // immutabl
     static JobRequest of(String name, TaskSource source);
     JobRequest withKey(JobKey key);
     JobRequest withPriority(JobPriority priority);                   // NORMAL without this
+    JobRequest withTimeLimit(Duration limit);                        // above zero; none without this
 }
 
 public enum JobPriority { LOW, NORMAL, HIGH }
@@ -53,7 +54,7 @@ public enum JobState {
     boolean isFinished();
 }
 
-public enum StopReason { REQUESTED, ENGINE_CLOSED, WITHDRAWN }
+public enum StopReason { REQUESTED, TIME_LIMIT, ENGINE_CLOSED, WITHDRAWN }
 
 public record JobSnapshot(
         JobId id,

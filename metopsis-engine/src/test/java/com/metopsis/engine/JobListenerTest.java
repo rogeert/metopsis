@@ -182,7 +182,7 @@ class JobListenerTest {
 
     @Test
     void removesAListenerThatIsStuck() throws InterruptedException {
-        engine = new JobEngine(runner, ONE_AT_ONCE, IMPATIENT);
+        engine = new JobEngine(runner, new FakeTimers(), ONE_AT_ONCE, IMPATIENT);
         Stuck stuck = new Stuck();
         engine.addListener(stuck);
         submit("first");
@@ -203,7 +203,7 @@ class JobListenerTest {
 
     @Test
     void canAddAListenerAgainAfterItWasStuck() throws InterruptedException {
-        engine = new JobEngine(runner, ONE_AT_ONCE, IMPATIENT);
+        engine = new JobEngine(runner, new FakeTimers(), ONE_AT_ONCE, IMPATIENT);
         Stuck stuck = new Stuck();
         engine.addListener(stuck);
         submit("first");
@@ -272,7 +272,7 @@ class JobListenerTest {
 
     @Test
     void closingGivesUpOnAStuckListener() throws InterruptedException {
-        engine = new JobEngine(runner, ONE_AT_ONCE, IMPATIENT);
+        engine = new JobEngine(runner, new FakeTimers(), ONE_AT_ONCE, IMPATIENT);
         Stuck stuck = new Stuck();
         engine.addListener(stuck);
         submit("film");
@@ -376,7 +376,7 @@ class JobListenerTest {
 
     @Test
     void keepsAListenerThatIsSlowWhileFewChangesWait() throws InterruptedException {
-        engine = new JobEngine(runner, ONE_AT_ONCE, IMPATIENT);
+        engine = new JobEngine(runner, new FakeTimers(), ONE_AT_ONCE, IMPATIENT);
         Stuck slow = new Stuck();
         engine.addListener(slow);
         Job job = submit("film");
@@ -394,7 +394,7 @@ class JobListenerTest {
     /** Finding of the code review: closing can take longer than a call normally may. */
     @Test
     void doesNotTakeAListenerThatClosesForAStuckOne() throws InterruptedException {
-        engine = new JobEngine(runner, ONE_AT_ONCE, IMPATIENT);
+        engine = new JobEngine(runner, new FakeTimers(), ONE_AT_ONCE, IMPATIENT);
         CountDownLatch closing = new CountDownLatch(1);
         CountDownLatch gotTheEnd = new CountDownLatch(1);
         engine.addListener(job -> {
@@ -424,7 +424,7 @@ class JobListenerTest {
     /** Finding of the code review: a warning about a stuck listener must not wait for a lock that it holds. */
     @Test
     void theNameOfAStuckListenerCannotBlockTheEngine() throws Exception {
-        engine = new JobEngine(runner, ONE_AT_ONCE, IMPATIENT);
+        engine = new JobEngine(runner, new FakeTimers(), ONE_AT_ONCE, IMPATIENT);
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         engine.addListener(new JobListener() {
@@ -458,7 +458,7 @@ class JobListenerTest {
     @Test
     void waitsForAllListenersTogetherNotOneAfterAnother() {
         ListenerLimits limits = new ListenerLimits(3, Duration.ofSeconds(10), Duration.ofSeconds(1));
-        engine = new JobEngine(runner, ONE_AT_ONCE, limits);
+        engine = new JobEngine(runner, new FakeTimers(), ONE_AT_ONCE, limits);
         List<Stuck> stuck = IntStream.range(0, 5).mapToObj(i -> new Stuck()).toList();
         stuck.forEach(engine::addListener);
         submit("film");
