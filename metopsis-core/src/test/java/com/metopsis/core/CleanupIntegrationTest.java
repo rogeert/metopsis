@@ -7,6 +7,7 @@ import com.metopsis.core.RunResult.Ending;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.BeforeAll;
@@ -25,8 +26,8 @@ class CleanupIntegrationTest {
     @TempDir
     private static Path films;
 
-    /** Its second half can't be decoded. */
-    private static Path damaged;
+    /** Its second half is missing. */
+    private static Path cut;
 
     @TempDir
     private Path folder;
@@ -36,15 +37,14 @@ class CleanupIntegrationTest {
         ffmpeg = InstalledFFmpeg.get();
         InstalledFFmpeg.generate(films,
                 "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=25:duration=20", "-c:v", "mpeg4", "film.mkv");
-        byte[] bytes = Files.readAllBytes(films.resolve("film.mkv"));
-        for (int i = bytes.length / 2; i < bytes.length / 2 + 20_000; i++) {
-            bytes[i] = (byte) (i * 37);
-        }
-        damaged = Files.write(films.resolve("damaged.mkv"), bytes);
+        InstalledFFmpeg.generate(films, "-i", films.resolve("film.mkv").toString(), "-c", "copy",
+                "-movflags", "+faststart", "film.mp4");
+        byte[] bytes = Files.readAllBytes(films.resolve("film.mp4"));
+        cut = Files.write(films.resolve("cut.mp4"), Arrays.copyOf(bytes, bytes.length / 2));
     }
 
     private FFmpegCommand failingHalfway(Path target) {
-        return FFmpegCommand.of(Input.of(damaged), Output.of(target).option("-c:v", "mpeg2video")).option("-xerror");
+        return FFmpegCommand.of(Input.of(cut), Output.of(target).option("-c:v", "mpeg2video")).option("-xerror");
     }
 
     private static void fails(FFmpegTask task) {

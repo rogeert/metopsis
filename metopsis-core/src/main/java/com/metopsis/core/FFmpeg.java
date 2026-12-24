@@ -108,8 +108,8 @@ public final class FFmpeg {
      *
      * @throws FFmpegFailedException if the run fails
      * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
-     * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
-     *     HLS package can't have
+     * @throws IllegalArgumentException if Windows can't pass on an argument, or if the settings of an HLS
+     *     package don't fit the film
      * @throws IllegalStateException if the program is already exiting
      */
     public RunResult run(FFmpegTask task) throws InterruptedException {
@@ -123,8 +123,8 @@ public final class FFmpeg {
      *     updates, but gets the last one. If it fails, the run goes on
      * @throws FFmpegFailedException if the run fails
      * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
-     * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
-     *     HLS package can't have
+     * @throws IllegalArgumentException if Windows can't pass on an argument, or if the settings of an HLS
+     *     package don't fit the film
      * @throws IllegalStateException if the program is already exiting
      */
     public RunResult run(FFmpegTask task, Consumer<Progress> listener) throws InterruptedException {
@@ -136,8 +136,8 @@ public final class FFmpeg {
      *
      * @throws FFmpegFailedException if an output exists and may not be replaced, or if the folder of an HLS package
      *     can't be used
-     * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
-     *     HLS package can't have
+     * @throws IllegalArgumentException if Windows can't pass on an argument, or if the settings of an HLS
+     *     package don't fit the film
      * @throws IllegalStateException if the program is already exiting
      */
     public FFmpegRun start(FFmpegTask task) {
@@ -151,8 +151,8 @@ public final class FFmpeg {
      * @param listener gets the progress, as in {@link #run(FFmpegTask, Consumer)}
      * @throws FFmpegFailedException if an output exists and may not be replaced, or if the folder of an HLS package
      *     can't be used
-     * @throws IllegalArgumentException if Windows can't pass on an argument, or if a film has subtitles that an
-     *     HLS package can't have
+     * @throws IllegalArgumentException if Windows can't pass on an argument, or if the settings of an HLS
+     *     package don't fit the film
      * @throws IllegalStateException if the program is already exiting
      */
     public FFmpegRun start(FFmpegTask task, Consumer<Progress> listener) {

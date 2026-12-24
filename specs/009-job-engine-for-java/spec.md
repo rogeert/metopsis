@@ -265,7 +265,7 @@ An HLS package without `overwrite()` started in an empty folder and kept it lock
 
 If a file can't be proven to be the job's own, it stays, the next start is refused, and the job is `FAILED` with both reasons. The last attempt keeps its partial file, as before.
 
-FFmpeg 9.1 reports success if a connection breaks in the middle, so such a job is `COMPLETED` with errors. `command.option("-xerror")` makes it a failure, which can be tried again; it also makes FFmpeg fail on damaged films.
+FFmpeg 9.1 reports success if a connection breaks in the middle, so such a job is `COMPLETED` with errors. `command.option("-xerror")` makes it a failure, which can be tried again; it also makes FFmpeg fail on damaged films, although 6.1 can still report success if a film can't be decoded.
 
 **Dependencies**
 

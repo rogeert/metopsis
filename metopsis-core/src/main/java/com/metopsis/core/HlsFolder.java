@@ -133,9 +133,6 @@ final class HlsFolder {
         list(folder, "", record, files);
         Path master = folder.resolve(HlsLayout.MASTER);
         if (files.remove(master)) {
-            if (record.isEmpty()) {
-                throw notPartOfPackage(master, false);
-            }
             // First, so that a package that is only half deleted doesn't look usable.
             files.addFirst(master);
         }
@@ -178,7 +175,9 @@ final class HlsFolder {
         }
         Optional<HlsRecord> inMaster = readRecord(master);
         if (hasOwn && !inMaster.equals(record)) {
-            throw notPartOfPackage(master, inMaster.isPresent());
+            throw new UnusableException("The folder \"" + folder + "\" has a master playlist, \"" + HlsLayout.MASTER
+                    + "\", that doesn't match the list of folders in \"" + HlsLayout.RECORD + "\", so it is probably"
+                    + " from another tool. Nothing was deleted. Delete the folder yourself, or choose another.", null);
         }
         return inMaster;
     }
@@ -226,7 +225,8 @@ final class HlsFolder {
 
     /** @param name of the folder; empty for the one of the package */
     private static boolean mayHave(String name, String file, Optional<HlsRecord> record) {
-        return name.isEmpty() ? HlsLayout.isTopFile(file)
+        // A run writes the list before anything else, so without one only its unfinished form can be there.
+        return name.isEmpty() ? record.isPresent() ? HlsLayout.isTopFile(file) : HlsLayout.isBeforeRecord(file)
                 : contentOf(name, record).filter(content -> content.mayHave(file)).isPresent();
     }
 
@@ -241,7 +241,7 @@ final class HlsFolder {
     private UnusableException notPartOfPackage(Path entry, boolean hasRecord) {
         return new UnusableException("The folder \"" + folder + "\" has something in it that isn't part of an HLS"
                 + " package: \"" + folder.relativize(entry) + "\"."
-                + (hasRecord ? "" : " Its master playlist has no list of folders.")
+                + (hasRecord ? "" : " It has no list of folders from Metopsis.")
                 + " Nothing was deleted. Move it away, or choose another folder.", null);
     }
 

@@ -82,6 +82,11 @@ final class HlsLayout {
         return TOP_FILES.test(name);
     }
 
+    /** Whether a run may have left this file before it wrote the list of folders. */
+    static boolean isBeforeRecord(String name) {
+        return name.equals(LOCK) || name.equals(UNFINISHED_RECORD);
+    }
+
     /** Names of folders and files as a player needs them. */
     static String address(String folder, String file) {
         return String.format(Locale.ROOT, "%s/%s", folder, file);

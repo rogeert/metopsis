@@ -16,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -204,18 +205,18 @@ class RealEngineTest {
     @Test
     void triesAgainAfterAPartialFile() throws InterruptedException, IOException {
         Path target = folder.resolve("result.mkv");
-        Path damaged = damagedFilm();
+        Path cut = cutFilm();
         AtomicInteger attempts = new AtomicInteger();
         try (JobEngine engine = JobEngine.create(ffmpeg)) {
             TaskSource source = () ->
-                    strict(attempts.incrementAndGet() == 1 ? damaged : folder.resolve("good.mkv"), target);
+                    strict(attempts.incrementAndGet() == 1 ? cut : folder.resolve("good.mp4"), target);
             JobSnapshot end = engine.submit(JobRequest.of("film", source).withRetries(1, Duration.ZERO)).await();
 
             assertThat(end.state()).isEqualTo(JobState.COMPLETED);
             assertThat(end.failedAttempts()).isOne();
             assertThat(ffmpeg.probe(target).duration().orElseThrow()).isGreaterThan(Duration.ofSeconds(19));
 
-            JobSnapshot last = engine.submit(JobRequest.of("film", strict(damaged, folder.resolve("other.mkv")))
+            JobSnapshot last = engine.submit(JobRequest.of("film", strict(cut, folder.resolve("other.mkv")))
                             .withRetries(1, Duration.ZERO))
                     .await();
             assertThat(last.failedAttempts()).isEqualTo(2);
@@ -247,7 +248,7 @@ class RealEngineTest {
     void neverReplacesAFileThatSomebodyMadeDuringThePause() throws InterruptedException, IOException {
         Path target = folder.resolve("result.mkv");
         try (JobEngine engine = JobEngine.create(ffmpeg)) {
-            Job job = engine.submit(JobRequest.of("film", strict(damagedFilm(), target))
+            Job job = engine.submit(JobRequest.of("film", strict(cutFilm(), target))
                     .withRetries(3, Duration.ofSeconds(1)));
             while (job.snapshot().failedAttempts() == 0) {
                 Thread.sleep(5);
@@ -263,21 +264,18 @@ class RealEngineTest {
         }
     }
 
-    /** Fails at the first thing that can't be decoded. */
+    /** Fails where the film breaks off. */
     private static FFmpegCommand strict(Path film, Path target) {
         return FFmpegCommand.raw("-i", film.toString(), "-c:v", "mpeg2video", target.toString()).option("-xerror");
     }
 
-    /** Its second half can't be decoded. The film before that is called good.mkv. */
-    private Path damagedFilm() throws InterruptedException, IOException {
-        Path good = folder.resolve("good.mkv");
+    /** Its second half is missing. The whole film is called good.mp4. */
+    private Path cutFilm() throws InterruptedException, IOException {
+        Path good = folder.resolve("good.mp4");
         ffmpeg.run(FFmpegCommand.raw("-f", "lavfi", "-i", "testsrc2=size=128x72:rate=25:duration=20", "-c:v", "mpeg4",
-                good.toString()));
+                "-movflags", "+faststart", good.toString()));
         byte[] bytes = Files.readAllBytes(good);
-        for (int i = bytes.length / 2; i < bytes.length / 2 + 20_000; i++) {
-            bytes[i] = (byte) (i * 37);
-        }
-        return Files.write(folder.resolve("damaged.mkv"), bytes);
+        return Files.write(folder.resolve("cut.mp4"), Arrays.copyOf(bytes, bytes.length / 2));
     }
 
     @Test

@@ -116,12 +116,12 @@ class HlsFolderTest {
 
     /** Other tools use such names too. */
     @ParameterizedTest
-    @ValueSource(strings = {"audio-1/00001.ts", "video/720p/index.m3u8", "big/00000.m4s"})
+    @ValueSource(strings = {"audio-1/00001.ts", "video/720p/index.m3u8", "big/00000.m4s", "master.m3u8.new"})
     void refusesAFolderThatOnlyLooksLikeAPackage(String file) throws IOException {
         make(file);
         refuses(hls().overwrite(), "isn't part of an HLS package");
         make("master.m3u8");
-        refuses(hls().overwrite(), "no list of folders");
+        refuses(hls().overwrite(), "no list of folders from Metopsis");
     }
 
     private void assertOnlyTheNewPackage() throws IOException {
@@ -197,9 +197,9 @@ class HlsFolderTest {
     void keepsAMasterPlaylistThatDoesNotMatchTheListOfItsOwn() throws Exception {
         makeFinishedPackage();
         write("metopsis.package", listOf("big", "big/small", "en/sound", "more"));
-        refuses(hls().overwrite(), "\"master.m3u8\"");
+        refuses(hls().overwrite(), "doesn't match the list");
         make("master.m3u8");
-        refuses(hls().overwrite(), "\"master.m3u8\"");
+        refuses(hls().overwrite(), "doesn't match the list");
     }
 
     static Stream<List<String>> damagedLists() {
@@ -232,9 +232,9 @@ class HlsFolderTest {
     @Test
     void keepsAForeignMasterPlaylist() throws IOException {
         make("master.m3u8");
-        refuses(hls().overwrite(), "no list of folders");
+        refuses(hls().overwrite(), "no list of folders from Metopsis");
         make("video/720p/index.m3u8");
-        refuses(hls().overwrite(), "no list of folders");
+        refuses(hls().overwrite(), "no list of folders from Metopsis");
     }
 
     @ParameterizedTest
@@ -293,6 +293,13 @@ class HlsFolderTest {
         try (Stream<Path> files = Files.walk(folder)) {
             return files.filter(Files::isRegularFile).sorted().toList();
         }
+    }
+
+    @Test
+    void takesAFolderWhoseListWasOnlyBegun() throws Exception {
+        write("metopsis.package.new", List.of("half"));
+        prepare(hls().overwrite());
+        assertOnlyTheNewPackage();
     }
 
     @Test
