@@ -11,9 +11,17 @@ import java.util.OptionalInt;
  */
 public record JobFailure(String message, OptionalInt exitCode) {
 
+    /** FFmpeg ends with this after a signal, such as Ctrl+C. */
+    private static final int AFTER_SIGNAL = 255;
+
     /** Checks that nothing is null. */
     public JobFailure {
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(exitCode, "exitCode");
+    }
+
+    /** Whether somebody else stopped FFmpeg. Core then keeps its files, so another attempt couldn't start. */
+    boolean isAfterSignal() {
+        return exitCode.equals(OptionalInt.of(AFTER_SIGNAL));
     }
 }

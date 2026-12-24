@@ -112,9 +112,9 @@ public final class JobRequest {
      * {@link FFmpegTask#deleteOutputOnFailure()} describes. If one stays, or a file of somebody else is there by then,
      * the job fails and replaces nothing.
      *
-     * <p>A job isn't tried again if FFmpeg couldn't be started, or if it was stopped or reached its time limit. FFmpeg
-     * itself takes a connection that breaks for the end of the film: add {@code .option("-xerror")} to the command to
-     * make that a failure.
+     * <p>A job isn't tried again if FFmpeg couldn't be started, if it was stopped or reached its time limit, or if
+     * somebody else stopped FFmpeg with a signal (exit code 255). FFmpeg itself takes a connection that breaks for the
+     * end of the film: add {@code .option("-xerror")} to the command to make that a failure.
      *
      * @param retries how many more attempts there can be after the first
      * @param pause how long to wait before each
@@ -132,7 +132,8 @@ public final class JobRequest {
     /**
      * Stops the job when FFmpeg has run for this long, as {@link Job#stop()} does. The file is then shorter, but
      * normally playable, so this can also record something for a certain time. Waiting for the turn and a
-     * {@link TaskSource} don't count. A job that is stopped so isn't tried again. It ends with {@link StopReason#TIME_LIMIT}.
+     * {@link TaskSource} don't count. A job that is stopped so isn't tried again. It ends with
+     * {@link StopReason#TIME_LIMIT}.
      *
      * @throws IllegalArgumentException if the limit isn't above zero
      */

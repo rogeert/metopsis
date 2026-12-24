@@ -152,11 +152,12 @@ class LogCollectorTest {
         read(
                 "[error] Error setting option encryption_key to value geheimnichthex.",
                 "[error] Error setting option passphrase to value abc.",
-                "[error] Error opening input file http://me:geh'eim@host/a.mp4.");
+                "[error] Error opening input file http://me:geh'eim@host/a.mp4.",
+                "[error] Error opening 'http://me:geh'eim@host/a.mp4' now");
 
         assertThat(log.errors()).containsExactly(
                 "Error setting option encryption_key to value ***", "Error setting option passphrase to value ***",
-                "Error opening input file http://***@host/a.mp4.");
+                "Error opening input file http://***@host/a.mp4.", "Error opening 'http://***@host/a.mp4' now");
     }
 
     /** With DEBUG, a console in which somebody selects text holds up the logger. */

@@ -177,7 +177,11 @@ final class FakeRunner implements Runner {
         }
 
         void fail() {
-            end.complete(new RunEnd.Failed(FAILURE, List.of("an error")));
+            fail(FAILURE);
+        }
+
+        void fail(JobFailure failure) {
+            end.complete(new RunEnd.Failed(failure, List.of("an error")));
         }
 
         void breakDown(Throwable problem) {

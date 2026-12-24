@@ -365,12 +365,14 @@ final class JobTable {
     }
 
     private void attemptFailed(Job job, JobFailure failure, List<String> errors) {
-        if (!hasAnotherAttempt(job) || job.current().state() == JobState.STOPPING) {
+        boolean isEnding = closed || runner.isExiting();
+        if (!hasAnotherAttempt(job) || job.current().state() == JobState.STOPPING
+                || failure.isAfterSignal() && !isEnding) {
             finish(job, job.current().failed(failure, errors));
             return;
         }
         changeState(job, job.current().waitingForAnotherAttempt(failure));
-        if (closed || runner.isExiting()) {
+        if (isEnding) {
             exit(job);
             return;
         }

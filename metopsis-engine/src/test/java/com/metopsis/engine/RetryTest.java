@@ -12,6 +12,7 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.time.Duration;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -95,6 +96,19 @@ class RetryTest {
         assertThat(timers.all()).hasSize(2);
         assertThat(runner.tasks()).containsExactly(command("film").deleteOutputOnFailure(),
                 command("film").deleteOutputOnFailure(), command("film"));
+    }
+
+    /** Core keeps the file then, so another attempt would only say that it exists. */
+    @Test
+    void isNotTriedAgainAfterASignalFromSomebodyElse() throws InterruptedException {
+        JobFailure signal = new JobFailure("FFmpeg was stopped.", OptionalInt.of(255));
+        Job job = engine.submit(request(2));
+
+        runner.next().fail(signal);
+
+        assertThat(job.await().state()).isEqualTo(JobState.FAILED);
+        assertThat(job.await().failure()).contains(signal);
+        assertThat(timers.all()).isEmpty();
     }
 
     @Test

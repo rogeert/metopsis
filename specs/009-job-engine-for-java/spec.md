@@ -243,7 +243,7 @@ The engine has 15 public types then, instead of 8.
 **Retries**
 
 - `withRetries(3, Duration.ofMinutes(1))` means up to four attempts, one minute apart.
-- Tried again: FFmpeg ran and failed, or the source threw an exception. Never: a refused start, such as an output that exists; a job that was stopped, reached its time limit or was withdrawn; a closed engine; an unexpected problem.
+- Tried again: FFmpeg ran and failed, or the source threw an exception. Never: a refused start, such as an output that exists; a job that was stopped, reached its time limit or was withdrawn; exit code 255, because somebody else stopped FFmpeg and core keeps its files; a closed engine; an unexpected problem.
 - In the pause the job is `QUEUED`, and others get its turn. Then it queues with its old number. Its snapshot has `failedAttempts` and the last `failure`; `startedAt`, `progress` and `errors` are empty again, because they belong to one attempt.
 - The source is asked again for each attempt. A fixed task is used again.
 - `stop` and `close` cancel a job in its pause at once. The key stays taken.
@@ -255,7 +255,7 @@ A failed attempt cleans up after itself before the next one starts. That one goe
 Core deletes a file of a command only if all of this is true:
 
 1. `overwrite()` was not called.
-2. The run failed by itself. A run that was stopped keeps its files.
+2. The run failed by itself. A run that was stopped keeps its files, also if a signal from somebody else did it (exit code 255).
 3. FFmpeg had reported progress. It opens all outputs before that, and `-n` lets it open a file only if there was none. So the file is its own.
 4. It is a single file that FFmpeg protects: not a series, playlist, segment or picture, and no doubtful output of a raw command.
 5. It is a regular file, not a link.
@@ -381,10 +381,9 @@ All is decided under the one lock of the engine, so one is always first:
 - A crash between saving "running" and the start of FFmpeg shows as interrupted, never as a second start.
 - If a stop comes just as an attempt fails, its partial file may be deleted already, although no other attempt follows.
 - FFmpeg looks for a file and then makes it, and core deletes it a moment after the end. Somebody else's file that appears in exactly those moments isn't safe.
-- With Ctrl+C, FFmpeg can be told first. Then its job shows as failed, or as cancelled if it had an attempt left. After such a signal FFmpeg ends with exit code 255, and core deletes nothing.
 - If the program exits without `close` while jobs are only in their pause and none runs, nothing tells the engine, and they stay `QUEUED`.
 - If the application is killed, its FFmpeg goes on. `Job.process()` helps to find it, but the example doesn't cover it.
-- With Ctrl+C or when Linux shuts down, FFmpeg, or the ffprobe of a source, can be told first. The job then shows as failed, also if it had only waited.
+- With Ctrl+C or when Linux shuts down, FFmpeg, or the ffprobe of a source, can be told before Java is. The job then shows as failed, and what depends on it as cancelled for good. A job with an attempt left shows as cancelled, or still as queued.
 
 ## Pieces
 
