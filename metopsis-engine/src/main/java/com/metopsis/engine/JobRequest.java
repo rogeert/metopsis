@@ -2,6 +2,9 @@ package com.metopsis.engine;
 
 import com.metopsis.core.FFmpegTask;
 import java.time.Duration;
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -35,10 +38,11 @@ public final class JobRequest {
 
     /** What can be chosen. */
     private record Settings(
-            Optional<JobKey> key, JobPriority priority, Retries retries, Optional<Duration> timeLimit) {
+            Optional<JobKey> key, JobPriority priority, Retries retries, Optional<Duration> timeLimit,
+            List<Job> dependencies) {
 
-        private static final Settings DEFAULTS = 
-                new Settings(Optional.empty(), JobPriority.NORMAL, new Retries(0, Duration.ZERO), Optional.empty());
+        private static final Settings DEFAULTS = new Settings(
+                Optional.empty(), JobPriority.NORMAL, new Retries(0, Duration.ZERO), Optional.empty(), List.of());
     }
 
     /**
@@ -89,13 +93,15 @@ public final class JobRequest {
      * returned.
      */
     public JobRequest withKey(JobKey key) {
-        return with(new Settings(Optional.of(key), settings.priority, settings.retries, settings.timeLimit));
+        return with(new Settings(
+                Optional.of(key), settings.priority, settings.retries, settings.timeLimit, settings.dependencies));
     }
 
     /** Sets which waiting jobs come first. Without this, it is {@link JobPriority#NORMAL}. */
     public JobRequest withPriority(JobPriority priority) {
         Objects.requireNonNull(priority, "priority");
-        return with(new Settings(settings.key, priority, settings.retries, settings.timeLimit));
+        return with(new Settings(
+                settings.key, priority, settings.retries, settings.timeLimit, settings.dependencies));
     }
 
     /**
@@ -119,7 +125,8 @@ public final class JobRequest {
             throw new IllegalArgumentException("Neither the retries nor the pause can be negative, but they are "
                     + retries + " and " + pause + ".");
         }
-        return with(new Settings(settings.key, settings.priority, new Retries(retries, pause), settings.timeLimit));
+        return with(new Settings(settings.key, settings.priority, new Retries(retries, pause), settings.timeLimit,
+                settings.dependencies));
     }
 
     /**
@@ -133,7 +140,30 @@ public final class JobRequest {
         if (!limit.isPositive()) {
             throw new IllegalArgumentException("The time limit must be above zero, but is " + limit + ".");
         }
-        return with(new Settings(settings.key, settings.priority, settings.retries, Optional.of(limit)));
+        return with(new Settings(
+                settings.key, settings.priority, settings.retries, Optional.of(limit), settings.dependencies));
+    }
+
+    /** As {@link #withDependencies(Collection)}. */
+    public JobRequest withDependencies(Job... jobs) {
+        return withDependencies(List.of(jobs));
+    }
+
+    /**
+     * Lets the job wait until all of these have completed. Until then it is {@link JobState#QUEUED}. A
+     * {@link TaskSource} is only called after that, so it can look at what they made.
+     *
+     * <p>If one of them ends in another way, this job is {@link JobState#CANCELLED} with
+     * {@link StopReason#DEPENDENCY}. That includes one that was stopped by its time limit: to record for a certain time
+     * and go on, use {@code Output.duration} instead. A pause between two attempts isn't an end.
+     *
+     * <p>A second call replaces the first. The priority of this job isn't passed on to the others.
+     *
+     * @param jobs jobs of the same engine; they may have ended already
+     */
+    public JobRequest withDependencies(Collection<Job> jobs) {
+        List<Job> each = List.copyOf(new LinkedHashSet<>(jobs));
+        return with(new Settings(settings.key, settings.priority, settings.retries, settings.timeLimit, each));
     }
 
     private JobRequest with(Settings changed) {
@@ -158,6 +188,10 @@ public final class JobRequest {
 
     Retries retries() {
         return settings.retries;
+    }
+
+    List<Job> dependencies() {
+        return settings.dependencies;
     }
 
     Optional<Duration> timeLimit() {

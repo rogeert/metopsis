@@ -35,8 +35,8 @@ class JobValuesTest {
     private static JobSnapshot snapshot(
             JobState state, Optional<StopReason> reason, int failedAttempts, Optional<Instant> started,
             Optional<Instant> finished, Optional<JobFailure> failure) {
-        return new JobSnapshot(JobId.FIRST, "name", Optional.empty(), state, reason, failedAttempts, Optional.empty(),
-                Instant.EPOCH, started, finished, failure, List.of());
+        return new JobSnapshot(JobId.FIRST, "name", Optional.empty(), state, reason, List.of(), failedAttempts,
+                Optional.empty(), Instant.EPOCH, started, finished, failure, List.of());
     }
 
     private static Optional<StopReason> reasonOf(JobState state) {
@@ -152,11 +152,19 @@ class JobValuesTest {
     }
 
     @Test
+    void needsABrokenDependencyForThatReason() {
+        assertThatIllegalArgumentException().isThrownBy(() -> snapshot(
+                JobState.CANCELLED, Optional.of(StopReason.DEPENDENCY), 0, NO_TIME, TIME, NO_FAILURE));
+        assertThatIllegalArgumentException().isThrownBy(() -> new JobDependency(
+                JobId.FIRST, "film", Optional.empty(), Optional.of(JobState.RUNNING)));
+    }
+
+    @Test
     void copiesTheErrors() {
         List<String> errors = new ArrayList<>(List.of("first"));
         JobSnapshot snapshot = new JobSnapshot(
-                JobId.FIRST, "name", Optional.empty(), JobState.COMPLETED, Optional.empty(), 0, Optional.empty(),
-                Instant.EPOCH, TIME, TIME, NO_FAILURE, errors);
+                JobId.FIRST, "name", Optional.empty(), JobState.COMPLETED, Optional.empty(), List.of(), 0,
+                Optional.empty(), Instant.EPOCH, TIME, TIME, NO_FAILURE, errors);
 
         errors.clear();
 

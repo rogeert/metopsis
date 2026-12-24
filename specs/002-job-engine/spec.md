@@ -194,11 +194,14 @@ A program ends its engine and leaves nothing behind.
 
 - **FR-030**: With retries, a job MUST be tried again after its pause if FFmpeg failed or its source threw an exception. Not if a start was refused, after a stop or a time limit, or after a problem that core doesn't document. In the pause it is `QUEUED`, others have its turn, and it keeps its number and key. A file that was there before, or that somebody made meanwhile, MUST never be replaced.
 
+- **FR-031**: A job with dependencies MUST get its turn only when all of them are `COMPLETED`. If one ends otherwise, the job MUST be `CANCELLED` with `DEPENDENCY`, and so must all that depend on it, in one step. `stopAll`, `close` and the exit of the program give all waiting jobs their own reason instead.
+- **FR-032**: Jobs that have ended MUST NOT be held by those that needed them.
+
 **States and snapshots**
 
 - **FR-007**: Only the transitions in the table above MUST be possible. A finished state never changes.
 - **FR-008**: How a job ended MUST come from core, never from a guess of the engine. Why it ended early comes from the engine: the first reason counts, and a job that completed or failed has none.
-- **FR-009**: A snapshot MUST be immutable, with number, name, key, state, stop reason, number of failed attempts, latest progress, times, failure and errors.
+- **FR-009**: A snapshot MUST be immutable, with number, name, key, state, stop reason, dependencies and how they ended, number of failed attempts, latest progress, times, failure and errors.
 - **FR-010**: A failure MUST be present exactly when the state is `FAILED`, or `QUEUED` after a failed attempt. Its message says what failed and what to do.
 - **FR-011**: The errors MUST be the last ones that FFmpeg logged, for every ending. They are empty until the job ends, also between two attempts.
 
@@ -263,4 +266,4 @@ The reviewer made these on 2026-12-23. The owner can overrule each one.
 
 13. **The list is called `snapshots`**, because it holds snapshots, while `find` gives a `Job`. This came from the review of this spec, as did what happens to queued jobs when the program exits, and to a listener that closes the engine.
 
-**Left out**, because nothing needs it now: dependencies between jobs, tasks other than FFmpeg, listeners for one job, stopping with another grace period, closing after the work is done, keeping jobs across a restart, errors while a job runs, and the command in the snapshot.
+**Left out**, because nothing needs it now: tasks other than FFmpeg, listeners for one job, stopping with another grace period, closing after the work is done, keeping jobs across a restart, errors while a job runs, and the command in the snapshot.

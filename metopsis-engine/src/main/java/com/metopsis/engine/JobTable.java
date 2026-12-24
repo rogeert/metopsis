@@ -5,6 +5,7 @@ import com.metopsis.core.FFmpegTask;
 import com.metopsis.core.Progress;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -54,6 +55,9 @@ final class JobTable {
     /** The next one first. */
     private final NavigableSet<Job> queue = new TreeSet<>(NEXT_FIRST);
 
+    /** The jobs that wait for others. They are neither in the queue nor have a turn. */
+    private final Dependencies dependencies = new Dependencies();
+
     /** The jobs that wait for the time of their next attempt. They have no turn. */
     private final Map<Job, Timers.Timer> pausing = new LinkedHashMap<>();
 
@@ -84,15 +88,36 @@ final class JobTable {
         return locked(() -> {
             requireOpen();
             request.key().ifPresent(this::requireFree);
+            requireOwn(request.dependencies());
             Job added = new Job(this, JobSnapshot.queued(nextId, request), request);
             nextId = nextId.next();
             jobs.put(added.id(), added);
             request.key().ifPresent(key -> keys.put(key, added));
-            queue.add(added);
             listeners.stateChanged(added.current());
+            queueOrWait(added, request.dependencies());
             // One attempt is enough: if others wait although a turn is free, a worker is already starting them.
             startNext();
             return added;
+        });
+    }
+
+    private void queueOrWait(Job added, List<Job> needed) {
+        if (added.current().dependencies().stream().anyMatch(JobDependency::isBroken)) {
+            finish(added, added.current().cancelled(StopReason.DEPENDENCY));
+            return;
+        }
+        List<Job> unfinished = needed.stream().filter(job -> !job.current().state().isFinished()).toList();
+        if (unfinished.isEmpty()) {
+            queue.add(added);
+        } else {
+            dependencies.add(added, unfinished);
+        }
+    }
+
+    private void requireOwn(List<Job> needed) {
+        needed.stream().filter(job -> !job.isIn(this)).findFirst().ifPresent(job -> {
+            throw new IllegalArgumentException("Job " + job.id() + " belongs to another engine. A job can only depend"
+                    + " on jobs of its own engine.");
         });
     }
 
@@ -214,10 +239,16 @@ final class JobTable {
                 .forEach(job -> stopRun(job, reason));
     }
 
-    /** Those that have no turn. */
+    /**
+     * Cancels those that have no turn, the newest first. What depends on a job is always newer, so all get this reason
+     * and none is cancelled because of another.
+     */
     private void cancelWaiting(StopReason reason) {
-        List.copyOf(queue).forEach(job -> cancel(job, reason));
-        List.copyOf(pausing.keySet()).forEach(job -> cancel(job, reason));
+        Stream.of(queue, pausing.keySet(), dependencies.waiting())
+                .flatMap(Collection::stream)
+                .sorted(Comparator.comparing((Job job) -> job.id().value()).reversed())
+                .toList()
+                .forEach(job -> cancel(job, reason));
     }
 
     private void cancel(Job job, StopReason reason) {
@@ -364,8 +395,8 @@ final class JobTable {
     /** Takes no more jobs, and cancels those that wait. Core stops the ones that are running. */
     private void exit(Job job) {
         closed = true;
-        cancel(job, StopReason.ENGINE_CLOSED);
         cancelWaiting(StopReason.ENGINE_CLOSED);
+        cancel(job, StopReason.ENGINE_CLOSED);
     }
 
     private RunStart start(Job job, FFmpegTask task) {
@@ -401,7 +432,41 @@ final class JobTable {
         fillFreeTurns();
     }
 
+    /** Sets the end of a job, and lets go on or cancels what depends on it. No recursion: a chain can be long. */
     private void finish(Job job, JobSnapshot last) {
+        end(job, last);
+        if (!closed && isBecauseOfExit(job)) {
+            // These jobs are still wanted after the next start of the program, so they need the right reason.
+            closed = true;
+            cancelWaiting(StopReason.ENGINE_CLOSED);
+        }
+        Queue<Job> ended = new ArrayDeque<>(List.of(job));
+        while (!ended.isEmpty()) {
+            JobSnapshot needed = ended.element().current();
+            for (Job waiting : dependencies.remove(ended.remove())) {
+                JobSnapshot next = waiting.current().withEnded(needed);
+                if (needed.state() != JobState.COMPLETED) {
+                    end(waiting, next.cancelled(StopReason.DEPENDENCY));
+                    ended.add(waiting);
+                    continue;
+                }
+                waiting.change(next);
+                listeners.progressed(next);
+                if (!dependencies.isWaiting(waiting)) {
+                    queue.add(waiting);
+                }
+            }
+        }
+    }
+
+    /** Core stops FFmpeg when the program exits, and FFmpeg can also be told by the system and fail. */
+    private boolean isBecauseOfExit(Job job) {
+        JobSnapshot last = job.current();
+        return last.stopReason().equals(Optional.of(StopReason.ENGINE_CLOSED))
+                || last.state() != JobState.COMPLETED && dependencies.isNeeded(job) && runner.isExiting();
+    }
+
+    private void end(Job job, JobSnapshot last) {
         changeState(job, last);
         finished.add(job.id());
         if (finished.size() > settings.keptFinished()) {

@@ -459,7 +459,7 @@ class JobEngineTest {
         submit("first");
         List<Job> queued = List.of(submit("second"), submit("third"), submit("fourth"));
 
-        exiting.next().end(Ending.STOPPED);
+        exiting.next().complete();
 
         for (Job job : queued) {
             assertThat(job.await().state()).isEqualTo(JobState.CANCELLED);

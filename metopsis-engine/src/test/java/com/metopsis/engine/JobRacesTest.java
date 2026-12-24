@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -149,6 +150,81 @@ class JobRacesTest {
             Thread.sleep(1);
         }
         return job;
+    }
+
+    /** The end of the first is either known at the submission, or reported to the one that waits. */
+    @RepeatedTest(TIMES)
+    void aSubmissionMeetsTheEndOfWhatItNeeds() throws Exception {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults())) {
+            Job good = engine.submit("good", command("good"));
+            FakeRun goodRun = runner.next();
+            Job bad = engine.submit("bad", command("bad"));
+            FakeRun badRun = runner.next();
+            List<Job> next = new CopyOnWriteArrayList<>();
+
+            together(List.of(
+                    action(goodRun::complete),
+                    action(badRun::fail),
+                    () -> next.add(engine.submit(JobRequest.of("a", command("a")).withDependencies(good))),
+                    () -> next.add(engine.submit(JobRequest.of("b", command("b")).withDependencies(good, bad)))));
+
+            runner.next().complete();
+            for (Job job : next) {
+                assertThat(job.await().state()).isEqualTo(
+                        job.await().name().equals("a") ? JobState.COMPLETED : JobState.CANCELLED);
+            }
+            assertThat(runner.hasStartedMore()).isFalse();
+        }
+    }
+
+    @RepeatedTest(TIMES)
+    void theLastTwoThatAreNeededCompleteTogether() throws Exception {
+        try (JobEngine engine = runner.engine(EngineSettings.defaults())) {
+            Job one = engine.submit("one", command("one"));
+            Job two = engine.submit("two", command("two"));
+            Job next = engine.submit(JobRequest.of("next", command("next")).withDependencies(one, two));
+
+            together(List.of(action(runner.next()::complete), action(runner.next()::complete)));
+
+            runner.next().complete();
+            assertThat(next.await().state()).isEqualTo(JobState.COMPLETED);
+            assertThat(runner.tasks()).hasSize(3);
+        }
+    }
+
+    /** The first reason stays, and the job ends once. */
+    @RepeatedTest(TIMES)
+    void stopMeetsTheFailureOfWhatIsNeeded() throws Exception {
+        List<JobState> reported = new CopyOnWriteArrayList<>();
+        try (JobEngine engine = runner.engine(EngineSettings.defaults())) {
+            Job first = engine.submit("first", command("first"));
+            Job next = engine.submit(JobRequest.of("next", command("next")).withDependencies(first));
+            engine.addListener(job -> {
+                if (job.id().equals(next.id()) && job.state().isFinished()) {
+                    reported.add(job.state());
+                }
+            });
+            FakeRun run = runner.next();
+
+            together(List.of(action(run::fail), action(next::stop), next::await));
+
+            assertThat(next.snapshot().stopReason().orElseThrow())
+                    .isIn(StopReason.REQUESTED, StopReason.DEPENDENCY);
+        }
+        assertThat(reported).containsExactly(JobState.CANCELLED);
+    }
+
+    @RepeatedTest(TIMES)
+    void closeMeetsTheEndOfWhatIsNeeded() throws Exception {
+        JobEngine engine = runner.engine(EngineSettings.defaults());
+        Job first = engine.submit("first", command("first"));
+        Job next = engine.submit(JobRequest.of("next", command("next")).withDependencies(first));
+        FakeRun run = runner.next();
+
+        together(List.of(action(run::complete), action(engine::close)));
+
+        assertThat(next.snapshot().stopReason()).contains(StopReason.ENGINE_CLOSED);
+        assertThat(runner.running()).isZero();
     }
 
     /** The failure is either first, and the stop finds the pause, or second, and there is no pause. */

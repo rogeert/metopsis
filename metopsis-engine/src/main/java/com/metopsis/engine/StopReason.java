@@ -9,5 +9,7 @@ public enum StopReason {
     /** The engine was closed, or the program ended. */
     ENGINE_CLOSED,
     /** Its {@link TaskSource} said that the job is no longer wanted, by a {@code CancellationException}. */
-    WITHDRAWN
+    WITHDRAWN,
+    /** A job that it needs didn't complete; {@link JobSnapshot#brokenDependency()} names it. */
+    DEPENDENCY
 }

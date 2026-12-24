@@ -24,6 +24,8 @@ public final class JobRequest {                                      // immutabl
     JobRequest withKey(JobKey key);
     JobRequest withPriority(JobPriority priority);                   // NORMAL without this
     JobRequest withRetries(int retries, Duration pause);             // neither negative; no retries without this
+    JobRequest withDependencies(Job... jobs);                        // all must complete first; replaces earlier ones
+    JobRequest withDependencies(Collection<Job> jobs);
     JobRequest withTimeLimit(Duration limit);                        // above zero; none without this
 }
 
@@ -55,7 +57,9 @@ public enum JobState {
     boolean isFinished();
 }
 
-public enum StopReason { REQUESTED, TIME_LIMIT, ENGINE_CLOSED, WITHDRAWN }
+public enum StopReason { REQUESTED, TIME_LIMIT, ENGINE_CLOSED, WITHDRAWN, DEPENDENCY }
+
+public record JobDependency(JobId id, String name, Optional<JobKey> key, Optional<JobState> end) {}
 
 public record JobSnapshot(
         JobId id,
@@ -63,6 +67,7 @@ public record JobSnapshot(
         Optional<JobKey> key,
         JobState state,
         Optional<StopReason> stopReason,
+        List<JobDependency> dependencies,
         int failedAttempts,
         Optional<Progress> progress,
         Instant submittedAt,
@@ -70,6 +75,7 @@ public record JobSnapshot(
         Optional<Instant> finishedAt,
         Optional<JobFailure> failure,
         List<String> errors) {
+    Optional<JobDependency> brokenDependency();                      // present exactly if the reason is DEPENDENCY
 }
 
 public record JobFailure(String message, OptionalInt exitCode) {     // no exit code if FFmpeg never ran or its code is unknown

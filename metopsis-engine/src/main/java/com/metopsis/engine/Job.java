@@ -25,7 +25,8 @@ public final class Job {
         this.table = table;
         this.id = first.id();
         this.current = first;
-        this.request = request;
+        // Without them, or each job would hold all that were needed before it, for ever.
+        this.request = request.withDependencies();
     }
 
     /** The number of this job. */
@@ -82,6 +83,10 @@ public final class Job {
      */
     public Optional<FFmpegProcess> process() {
         return table.process(this);
+    }
+
+    boolean isIn(JobTable other) {
+        return table == other;
     }
 
     JobRequest request() {

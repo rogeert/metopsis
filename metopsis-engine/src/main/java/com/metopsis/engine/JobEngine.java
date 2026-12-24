@@ -60,7 +60,7 @@ public final class JobEngine implements AutoCloseable {
      * Adds a job with settings, as {@link #submit(String, FFmpegTask)} does.
      *
      * @throws IllegalArgumentException if a job with the same key hasn't ended yet, or its {@link TaskSource}
-     *     still works
+     *     still works; also if it depends on a job of another engine
      * @throws IllegalStateException if the engine is closed
      */
     public Job submit(JobRequest request) {

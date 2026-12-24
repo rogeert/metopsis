@@ -26,6 +26,7 @@ IV doesn't apply: the engine builds no arguments. VIII: the owner sees the finis
 JobEngine            public methods, nothing else
   └─ JobTable        all jobs, the queue, the lock; decides who runs next
        ├─ Job            the public handle on one job: its state, and who waits for it
+       ├─ Dependencies   which jobs wait for which others
        ├─ Preparation    calls the source of one job, on a thread of its own
        ├─ Timers         interface: calls something later. ThreadTimers has one thread for the engine
        ├─ JobWorker      waits for one run to end and reports it, on a thread of its own
@@ -54,7 +55,8 @@ One lock guards the queue and every job. Each listener's queue has a small lock 
 11. Every `close` first waits for all jobs to end, then for the listeners, each at most 5 seconds in total. It skips listeners whose own thread is inside `close`, also if they enter it later.
 
 12. A source is called without the lock. `close` interrupts it once, under the lock, and waits for it without. When it has returned, the job is looked at again under the lock.
-13. A timer takes the lock and looks whether what it was set for is still there. So one that comes too late does nothing.
+13. All jobs without a turn are cancelled from the newest to the oldest. What depends on a job is always newer, so each gets the reason of the call. A failure is passed on in a loop, not by recursion.
+14. A timer takes the lock and looks whether what it was set for is still there. So one that comes too late does nothing.
 
 Accepted limit: if the Java program is so short of memory that it can't start the virtual thread of a job, that job never ends.
 

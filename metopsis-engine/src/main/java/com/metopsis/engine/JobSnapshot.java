@@ -17,6 +17,8 @@ import java.util.function.Consumer;
  * @param state where it is
  * @param stopReason why it ended early; present exactly when the state is {@link JobState#STOPPING},
  *     {@link JobState#STOPPED}, {@link JobState#ABORTED} or {@link JobState#CANCELLED}
+ * @param dependencies the jobs that this one needs, in the order in which they were given. How they ended is only kept
+ *     up to date until this one starts or ends
  * @param failedAttempts how many attempts have failed so far, also those whose {@link TaskSource} did
  * @param progress how far FFmpeg is; empty until it reports for the first time
  * @param submittedAt when it was submitted
@@ -33,6 +35,7 @@ public record JobSnapshot(
         Optional<JobKey> key,
         JobState state,
         Optional<StopReason> stopReason,
+        List<JobDependency> dependencies,
         int failedAttempts,
         Optional<Progress> progress,
         Instant submittedAt,
@@ -47,6 +50,7 @@ public record JobSnapshot(
         private final JobSnapshot before;
         private JobState state;
         private Optional<StopReason> stopReason;
+        private List<JobDependency> dependencies;
         private int failedAttempts;
         private Optional<Progress> progress;
         private Optional<Instant> startedAt;
@@ -58,6 +62,7 @@ public record JobSnapshot(
             this.before = before;
             state = before.state;
             stopReason = before.stopReason;
+            dependencies = before.dependencies;
             failedAttempts = before.failedAttempts;
             progress = before.progress;
             startedAt = before.startedAt;
@@ -67,12 +72,12 @@ public record JobSnapshot(
         }
 
         JobSnapshot build() {
-            return new JobSnapshot(before.id, before.name, before.key, state, stopReason, failedAttempts,
-                    progress, before.submittedAt, startedAt, finishedAt, failure, errors);
+            return new JobSnapshot(before.id, before.name, before.key, state, stopReason, dependencies,
+                    failedAttempts, progress, before.submittedAt, startedAt, finishedAt, failure, errors);
         }
     }
 
-    /** Copies the errors, and checks that nothing is null and that the values fit the state. */
+    /** Copies the lists, and checks that nothing is null and that the values fit the state. */
     public JobSnapshot {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(name, "name");
@@ -80,6 +85,11 @@ public record JobSnapshot(
         Objects.requireNonNull(progress, "progress");
         Objects.requireNonNull(submittedAt, "submittedAt");
         errors = List.copyOf(errors);
+        dependencies = List.copyOf(dependencies);
+        if (stopReason.equals(Optional.of(StopReason.DEPENDENCY))
+                && dependencies.stream().noneMatch(JobDependency::isBroken)) {
+            throw new IllegalArgumentException("All jobs that this one needs may still complete.");
+        }
         if (failedAttempts < 0 || state == JobState.FAILED && failedAttempts == 0) {
             throw new IllegalArgumentException(
                     "A job that is " + state + " can't have " + failedAttempts + " failed attempts.");
@@ -94,6 +104,15 @@ public record JobSnapshot(
         }
     }
 
+    /**
+     * The job because of which this one was cancelled; present exactly if the reason is {@link StopReason#DEPENDENCY}.
+     * If that was cancelled for the same reason, it names the next.
+     */
+    public Optional<JobDependency> brokenDependency() {
+        return stopReason.filter(reason -> reason == StopReason.DEPENDENCY)
+                .flatMap(reason -> dependencies.stream().filter(JobDependency::isBroken).findFirst());
+    }
+
     static JobSnapshot queued(JobId id, JobRequest request) {
         return new JobSnapshot(
                 id,
@@ -101,6 +120,7 @@ public record JobSnapshot(
                 request.key(),
                 JobState.QUEUED,
                 Optional.empty(),
+                request.dependencies().stream().map(needed -> JobDependency.on(needed.current())).toList(),
                 0,
                 Optional.empty(),
                 Instant.now(),
@@ -165,6 +185,13 @@ public record JobSnapshot(
             next.finishedAt = now();
             next.errors = result.errors();
         });
+    }
+
+    /** @param ended one of the jobs that this one needs */
+    JobSnapshot withEnded(JobSnapshot ended) {
+        return with(next -> next.dependencies = dependencies.stream()
+                .map(needed -> needed.id().equals(ended.id()) ? JobDependency.on(ended) : needed)
+                .toList());
     }
 
     JobSnapshot withProgress(Progress latest) {
