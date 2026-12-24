@@ -158,7 +158,7 @@ More than two channels become stereo in M4A, MP3 and Opus. One track is taken: t
 - The size is that of the film as shown; a width only makes it smaller, and is at least 16.
 - Refused: a time at or after the end, several pictures if the length is unknown or a part is shorter than two frames, and files without a film, also if they have a cover.
 - The end is that of the picture, not of the file: in MP4 and MPEG-TS from the length of the video stream, in MKV from its tag `DURATION`, otherwise the length of the file.
-- MPEG-TS and `.mpg` seek in two steps. A picture that stays for long is found too. HDR looks pale; the log says so.
+- MPEG-TS and `.mpg` seek in two steps. A picture that stays for long is found too. HDR is converted, as in [spec 013](../013-hdr-colours/spec.md).
 
 ### Trimming
 

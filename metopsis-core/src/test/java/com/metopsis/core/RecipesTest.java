@@ -291,11 +291,25 @@ class RecipesTest {
     }
 
     @Test
-    void warnsThatHdrLooksPale() {
-        MediaInfo film = filmOf(Duration.ofSeconds(20),
-                Films.video(0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "smpte2084")));
+    void convertsHdrAfterResizing() {
+        MediaInfo film = filmOf(Duration.ofSeconds(20), Films.video(
+                0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "smpte2084", "color_primaries", "smpte432")));
 
-        assertThat(CapturedLog.of(() -> Recipes.thumbnail(film, Path.of("p.jpg")))).contains("HDR10", "pale", "p.jpg");
+        assertThat(argumentsOf(Recipes.thumbnail(film, Duration.ofSeconds(2), 640, Path.of("p.jpg")))).contains(
+                ",scale=640:360,setsar=1,zscale=t=linear:p=bt709:npl=203:tin=smpte2084:min=bt2020nc,format=gbrpf32le,"
+                        + "tonemap=mobius:param=0.5:desat=0:peak=4.926108374384237,zscale=t=bt709:m=bt709:r=tv:d=ordered,"
+                        + "format=yuv420p,scale=out_color_matrix=bt601:out_range=pc ");
+    }
+
+    /** Dolby Vision without a picture for other screens. */
+    @Test
+    void warnsAboutColoursThatCannotBeConverted() {
+        MediaInfo film = filmOf(Duration.ofSeconds(20), Films.video(
+                0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "smpte2084", "color_space", "ipt-c2")));
+
+        assertThat(argumentsOf(Recipes.thumbnail(film, Path.of("p.jpg")))).doesNotContain("zscale");
+        assertThat(CapturedLog.of(() -> Recipes.thumbnail(film, Path.of("p.jpg"))))
+                .contains("HDR10", "look wrong", "ipt-c2", "p.jpg");
     }
 
     @Test
@@ -597,12 +611,12 @@ class RecipesTest {
     @Test
     void warnsAboutPartsAndJoinedFilms() {
         MediaInfo film = Films.info(
-                Films.video(0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "arib-std-b67")),
+                Films.video(0, 1920, 1080, Rotation.NONE, Map.of("color_transfer", "arib-std-b67", "color_space", "ipt-c2")),
                 sound(1, "aac", 2), Films.subtitles(2, "subrip"));
 
-        assertThat(CapturedLog.of(() -> Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4")))).contains("HLG", "pale");
+        assertThat(CapturedLog.of(() -> Recipes.trim(film, FIVE, SEVEN, Path.of("part.mp4")))).contains("HLG", "look wrong");
         assertThat(CapturedLog.of(() -> Recipes.join(List.of(film, film), Path.of("all.mp4"))))
-                .contains("HLG", "pale", "Subtitles are left out of all.mp4. Tracks: 2.");
+                .contains("HLG", "look wrong", "Subtitles are left out of all.mp4. Tracks: 2.");
     }
 
     @Test

@@ -101,13 +101,15 @@ final class Thumbnails {
     /** One input for each picture, because jumping to it is much faster than reading the whole film. */
     private static FFmpegCommand command(
             MediaInfo film, VideoStream video, List<Duration> times, OptionalInt maxWidth, List<Path> files) {
-        String size = resizing(video, maxWidth).map(filter -> "," + filter).orElse("");
+        String size = resizing(video, maxWidth).map(filter -> "," + filter).orElse("") + HdrFormat.toSdr(video)
+                + PictureFormat.of(files.getFirst()).matrixFor(video);
         List<Input> inputs = new ArrayList<>();
         List<Output> outputs = new ArrayList<>();
         for (int i = 0; i < times.size(); i++) {
             Seek seek = Seek.to(times.get(i), film);
             inputs.add(seek.inWithEarlierPictures(film.input().option(Flag.THREADS.text(), ONE_THREAD)));
-            Output output = seek.in(Output.of(files.get(i)).map(i, video)).option(Flag.VIDEO_FILTER.text(), SteadyPicture.filter(film, video, seek.jump()) + size);
+            Output output = seek.in(Output.of(files.get(i)).map(i, video))
+                    .option(Flag.VIDEO_FILTER.text(), SteadyPicture.filter(film, video, seek.jump()) + size);
             outputs.add(PictureFormat.of(files.get(i)).encode(output)
                     .option(Flag.VIDEO_FRAMES.text(), ONE_PICTURE)
                     .option(Flag.ONE_PICTURE_FILE.text(), YES)

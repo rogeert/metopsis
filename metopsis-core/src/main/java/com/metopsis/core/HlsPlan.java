@@ -198,11 +198,18 @@ record HlsPlan(
     /** Decodes the film once, and makes all sizes from that. */
     private String pictureFilter(VideoStream film) {
         String copies = IntStream.range(0, pictures.size()).mapToObj(i -> label("in", i)).collect(Collectors.joining());
-        String split = "[0:" + film.index() + "]split=" + pictures.size() + copies;
+        String start = "[0:" + film.index() + "]";
+        String toSdr = HdrFormat.toSdr(film);
+        // In the largest size, because the conversion is slow.
+        String colours = toSdr.isEmpty() ? "" : scale(pictures.getFirst()) + toSdr + ",";
+        String split = start + colours + "split=" + pictures.size() + copies;
         return IntStream.range(0, pictures.size())
-                .mapToObj(i -> label("in", i) + "scale=" + pictures.get(i).dimensions().width() + ":"
-                        + pictures.get(i).dimensions().height() + ",setsar=1" + label("out", i))
+                .mapToObj(i -> label("in", i) + scale(pictures.get(i)) + label("out", i))
                 .collect(Collectors.joining(";", split + ";", ""));
+    }
+
+    private static String scale(HlsPicture picture) {
+        return "scale=" + picture.dimensions().width() + ":" + picture.dimensions().height() + ",setsar=1";
     }
 
     private static String label(String name, int number) {

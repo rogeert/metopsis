@@ -154,7 +154,8 @@ ffmpeg.run(Recipes.join(List.of(film, party), Path.of("all.mp4")));
 - Each recipe is an ordinary `FFmpegCommand`: it reports progress, runs as a job, and replaces nothing unless you add `overwrite()`.
 - `trim` is exact and encodes. `trimFast` copies in seconds without loss, but can start a few seconds early.
 - `join` always encodes. The new film gets the size and the frame rate of the first one; others get black bars if needed.
-- Parts and joined films have no subtitles and chapters. HDR films can look pale.
+- Parts and joined films have no subtitles and chapters.
+- The colours of HDR films are converted for ordinary screens, here and in streams. This needs an FFmpeg with zimg, which most builds have.
 
 ## Streaming
 

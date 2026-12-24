@@ -92,8 +92,9 @@ final class Joining {
         int scaledWidth = Math.min(width, ShownSize.even(shown.width() * scale));
         int scaledHeight = Math.min(height, ShownSize.even(shown.height() * scale));
         return String.format(
-                Locale.ROOT, "[%d:%d]scale=%d:%d,setsar=1,pad=%d:%d:-1:-1,%s,format=%s%s;",
-                index, picture.index(), scaledWidth, scaledHeight, width, height,
+                Locale.ROOT, "[%d:%d]scale=%d:%d,setsar=1%s,pad=%d:%d:-1:-1,%s,format=%s%s;",
+                index, picture.index(), scaledWidth, scaledHeight, HdrFormat.toSdr(picture), width,
+                height,
                 SteadyPicture.filter(films.get(index), picture, Duration.ZERO, frameRate),
                 PixelFormat.YUV420P.ffmpegName(), label("v", index));
     }

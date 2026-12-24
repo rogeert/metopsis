@@ -65,13 +65,13 @@ enum FilmFormat {
     }
 
     /**
-     * The filters for a part of a film. H.264 can't have an odd width or height.
+     * The filters for a part of a film. H.264 can't have an odd width or height, and HDR needs more than 8 bits.
      *
      * @param start where FFmpeg begins to read the film
      */
     static String filtersFor(MediaInfo source, VideoStream film, Duration start) {
         boolean isOdd = film.width() % 2 != 0 || film.height() % 2 != 0;
-        return SteadyPicture.filter(source, film, start) + (isOdd ? "," + EVEN_SIZE : "");
+        return SteadyPicture.filter(source, film, start) + (isOdd ? "," + EVEN_SIZE : "") + HdrFormat.toSdr(film);
     }
 
     /**

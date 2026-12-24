@@ -108,7 +108,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 
 **Video**: the first video stream that isn't cover art. Without one, or if its size is unknown, it is refused, unless `withoutVideo()` is called. It becomes H.264, `yuv420p`, with constant quality 23 and about the limit above, over a buffer of twice the limit. A single segment can be slightly above it. It has at most 60 frames per second: recordings of a screen or a browser have times in milliseconds, which FFmpeg takes for 1000 frames per second and would fill up to that.
 
-**HDR**: the colours of an HDR film look pale, because they aren't converted yet. The log has a warning that names the format.
+**HDR**: the colours are converted for ordinary screens, as in [spec 013](../013-hdr-colours/spec.md).
 
 **Audio**: every track becomes AAC with 128 kbit/s, in mono or stereo; more channels are mixed to stereo. More than 48 kHz become 48 kHz, because phones needn't play more. Mono below 44.1 kHz becomes 48 kHz too, because FFmpeg 9.1 can encode it for ever. Sound that starts late gets silence before it, so that it is cut like the picture. The first track that the film marks as default is the default, otherwise the first of all. A track with nothing in it, such as sound that is over before a part starts, is left out of the master playlist with a warning in the log.
 

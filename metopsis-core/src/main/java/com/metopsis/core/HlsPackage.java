@@ -31,7 +31,7 @@ import java.util.function.Consumer;
  * stopped early leaves a shorter package that can be played. If there is a {@link #masterPlaylist()}, the package is
  * usable.
  *
- * <p>The video becomes H.264 with 8 bits, so the colours of an HDR film look pale. The sound becomes AAC, in stereo or
+ * <p>The video becomes H.264 with 8 bits, and the colours of an HDR film are converted for ordinary screens. The sound becomes AAC, in stereo or
  * mono unless {@link #maxAudioChannels} allows more. Titles, places and other tags of the film stay out of the files.
  *
  * <p>Packages are immutable: every method returns a new one.

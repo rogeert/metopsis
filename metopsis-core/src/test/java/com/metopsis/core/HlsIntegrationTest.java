@@ -365,11 +365,11 @@ class HlsIntegrationTest {
     void warnsAboutHdrOnlyAtTheStart() throws Exception {
         Path film = films.resolve("silent.mp4");
         MediaInfo hdr = Films.info(
-                Films.video(0, 640, 360, Rotation.NONE, Map.of("color_transfer", "smpte2084")));
+                Films.video(0, 640, 360, Rotation.NONE, Map.of("color_transfer", "smpte2084", "color_space", "ipt-c2")));
         HlsPackage hls = HlsPackage.of(film, hdr, in("")).sizes(HlsSize.P240).preset(Preset.ULTRAFAST);
 
         assertThat(CapturedLog.of(hls::arguments)).isEmpty();
-        assertThat(CapturedLog.of(() -> ffmpeg.start(hls).close())).contains("HDR10", "pale");
+        assertThat(CapturedLog.of(() -> ffmpeg.start(hls).close())).contains("HDR10", "look wrong");
     }
 
     /** Three audio and three subtitle tracks, two of each in English. */

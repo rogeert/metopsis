@@ -34,6 +34,14 @@ class FailureAdviceTest {
                 .startsWith("This FFmpeg has no encoder called libsvtav1.\nChoose another codec");
     }
 
+    @Test
+    void explainsAnFFmpegThatCannotConvertHdr() {
+        assertThat(FailureAdvice.message(
+                        "FFmpeg failed.", List.of("No such filter: 'zscale'", "Error opening output file a.mp4.")))
+                .startsWith("This FFmpeg can't convert the colours of HDR films: it has no filter called zscale.\n")
+                .contains("built with zimg");
+    }
+
     @ParameterizedTest
     @CsvSource(
             delimiter = '|',

@@ -33,6 +33,10 @@ enum FailureAdvice {
             "No capable devices found",
             "The graphics card can't encode this video. For H.264, many allow at most 4096 pixels in width, and only 8"
                     + " bits: call pixelFormat(YUV420P), choose H265, or encode on the processor with videoCodec(...)."),
+    NO_COLOUR_CONVERSION(
+            "No such filter: '(zscale|tonemap)'",
+            "This FFmpeg can't convert the colours of HDR films: it has no filter called %s.",
+            "Install an FFmpeg that was built with zimg, such as a \"full\" build."),
     NO_STREAM(
             "Stream map '.*' matches no streams",
             "Check with probe(...) what the input has, or use mapIfPresent(...) for streams that may be missing."),

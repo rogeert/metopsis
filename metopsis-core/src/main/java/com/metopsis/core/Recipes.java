@@ -51,8 +51,8 @@ public final class Recipes {
      * Makes one picture of a film, from a tenth of its length, because films often start black. The target ends in
      * {@code .jpg}, {@code .jpeg}, {@code .png} or {@code .webp}.
      *
-     * <p>The picture is as large as the film, and upright. The colours of an HDR film look pale. A picture has no
-     * length, so there is no percentage.
+     * <p>The picture is as large as the film, and upright. The colours of an HDR film are converted for
+     * ordinary screens. A picture has no length, so there is no percentage.
      *
      * @param film what {@link FFmpeg#probe(Path)} says about it
      * @throws IllegalArgumentException if there is no film besides a cover, the target has another ending, or it is the
@@ -132,7 +132,7 @@ public final class Recipes {
      *
      * <p>The target of a film ends in {@code .mp4}, {@code .m4v}, {@code .mov} or {@code .mkv}. The film becomes H.264
      * with AAC sound, and keeps all its audio tracks. Subtitles, chapters and covers are left out, and the colours of
-     * an HDR film look pale. A sound file can have the endings that {@link #audioOnly} has.
+     * an HDR film are converted for ordinary screens. A sound file can have the endings that {@link #audioOnly} has.
      *
      * <p>For {@link Progress#percentOf}, the length is {@code to} minus {@code from}, or less if the film ends before.
      *
@@ -184,7 +184,7 @@ public final class Recipes {
      * <p>The target ends in {@code .mp4}, {@code .m4v}, {@code .mov} or {@code .mkv}. The film becomes H.264 with
      * stereo AAC sound. Each film gives one audio track, the one that players choose, or silence. If its sound is
      * longer than its picture, the last picture stays until the sound ends. Subtitles, chapters and covers are left
-     * out, and the colours of HDR films look pale.
+     * out, and the colours of HDR films are converted for ordinary screens.
      *
      * <p>For {@link Progress#percentOf}, the length is the sum of all films.
      *
