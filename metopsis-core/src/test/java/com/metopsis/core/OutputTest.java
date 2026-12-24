@@ -48,6 +48,15 @@ class OutputTest {
                         "-c:s", "mov_text", "-f", "mp4", "-t", "1.5", "-movflags", "+faststart", "file:full.mp4");
     }
 
+    /** FFmpeg finds the folder of a playlist only with this separator. */
+    @Test
+    void writesFoldersWithSlashesOnEverySystem() {
+        Output output = Output.of(Path.of("films", "full.mp4"));
+
+        assertThat(FFmpegCommand.of(Input.of(Path.of("a.mp4")), output).arguments()).last()
+                .isEqualTo("file:films/full.mp4");
+    }
+
     @Test
     void addsWhatAv1Needs() {
         assertRendered(

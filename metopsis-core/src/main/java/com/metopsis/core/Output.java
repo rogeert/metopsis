@@ -75,7 +75,7 @@ public final class Output {
 
     /** Writes a file. */
     public static Output of(Path file) {
-        return to(Arguments.file(file));
+        return to(Arguments.portableFile(file));
     }
 
     /** Writes to a URL, or anything else that FFmpeg accepts as an output. For files, use {@link #of(Path)}. */

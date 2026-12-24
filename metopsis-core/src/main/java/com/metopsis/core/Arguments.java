@@ -46,7 +46,7 @@ final class Arguments {
         return FILE_PROTOCOL + requireText(file.toString(), "The file name");
     }
 
-    /** With {@code /} on Windows too: FFmpeg's HLS output doesn't understand backslashes. */
+    /** With {@code /} on Windows too: FFmpeg's HLS and DASH outputs don't understand backslashes. */
     static String portableFile(Path file) {
         return file(file).replace(File.separatorChar, '/');
     }

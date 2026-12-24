@@ -84,6 +84,15 @@ class JobCommandTest {
                         "file:new.mp4");
     }
 
+    /** Otherwise FFmpeg would write the parts of a DASH stream to the folder of the service on Windows. */
+    @Test
+    void writesFoldersWithSlashesOnEverySystem() {
+        Settings.Options options = new Settings.Options(List.of("-c", "copy"));
+
+        assertThat(JobCommand.of("old.mkv", Path.of("films", "new.mpd"), options, false).arguments()).last()
+                .isEqualTo("file:films/new.mpd");
+    }
+
     @Test
     void leavesAddressesAsTheyAre() {
         Settings.Options none = new Settings.Options(List.of());

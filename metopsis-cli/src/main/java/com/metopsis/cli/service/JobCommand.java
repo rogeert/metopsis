@@ -17,6 +17,7 @@ import com.metopsis.core.VideoCodec;
 import com.metopsis.core.VideoEncoder;
 import com.metopsis.core.VideoFilter;
 import com.metopsis.core.VideoStream;
+import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -106,7 +107,8 @@ final class JobCommand {
         arguments.add(INPUT);
         arguments.add(Locations.isAddress(input) ? input : FILE_PROTOCOL + input);
         arguments.addAll(options);
-        arguments.add(FILE_PROTOCOL + output);
+        // FFmpeg finds the folder of a playlist only with this separator.
+        arguments.add(FILE_PROTOCOL + output.toString().replace(File.separatorChar, '/'));
         return FFmpegCommand.raw(arguments.toArray(String[]::new));
     }
 

@@ -150,6 +150,18 @@ class RunIntegrationTest {
         assertThat(ffmpeg.probe(target).streams()).hasSize(2);
     }
 
+    /** On Windows, FFmpeg would otherwise write the parts to the working directory. */
+    @Test
+    void writesThePartsOfADashStreamNextToItsPlaylist() throws IOException, InterruptedException {
+        Path playlist = results.resolve("film.mpd");
+
+        ffmpeg.run(FFmpegCommand.of(movie(), Output.of(playlist).map(StreamType.VIDEO).videoCodec(VideoCodec.H264)));
+
+        assertThat(results.resolve("init-stream0.m4s")).isNotEmptyFile();
+        assertThat(results.resolve("chunk-stream0-00001.m4s")).isNotEmptyFile();
+        assertThat(ffmpeg.probe(playlist).videoStreams()).hasSize(1);
+    }
+
     @Test
     void leavesAPlayableFileAndNoProcessWhenStopped() throws InterruptedException {
         CountDownLatch written = new CountDownLatch(3);
