@@ -11,6 +11,10 @@ bun run start    # serves out/
 
 Or with Docker: `docker build -t metopsis-docs .`, then `docker run --rm -p 8080:80 metopsis-docs`.
 
+## Publishing
+
+The GitHub workflow "Publish docs" builds the site and publishes it on Cloudflare. `wrangler.jsonc` has the settings.
+
 ## Writing
 
 - The pages are the `.mdx` files in `content/docs`. `meta.json` holds their order.

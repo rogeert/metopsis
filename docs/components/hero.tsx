@@ -45,7 +45,6 @@ export function Hero() {
           </Link>
         ))}
       </p>
-      <p className="mt-14 mb-8 text-fd-muted-foreground">Metopsis 0.1 is a preview: its API can still change.</p>
     </div>
   );
 }
