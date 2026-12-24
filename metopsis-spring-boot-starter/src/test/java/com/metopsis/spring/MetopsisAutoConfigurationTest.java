@@ -18,6 +18,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.StandardEnvironment;
 
 /** Which beans there are, and what the settings do. */
 class MetopsisAutoConfigurationTest {
@@ -45,9 +46,12 @@ class MetopsisAutoConfigurationTest {
                         .isInstanceOf(FFmpegUnavailableException.class).hasMessageContaining(empty.toString()));
     }
 
+    /** Without the variables of this computer, because METOPSIS_FFMPEG_HOME sets a property too. */
     @Test
     void hasTheDefaultsOfTheEngine() {
-        new ApplicationContextRunner().withUserConfiguration(OnlyProperties.class).run(context -> {
+        new ApplicationContextRunner().withUserConfiguration(OnlyProperties.class).withInitializer(context -> context
+                .getEnvironment().getPropertySources()
+                .remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)).run(context -> {
             MetopsisProperties properties = context.getBean(MetopsisProperties.class);
             assertThat(properties.enabled()).isTrue();
             assertThat(properties.ffmpeg().home()).isNull();

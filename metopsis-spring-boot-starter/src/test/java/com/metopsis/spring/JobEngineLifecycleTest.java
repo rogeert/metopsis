@@ -76,8 +76,7 @@ class JobEngineLifecycleTest {
     void endsJobsWhileListenersCanStillUseOtherBeans() {
         application.run(context -> {
             Store store = context.getBean(Store.class);
-            submitSlow(context);
-            store.await(RUNNING);
+            awaitWriting(submitSlow(context));
 
             context.getSourceApplicationContext().close();
 
@@ -111,7 +110,7 @@ class JobEngineLifecycleTest {
             ConfigurableApplicationContext source = context.getSourceApplicationContext();
             Store store = context.getBean(Store.class);
             Job slow = submitSlow(context);
-            store.await(RUNNING);
+            awaitWriting(slow);
 
             source.stop();
             assertThat(slow.await().state()).isEqualTo(STOPPED);
@@ -130,8 +129,7 @@ class JobEngineLifecycleTest {
             ConfigurableApplicationContext source = context.getSourceApplicationContext();
             Store store = context.getBean(Store.class);
             source.stop();
-            submitSlow(context);
-            store.await(RUNNING);
+            awaitWriting(submitSlow(context));
 
             source.close();
 
@@ -191,6 +189,13 @@ class JobEngineLifecycleTest {
     @Test
     void stopsAfterTheWebServerAndBeforeThreadPools() {
         assertThat(JobEngineLifecycle.PHASE).isLessThan(WEB_SERVER_PHASE).isGreaterThan(THREAD_POOL_PHASE);
+    }
+
+    /** An older FFmpeg that is stopped before that leaves no file, and the job counts as aborted. */
+    private static void awaitWriting(Job job) throws InterruptedException {
+        while (job.snapshot().progress().filter(progress -> progress.time().isPositive()).isEmpty()) {
+            Thread.sleep(20);
+        }
     }
 
     private Job submitQuick(ApplicationContext context) {

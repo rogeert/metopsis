@@ -26,7 +26,7 @@ import com.metopsis.engine.EngineSettings;
 import com.metopsis.engine.JobEngine;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -501,7 +501,8 @@ class SavedJobsTest {
         while (Files.isDirectory(inTheWay)) {
             try {
                 Files.deleteIfExists(inTheWay);
-            } catch (AccessDeniedException e) {
+            } catch (FileSystemException e) {
+                // Still held open, or the service has just put its file there.
                 Thread.sleep(10);
             }
         }
