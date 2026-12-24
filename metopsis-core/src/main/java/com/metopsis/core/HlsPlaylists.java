@@ -96,11 +96,17 @@ final class HlsPlaylists {
         }
     }
 
-    /** Writes it completely or not at all. Then the list of folders isn't needed, because this one has it too. */
+    /** Writes it completely or not at all. */
     static void writeMaster(Path folder, String text) throws IOException {
-        Path unfinished = folder.resolve(HlsLayout.UNFINISHED_MASTER);
-        Files.writeString(unfinished, text);
-        Files.move(unfinished, folder.resolve(HlsLayout.MASTER), StandardCopyOption.ATOMIC_MOVE);
+        Files.writeString(folder.resolve(HlsLayout.UNFINISHED_MASTER), text);
+        publishMaster(folder);
+    }
+
+    /** Then the list of folders isn't needed, because this one has it too. */
+    static void publishMaster(Path folder) throws IOException {
+        Files.move(
+                folder.resolve(HlsLayout.UNFINISHED_MASTER), folder.resolve(HlsLayout.MASTER),
+                StandardCopyOption.ATOMIC_MOVE);
         Path record = folder.resolve(HlsLayout.RECORD);
         try {
             Files.deleteIfExists(record);

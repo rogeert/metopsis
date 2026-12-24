@@ -4,7 +4,6 @@ import com.metopsis.core.RunResult.Ending;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +55,11 @@ record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements Hls
 
     private static void checkFolders(HlsFolder existing, HlsPlan plan) throws IOException, HlsFolder.UnusableException {
         HlsFolder.Finished finished = existing.readFinished();
+        HlsSegmentFormat format = existing.formatOf(finished.record());
+        if (!plan.audio().isEmpty() && format != plan.settings().format()) {
+            throw new HlsFolder.UnusableException("The segments of the package are " + format + ", but the new ones would be "
+                    + plan.settings().format() + ". Call segmentFormat(HlsSegmentFormat." + format + ").", null);
+        }
         for (String name : plan.record().folders().keySet()) {
             boolean isKnown = finished.record().folders().containsKey(name);
             if (isKnown && (finished.record().folders().get(name) != plan.record().folders().get(name)
@@ -63,9 +67,9 @@ record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements Hls
                 throw new HlsFolder.UnusableException("\"" + name + "\" in the package has something of another kind."
                         + OTHER_FOLDER, null);
             }
-            if (isKnown && finished.master().lists(name) && !plan.settings().overwrites()) {
+            if (isKnown && finished.master().lists(name) && plan.settings().existing() != HlsPackage.Existing.ADD_OR_REPLACE) {
                 throw new HlsFolder.UnusableException("The package already has a track in \"" + name + "\". To replace it,"
-                        + " call overwrite()." + OTHER_FOLDER, null);
+                        + " call addOrReplace()." + OTHER_FOLDER, null);
             }
             if (!isKnown && existing.has(name)) {
                 throw new HlsFolder.UnusableException("The folder \"" + name + "\" is there already, but isn't part of"
@@ -115,27 +119,16 @@ record HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock) implements Hls
         Map<String, HlsLayout.Content> added = new LinkedHashMap<>(plan.record().folders());
         added.keySet().removeIf(name -> plan.mediaFolders().contains(name) && !files.containsKey(name));
         HlsRecord record = finished.record().with(new HlsRecord(added));
-        // First, so that the new folders are known even if this program ends in between.
-        record.write(folder);
-        for (Map.Entry<String, HlsLayout.Content> track : added.entrySet()) {
-            replace(track.getKey(), track.getValue());
-        }
         if (!audible.isEmpty()) {
-            List<HlsTrackFiles> newSound = soundIn(master.audioFolders());
+            List<HlsTrackFiles> newSound = soundIn(
+                    master.audioFolders().stream().filter(name -> !files.containsKey(name)).toList());
+            newSound.addAll(files.values());
             master.countSound(
                     files.values().stream().map(HlsTrackFiles::codec).collect(Collectors.toSet()),
                     HlsTrackFiles.highestPeak(newSound) - HlsTrackFiles.highestPeak(oldSound),
                     HlsTrackFiles.highestAverage(newSound) - HlsTrackFiles.highestAverage(oldSound));
         }
-        HlsPlaylists.writeMaster(folder, master.textWith(record));
-    }
-
-    /** Moves a finished track to its place, after deleting the one that is there. */
-    private void replace(String name, HlsLayout.Content content) throws IOException, HlsFolder.UnusableException {
-        Path target = folder.resolve(name);
-        new HlsFolder(folder).deleteTrack(name, content);
-        Files.createDirectories(target.getParent());
-        Files.move(plan.folder().resolve(name), target, StandardCopyOption.ATOMIC_MOVE);
+        new HlsSwap(folder, plan).run(finished.record(), record, added, master.textWith(record));
     }
 
     private double lengthOf(HlsRecord record) throws IOException {

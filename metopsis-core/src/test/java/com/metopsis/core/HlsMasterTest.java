@@ -75,6 +75,27 @@ class HlsMasterTest {
         assertThat(master.textWith(RECORD)).isEqualTo(finished(before));
     }
 
+    /** Such as one with another codec, which someone added by hand. */
+    @Test
+    void leavesVariantsOfOtherGroupsAlone() {
+        String before = """
+                #EXTM3U
+                #EXT-X-STREAM-INF:BANDWIDTH=1000,CODECS="avc1.64001f,mp4a.40.2",AUDIO="aac"
+                video/720p/index.m3u8
+                #EXT-X-STREAM-INF:BANDWIDTH=2000,CODECS="avc1.64001f,ac-3",AUDIO="ac3"
+                video/720p/index.m3u8
+                """;
+        HlsMaster master = new HlsMaster(before);
+
+        master.add(track("AUDIO", "Italian", "audio/it"), "audio/it");
+        master.countSound(Set.of("mp4a.40.2"), 5, 5);
+
+        assertThat(master.isEmpty()).isFalse();
+        assertThat(master.textWith(RECORD)).contains("GROUP-ID=\"aac\"", "BANDWIDTH=1005,CODECS",
+                "#EXT-X-STREAM-INF:BANDWIDTH=2000,CODECS=\"avc1.64001f,ac-3\",AUDIO=\"ac3\"\n");
+        assertThat(new HlsMaster("#EXTM3U").isEmpty()).isTrue();
+    }
+
     /** The address of the first one is only given below. */
     @Test
     void knowsTheTrackOfAPackageWithSoundOnly() {

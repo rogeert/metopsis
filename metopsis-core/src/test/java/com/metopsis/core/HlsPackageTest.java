@@ -49,8 +49,7 @@ class HlsPackageTest {
         UNSUPPORTED("skipsUnsupportedSubtitles", true, HlsPackage::withoutUnsupportedSubtitles),
         NAMES("names", new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")),
                 hls -> hls.language(SOUND, "it").title(OTHER_SOUND, "Comments")),
-        ADD("addsToExisting", true, HlsPackage::addToExisting),
-        OVERWRITE("overwrites", true, HlsPackage::overwrite),
+        OVERWRITE("existing", HlsPackage.Existing.DELETE, HlsPackage::overwrite),
         DELETE("deletesOnFailure", true, HlsPackage::deleteOutputOnFailure);
 
         private final String setting;
@@ -71,7 +70,7 @@ class HlsPackageTest {
                 HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, Optional.empty(),
                 Optional.empty(), OptionalInt.empty(), HlsAudioChannels.STEREO, new HlsFolderPattern("video/{quality}"),
                 new HlsFolderPattern("audio/{language}"), new HlsFolderPattern("subtitles/{language}"),
-                TrackNames.NONE, false, false, false, false));
+                TrackNames.NONE, false, HlsPackage.Existing.KEEP, false));
     }
 
     @ParameterizedTest
@@ -153,7 +152,7 @@ class HlsPackageTest {
                 VideoEncoder.onGraphicsCard(VideoCodec.H264), true, Optional.of(List.of(OTHER_SOUND)),
                 Optional.of(List.of(SUBTITLES)), OptionalInt.of(256), HlsAudioChannels.SURROUND_5_1,
                 new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"), new HlsFolderPattern("s"),
-                new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), true, true, true, true));
+                new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), true, HlsPackage.Existing.DELETE, true));
     }
 
     @Test
@@ -163,7 +162,7 @@ class HlsPackageTest {
         assertThatIllegalArgumentException().isThrownBy(() -> DEFAULTS.title(SOUND, " "))
                 .withMessageContaining("The title");
         assertThatIllegalArgumentException().isThrownBy(() -> DEFAULTS.language(Films.audio(7, 2, Map.of()), "it"))
-                .withMessageContaining("Stream 7 isn't an audio or subtitle track");
+                .withMessageContaining("Stream 7 isn't an audio track");
     }
 
     @Test

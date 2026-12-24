@@ -2,15 +2,20 @@ package com.metopsis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.metopsis.core.RunResult.Ending;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
@@ -18,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Adds tracks to packages with the installed FFmpeg, and reads them back with it. */
 @Timeout(120)
@@ -139,7 +146,7 @@ class HlsAdditionIntegrationTest {
                 .withMessageContaining("already has a track in \"subtitles/it\"");
         assertThat(everything()).isEqualTo(before);
 
-        ffmpeg.run(italianSubtitles("better.srt").overwrite());
+        ffmpeg.run(italianSubtitles("better.srt").addOrReplace());
         assertThat(stream.resolve("subtitles/it/subtitles.vtt")).content().contains("Buongiorno");
         Map<String, String> after = everything();
         after.remove("subtitles/it/subtitles.vtt".replace("/", films.getFileSystem().getSeparator()));
@@ -162,21 +169,74 @@ class HlsAdditionIntegrationTest {
                 .isThrownBy(() -> ffmpeg.start(italianSound().audioFolders("audio/en/more")))
                 .withMessageContaining("has a track of its own");
         assertThatExceptionOfType(FFmpegFailedException.class)
-                .isThrownBy(() -> ffmpeg.start(italianSound().audioFolders("video/360p").overwrite()))
+                .isThrownBy(() -> ffmpeg.start(italianSound().audioFolders("video/360p").addOrReplace()))
                 .withMessageContaining("something of another kind");
+        assertThatExceptionOfType(FFmpegFailedException.class)
+                .isThrownBy(() -> ffmpeg.start(italianSound().segmentFormat(HlsSegmentFormat.MPEG_TS)))
+                .withMessageContaining("Call segmentFormat(HlsSegmentFormat.FMP4)");
+        try (FFmpegRun _ = ffmpeg.start(italianSoundAsFastAsItPlays())) {
+            assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(() -> ffmpeg.start(italianSound()))
+                    .withMessageContaining("Another run is writing");
+        }
         // A failure of FFmpeg itself, and a run that is stopped.
         Input nothing = Input.of(films.resolve("missing.wav"));
         MediaInfo info = ffmpeg.probe(films.resolve("italian.wav"));
         assertThatExceptionOfType(FFmpegFailedException.class)
                 .isThrownBy(() -> ffmpeg.run(HlsPackage.of(nothing, info, stream).addToExisting()));
-        try (FFmpegRun run = ffmpeg.start(
-                HlsPackage.of(Input.of(films.resolve("italian.wav")).option("-re"), info, stream).addToExisting())) {
+        try (FFmpegRun run = ffmpeg.start(italianSoundAsFastAsItPlays())) {
             Thread.sleep(500);
             run.stop();
             assertThat(run.await().ending()).isIn(Ending.STOPPED, Ending.ABORTED);
         }
 
         assertThat(everything()).isEqualTo(before);
+    }
+
+    private HlsPackage italianSoundAsFastAsItPlays() throws InterruptedException {
+        Path film = films.resolve("italian.wav");
+        return HlsPackage.of(Input.of(film).option("-re"), ffmpeg.probe(film), stream).addToExisting();
+    }
+
+    /** The sound is in its place already when the subtitles can't be moved to theirs. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void undoesEverythingIfOneStepFails(boolean replaces) throws Exception {
+        assumeTrue(Files.getFileStore(films).supportsFileAttributeView(PosixFileAttributeView.class));
+        InstalledFFmpeg.generate(films, "-i", "italian.wav", "-i", "italian.srt", "-map", "0", "-map", "1",
+                "-metadata:s", "language=ita", "both.mkv");
+        ffmpeg.run(of("film.mkv"));
+        ffmpeg.run(italianSubtitles("better.srt").subtitleFolders("subtitles/" + (replaces ? "it" : "other")));
+        if (replaces) {
+            ffmpeg.run(italianSound());
+        }
+        Map<String, String> before = everything();
+        Set<PosixFilePermission> writable = Files.getPosixFilePermissions(stream.resolve("subtitles"));
+        Files.setPosixFilePermissions(stream.resolve("subtitles"), PosixFilePermissions.fromString("r-xr-xr-x"));
+
+        assertThatExceptionOfType(FFmpegFailedException.class)
+                .isThrownBy(() -> ffmpeg.run(of("both.mkv").addOrReplace()))
+                .withMessageContaining("couldn't be added");
+
+        Files.setPosixFilePermissions(stream.resolve("subtitles"), writable);
+        assertThat(everything()).isEqualTo(before);
+        ffmpeg.run(of("both.mkv").addOrReplace());
+        assertThat(stream.resolve("subtitles/it/subtitles.vtt")).content().contains("Ciao");
+    }
+
+    @Test
+    void replacesTheDefaultSound() throws Exception {
+        ffmpeg.run(of("film.mkv"));
+        MediaInfo info = ffmpeg.probe(films.resolve("italian.wav"));
+        AudioStream better = info.audioStreams().getFirst();
+        long before = peak();
+
+        ffmpeg.run(HlsPackage.of(info, stream).addOrReplace().language(better, "en").title(better, "New mix")
+                .audioKbps(320));
+
+        assertThat(master()).contains("NAME=\"New mix\",LANGUAGE=\"en\",DEFAULT=YES", "CHANNELS=\"2\"");
+        assertThat(peak()).isGreaterThan(before + 100_000);
+        assertThat(ffmpeg.probe(stream.resolve("master.m3u8")).audioStreams())
+                .singleElement().satisfies(sound -> assertThat(sound.channels()).isEqualTo(2));
     }
 
     /** The program was killed while FFmpeg wrote, and later while the tracks moved to their places. */
@@ -196,7 +256,7 @@ class HlsAdditionIntegrationTest {
 
         assertThat(master()).contains("# media audio/it", "# subtitles subtitles/it");
         assertThat(ffmpeg.probe(stream.resolve("master.m3u8")).audioStreams()).hasSize(2);
-        HlsAddition.prepare(italianSubtitles("italian.srt").overwrite().plan()).lock().close();
+        HlsAddition.prepare(italianSubtitles("italian.srt").addOrReplace().plan()).lock().close();
         ffmpeg.run(of("silent.mkv").overwrite());
         assertThat(everything().keySet()).doesNotContain("audio", "subtitles", "metopsis.added");
     }

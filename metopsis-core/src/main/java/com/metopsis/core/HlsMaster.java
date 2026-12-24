@@ -5,7 +5,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -22,6 +21,11 @@ final class HlsMaster {
 
     HlsMaster(String text) {
         lines = new ArrayList<>(text.lines().map(String::stripTrailing).filter(line -> !HlsRecord.isPart(line)).toList());
+    }
+
+    /** Whether there is nothing to play. */
+    boolean isEmpty() {
+        return lines.stream().noneMatch(line -> line.startsWith(HlsTag.VARIANT));
     }
 
     /** Whether players can find a track in this folder. */
@@ -70,7 +74,8 @@ final class HlsMaster {
         }
         lines.add(replaced.isPresent() ? old : placeFor(type), track.toString());
         String group = track.get("GROUP-ID").orElseThrow();
-        changeVariants(variant -> variant.quoted(type, group));
+        lines.replaceAll(line -> line.startsWith(HlsTag.VARIANT) && HlsTag.read(HlsTag.VARIANT, line).get(type).isEmpty()
+                ? HlsTag.read(HlsTag.VARIANT, line).quoted(type, group).toString() : line);
     }
 
     /**
@@ -80,14 +85,25 @@ final class HlsMaster {
      * @param moreAverage the same for the average
      */
     void countSound(Set<String> codecs, long morePeak, long moreAverage) {
-        changeVariants(variant -> {
-            List<String> known = variant.get("CODECS").stream().flatMap(all -> Stream.of(all.split(","))).toList();
-            return variant
-                    .plain("BANDWIDTH", number(variant, "BANDWIDTH") + morePeak)
-                    .plain("AVERAGE-BANDWIDTH", number(variant, "AVERAGE-BANDWIDTH") + moreAverage)
-                    .quoted("CODECS", Stream.concat(known.stream(), codecs.stream()).distinct()
-                            .collect(Collectors.joining(",")));
+        Optional<String> group = groupOf(HlsPlaylists.AUDIO);
+        lines.replaceAll(line -> {
+            if (!line.startsWith(HlsTag.VARIANT)) {
+                return line;
+            }
+            HlsTag variant = HlsTag.read(HlsTag.VARIANT, line);
+            if (!variant.get(HlsPlaylists.AUDIO).equals(group)) {
+                return line;
+            }
+            addTo(variant, "BANDWIDTH", morePeak);
+            addTo(variant, "AVERAGE-BANDWIDTH", moreAverage);
+            Stream<String> known = variant.get("CODECS").stream().flatMap(all -> Stream.of(all.split(",")));
+            return variant.quoted("CODECS", Stream.concat(known, codecs.stream()).distinct()
+                    .collect(Collectors.joining(","))).toString();
         });
+    }
+
+    private static void addTo(HlsTag variant, String name, long more) {
+        variant.get(name).map(Long::parseLong).ifPresent(rate -> variant.plain(name, rate + more));
     }
 
     /** With this list of folders at the end. */
@@ -96,20 +112,11 @@ final class HlsMaster {
                 .collect(Collectors.joining(LINE_BREAK, "", LINE_BREAK));
     }
 
-    private static long number(HlsTag variant, String name) {
-        return variant.get(name).map(Long::parseLong).orElse(0L);
-    }
-
     /** Such as {@code AUDIO="audio"}, which players find the tracks by. */
     private Optional<String> groupOf(String type) {
         return lines.stream().filter(line -> line.startsWith(HlsTag.VARIANT))
                 .flatMap(line -> HlsTag.read(HlsTag.VARIANT, line).get(type).stream())
                 .findFirst();
-    }
-
-    private void changeVariants(Function<HlsTag, HlsTag> change) {
-        lines.replaceAll(line -> line.startsWith(HlsTag.VARIANT)
-                ? change.apply(HlsTag.read(HlsTag.VARIANT, line)).toString() : line);
     }
 
     /** Behind the last of its type, sound before subtitles, and all before what they belong to. */
@@ -134,7 +141,8 @@ final class HlsMaster {
             if (isTrack(i)) {
                 Optional<String> uri = read(i).get("URI");
                 // With sound only, the first track has its address as a variant instead.
-                if (uri.isPresent() ? uri.get().equals(address) : isVariant(folder)) {
+                if (uri.isPresent() ? uri.get().equals(address)
+                        : read(i).get("TYPE").equals(Optional.of(HlsPlaylists.AUDIO)) && isVariant(folder)) {
                     return i;
                 }
             }

@@ -86,7 +86,7 @@ final class HlsFolder {
         Optional<Path> film = input.file();
         if (film.isPresent() && Files.exists(film.get()) && film.get().toRealPath().startsWith(folder.toRealPath())) {
             throw new UnusableException("The input is inside the folder of the package, \"" + folder
-                    + "\". Choose another folder.", null);
+                    + "\". Move it, or choose another folder.", null);
         }
     }
 
@@ -106,7 +106,18 @@ final class HlsFolder {
         }
         HlsRecord record = readRecord().orElseThrow(() -> new UnusableException("The package in \"" + folder
                 + "\" isn't from Metopsis, so nothing can be added. Make a new one from the film.", null));
-        return new Finished(record, new HlsMaster(Files.readString(master)));
+        HlsMaster playlist = new HlsMaster(Files.readString(master));
+        if (playlist.isEmpty()) {
+            throw new UnusableException("The master playlist \"" + master + "\" was changed and lists nothing to play, so"
+                    + " nothing can be added. Make the package again.", null);
+        }
+        return new Finished(record, playlist);
+    }
+
+    /** What the segments of a finished package are. Only fragmented MP4 has a start file. */
+    HlsSegmentFormat formatOf(HlsRecord record) {
+        return record.folders().keySet().stream().anyMatch(name -> has(HlsLayout.address(name, HlsLayout.START_FILE)))
+                ? HlsSegmentFormat.FMP4 : HlsSegmentFormat.MPEG_TS;
     }
 
     boolean has(String name) {
@@ -119,17 +130,9 @@ final class HlsFolder {
         fill(plan, true);
     }
 
-    /** Deletes the folder of one track, if there is one and nothing else is in it. */
-    void deleteTrack(String name, HlsLayout.Content content) throws IOException, UnusableException {
-        if (!has(name)) {
-            return;
-        }
-        List<Path> files = new ArrayList<>();
-        list(folder.resolve(name), name, Optional.of(new HlsRecord(Map.of(name, content))), files);
-        for (Path file : files) {
-            Files.delete(file);
-        }
-        Files.delete(folder.resolve(name));
+    /** Checks that a folder has nothing in it that isn't part of its track. */
+    void requireOnlyTrack(String name, HlsLayout.Content content) throws IOException, UnusableException {
+        list(folder.resolve(name), name, Optional.of(new HlsRecord(Map.of(name, content))), new ArrayList<>());
     }
 
     /** Looks again, because another run may have ended just before the lock was free. */
