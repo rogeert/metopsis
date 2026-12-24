@@ -140,5 +140,5 @@ JobEngine.create(ffmpeg, EngineSettings.defaults()
 ```
 
 <Callout type="warn" title="Jobs live in memory only">
-  When the program exits, its jobs are stopped, so wait for those that matter.
+  When the program exits, its jobs are stopped, so wait for those that matter. If the program is killed, for example in the Task Manager, FFmpeg can go on without it.
 </Callout>
