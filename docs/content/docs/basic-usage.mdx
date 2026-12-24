@@ -32,6 +32,8 @@ FFmpegCommand command = FFmpegCommand.of(
 ffmpeg.run(command);
 ```
 
+`probe`, `run` and `await` throw an `InterruptedException` if the thread is interrupted.
+
 Commands are immutable and can be reused. `command.arguments()` returns the FFmpeg arguments without running the command. See [Command examples](/examples) and [Recipes](/recipes).
 
 ### Existing files
@@ -41,6 +43,14 @@ Existing files are not replaced: the run fails before anything is written. To re
 ```java
 ffmpeg.run(command.overwrite());
 ```
+
+This includes numbered files such as `s-%03d.png`. Overwriting doesn’t delete files, so higher numbers of an earlier run remain.
+
+Not protected are:
+
+- Files that FFmpeg names itself, with `-f hls`, `-f dash`, `-f tee` or `-strftime`
+- Log files
+- Files created by other programs during the run
 
 ### Failed runs
 

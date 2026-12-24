@@ -126,3 +126,7 @@ JobEngine.create(ffmpeg, EngineSettings.defaults()
 <Callout type="warn" title="Jobs are kept in memory only">
   Jobs are stopped when the program exits. If the process is killed, FFmpeg may keep running.
 </Callout>
+
+## FFmpeg processes
+
+`job.process()` returns the process of a running job. Metopsis only ends processes that it can prove it started. If FFmpeg is started by a wrapper script with a different name, a forced stop ends the script but not FFmpeg.
