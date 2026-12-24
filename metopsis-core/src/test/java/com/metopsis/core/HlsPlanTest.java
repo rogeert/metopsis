@@ -194,7 +194,8 @@ class HlsPlanTest {
         return List.of(
                 "-map_metadata", "-1", "-map_chapters", "-1", "-output_ts_offset", "10", "-f", "hls", "-hls_time", "6",
                 "-hls_playlist_type", "vod", "-hls_segment_type", "fmp4", "-master_pl_name", "codec.m3u8",
-                "-hls_segment_filename", "file:out/" + folder + "/%05d.m4s", "-hls_fmp4_init_filename", "init.mp4");
+                "-hls_segment_filename", "file:out/" + folder + "/%05d.m4s", "-hls_fmp4_init_filename", "init.mp4",
+                "-hls_segment_options", "movflags=+frag_discont");
     }
 
     /** Without those that every command has. */
@@ -211,7 +212,7 @@ class HlsPlanTest {
         assertThat(String.join(" ", ownArguments(hls)))
                 .contains("-hls_segment_type mpegts", "out/video-360p/%05d.ts -muxdelay 0 -muxpreload 0", "-hls_time 2.5",
                         "n_forced*2.5")
-                .doesNotContain("init.mp4");
+                .doesNotContain("init.mp4", "-hls_segment_options");
     }
 
     @Test

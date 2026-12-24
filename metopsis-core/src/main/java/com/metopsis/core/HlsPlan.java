@@ -58,6 +58,10 @@ record HlsPlan(
     private static final String ALWAYS = "1";
 
     private static final String KEEP_NEGATIVE_TIMES = "disabled";
+
+    /** Otherwise the start time is an empty edit in the start file, which some players ignore. */
+    private static final String START_TIME_IN_SEGMENTS = "movflags=+frag_discont";
+
     private static final Pattern NUMBER_GIVEN_BY_FFMPEG = Pattern.compile("%\\d*d");
 
     /** Fills gaps with silence, also the one before sound that starts late. */
@@ -208,7 +212,8 @@ record HlsPlan(
                         Flag.HLS_SEGMENT_FILES.text(),
                         Arguments.portableFile(target.resolve(HlsLayout.SEGMENT_NUMBER + format.ending())));
         return switch (format) {
-            case FMP4 -> output.option(Flag.HLS_START_FILE.text(), HlsLayout.START_FILE);
+            case FMP4 -> output.option(Flag.HLS_START_FILE.text(), HlsLayout.START_FILE)
+                    .option(Flag.HLS_SEGMENT_OPTIONS.text(), START_TIME_IN_SEGMENTS);
             case MPEG_TS -> output.option(Flag.MUX_DELAY.text(), NO_DELAY)
                     .option(Flag.MUX_PRELOAD.text(), NO_DELAY);
         };

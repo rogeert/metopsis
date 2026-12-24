@@ -82,6 +82,7 @@ enum Flag {
     HLS_PLAYLIST_TYPE("-hls_playlist_type"),
     HLS_SEGMENT_TYPE("-hls_segment_type"),
     HLS_START_FILE("-hls_fmp4_init_filename"),
+    HLS_SEGMENT_OPTIONS("-hls_segment_options"),
     HLS_SEGMENT_FILES("-hls_segment_filename"),
     HLS_MASTER_FILE("-master_pl_name");
 

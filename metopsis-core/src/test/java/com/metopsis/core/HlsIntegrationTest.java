@@ -133,6 +133,17 @@ class HlsIntegrationTest {
                 """);
     }
 
+    /** FFmpeg reads the start time from both places. Players such as hls.js don't, so this looks at the bytes. */
+    @Test
+    void hasTheStartTimeInTheSegments() throws Exception {
+        ffmpeg.run(packageOf("film.mkv").sizes(HlsSize.P720, HlsSize.P240).preset(Preset.MEDIUM));
+
+        for (String track : List.of("video-720p", "video-240p", "audio-1", "audio-2")) {
+            assertStartTimeIsInSegments(track);
+            assertThat(startOf(track, "00001.m4s")).as("second segment of " + track).isCloseTo(16, within(AAC_BLOCK));
+        }
+    }
+
     /** The package then starts with the sound, so everything else comes later. */
     @Test
     void keepsTracksInStepIfTheSoundStartsFirst() throws Exception {
@@ -155,6 +166,7 @@ class HlsIntegrationTest {
         assertThat(cue).isCloseTo(13.5, within(FRAME));
         assertThat(flash).isCloseTo(beep, within(FRAME)).isCloseTo(cue, within(FRAME));
         assertThat(beep).isCloseTo(cue, within(FRAME));
+        assertStartTimeIsInSegments("video-360p", "audio-1");
     }
 
     /** When the first subtitle starts, in seconds. */
@@ -220,6 +232,7 @@ class HlsIntegrationTest {
 
         assertThat(lengths("video-240p")).containsExactly(6, 2);
         assertThat(in("subtitles-1/subtitles.vtt")).content().contains("00:17.000 --> ", "Later").doesNotContain("Hello");
+        assertStartTimeIsInSegments("video-240p", "audio-1", "audio-2");
     }
 
     /** With key frames so far apart that FFmpeg finds a cue long before the part. */
@@ -366,6 +379,20 @@ class HlsIntegrationTest {
                 .mapToDouble(line -> Double.parseDouble(line.substring(8, line.indexOf(',')))).toArray();
         assertThat(Arrays.stream(lengths).map(Math::rint).max().orElseThrow()).isLessThanOrEqualTo(longest);
         return lengths;
+    }
+
+    private void assertStartTimeIsInSegments(String... tracks) throws IOException {
+        for (String track : tracks) {
+            assertThat(Mp4Times.read(in(track + "/init.mp4")).hasEmptyEdit()).as("empty edit in " + track).isFalse();
+            assertThat(startOf(track, "00000.m4s")).as("start of " + track)
+                    .isCloseTo(HlsPlan.START.toSeconds(), within(AAC_BLOCK));
+        }
+    }
+
+    /** In seconds, as it is in the segment. */
+    private double startOf(String track, String segment) throws IOException {
+        double timescale = Mp4Times.read(in(track + "/init.mp4")).timescale();
+        return Mp4Times.read(in(track).resolve(segment)).decodeTime() / timescale;
     }
 
     private void assertStartsWithKeyFrames(String size) throws Exception {

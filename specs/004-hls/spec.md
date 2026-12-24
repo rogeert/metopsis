@@ -120,6 +120,8 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 
 **Times**: every track starts at 10 s, because a track that started at 0 would be moved by FFmpeg so that no time is below zero, and each by a different amount. Subtitles of a part can be further below zero, if key frames are far apart. So FFmpeg may not move those, and times below zero are removed afterwards. MPEG-TS gets no extra delay. The track of the film that starts first starts the package. If that is the sound, the picture and the subtitles come later by as much, the picture rounded to a frame, so that all stay in step. FFmpeg 6.1 also sees such a start in Matroska films with AAC, about 23 ms. Each WebVTT file has `X-TIMESTAMP-MAP=MPEGTS:0,LOCAL:00:00:00.000`.
 
+**Times in fMP4**: the 10 s are in the segments themselves (`-hls_segment_options movflags=+frag_discont`). Otherwise FFmpeg writes them as an empty edit in `init.mp4` and counts the segments from 0. Chrome with hls.js then shows a film of 24 s as 34 s long, and black until it plays. Sound starts one AAC block before the 10 s, which is the encoder's lead-in. An ordinary edit for the delay of B-frames stays in `init.mp4`, as before.
+
 **The master playlist**
 
 - `BANDWIDTH` is the highest rate of a video segment plus the highest of an audio segment, `AVERAGE-BANDWIDTH` the same with averages. Both are worked out from the sizes and lengths of the segments.
@@ -171,10 +173,11 @@ All on the owner's PC with FFmpeg 9.1 and generated clips.
 | Tags | FFmpeg copies the place of a recording, the title and the comment into `init.mp4` unless told not to. |
 | Late sound | It got shorter playlists than the picture, until it was filled with silence. |
 | Odd sources | 29.97 and 1 frame per second, variable frame rate, a start time of 100 s, a start in the middle, no sound: all cut at the same times in every size. |
+| Where are the 10 s in fMP4? | By default in an empty edit in `init.mp4`, with segments from 0. With `frag_discont` in the segments. `use_editlist=0` loses them, and without the 10 s the picture is 59 ms late again. FFmpeg reads both kinds alike, so only the bytes show the difference. |
 
 ## Decisions
 
-All by the reviewer on 2026-12-23.
+All by the reviewer, on 2026-12-23 unless a row says otherwise.
 
 | Question | Decision | Why |
 | --- | --- | --- |
@@ -185,6 +188,7 @@ All by the reviewer on 2026-12-23.
 | `overwrite()` | Deletes the earlier package, and only that. | Replacing files by name mixes old and new segments. Not offering it makes callers write their own, more dangerous delete. |
 | Subtitles as one file or in pieces | One file. | It is valid HLS and needs no segmenter of our own. |
 | HDR | Document it, and log a warning. | Refusing would block ordinary phone films. FFmpeg 9.1 seems to convert colours with `scale` alone; that is a later piece. |
+| The start time in fMP4 (2026-12-24) | `frag_discont` for every fMP4 output, MPEG-TS unchanged. | It is the only option tried that fixes the fault alone and keeps the tracks in step. MPEG-TS refuses the option. |
 
 ## Left out
 
