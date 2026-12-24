@@ -29,6 +29,9 @@ record HlsRecord(Map<String, HlsLayout.Content> folders) {
     private static final String LINE_BREAK = "\n";
     private static final String SEPARATOR = " ";
 
+    /** The comment sign, the content and the name. */
+    private static final int PARTS = 3;
+
     /** Far more than any film needs. */
     private static final int MOST_BYTES = 1_000_000;
 
@@ -43,6 +46,22 @@ record HlsRecord(Map<String, HlsLayout.Content> folders) {
         List<String> names = folders.entrySet().stream()
                 .map(folder -> COMMENT + folder.getValue().text() + SEPARATOR + folder.getKey()).toList();
         return Stream.concat(Stream.of(TITLE + checksum(names)), names.stream()).toList();
+    }
+
+    /** Also with the folders of another one. */
+    HlsRecord with(HlsRecord other) {
+        Map<String, HlsLayout.Content> all = new LinkedHashMap<>(folders);
+        all.putAll(other.folders);
+        return new HlsRecord(all);
+    }
+
+    boolean hasAllOf(HlsRecord other) {
+        return folders.entrySet().containsAll(other.folders.entrySet());
+    }
+
+    /** Whether a line of a master playlist belongs to a list of folders. */
+    static boolean isPart(String line) {
+        return line.startsWith(TITLE) || contentIn(line.split(SEPARATOR, PARTS)).isPresent();
     }
 
     /** Notices a change by hand, such as another name for a folder everywhere in a playlist. No help against intent. */
@@ -74,9 +93,8 @@ record HlsRecord(Map<String, HlsLayout.Content> folders) {
         }
         Map<String, HlsLayout.Content> folders = new LinkedHashMap<>();
         for (String line : lines) {
-            String[] parts = line.split(SEPARATOR, 3);
-            Optional<HlsLayout.Content> content = line.startsWith(COMMENT) && parts.length == 3
-                    ? HlsLayout.Content.of(parts[1]) : Optional.empty();
+            String[] parts = line.split(SEPARATOR, PARTS);
+            Optional<HlsLayout.Content> content = contentIn(parts);
             if (content.isPresent() && (HlsFolderName.problemWith(parts[2]).isPresent()
                     || folders.put(parts[2], content.get()) != null)) {
                 throw new DamagedException();
@@ -87,6 +105,12 @@ record HlsRecord(Map<String, HlsLayout.Content> folders) {
             throw new DamagedException();
         }
         return Optional.of(record);
+    }
+
+    /** Of a line such as {@code # media audio/en}. */
+    private static Optional<HlsLayout.Content> contentIn(String[] parts) {
+        return parts.length == PARTS && parts[0].equals(COMMENT.strip())
+                ? HlsLayout.Content.of(parts[1]) : Optional.empty();
     }
 
     /** The list has only ASCII, so it can be read whatever else is in the file. */

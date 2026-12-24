@@ -18,6 +18,9 @@ final class HlsLayout {
     /** Locked while a run writes to the folder. */
     static final String LOCK = "metopsis.lock";
 
+    /** Where new tracks for a finished package are until they are complete. */
+    static final String ADDED = "metopsis.added";
+
     static final String PLAYLIST = "index.m3u8";
     static final String START_FILE = "init.mp4";
     static final String SUBTITLES = "subtitles.vtt";
@@ -80,6 +83,11 @@ final class HlsLayout {
     /** Whether a package has a file of this name next to its folders. */
     static boolean isTopFile(String name) {
         return TOP_FILES.test(name);
+    }
+
+    /** Whether a package needs this name for itself. */
+    static boolean isReserved(String name) {
+        return isTopFile(name) || name.equals(ADDED);
     }
 
     /** Whether a run may have left this file before it wrote the list of folders. */

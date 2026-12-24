@@ -192,11 +192,23 @@ class HlsFolderTest {
         assertOnlyTheNewPackage();
     }
 
+    /** A run was killed while it added a track. */
+    @Test
+    void replacesAPackageThatGotMoreTracks() throws Exception {
+        makeFinishedPackage();
+        write("metopsis.package", listOf("big", "big/small", "en/sound", "more"));
+        make("more/00000.ts");
+
+        prepare(hls().overwrite());
+
+        assertOnlyTheNewPackage();
+    }
+
     /** A run was killed, and later another tool used the same folder. */
     @Test
     void keepsAMasterPlaylistThatDoesNotMatchTheListOfItsOwn() throws Exception {
         makeFinishedPackage();
-        write("metopsis.package", listOf("big", "big/small", "en/sound", "more"));
+        write("metopsis.package", listOf("big", "big/small", "more"));
         refuses(hls().overwrite(), "doesn't match the list");
         make("master.m3u8");
         refuses(hls().overwrite(), "doesn't match the list");
@@ -423,7 +435,7 @@ class HlsFolderTest {
     void leavesNothingIfTheLastStepFails(boolean hasFiles) throws Exception {
         HlsPlan plan = hls().plan();
         HlsFolder own = new HlsFolder(folder);
-        try (HlsCompletion end = new HlsCompletion(new HlsPlaylists(plan), own.prepare(plan), Optional.of(own))) {
+        try (HlsNewPackage end = new HlsNewPackage(new HlsPlaylists(plan), own.prepare(plan), Optional.of(own))) {
             if (hasFiles) {
                 for (String track : List.of("video/360p", "audio/und")) {
                     make(track + "/index.m3u8");

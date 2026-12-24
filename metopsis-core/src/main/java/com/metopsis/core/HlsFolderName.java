@@ -32,8 +32,8 @@ final class HlsFolderName {
             return Optional.of("can't be used. Names can have the letters a to z, digits, \"-\" and \".\", may not start"
                     + " or end with \".\", and are separated by one \"/\".");
         }
-        if (HlsLayout.isTopFile(names[0].toLowerCase(Locale.ROOT))) {
-            return Optional.of("can't be used, because \"" + names[0] + "\" is a file of the package. Choose another"
+        if (HlsLayout.isReserved(names[0].toLowerCase(Locale.ROOT))) {
+            return Optional.of("can't be used, because \"" + names[0] + "\" is something else in a package. Choose another"
                     + " name.");
         }
         return Arrays.stream(names).filter(HlsFolderName::isReserved).findFirst().map(name ->

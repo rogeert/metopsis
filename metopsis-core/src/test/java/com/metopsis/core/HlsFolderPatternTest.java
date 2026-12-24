@@ -31,8 +31,9 @@ class HlsFolderPatternTest {
         "x., can't be used. Names", ".x, can't be used. Names", "{language, can't be used. Names",
         "a}, can't be used. Names", "x/{title}, have {title}", "{Language}, have {Language}", "{}, have {}",
         "{quality}, have {quality}", "nul/{language}, reserves the name \"nul\"",
-        "a/COM1.txt, reserves the name \"COM1.txt\"", "metopsis.lock/a, is a file of the package",
-        "Master.M3U8/a, is a file of the package"
+        "a/COM1.txt, reserves the name \"COM1.txt\"", "metopsis.lock/a, is something else in a package",
+        "Master.M3U8/a, is something else in a package",
+        "metopsis.added, is something else in a package"
     })
     void refusesPatterns(String pattern, String reason) {
         assertThatIllegalArgumentException()

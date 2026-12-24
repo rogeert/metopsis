@@ -43,14 +43,34 @@ record HlsTrackFiles(String codec, List<Segment> segments) {
         if (!codec.find()) {
             return Optional.empty();
         }
+        HlsTrackFiles files = new HlsTrackFiles(codec.group(1), segmentsIn(folder));
+        return files.seconds() > 0 ? Optional.of(files) : Optional.empty();
+    }
+
+    /** Of a finished package, in which only the master playlist has the codecs. Empty if there is no such track. */
+    static Optional<HlsTrackFiles> readFinished(Path folder) throws IOException {
+        return Files.exists(folder.resolve(HlsLayout.PLAYLIST))
+                ? Optional.of(new HlsTrackFiles("", segmentsIn(folder))) : Optional.empty();
+    }
+
+    private static List<Segment> segmentsIn(Path folder) throws IOException {
         List<Segment> segments = new ArrayList<>();
         Matcher segment = SEGMENT.matcher(Files.readString(folder.resolve(HlsLayout.PLAYLIST)));
         while (segment.find()) {
             segments.add(new Segment(
                     Double.parseDouble(segment.group(1)), Files.size(folder.resolve(segment.group(2)))));
         }
-        HlsTrackFiles files = new HlsTrackFiles(codec.group(1), List.copyOf(segments));
-        return files.seconds() > 0 ? Optional.of(files) : Optional.empty();
+        return List.copyOf(segments);
+    }
+
+    /** The highest {@link #peakRate} of several tracks, whose segments are about as long as the longest. */
+    static long highestPeak(List<HlsTrackFiles> tracks) {
+        return tracks.stream().mapToLong(track -> track.peakRate(
+                track.segments.stream().mapToDouble(Segment::seconds).max().orElse(0))).max().orElse(0);
+    }
+
+    static long highestAverage(List<HlsTrackFiles> tracks) {
+        return tracks.stream().mapToLong(HlsTrackFiles::averageRate).max().orElse(0);
     }
 
     double seconds() {

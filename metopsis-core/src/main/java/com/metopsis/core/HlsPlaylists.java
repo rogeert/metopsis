@@ -26,6 +26,10 @@ final class HlsPlaylists {
     /** Players start with the first size, so that one should fit a usual connection. */
     private static final HlsSize FIRST = HlsSize.P720;
 
+    /** How a master playlist calls the types of tracks. */
+    static final String AUDIO = "AUDIO";
+    static final String SUBTITLES = "SUBTITLES";
+
     private static final String AUDIO_GROUP = "audio";
     private static final String SUBTITLE_GROUP = "subtitles";
     private static final String LINE_BREAK = "\n";
@@ -43,15 +47,12 @@ final class HlsPlaylists {
      * @throws FFmpegRun.UnfinishedException if the input had nothing to play
      */
     void write(boolean mayBeMissing) throws IOException, FFmpegRun.UnfinishedException {
-        Map<String, HlsTrackFiles> files = new LinkedHashMap<>();
-        for (String name : plan.mediaFolders()) {
-            Path folder = plan.folder().resolve(name);
-            if (mayBeMissing && !HlsTrackFiles.areComplete(folder)) {
-                LOG.debug("{} was stopped too early to be played.", plan.folder());
-                return;
-            }
-            HlsTrackFiles.read(folder).ifPresent(track -> files.put(name, track));
+        if (mayBeMissing && !plan.mediaFolders().stream().map(plan.folder()::resolve)
+                .allMatch(HlsTrackFiles::areComplete)) {
+            LOG.debug("{} was stopped too early to be played.", plan.folder());
+            return;
         }
+        Map<String, HlsTrackFiles> files = readTracks();
         double seconds = lengthOf(files);
         if (seconds == 0) {
             if (mayBeMissing) {
@@ -62,6 +63,26 @@ final class HlsPlaylists {
                     + (plan.film().isPresent() ? "picture" : "sound") + ", so there is nothing to play. If only a part"
                     + " of it was asked for, that part may start after its end.", null);
         }
+        finishTracks(files, seconds);
+        writeMaster(plan.folder(), master(files::get));
+    }
+
+    /** What FFmpeg made, by the folder. Audio tracks without sound are missing. */
+    Map<String, HlsTrackFiles> readTracks() throws IOException {
+        Map<String, HlsTrackFiles> files = new LinkedHashMap<>();
+        for (String name : plan.mediaFolders()) {
+            HlsTrackFiles.read(plan.folder().resolve(name)).ifPresent(track -> files.put(name, track));
+        }
+        return files;
+    }
+
+    /**
+     * Does everything but the master playlist.
+     *
+     * @param files from {@link #readTracks}
+     * @param seconds the length of the film
+     */
+    void finishTracks(Map<String, HlsTrackFiles> files, double seconds) throws IOException {
         for (HlsTrack<SubtitleStream> track : plan.subtitles()) {
             Path folder = plan.folder().resolve(track.folder());
             Path subtitles = folder.resolve(HlsLayout.SUBTITLES);
@@ -73,18 +94,18 @@ final class HlsPlaylists {
         for (String name : plan.mediaFolders()) {
             Files.delete(plan.folder().resolve(name).resolve(HlsLayout.CODEC_FILE));
         }
-        Path unfinished = plan.folder().resolve(HlsLayout.UNFINISHED_MASTER);
-        Files.writeString(unfinished, master(files::get));
-        Files.move(unfinished, plan.folder().resolve(HlsLayout.MASTER), StandardCopyOption.ATOMIC_MOVE);
-        deleteRecord();
     }
 
-    /** The master playlist has the same list now. If this one stays, that does no harm. */
-    private void deleteRecord() {
-        Path record = plan.folder().resolve(HlsLayout.RECORD);
+    /** Writes it completely or not at all. Then the list of folders isn't needed, because this one has it too. */
+    static void writeMaster(Path folder, String text) throws IOException {
+        Path unfinished = folder.resolve(HlsLayout.UNFINISHED_MASTER);
+        Files.writeString(unfinished, text);
+        Files.move(unfinished, folder.resolve(HlsLayout.MASTER), StandardCopyOption.ATOMIC_MOVE);
+        Path record = folder.resolve(HlsLayout.RECORD);
         try {
             Files.deleteIfExists(record);
         } catch (IOException e) {
+            // That does no harm.
             LOG.debug("{} stays.", record, e);
         }
     }
@@ -121,8 +142,13 @@ final class HlsPlaylists {
                 .toList());
         Optional<HlsTrack<AudioStream>> played =
                 audible.stream().filter(track -> plan.film().isEmpty() && track.isDefault()).findFirst();
-        audible.forEach(track -> lines.add(audio(track, played.filter(track::equals).isPresent())));
-        plan.subtitles().forEach(track -> lines.add(subtitles(track)));
+        audible.forEach(track -> {
+            HlsTag line = audio(track);
+            // Its address is given below. With the address in both places, hls.js goes on with this track when another
+            // is picked.
+            lines.add((played.filter(track::equals).isPresent() ? line.without("URI") : line).toString());
+        });
+        plan.subtitles().forEach(track -> lines.add(subtitles(track).toString()));
         List<HlsTrackFiles> audio =
                 audible.stream().map(HlsTrack::folder).map(files).toList();
         inOrderForPlayers().forEach(picture -> {
@@ -161,7 +187,7 @@ final class HlsPlaylists {
                 + audio.stream().mapToLong(track -> track.peakRate(usual)).max().orElse(0);
         long average = video.map(HlsTrackFiles::averageRate).orElse(0L)
                 + audio.stream().mapToLong(HlsTrackFiles::averageRate).max().orElse(0);
-        Attributes attributes = new Attributes("#EXT-X-STREAM-INF:")
+        HlsTag attributes = new HlsTag(HlsTag.VARIANT)
                 .plain("BANDWIDTH", Math.max(peak, average))
                 .plain("AVERAGE-BANDWIDTH", average);
         picture.map(HlsPicture::dimensions).ifPresent(size -> {
@@ -172,38 +198,28 @@ final class HlsPlaylists {
         attributes.quoted("CODECS", Stream.concat(video.stream(), audio.stream())
                 .map(HlsTrackFiles::codec).distinct().collect(Collectors.joining(",")));
         if (!audio.isEmpty()) {
-            attributes.quoted("AUDIO", AUDIO_GROUP);
+            attributes.quoted(AUDIO, AUDIO_GROUP);
         }
         if (!plan.subtitles().isEmpty()) {
-            attributes.quoted("SUBTITLES", SUBTITLE_GROUP);
+            attributes.quoted(SUBTITLES, SUBTITLE_GROUP);
         }
         return attributes.toString();
     }
 
-    /**
-     * One audio track.
-     *
-     * @param isVariant whether the package has only sound, and this is the track that it starts with. Its address is
-     *     then given there. With the address in both places, hls.js goes on with this track when another is picked
-     */
-    private String audio(HlsTrack<AudioStream> track, boolean isVariant) {
-        Attributes attributes = media("AUDIO", AUDIO_GROUP, track)
-                .quoted("CHANNELS", plan.layoutOf(track.stream()).channels());
-        if (!isVariant) {
-            attributes.quoted("URI", HlsLayout.address(track.folder(), HlsLayout.PLAYLIST));
-        }
-        return attributes.toString();
+    HlsTag audio(HlsTrack<AudioStream> track) {
+        return media(AUDIO, AUDIO_GROUP, track)
+                .quoted("CHANNELS", plan.layoutOf(track.stream()).channels())
+                .quoted("URI", HlsLayout.address(track.folder(), HlsLayout.PLAYLIST));
     }
 
-    private static String subtitles(HlsTrack<SubtitleStream> track) {
-        return media("SUBTITLES", SUBTITLE_GROUP, track)
+    static HlsTag subtitles(HlsTrack<SubtitleStream> track) {
+        return media(SUBTITLES, SUBTITLE_GROUP, track)
                 .plain("FORCED", yesOrNo(track.stream().dispositions().contains(Disposition.FORCED)))
-                .quoted("URI", HlsLayout.address(track.folder(), HlsLayout.PLAYLIST))
-                .toString();
+                .quoted("URI", HlsLayout.address(track.folder(), HlsLayout.PLAYLIST));
     }
 
-    private static Attributes media(String type, String group, HlsTrack<?> track) {
-        Attributes attributes = new Attributes("#EXT-X-MEDIA:")
+    private static HlsTag media(String type, String group, HlsTrack<?> track) {
+        HlsTag attributes = new HlsTag(HlsTag.TRACK)
                 .plain("TYPE", type)
                 .quoted("GROUP-ID", group)
                 .quoted("NAME", track.name());
@@ -217,31 +233,5 @@ final class HlsPlaylists {
 
     private static String lines(String... lines) {
         return String.join(LINE_BREAK, lines) + LINE_BREAK;
-    }
-
-    /** The part of a line after its tag. */
-    private static final class Attributes {
-
-        private final String tag;
-        private final List<String> attributes = new ArrayList<>();
-
-        Attributes(String tag) {
-            this.tag = tag;
-        }
-
-        Attributes plain(String name, Object value) {
-            attributes.add(name + "=" + value);
-            return this;
-        }
-
-        Attributes quoted(String name, Object value) {
-            attributes.add(name + "=\"" + value + "\"");
-            return this;
-        }
-
-        @Override
-        public String toString() {
-            return tag + String.join(",", attributes);
-        }
     }
 }

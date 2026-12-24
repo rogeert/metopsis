@@ -63,7 +63,8 @@ record HlsTrack<S extends MediaStream>(
         return title.replace('"', '\'').replaceAll("\\p{Cntrl}+", " ").strip();
     }
 
-    private static String unique(String name, Set<String> taken) {
+    /** The name, with a number behind it if it is taken. Then it is taken too. */
+    static String unique(String name, Set<String> taken) {
         String candidate = name;
         for (int i = 2; !taken.add(candidate); i++) {
             candidate = name + " (" + i + ")";

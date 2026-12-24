@@ -75,14 +75,15 @@ record HlsPlan(
     private static final String UNNAMED_SUBTITLES = "Subtitles";
 
     static HlsPlan of(Input input, MediaInfo info, Path folder, HlsPackage.Settings settings) {
-        Optional<VideoStream> film = settings.leavesOutVideo() ? Optional.empty() : MainStreams.film(info);
+        Optional<VideoStream> film = settings.takesNoVideo() ? Optional.empty() : MainStreams.film(info);
         film.ifPresent(HlsPlan::requireSize);
-        if (film.isEmpty() && !settings.leavesOutVideo()) {
+        if (film.isEmpty() && !settings.takesNoVideo()) {
             throw new IllegalArgumentException(
                     "The input has no video. Call withoutVideo() for a package with sound only.");
         }
-        List<SubtitleStream> convertible =
-                info.subtitleStreams().stream().filter(SubtitleStream::isConvertible).toList();
+        TrackNames names = settings.names();
+        List<SubtitleStream> convertible = names.ofSubtitles(
+                info.subtitleStreams().stream().filter(SubtitleStream::isConvertible).toList());
         HlsPlan plan = new HlsPlan(
                 input,
                 folder,
@@ -91,9 +92,13 @@ record HlsPlan(
                 film.map(video -> HlsPicture.of(video, settings.sizes())).orElse(List.of()),
                 audioTracks(info, settings),
                 HlsTrack.of(
-                        subtitlesFor(info, settings), settings.subtitleFolders().foldersOf(convertible),
+                        names.ofSubtitles(subtitlesFor(info, settings)), settings.subtitleFolders().foldersOf(convertible),
                         UNNAMED_SUBTITLES, Optional.empty()));
-        if (plan.mediaFolders().isEmpty()) {
+        if (settings.addsToExisting() && plan.audio().isEmpty() && plan.subtitles().isEmpty()) {
+            throw new IllegalArgumentException("Nothing is left to add: neither sound nor subtitles were chosen, or the"
+                    + " input has none.");
+        }
+        if (!settings.addsToExisting() && plan.mediaFolders().isEmpty()) {
             throw new IllegalArgumentException("Nothing is left to play: the package would have neither video nor sound."
                     + " Keep at least one.");
         }
@@ -103,10 +108,11 @@ record HlsPlan(
     }
 
     private static List<HlsTrack<AudioStream>> audioTracks(MediaInfo info, HlsPackage.Settings settings) {
-        List<AudioStream> film = info.audioStreams();
+        List<AudioStream> film = settings.names().ofAudio(info.audioStreams());
+        Optional<List<AudioStream>> wanted = settings.audio().map(settings.names()::ofAudio);
         return HlsTrack.of(
-                settings.audio().orElse(film), settings.audioFolders().foldersOf(film), UNNAMED_AUDIO,
-                settings.audio().map(chosen -> chosen.stream().findFirst())
+                wanted.orElse(film), settings.audioFolders().foldersOf(film), UNNAMED_AUDIO,
+                wanted.map(chosen -> chosen.stream().findFirst())
                         .orElseGet(() -> HlsTrack.markedOrFirst(film)));
     }
 
@@ -116,9 +122,9 @@ record HlsPlan(
      * @throws IllegalArgumentException if the film or the folder can't be used
      */
     static void check(MediaInfo info, Path folder) {
-        if (MainStreams.film(info).isEmpty() && info.audioStreams().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "An HLS package needs video or sound, but the input has neither. Cover art doesn't count.");
+        if (MainStreams.film(info).isEmpty() && info.audioStreams().isEmpty() && info.subtitleStreams().isEmpty()) {
+            throw new IllegalArgumentException("An HLS package needs video or sound, or subtitles for one that is there,"
+                    + " but the input has nothing of that. Cover art doesn't count.");
         }
         if (FILLED_IN_BY_FFMPEG.matcher(folder.toString()).find()) {
             throw new IllegalArgumentException("FFmpeg would put something else in place of the %d or %v in the folder"

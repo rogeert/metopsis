@@ -47,6 +47,9 @@ class HlsPackageTest {
         CHANNELS("maxAudioChannels", HlsAudioChannels.SURROUND_5_1,
                 hls -> hls.maxAudioChannels(HlsAudioChannels.SURROUND_5_1)),
         UNSUPPORTED("skipsUnsupportedSubtitles", true, HlsPackage::withoutUnsupportedSubtitles),
+        NAMES("names", new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")),
+                hls -> hls.language(SOUND, "it").title(OTHER_SOUND, "Comments")),
+        ADD("addsToExisting", true, HlsPackage::addToExisting),
         OVERWRITE("overwrites", true, HlsPackage::overwrite),
         DELETE("deletesOnFailure", true, HlsPackage::deleteOutputOnFailure);
 
@@ -67,8 +70,8 @@ class HlsPackageTest {
                 Set.of(HlsSize.P1080, HlsSize.P720, HlsSize.P480, HlsSize.P360), Duration.ofSeconds(6),
                 HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, Optional.empty(),
                 Optional.empty(), OptionalInt.empty(), HlsAudioChannels.STEREO, new HlsFolderPattern("video/{quality}"),
-                new HlsFolderPattern("audio/{language}"), new HlsFolderPattern("subtitles/{language}"), false, false,
-                false));
+                new HlsFolderPattern("audio/{language}"), new HlsFolderPattern("subtitles/{language}"),
+                TrackNames.NONE, false, false, false, false));
     }
 
     @ParameterizedTest
@@ -149,7 +152,35 @@ class HlsPackageTest {
                 Set.of(HlsSize.P240), Duration.ofSeconds(4), HlsSegmentFormat.MPEG_TS, Preset.ULTRAFAST,
                 VideoEncoder.onGraphicsCard(VideoCodec.H264), true, Optional.of(List.of(OTHER_SOUND)),
                 Optional.of(List.of(SUBTITLES)), OptionalInt.of(256), HlsAudioChannels.SURROUND_5_1,
-                new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"), new HlsFolderPattern("s"), true,
-                true, true));
+                new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"), new HlsFolderPattern("s"),
+                new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), true, true, true, true));
+    }
+
+    @Test
+    void refusesNamesThatNoPlayerUnderstands() {
+        assertThatIllegalArgumentException().isThrownBy(() -> DEFAULTS.language(SOUND, "Italian!"))
+                .withMessageContaining("no language code");
+        assertThatIllegalArgumentException().isThrownBy(() -> DEFAULTS.title(SOUND, " "))
+                .withMessageContaining("The title");
+        assertThatIllegalArgumentException().isThrownBy(() -> DEFAULTS.language(Films.audio(7, 2, Map.of()), "it"))
+                .withMessageContaining("Stream 7 isn't an audio or subtitle track");
+    }
+
+    @Test
+    void usesTheGivenLanguageAndTitle() {
+        HlsPlan plan = DEFAULTS.language(SOUND, "ita").title(SOUND, "Comments").audioTracks(List.of(SOUND)).plan();
+
+        assertThat(plan.audio()).singleElement().satisfies(track -> {
+            assertThat(track.folder()).isEqualTo("audio/it");
+            assertThat(track.name()).isEqualTo("Comments");
+            assertThat(track.language()).contains(new LanguageCode("it"));
+        });
+    }
+
+    @Test
+    void refusesToAddNothing() {
+        assertThatIllegalArgumentException()
+                .isThrownBy(DEFAULTS.addToExisting().audioTracks(List.of()).subtitleTracks(List.of())::arguments)
+                .withMessageContaining("Nothing is left to add");
     }
 }

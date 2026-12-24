@@ -242,7 +242,8 @@ class HlsPlanTest {
         HlsPackage hls = packageOf(video(640, 360), audio(1, Map.of()), Films.subtitles(2, "ass")).withoutVideo();
         refuses(hls.audioTracks(List.of()), "neither video nor sound");
         refuses(packageOf(video(640, 360)).withoutVideo(), "neither video nor sound");
-        assertThatThrownBy(() -> packageOf(Films.coverArt(0), Films.subtitles(1, "ass")))
+        refuses(packageOf(Films.subtitles(0, "ass")).withoutVideo(), "neither video nor sound");
+        assertThatThrownBy(() -> packageOf(Films.coverArt(0)))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("needs video or sound");
     }
 

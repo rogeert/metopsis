@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,12 +82,54 @@ final class HlsFolder {
         }
     }
 
-    private void checkInput(Input input) throws IOException, UnusableException {
+    void checkInput(Input input) throws IOException, UnusableException {
         Optional<Path> film = input.file();
         if (film.isPresent() && Files.exists(film.get()) && film.get().toRealPath().startsWith(folder.toRealPath())) {
             throw new UnusableException("The input is inside the folder of the package, \"" + folder
                     + "\". Choose another folder.", null);
         }
+    }
+
+    /**
+     * A finished package.
+     *
+     * @param record all folders that belong to it, also those of a run that ended before the master playlist had them
+     */
+    record Finished(HlsRecord record, HlsMaster master) {}
+
+    /** @throws UnusableException if there is none, or if it isn't from Metopsis */
+    Finished readFinished() throws IOException, UnusableException {
+        Path master = folder.resolve(HlsLayout.MASTER);
+        if (!Files.exists(master)) {
+            throw new UnusableException("There is no finished HLS package in \"" + folder + "\", so nothing can be added."
+                    + " Make one first, without addToExisting().", null);
+        }
+        HlsRecord record = readRecord().orElseThrow(() -> new UnusableException("The package in \"" + folder
+                + "\" isn't from Metopsis, so nothing can be added. Make a new one from the film.", null));
+        return new Finished(record, new HlsMaster(Files.readString(master)));
+    }
+
+    boolean has(String name) {
+        return Files.exists(folder.resolve(name), LinkOption.NOFOLLOW_LINKS);
+    }
+
+    /** Makes the folder for new tracks inside a package that is locked. Deletes what an earlier run left there. */
+    void prepareInside(HlsPlan plan) throws IOException, UnusableException {
+        Files.createDirectories(folder);
+        fill(plan, true);
+    }
+
+    /** Deletes the folder of one track, if there is one and nothing else is in it. */
+    void deleteTrack(String name, HlsLayout.Content content) throws IOException, UnusableException {
+        if (!has(name)) {
+            return;
+        }
+        List<Path> files = new ArrayList<>();
+        list(folder.resolve(name), name, Optional.of(new HlsRecord(Map.of(name, content))), files);
+        for (Path file : files) {
+            Files.delete(file);
+        }
+        Files.delete(folder.resolve(name));
     }
 
     /** Looks again, because another run may have ended just before the lock was free. */
@@ -161,7 +204,10 @@ final class HlsFolder {
         Files.deleteIfExists(list);
     }
 
-    /** If there are two lists, they must be the same. Otherwise the master playlist is from another tool. */
+    /**
+     * If there are two lists, the other one must have all folders of the master playlist, and may have more if a run
+     * ended while it added tracks. Otherwise the master playlist is from another tool.
+     */
     private Optional<HlsRecord> readRecord() throws IOException, UnusableException {
         Path own = folder.resolve(HlsLayout.RECORD);
         Path master = folder.resolve(HlsLayout.MASTER);
@@ -174,12 +220,12 @@ final class HlsFolder {
             return record;
         }
         Optional<HlsRecord> inMaster = readRecord(master);
-        if (hasOwn && !inMaster.equals(record)) {
+        if (hasOwn && !inMaster.filter(record.get()::hasAllOf).isPresent()) {
             throw new UnusableException("The folder \"" + folder + "\" has a master playlist, \"" + HlsLayout.MASTER
                     + "\", that doesn't match the list of folders in \"" + HlsLayout.RECORD + "\", so it is probably"
                     + " from another tool. Nothing was deleted. Delete the folder yourself, or choose another.", null);
         }
-        return inMaster;
+        return hasOwn ? record : inMaster;
     }
 
     private Optional<HlsRecord> readRecord(Path file) throws IOException, UnusableException {
@@ -205,7 +251,11 @@ final class HlsFolder {
         for (Path entry : entries(parent)) {
             String fileName = entry.getFileName().toString();
             String inside = name.isEmpty() ? fileName : name + HlsFolderName.SEPARATOR + fileName;
-            if (isFolder(entry) && isKnown(inside, record)) {
+            if (isFolder(entry) && inside.equals(HlsLayout.ADDED)) {
+                // Itself like a package, left by a run that added tracks and was killed.
+                found.addAll(new HlsFolder(entry).findEarlierPackage(true).files);
+                found.add(entry.resolve(HlsLayout.RECORD));
+            } else if (isFolder(entry) && isKnown(inside, record)) {
                 list(entry, inside, record, found);
             } else if (!isFile(entry) || !mayHave(name, fileName, record)) {
                 throw notPartOfPackage(entry, record.isPresent());

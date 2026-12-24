@@ -31,8 +31,9 @@ import java.util.function.Consumer;
  * stopped early leaves a shorter package that can be played. If there is a {@link #masterPlaylist()}, the package is
  * usable.
  *
- * <p>The video becomes H.264 with 8 bits, and the colours of an HDR film are converted for ordinary screens. The sound becomes AAC, in stereo or
- * mono unless {@link #maxAudioChannels} allows more. Titles, places and other tags of the film stay out of the files.
+ * <p>The video becomes H.264 with 8 bits, and the colours of an HDR film are converted for ordinary
+ * screens. The sound becomes AAC, in stereo or mono unless {@link #maxAudioChannels} allows more. Titles, places and
+ * other tags of the film stay out of the files.
  *
  * <p>Packages are immutable: every method returns a new one.
  */
@@ -71,9 +72,16 @@ public final class HlsPackage implements FFmpegTask {
             HlsFolderPattern videoFolders,
             HlsFolderPattern audioFolders,
             HlsFolderPattern subtitleFolders,
+            TrackNames names,
             boolean skipsUnsupportedSubtitles,
+            boolean addsToExisting,
             boolean overwrites,
-            boolean deletesOnFailure) {}
+            boolean deletesOnFailure) {
+
+        boolean takesNoVideo() {
+            return leavesOutVideo || addsToExisting;
+        }
+    }
 
     /** Changes single settings by name, so that no method has to repeat the others. */
     private static final class SettingsBuilder {
@@ -92,7 +100,9 @@ public final class HlsPackage implements FFmpegTask {
         private HlsFolderPattern audioFolders = HlsFolderPattern.of(Kind.AUDIO, "audio/" + HlsFolderPart.LANGUAGE);
         private HlsFolderPattern subtitleFolders =
                 HlsFolderPattern.of(Kind.SUBTITLES, "subtitles/" + HlsFolderPart.LANGUAGE);
+        private TrackNames names = TrackNames.NONE;
         private boolean skipsUnsupportedSubtitles;
+        private boolean addsToExisting;
         private boolean overwrites;
         private boolean deletesOnFailure;
 
@@ -113,15 +123,17 @@ public final class HlsPackage implements FFmpegTask {
             videoFolders = settings.videoFolders;
             audioFolders = settings.audioFolders;
             subtitleFolders = settings.subtitleFolders;
+            names = settings.names;
             skipsUnsupportedSubtitles = settings.skipsUnsupportedSubtitles;
+            addsToExisting = settings.addsToExisting;
             overwrites = settings.overwrites;
             deletesOnFailure = settings.deletesOnFailure;
         }
 
         Settings build() {
             return new Settings(sizes, segmentLength, format, preset, encoder, leavesOutVideo, audio, subtitles,
-                    audioKbps, maxAudioChannels, videoFolders, audioFolders, subtitleFolders,
-                    skipsUnsupportedSubtitles, overwrites, deletesOnFailure);
+                    audioKbps, maxAudioChannels, videoFolders, audioFolders, subtitleFolders, names,
+                    skipsUnsupportedSubtitles, addsToExisting, overwrites, deletesOnFailure);
         }
     }
 
@@ -137,8 +149,8 @@ public final class HlsPackage implements FFmpegTask {
      *
      * @param film what {@link FFmpeg#probe(Path)} or {@link FFmpeg#probe(String)} says
      * @param folder where to make it. It may be missing, but not the folder around it
-     * @throws IllegalArgumentException if there is neither video nor sound, or if FFmpeg would change the name of the
-     *     folder
+     * @throws IllegalArgumentException if there is neither video nor sound nor subtitles, or if FFmpeg would change the
+     *     name of the folder
      */
     public static HlsPackage of(MediaInfo film, Path folder) {
         return of(film.input(), film, folder);
@@ -149,8 +161,8 @@ public final class HlsPackage implements FFmpegTask {
      *
      * @param info what {@link FFmpeg#probe(Path)} says about the file
      * @param folder where to make it. It may be missing, but not the folder around it
-     * @throws IllegalArgumentException if there is neither video nor sound, or if FFmpeg would change the name of the
-     *     folder
+     * @throws IllegalArgumentException if there is neither video nor sound nor subtitles, or if FFmpeg would change the
+     *     name of the folder
      */
     public static HlsPackage of(Path film, MediaInfo info, Path folder) {
         return of(Input.of(film), info, folder);
@@ -161,8 +173,8 @@ public final class HlsPackage implements FFmpegTask {
      *
      * @param info what {@link FFmpeg#probe(String)} says about the same input
      * @param folder where to make it. It may be missing, but not the folder around it
-     * @throws IllegalArgumentException if there is neither video nor sound, or if FFmpeg would change the name of the
-     *     folder
+     * @throws IllegalArgumentException if there is neither video nor sound nor subtitles, or if FFmpeg would change the
+     *     name of the folder
      */
     public static HlsPackage of(Input input, MediaInfo info, Path folder) {
         HlsPlan.check(info, folder);
@@ -272,6 +284,44 @@ public final class HlsPackage implements FFmpegTask {
         return with(changed -> changed.subtitles = Optional.of(chosen));
     }
 
+    /**
+     * Sets the language of an audio or subtitle track, for films that don't state it or are wrong. An {@code .srt} file,
+     * for example, never states it. The language names the folder, and players show it unless the track has a title.
+     *
+     * @param track from the {@link MediaInfo} that this package was made with
+     * @param language a code such as {@code it}, {@code ita} or {@code pt-BR}
+     * @throws IllegalArgumentException if the track isn't from this film, or if this is no language code
+     */
+    public HlsPackage language(MediaStream track, String language) {
+        requireSoundOrText(track);
+        if (LanguageCode.of(language).isEmpty()) {
+            throw new IllegalArgumentException("\"" + language + "\" is no language code. Use one such as \"it\" or"
+                    + " \"pt-BR\".");
+        }
+        return with(changed -> changed.names = changed.names.withLanguage(track, language));
+    }
+
+    /**
+     * Sets what players call an audio or subtitle track, such as {@code Commentary}. Without this, it is the title in
+     * the film, or else the language.
+     *
+     * @param track from the {@link MediaInfo} that this package was made with
+     * @throws IllegalArgumentException if the track isn't from this film, or if the title is empty
+     */
+    public HlsPackage title(MediaStream track, String title) {
+        requireSoundOrText(track);
+        Arguments.requireText(title, "The title");
+        return with(changed -> changed.names = changed.names.withTitle(track, title));
+    }
+
+    private void requireSoundOrText(MediaStream track) {
+        if (!info.audioStreams().contains(track) && !info.subtitleStreams().contains(track)) {
+            throw new IllegalArgumentException("Stream " + track.index() + " isn't an audio or subtitle track of this"
+                    + " film. Choose from audioStreams() or subtitleStreams() of the MediaInfo that the package was made"
+                    + " with.");
+        }
+    }
+
     private static <S extends MediaStream> List<S> fromFilm(List<S> tracks, List<S> film, String kind, String method) {
         Set<S> chosen = new HashSet<>();
         for (S track : tracks) {
@@ -335,9 +385,32 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
+     * Adds the audio and subtitle tracks to the package that is already in the folder, instead of making a new one. The
+     * video of the input isn't used.
+     *
+     * <pre>{@code
+     * MediaInfo italian = ffmpeg.probe(Path.of("italian.srt"));
+     * ffmpeg.run(HlsPackage.of(italian, Path.of("holiday-stream"))
+     *         .addToExisting()
+     *         .language(italian.subtitleStreams().getFirst(), "it"));
+     * }</pre>
+     *
+     * <p>The new tracks must have the same times as the film. The package can be played while this runs, and changes only
+     * when everything is complete; after a failure or a stop, it is as before. If it has a track in the same folder, the
+     * run is refused, unless {@link #overwrite()} is called: then only that track is replaced. The default track stays the
+     * same. Only packages of Metopsis can be changed. If the package was made with another {@link #segmentLength} or
+     * other folders, set them here too.
+     */
+    public HlsPackage addToExisting() {
+        return with(changed -> changed.addsToExisting = true);
+    }
+
+    /**
      * Deletes an earlier package in the folder at the start of the run. It is gone even if the run then fails. If the
      * folder has anything else in it, the run fails and nothing is deleted. The comments at the end of the master
      * playlist tell which folders belong to the package, so they have to stay.
+     *
+     * <p>With {@link #addToExisting()}, it only replaces the tracks that are in the same folders.
      */
     public HlsPackage overwrite() {
         return with(changed -> changed.overwrites = true);
@@ -370,7 +443,7 @@ public final class HlsPackage implements FFmpegTask {
      * @throws IllegalArgumentException if the settings don't fit the film or each other
      */
     HlsPlan plan() {
-        return HlsPlan.of(input, info, folder, settings);
+        return HlsPlan.of(input, info, settings.addsToExisting ? folder.resolve(HlsLayout.ADDED) : folder, settings);
     }
 
     /** Where it is made, for reading only. */

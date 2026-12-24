@@ -1,5 +1,6 @@
 package com.metopsis.core;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
@@ -18,6 +19,21 @@ final class Tags {
 
     static Optional<String> title(Map<String, String> tags) {
         return find(tags, TITLE);
+    }
+
+    /** With these instead of what is there; null for no change. */
+    static Map<String, String> with(Map<String, String> tags, String language, String title) {
+        Map<String, String> changed = new LinkedHashMap<>(tags);
+        set(changed, LANGUAGE, language);
+        set(changed, TITLE, title);
+        return changed;
+    }
+
+    private static void set(Map<String, String> tags, String name, String value) {
+        if (value != null) {
+            tags.keySet().removeIf(name::equalsIgnoreCase);
+            tags.put(name, value);
+        }
     }
 
     /** Formats differ in the letter case of their tags. */

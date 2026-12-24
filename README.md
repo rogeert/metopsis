@@ -201,6 +201,15 @@ The sound is AAC with 128 kbit/s, in stereo at most. `audioKbps(192)` changes th
 
 `withoutVideo()` makes a package with sound only. The engine takes a package like any command.
 
+Add a language or subtitles later, without encoding the picture again:
+
+```java
+MediaInfo italian = ffmpeg.probe(Path.of("italian.srt"));
+ffmpeg.run(HlsPackage.of(italian, Path.of("movie-stream"))
+        .addToExisting()
+        .language(italian.subtitleStreams().getFirst(), "it"));
+```
+
 ## On the graphics card
 
 A graphics card encodes much faster than the processor, usually into a larger file. Ask once, and use the answer everywhere:

@@ -200,22 +200,19 @@ public final class FFmpeg {
 
     private FFmpegRun startPackage(HlsPlan plan, Consumer<Progress> listener) {
         List<String> commandLine = commandLine(plan.command());
-        HlsFolderLock lock;
-        HlsFolder folder = new HlsFolder(plan.folder());
         plan.film().ifPresent(film -> HdrFormat.warnAbout(film, plan.folder()));
+        HlsCompletion completion;
         try {
-            lock = folder.prepare(plan);
+            completion = plan.settings().addsToExisting() ? HlsAddition.prepare(plan) : HlsNewPackage.prepare(plan);
         } catch (HlsFolder.UnusableException e) {
             throw new FFmpegFailedException(e.getMessage(), OptionalInt.empty(), List.of(), commandLine, e);
         }
         try {
-            boolean cleansUp = plan.settings().deletesOnFailure() && !plan.settings().overwrites();
-            FFmpegRun run = FFmpegRun.start(commandLine, listener, new HlsCompletion(
-                    new HlsPlaylists(plan), lock, cleansUp ? Optional.of(folder) : Optional.empty()));
-            lock.isWrittenBy(run.handle());
+            FFmpegRun run = FFmpegRun.start(commandLine, listener, completion);
+            completion.lock().isWrittenBy(run.handle());
             return run;
         } catch (RuntimeException e) {
-            lock.close();
+            completion.close();
             throw e;
         }
     }
