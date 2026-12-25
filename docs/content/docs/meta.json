@@ -12,6 +12,7 @@
     "errors",
     "logging",
     "compatibility",
+    "ai-agents",
     "---Packages---",
     "core",
     "engine",
