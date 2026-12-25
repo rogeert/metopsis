@@ -149,6 +149,14 @@ Output.of(Path.of("output.mp4")).videoEncoder(encoder).crf(23);
 | [Logging](https://metopsis-docs.rogert-rekaj.workers.dev/logging) | Logger names, levels and the job number |
 | [Compatibility](https://metopsis-docs.rogert-rekaj.workers.dev/compatibility) | What can change between versions |
 
+## AI agents
+
+The skill in [skills/metopsis](skills/metopsis/SKILL.md) teaches coding agents, such as Claude Code, Codex and Cursor, to use Metopsis. Run this in the project that uses the library:
+
+```sh
+npx skills add rogeert/metopsis --skill metopsis
+```
+
 ## Existing files
 
 Metopsis doesn't replace existing outputs unless `overwrite()` is called. FFmpeg names some files itself, such as the segments of `-f hls` and `-f dash`, the targets of `-f tee` and names with `-strftime`. These aren't protected, so write them to a separate folder.
