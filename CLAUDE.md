@@ -28,4 +28,5 @@ The build enforces the rules of core, engine and the starter. Do not add a modul
 - These always go to the owner: pushing or publishing, a new runtime dependency, a change to the modules or scope, and anything that cannot be undone.
 - No magic strings or numbers where a type or named constant can hold them. Exact argument tests keep literal text on purpose.
 - Follow the principles in `.specify/memory/constitution.md`.
+- Work on a branch named after what it does, in a few plain words with hyphens, such as `add-dash-output`: never a generated name, an ID or a session's name.
 - Commit or push only when the owner asks. Commits carry the owner's Git identity only: no `Co-Authored-By` or other attribution lines, in commits or pull requests (also set in `.claude/settings.json`).
