@@ -66,7 +66,7 @@ final class SteadyPicture {
     private static String rateOf(VideoStream film) {
         double average = film.frameRate().orElse(0);
         String claimed = film.properties().getOrDefault(ProbeKey.R_FRAME_RATE.text(), "");
-        double highest = valueOf(claimed);
+        double highest = claimedRate(film);
         boolean isFasterLater = highest >= LOWEST && average > highest * (1 + CLEARLY) && average <= RECORDINGS;
         if (highest > HIGHEST || isFasterLater) {
             return String.valueOf(RECORDINGS);
@@ -77,6 +77,11 @@ final class SteadyPicture {
         }
         return average >= LOWEST && average <= HIGHEST
                 ? BigDecimal.valueOf(average).stripTrailingZeros().toPlainString() : USUAL;
+    }
+
+    /** The rate that the container names; 0 if it doesn't. */
+    static double claimedRate(VideoStream film) {
+        return valueOf(film.properties().getOrDefault(ProbeKey.R_FRAME_RATE.text(), ""));
     }
 
     private static double valueOf(String rate) {

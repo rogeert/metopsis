@@ -367,7 +367,10 @@ class RecipesIntegrationTest {
         MediaInfo info = ffmpeg.probe(target);
         assertLasts(Duration.ofSeconds(29), info);
         // The last sound ends earlier, and FFmpeg 7 and 8 report the time of the track that is furthest behind.
-        assertThat(updates.getLast().time()).isBetween(Duration.ofMillis(23_800), Duration.ofMillis(29_200));
+        assertThat(updates.getLast().time()).isBetween(
+                Duration.ofMillis(Version.parse(ffmpeg.version()).filter(version -> version.major() == 7
+                        || version.major() == 8).isPresent() ? 23_800 : 28_800),
+                Duration.ofMillis(29_200));
         assertThat(info.streams()).hasSize(2);
         VideoStream picture = info.videoStreams().getFirst();
         assertThat(List.of(picture.width(), picture.height())).containsExactly(320, 180);

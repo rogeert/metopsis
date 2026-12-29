@@ -184,6 +184,21 @@ record HlsPlan(
                 ? OptionalDouble.of(Math.min(rate.getAsDouble(), MOST_FRAMES)) : rate;
     }
 
+    /**
+     * How many pictures FFmpeg writes per second. It repeats some if the film has fewer in places. Empty if unknown, or
+     * without a picture.
+     */
+    OptionalDouble writtenFrameRate() {
+        if (pictures.isEmpty()) {
+            return OptionalDouble.empty();
+        }
+        if (settings.copiesVideo() || frameRate().isEmpty()) {
+            return frameRate();
+        }
+        double claimed = film.map(SteadyPicture::claimedRate).orElse(0.0);
+        return OptionalDouble.of(Math.min(MOST_FRAMES, Math.max(claimed, frameRate().getAsDouble())));
+    }
+
     /** How long the package will be; empty if unknown. */
     Optional<Duration> length() {
         return input.lengthOf(filmLength);

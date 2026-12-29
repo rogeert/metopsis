@@ -57,7 +57,7 @@ A job has its turn, but stays `QUEUED` until the start has returned. It keeps it
 
 - Recipes and packages know their length. Other commands are told with `expectedLength`. Pictures have none, so `percent()` is empty.
 - An input from `MediaInfo.input()` doesn't bring its length: options, filters and other inputs can change how much is written, and a wrong percentage is worse than none.
-- FFmpeg 7 and 8 report the time of the stream that is furthest behind, so subtitles with pauses hold it back. A package counts its pictures there instead. Where that isn't possible, and for commands that choose subtitles, there is no percentage.
+- FFmpeg 7 and 8 report the time of the stream that is furthest behind, so subtitles with pauses and sound that ends early hold it back. A package counts its pictures there instead. Packages without a picture, and commands that choose subtitles or a whole input, have no percentage if there can be subtitles. In other commands, a track that ends early makes the percentage too low; taking it away from every command with sound would cost more than it helps. The time never goes back.
 - `percentOf(Duration)` is deprecated, and stays until 2.0.
 - Rejected: in the engine. A caller without jobs would have nothing.
 
@@ -104,6 +104,7 @@ This replaces decision 6 of spec 008.
 - Metrics: the gauge `metopsis.jobs` (`state` = `queued`, `running`), the counter `metopsis.jobs.finished` (`state` = `completed`, `stopped`, `aborted`, `cancelled`, `failed`) and the timer `metopsis.jobs.duration` (the same states), from the start of FFmpeg to the end. A job that never started counts only in the counter.
 - Names and keys of jobs are never tags: each would be a new row for ever, and they can be private.
 - Both libraries are optional, so an application without them gets nothing new. The names belong to the stable list in the documentation.
+- `CLAUDE.md` and the constitution still allow only two dependencies. Both need a change by the owner, the constitution with a new version.
 - `jackson-annotations` is needed only to compile the starter (scope `provided`); without it, the compiler warns about a class of Spring Boot.
 
 ### 9. A static set in `FolderLock`
@@ -115,7 +116,7 @@ The set holds the folders that this process writes to, by the identity of the fo
 The tests of core ran with 6.1.1, 7.1.1, 8.1.2 and 9.1 on Linux. What was found:
 
 - 7.1.1 can hang in `Recipes.trim` and `Recipes.join`, if a part has a track without any sound. FFmpeg then waits for itself, uses no processor time and must be killed. 6.1, 8.1 and 9.1 finish the same commands. The documentation advises against 7.1; version 1.0 has the same problem.
-- 7 and 8 name the end of a thread otherwise than 9. Messages leave that out now, as with the others.
+- 7 and 8 name the end of a thread differently from 9. Messages leave that out now, as with the others.
 - 6 and 7 leave out the subtitles when they read a package. Players are not affected.
 - The builds of 7, 8 and 9 used here have no zimg, and that of 7 no WebP. So converting HDR ran only with 6.1.
 

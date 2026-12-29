@@ -272,7 +272,12 @@ public final class Output {
      * @param input the position of the input in the command, counted from 0
      */
     public Output map(int input, StreamType type) {
-        return withMap(new StreamMap(input, type.specifier(), false));
+        return withMap(new StreamMap(input, type.specifier(), type == StreamType.SUBTITLE, false));
+    }
+
+    /** Whether subtitles were chosen for it. FFmpeg can also choose some by itself. */
+    boolean choosesSubtitles() {
+        return maps.stream().anyMatch(StreamMap::areSubtitles) || settings.containsKey(Flag.SUBTITLE_CODEC);
     }
 
     /** Takes exactly this stream, which was probed from the first input. */
@@ -286,7 +291,8 @@ public final class Output {
      * @param input the position of the input in the command, counted from 0
      */
     public Output map(int input, MediaStream stream) {
-        return withMap(new StreamMap(input, Integer.toString(stream.index()), false));
+        return withMap(new StreamMap(
+                input, Integer.toString(stream.index()), stream instanceof SubtitleStream, false));
     }
 
     /** Takes all streams of this type from the first input, if it has any. Needs a {@code map} next to it. */
@@ -300,7 +306,7 @@ public final class Output {
      * @param input the position of the input in the command, counted from 0
      */
     public Output mapIfPresent(int input, StreamType type) {
-        return withMap(new StreamMap(input, type.specifier(), true));
+        return withMap(new StreamMap(input, type.specifier(), type == StreamType.SUBTITLE, true));
     }
 
     /** Sets the file format. Only needed if the file name doesn't tell. */

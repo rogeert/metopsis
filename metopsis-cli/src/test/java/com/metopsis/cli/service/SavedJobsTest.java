@@ -35,6 +35,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.LongStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -137,6 +138,11 @@ class SavedJobsTest {
         first.add(job("waiting.mkv", IfTaken.REFUSE, COPY));
         first.add(job("cancelled.mkv", IfTaken.REFUSE, COPY));
         first.stop(3);
+        // FFmpeg is started in the background, and then its process is saved.
+        while (!(new JobListFile(copyOfList("check.dat")).load().list().jobs().getFirst().writer()
+                instanceof SavedList.Writer.Process)) {
+            Thread.sleep(10);
+        }
         Path left = copyOfList("left.dat");
 
         // The first engine still runs its FFmpeg, as if it had outlived the service.
@@ -367,7 +373,7 @@ class SavedJobsTest {
         for (int number = 5; number <= 8; number++) {
             awaitEnd(last, last.add(job(number + ".mkv", IfTaken.REFUSE, COPY)).number());
         }
-        assertThat(last.list("").jobs()).extracting(JobRow::number).containsExactly(1L, 3L, 6L, 7L, 8L);
+        awaitNumbers(last, 1, 3, 6, 7, 8);
         assertThat(last.clear()).isEqualTo(new Answer.Cleared(4, 1, true));
     }
 
@@ -487,12 +493,22 @@ class SavedJobsTest {
         ServiceJobs second = start(list);
         awaitEnd(second, second.add(job("4.mkv", IfTaken.REFUSE, COPY)).number());
 
-        assertThat(second.list("").jobs()).extracting(JobRow::number).containsExactly(2L, 3L, 4L);
+        awaitNumbers(second, 2, 3, 4);
     }
 
-    /** A folder in the way of the new file is like a full disk: the list can't be written. */
-    private void blockSaving() throws IOException {
-        Files.createDirectories(folder.resolve("jobs.dat.new/full"));
+    /**
+     * A folder in the way of the new file is like a full disk: the list can't be written. The service may be writing
+     * that file just now, for the start of a job.
+     */
+    private void blockSaving() throws Exception {
+        Path inTheWay = folder.resolve("jobs.dat.new/full");
+        while (!Files.isDirectory(inTheWay)) {
+            try {
+                Files.createDirectories(inTheWay);
+            } catch (FileSystemException e) {
+                Thread.sleep(1);
+            }
+        }
     }
 
     /** The service tries to save again by itself, and then tries to remove the folder too: Windows allows only one. */
@@ -521,5 +537,13 @@ class SavedJobsTest {
             Thread.sleep(20);
         }
         return jobs.details(number).row();
+    }
+
+    /** A job shows its end a moment before the oldest ones go. */
+    private static void awaitNumbers(ServiceJobs jobs, long... numbers) throws Exception {
+        List<Long> expected = LongStream.of(numbers).boxed().toList();
+        while (!jobs.list("").jobs().stream().map(JobRow::number).toList().equals(expected)) {
+            Thread.sleep(20);
+        }
     }
 }

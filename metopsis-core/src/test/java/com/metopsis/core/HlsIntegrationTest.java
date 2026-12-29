@@ -86,6 +86,22 @@ class HlsIntegrationTest {
         return results.resolve("it's 100% ü 你").resolve(file);
     }
 
+    /** FFmpeg 7 and 8 report the time of the sound that has ended, or of the last subtitle. */
+    @ParameterizedTest
+    @ValueSource(strings = {"fps=25", "fps=30,select='lt(mod(n,60),30)+not(mod(n,3))'"})
+    void tellsHowFarItIsIfOtherTracksAreBehind(String pictures) throws Exception {
+        Files.writeString(results.resolve("late.srt"), "1\n00:00:09,000 --> 00:00:10,000\nLate\n");
+        InstalledFFmpeg.generate(results, "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30:d=12", "-f", "lavfi", "-i",
+                "sine=d=2", "-i", "late.srt", "-map", "0", "-map", "1", "-map", "2", "-vf", pictures, "-fps_mode",
+                "vfr", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "late.mkv");
+        List<Progress> updates = new CopyOnWriteArrayList<>();
+
+        ffmpeg.run(HlsPackage.of(ffmpeg.probe(results.resolve("late.mkv")), results.resolve("late")), updates::add);
+
+        assertThat(updates.getLast().time()).isBetween(Duration.ofMillis(11_800), Duration.ofMillis(12_100));
+        assertThat(updates.getLast().percent().orElseThrow()).isGreaterThan(98);
+    }
+
     @ParameterizedTest
     @EnumSource
     void makesACompletePackage(HlsSegmentFormat format) throws Exception {

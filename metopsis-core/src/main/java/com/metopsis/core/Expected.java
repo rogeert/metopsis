@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  * What a run will write, to tell how far it is.
  *
  * <p>FFmpeg 7 and 8 report the time of the stream that is furthest behind. Subtitles with long pauses hold it back, and
- * then the number of pictures tells more.
+ * sound that ends early. Then the number of pictures tells more.
  *
  * @param length empty if unknown
  * @param frameRate the pictures per second that are written, if the reported time can't be trusted; otherwise empty
@@ -28,16 +28,14 @@ record Expected(Optional<Duration> length, OptionalDouble frameRate) {
 
     /** @param ffmpeg empty if it isn't a release */
     static Expected of(FFmpegCommand command, Optional<Version> ffmpeg) {
-        return isLate(ffmpeg) && choosesSubtitles(command.arguments()) ? NOTHING
+        return isLate(ffmpeg) && command.choosesSubtitles() ? NOTHING
                 : new Expected(command.expectedLength(), OptionalDouble.empty());
     }
 
     static Expected of(HlsPlan plan, Optional<Version> ffmpeg) {
-        if (!isLate(ffmpeg) || plan.subtitles().isEmpty()) {
-            return new Expected(plan.length(), OptionalDouble.empty());
-        }
-        OptionalDouble frameRate = plan.pictures().isEmpty() ? OptionalDouble.empty() : plan.frameRate();
-        return frameRate.isEmpty() ? NOTHING : new Expected(plan.length(), frameRate);
+        OptionalDouble frameRate = isLate(ffmpeg) ? plan.writtenFrameRate() : OptionalDouble.empty();
+        boolean isHeldBack = isLate(ffmpeg) && frameRate.isEmpty() && !plan.subtitles().isEmpty();
+        return isHeldBack ? NOTHING : new Expected(plan.length(), frameRate);
     }
 
     private static boolean isLate(Optional<Version> ffmpeg) {
@@ -46,7 +44,7 @@ record Expected(Optional<Duration> length, OptionalDouble frameRate) {
     }
 
     /** Not those that FFmpeg chooses by itself, for example for Matroska: whether there are any isn't known here. */
-    private static boolean choosesSubtitles(List<String> arguments) {
+    static boolean choosesSubtitles(List<String> arguments) {
         for (int i = 0; i < arguments.size() - 1; i++) {
             String argument = arguments.get(i);
             if (SETS_SUBTITLE_CODEC.matcher(argument).matches()

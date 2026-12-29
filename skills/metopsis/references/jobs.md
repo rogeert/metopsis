@@ -80,7 +80,7 @@ engine.addListener(job -> {
 });
 ```
 
-`progress.timeLeft()` is there too. Most recipes and HLS packages know their length; pictures and previews have none. For other commands, call `command.expectedLength(duration)` before submitting, with the length of what is written; without it, both are empty. With FFmpeg 7 and 8, they are also empty if the command chooses subtitles, because FFmpeg then reports a wrong time.
+`progress.timeLeft()` is there too. Most recipes and HLS packages know their length; pictures and previews have none. For other commands, call `command.expectedLength(duration)` before submitting, with the length of what is written; without it, both are empty. FFmpeg 7 and 8 report the time of the stream that is furthest behind: there, both are empty if a command chooses subtitles or a whole input, and too low if a track ends early.
 
 `JobSnapshot` has `id()`, `key()`, `name()`, `state()`, `progress()`, `failure()`, `errors()`, `stopReason()`, `failedAttempts()`, `dependencies()`, `submittedAt()`, `startedAt()` and `finishedAt()`.
 

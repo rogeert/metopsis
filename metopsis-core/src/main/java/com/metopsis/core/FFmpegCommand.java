@@ -32,16 +32,18 @@ public final class FFmpegCommand implements FFmpegTask {
     /** The outputs in there. More than there are if raw arguments can be read in several ways. */
     private final List<PossibleOutput> outputs;
 
+    private final boolean choosesSubtitles;
     private final Optional<Duration> expectedLength;
 
     private FFmpegCommand(
             boolean overwrite, boolean deletesOutputOnFailure, List<String> options, List<String> inputsAndOutputs,
-            List<PossibleOutput> outputs, Optional<Duration> expectedLength) {
+            List<PossibleOutput> outputs, boolean choosesSubtitles, Optional<Duration> expectedLength) {
         this.overwrite = overwrite;
         this.deletesOutputOnFailure = deletesOutputOnFailure;
         this.options = options;
         this.inputsAndOutputs = inputsAndOutputs;
         this.outputs = outputs;
+        this.choosesSubtitles = choosesSubtitles;
         this.expectedLength = expectedLength;
     }
 
@@ -70,6 +72,7 @@ public final class FFmpegCommand implements FFmpegTask {
         return new FFmpegCommand(
                 false, false, optionsFor(outputs), List.copyOf(arguments),
                 perOutput.stream().map(PossibleOutput::of).toList(),
+                outputs.stream().anyMatch(Output::choosesSubtitles) || Expected.choosesSubtitles(arguments),
                 Optional.empty());
     }
 
@@ -100,7 +103,8 @@ public final class FFmpegCommand implements FFmpegTask {
                 throw Arguments.standardStreamRejected(list.get(i));
             }
         }
-        return new FFmpegCommand(false, false, List.of(), list, RawOutputs.in(list), Optional.empty());
+        return new FFmpegCommand(false, false, List.of(), list, RawOutputs.in(list),
+                Expected.choosesSubtitles(list), Optional.empty());
     }
 
     /** The only accepted use: {@code -f null -} decodes the inputs and writes nothing. */
@@ -115,12 +119,14 @@ public final class FFmpegCommand implements FFmpegTask {
      * than this one, the rest of them stays.
      */
     public FFmpegCommand overwrite() {
-        return new FFmpegCommand(true, deletesOutputOnFailure, options, inputsAndOutputs, outputs, expectedLength);
+        return new FFmpegCommand(true, deletesOutputOnFailure, options, inputsAndOutputs, outputs, choosesSubtitles,
+                expectedLength);
     }
 
     @Override
     public FFmpegCommand deleteOutputOnFailure() {
-        return new FFmpegCommand(overwrite, true, options, inputsAndOutputs, outputs, expectedLength);
+        return new FFmpegCommand(overwrite, true, options, inputsAndOutputs, outputs, choosesSubtitles,
+                expectedLength);
     }
 
     /**
@@ -133,7 +139,7 @@ public final class FFmpegCommand implements FFmpegTask {
     public FFmpegCommand option(String name, String... values) {
         return new FFmpegCommand(
                 overwrite, deletesOutputOnFailure, Arguments.withOption(options, name, values), inputsAndOutputs,
-                outputs, expectedLength);
+                outputs, choosesSubtitles, expectedLength);
     }
 
     /**
@@ -141,8 +147,9 @@ public final class FFmpegCommand implements FFmpegTask {
      * It changes nothing else: to write less, use {@link Output#duration} or {@link Input#duration}. The {@link
      * Recipes} know their length already.
      *
-     * <p>With FFmpeg 7 and 8, subtitles hold back the time that it reports. So both stay empty there if the command
-     * chooses subtitles. If FFmpeg chooses them by itself, as for Matroska, the percentage is too low.
+     * <p>FFmpeg 7 and 8 report the time of the stream that is furthest behind. So both stay empty there if the command
+     * chooses subtitles, or takes a whole input with {@code -map 0}. If a stream ends early, or FFmpeg chooses
+     * subtitles by itself, as for Matroska, the percentage is too low.
      *
      * @param length usually {@link MediaInfo#duration()}
      * @throws IllegalArgumentException if it isn't above zero
@@ -155,7 +162,13 @@ public final class FFmpegCommand implements FFmpegTask {
     }
 
     FFmpegCommand expectedLength(Optional<Duration> length) {
-        return new FFmpegCommand(overwrite, deletesOutputOnFailure, options, inputsAndOutputs, outputs, length);
+        return new FFmpegCommand(overwrite, deletesOutputOnFailure, options, inputsAndOutputs, outputs,
+                choosesSubtitles, length);
+    }
+
+    /** Whether it is certain, or likely in raw arguments, that subtitles were chosen. */
+    boolean choosesSubtitles() {
+        return choosesSubtitles;
     }
 
     Optional<Duration> expectedLength() {

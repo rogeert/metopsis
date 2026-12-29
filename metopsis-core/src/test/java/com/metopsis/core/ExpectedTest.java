@@ -38,6 +38,7 @@ class ExpectedTest {
     void knowsTheMethodsForSubtitles() {
         assertThat(lengthOf(commandWith(FILM.subtitleCodec(SubtitleCodec.SUBRIP)), LATE)).isEmpty();
         assertThat(lengthOf(commandWith(FILM.copySubtitles()), LATE)).isEmpty();
+        assertThat(lengthOf(commandWith(FILM.map(Films.subtitles(2, "subrip"))), LATE)).isEmpty();
         assertThat(lengthOf(commandWith(FILM.map(StreamType.VIDEO).mapIfPresent(StreamType.SUBTITLE)), LATE)).isEmpty();
     }
 

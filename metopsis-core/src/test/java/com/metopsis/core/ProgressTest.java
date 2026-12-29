@@ -135,6 +135,37 @@ class ProgressTest {
     }
 
     @Test
+    void countsPicturesBeforeTheFirstSubtitle() {
+        ProgressParser parser =
+                new ProgressParser(new Expected(Optional.of(Duration.ofSeconds(12)), OptionalDouble.of(25)));
+        List.of("out_time_us=N/A", "speed=N/A", "frame=150").forEach(parser::accept);
+
+        Progress progress = parser.accept("progress=continue").orElseThrow();
+
+        assertThat(progress.percent()).hasValue(50);
+        assertThat(progress.speed()).isEmpty();
+        assertThat(progress.timeLeft()).isEmpty();
+    }
+
+    @Test
+    void countsNoMorePicturesThanThereAre() {
+        ProgressParser parser =
+                new ProgressParser(new Expected(Optional.of(Duration.ofSeconds(4)), OptionalDouble.of(25)));
+        parser.accept("frame=150");
+
+        assertThat(parser.accept("progress=continue").orElseThrow().time()).isEqualTo(Duration.ofSeconds(4));
+    }
+
+    @Test
+    void neverGoesBack() {
+        parser.accept("out_time_us=6000000");
+        parser.accept("progress=continue");
+        parser.accept("out_time_us=2000000");
+
+        assertThat(parser.accept("progress=end").orElseThrow().time()).isEqualTo(Duration.ofSeconds(6));
+    }
+
+    @Test
     void doesNotGuessWhatIsLeft() {
         assertThat(at(Duration.ofSeconds(3)).percent()).isEmpty();
         assertThat(at(Duration.ofSeconds(3)).timeLeft()).isEmpty();

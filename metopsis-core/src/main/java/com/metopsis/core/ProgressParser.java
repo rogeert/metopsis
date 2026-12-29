@@ -26,7 +26,10 @@ final class ProgressParser {
 
     private final Map<String, String> block = new HashMap<>();
     private final Expected expected;
-    private Duration time;
+
+    /** Null until FFmpeg reports one. */
+    private Duration reported;
+    private Duration latest = Duration.ZERO;
 
     ProgressParser(Expected expected) {
         this.expected = expected;
@@ -55,30 +58,37 @@ final class ProgressParser {
     }
 
     private Optional<Progress> readBlock() {
-        number(TIME_IN_MICROSECONDS).ifPresent(micros -> time = Duration.of(micros, ChronoUnit.MICROS));
-        if (time == null) {
-            return Optional.empty();
-        }
+        number(TIME_IN_MICROSECONDS).ifPresent(micros -> reported = Duration.of(micros, ChronoUnit.MICROS));
         OptionalLong frame = number(FRAME);
         OptionalDouble speed = decimal(SPEED);
-        Duration written = timeOf(frame);
-        if (written.compareTo(time) <= 0) {
-            return Optional.of(progress(time, frame, speed));
+        Optional<Duration> pictures = timeOf(frame);
+        if (reported == null || pictures.filter(time -> time.compareTo(reported) > 0).isPresent()) {
+            return pictures.map(time -> progress(time, frame, faster(speed, time)));
         }
-        // FFmpeg divides the time that it reports by how long it has worked.
-        double factor = Progress.seconds(written) / Progress.seconds(time);
-        return Optional.of(progress(written, frame, speed.isPresent() && Double.isFinite(factor)
-                ? OptionalDouble.of(speed.getAsDouble() * factor) : OptionalDouble.empty()));
+        return Optional.of(progress(reported, frame, speed));
     }
 
+    /** FFmpeg divides the time that it reports by how long it has worked. Empty if it hasn't reported any. */
+    private OptionalDouble faster(OptionalDouble speed, Duration written) {
+        return speed.isPresent() && reported != null && reported.isPositive()
+                ? OptionalDouble.of(speed.getAsDouble() * Progress.seconds(written) / Progress.seconds(reported))
+                : OptionalDouble.empty();
+    }
+
+    /** The time never goes back. In FFmpeg 7 and 8, it can at the end. */
     private Progress progress(Duration written, OptionalLong frame, OptionalDouble speed) {
-        return new Progress(written, frame, decimal(FPS), speed, number(SIZE), expected.length());
+        latest = written.compareTo(latest) > 0 ? written : latest;
+        return new Progress(latest, frame, decimal(FPS), speed, number(SIZE), expected.length());
     }
 
-    /** Zero if the reported time is to be taken. */
-    private Duration timeOf(OptionalLong frame) {
-        return expected.frameRate().isEmpty() ? Duration.ZERO : Duration.ofMillis(
-                Math.round(frame.orElse(0) * MILLIS_IN_SECOND / expected.frameRate().getAsDouble()));
+    /** Empty if the reported time is to be taken. */
+    private Optional<Duration> timeOf(OptionalLong frame) {
+        if (expected.frameRate().isEmpty() || frame.isEmpty()) {
+            return Optional.empty();
+        }
+        Duration time = Duration.ofMillis(
+                Math.round(frame.getAsLong() * MILLIS_IN_SECOND / expected.frameRate().getAsDouble()));
+        return Optional.of(expected.length().filter(length -> length.compareTo(time) < 0).orElse(time));
     }
 
     /** Empty for {@code N/A}, and for the negative values that FFmpeg can report at the start. */

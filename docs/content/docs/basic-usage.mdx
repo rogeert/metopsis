@@ -83,7 +83,7 @@ ffmpeg.run(tracked, progress -> {
 });
 ```
 
-[Recipes](/recipes) and [HLS packages](/streaming) know their length. Both values are estimates, and empty if the length is unknown, as for pictures. With FFmpeg 7 and 8, they are also empty if the command selects subtitles, because FFmpeg reports a wrong time there.
+[Recipes](/recipes) and [HLS packages](/streaming) know their length. Both values are estimates, and empty if the length is unknown, as for pictures. FFmpeg 7 and 8 report the time of the stream that is furthest behind. With these versions, both values are empty if a command selects subtitles or a whole input, and too low if a track ends early.
 
 ## Stopping
 
