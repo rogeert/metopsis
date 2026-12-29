@@ -11,7 +11,8 @@ import java.util.OptionalLong;
  *
  * <p>A minor version may add components, so the constructor and record patterns can change; the accessors stay.
  *
- * @param time how much of the media has been written
+ * @param time how much of the media has been written. In a command, FFmpeg 7 and 8 give that of the stream that is
+ *     furthest behind, which can be subtitles with long pauses
  * @param frame the number of video frames written; empty without video
  * @param fps the frames encoded per second; empty without video
  * @param speed how fast it goes compared to playing the media: 2 is twice as fast; empty while unknown
@@ -70,7 +71,7 @@ public record Progress(
     }
 
     /** Also for a length that is too long for a number of nanoseconds. */
-    private static double seconds(Duration length) {
+    static double seconds(Duration length) {
         return length.toSeconds() + length.toNanosPart() / NANOS_IN_SECOND;
     }
 

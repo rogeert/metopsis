@@ -69,7 +69,8 @@ enum FailureAdvice {
     /** What FFmpeg logs after a cause, so that it tells nothing unless it is all there is. */
     private static final Pattern CONSEQUENCE = Pattern.compile("Error while opening encoder - maybe incorrect"
             + " parameters|Could not open encoder before EOF|Error sending frames to consumers|Error while"
-            + " filtering|Task finished with error|Terminating thread with error|Nothing was written into output file"
+            + " filtering|Task finished with error|Terminating thread with (error|return code)|Nothing was written into"
+            + " output file"
             // FFmpeg 9.1, if a JPEG file got no picture that says which colors it has.
             + "|Non full-range YUV is non-standard");
 

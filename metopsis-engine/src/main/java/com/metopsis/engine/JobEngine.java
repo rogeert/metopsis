@@ -124,9 +124,9 @@ public final class JobEngine implements AutoCloseable {
     }
 
     /**
-     * Stops every job and returns when all have ended. That usually takes a moment, but can take about 20 seconds if
-     * FFmpeg doesn't react. Jobs that wait for their turn are cancelled. An interrupt doesn't end this early, but is
-     * kept.
+     * Stops every job and returns when all have ended. That usually takes a moment, but can take about 30 seconds if
+     * FFmpeg doesn't react and a package is being encrypted. This also waits for an FFmpeg that is just being started.
+     * Jobs that wait for their turn are cancelled. An interrupt doesn't end this early, but is kept.
      *
      * <p>Then waits up to 5 seconds until the listeners have received the last changes. A listener may close the engine
      * itself; it gets the last changes after that.

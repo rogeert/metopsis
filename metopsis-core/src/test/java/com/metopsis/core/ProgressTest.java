@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 /** The blocks were written by FFmpeg 9.1. */
 class ProgressTest {
 
-    private final ProgressParser parser = new ProgressParser(Optional.empty());
+    private final ProgressParser parser = new ProgressParser(Expected.NOTHING);
 
     private List<Progress> parse(String text) {
         return text.lines().map(parser::accept).flatMap(Optional::stream).toList();
@@ -113,10 +113,25 @@ class ProgressTest {
     }
 
     private static Optional<Progress> atSixSeconds(Duration length, String speed) {
-        ProgressParser parser = new ProgressParser(Optional.of(length));
+        ProgressParser parser = new ProgressParser(new Expected(Optional.of(length), OptionalDouble.empty()));
         parser.accept("out_time_us=6000000");
         parser.accept("speed=" + speed);
         return parser.accept("progress=continue");
+    }
+
+    /** FFmpeg 7 and 8 report the time of the last subtitle. */
+    @Test
+    void countsPicturesIfTheTimeIsHeldBack() {
+        ProgressParser parser =
+                new ProgressParser(new Expected(Optional.of(Duration.ofSeconds(12)), OptionalDouble.of(25)));
+        List.of("out_time_us=2000000", "speed=1x", "frame=150").forEach(parser::accept);
+
+        Progress progress = parser.accept("progress=continue").orElseThrow();
+
+        assertThat(progress.time()).isEqualTo(Duration.ofSeconds(6));
+        assertThat(progress.speed()).hasValue(3);
+        assertThat(progress.percent()).hasValue(50);
+        assertThat(progress.timeLeft()).contains(Duration.ofSeconds(2));
     }
 
     @Test

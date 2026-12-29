@@ -141,6 +141,9 @@ public final class FFmpegCommand implements FFmpegTask {
      * It changes nothing else: to write less, use {@link Output#duration} or {@link Input#duration}. The {@link
      * Recipes} know their length already.
      *
+     * <p>With FFmpeg 7 and 8, subtitles hold back the time that it reports. So both stay empty there if the command
+     * chooses subtitles. If FFmpeg chooses them by itself, as for Matroska, the percentage is too low.
+     *
      * @param length usually {@link MediaInfo#duration()}
      * @throws IllegalArgumentException if it isn't above zero
      */

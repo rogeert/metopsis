@@ -38,7 +38,7 @@ enum CodecBox {
                 end--;
             }
             for (int i = 6; i < end; i++) {
-                name.append(String.format(Locale.ROOT, ".%x", box[i]));
+                name.append(String.format(Locale.ROOT, ".%X", box[i]));
             }
             return name.toString();
         }

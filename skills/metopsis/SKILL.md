@@ -148,6 +148,7 @@ Run it with `ffmpeg.run(...)` if the caller waits for the result. Use `JobEngine
 
 | Message or exception | What to do |
 | --- | --- |
+| `trim` or `join` never ends | FFmpeg 7.1 can hang on parts without sound. Use 6.1, or 8 and later. `withTimeLimit` ends such a job |
 | `FFmpegUnavailableException` | Install FFmpeg 6.1 or later, or set `METOPSIS_FFMPEG_HOME` or `FFmpeg.in(folder)` |
 | The output exists | Choose another name, or call `overwrite()` |
 | `IllegalArgumentException` from `FFmpegCommand.of` | Settings that don't fit together, such as `crf` with `copyVideo` |

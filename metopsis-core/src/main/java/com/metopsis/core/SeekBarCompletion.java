@@ -21,6 +21,7 @@ record SeekBarCompletion(SeekBarPlan plan, FolderLock lock) implements FolderCom
 
     /** The last two bytes of every JPEG file. */
     private static final int END_OF_JPEG = 0xFFD9;
+    private static final String READ_ONLY = "r";
 
     /** @throws UnusableFolderException if the folder can't be used */
     static SeekBarCompletion prepare(SeekBarPlan plan) throws UnusableFolderException {
@@ -131,7 +132,7 @@ record SeekBarCompletion(SeekBarPlan plan, FolderLock lock) implements FolderCom
     }
 
     private static boolean isComplete(Path sheet) throws IOException {
-        try (RandomAccessFile file = new RandomAccessFile(sheet.toFile(), "r")) {
+        try (RandomAccessFile file = new RandomAccessFile(sheet.toFile(), READ_ONLY)) {
             if (file.length() < Short.BYTES) {
                 return false;
             }

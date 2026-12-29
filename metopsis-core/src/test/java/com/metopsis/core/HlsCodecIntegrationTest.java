@@ -68,6 +68,19 @@ class HlsCodecIntegrationTest {
         assertThat(ffmpeg.probe(hls.masterPlaylist()).videoStreams().getFirst().hasCodec(codec)).isTrue();
     }
 
+    /** A new scene shortly before the end of a segment must not make the encoder skip that key frame. */
+    @Test
+    void cutsWhereAskedAlsoAfterANewScene() throws Exception {
+        InstalledFFmpeg.generate(films, "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=3.8", "-f", "lavfi", "-i",
+                "mandelbrot=s=320x180:r=25", "-filter_complex", "[0][1]concat", "-t", "8", "-c:v", "libx264",
+                "-preset", "ultrafast", "-pix_fmt", "yuv420p", "scenes.mp4");
+        HlsPackage hls = packageOf("scenes.mp4").preset(Preset.MEDIUM).videoCodec(VideoCodec.H265);
+
+        ffmpeg.run(hls);
+
+        assertThat(lengths(hls)).containsExactly(2.0, 2.0, 2.0, 2.0);
+    }
+
     @ParameterizedTest
     @CsvSource({"h264.mp4, FMP4, avc1\\.", "h264.mp4, MPEG_TS, avc1\\.", "h264.ts, FMP4, avc1\\.",
         "hevc.mkv, FMP4, hvc1\\."})

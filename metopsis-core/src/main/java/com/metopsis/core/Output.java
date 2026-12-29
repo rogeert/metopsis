@@ -56,7 +56,7 @@ public final class Output {
             Flag.AUDIO_FILTER, "audioFilter");
 
     /** As for the video. */
-    private static final Pattern SETS_AUDIO_FILTER = Pattern.compile("-/?(af|filter:a.*)");
+    private static final Pattern SETS_AUDIO_FILTER = Pattern.compile("-/?(af|filter(:a.*)?)");
 
     private final String target;
     private final List<StreamMap> maps;

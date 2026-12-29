@@ -77,6 +77,7 @@ class SeekBarPreviewsIntegrationTest {
             RunResult result = ffmpeg.run(previewsOf(film).overwrite());
 
             assertThat(result.ending()).isEqualTo(Ending.COMPLETED);
+            assertThat(result.lastProgress().flatMap(Progress::length)).isEmpty();
             assertThat(files()).containsExactly("previews.vtt", "sheet-001.jpg");
             assertThat(whiteOnes()).as(film).containsExactly(4, 5);
             assertThat(folder().resolve("previews.vtt")).content().contains("sheet-001.jpg#xywh=160,90,160,90");

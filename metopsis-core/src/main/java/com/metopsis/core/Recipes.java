@@ -44,7 +44,7 @@ public final class Recipes {
                 () -> new IllegalArgumentException("There is no sound in " + RecipeCommand.nameOf(film) + "."));
         return RecipeCommand.of(
                 List.of(film.input()), List.of(format.put(sound, Output.of(target).map(sound))), List.of(target))
-                .expectedLength(film.duration());
+                .expectedLength(film.duration().filter(Duration::isPositive));
     }
 
     /**

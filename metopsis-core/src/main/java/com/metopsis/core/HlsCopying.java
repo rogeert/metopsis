@@ -7,8 +7,10 @@ import java.util.Set;
 /** Whether the picture of a film can go into an HLS package as it is. */
 final class HlsCopying {
 
+    private static final String FULL_RANGE = "yuvj420p";
+
     /** 8 bits with a quarter of the colours, which all devices play. The second has the full range of a photo. */
-    private static final Set<String> PIXELS = Set.of(PixelFormat.YUV420P.ffmpegName(), "yuvj420p");
+    private static final Set<String> PIXELS = Set.of(PixelFormat.YUV420P.ffmpegName(), FULL_RANGE);
 
     /** How ffprobe names films whose pictures have all their lines at once. */
     private static final Set<String> WHOLE_PICTURES = Set.of("progressive", "unknown");

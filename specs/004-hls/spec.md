@@ -143,7 +143,7 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 
 **Old versions of FFmpeg**
 
-- FFmpeg 6.1 makes the subtitles of a package, but leaves them out when it reads one, unless it gets `-strict experimental -allowed_extensions ALL`. Players are not affected.
+- FFmpeg 6.1 and 7 make the subtitles of a package, but leave them out when they read one, unless they get `-strict experimental -allowed_extensions ALL`. Players are not affected.
 
 **The end**
 

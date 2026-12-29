@@ -6,12 +6,20 @@ import java.util.stream.Stream;
 
 /** The codecs that the picture of an HLS package can have. */
 enum HlsVideoFormat {
-    H264(VideoCodec.H264, 100, Map.of(Flag.SCENE_CUTS, "0")),
+    H264(VideoCodec.H264, 100, Map.of(Flag.SCENE_CUTS, Values.NEVER)),
     /**
      * Otherwise its key frames are open: pictures after them need some before them, and then no segment stands alone.
+     * And shortly after a new scene, it wouldn't make another full key frame, so that a segment couldn't end there.
      */
-    H265(VideoCodec.H265, 70, Map.of(Flag.X265_SETTINGS, "open-gop=0")),
+    H265(VideoCodec.H265, 70, Map.of(Flag.X265_SETTINGS, Values.CLOSED_AND_ANYWHERE)),
     AV1(VideoCodec.AV1, 50, Map.of());
+
+    /** Constants of an enum can't use its own fields. */
+    private static final class Values {
+
+        static final String NEVER = "0";
+        static final String CLOSED_AND_ANYWHERE = "open-gop=0:min-keyint=1";
+    }
 
     private static final int PERCENT = 100;
 

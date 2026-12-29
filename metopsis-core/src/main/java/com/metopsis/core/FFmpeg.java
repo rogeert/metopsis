@@ -166,7 +166,7 @@ public final class FFmpeg {
                     requireNoOutput(command);
                 }
                 boolean cleansUp = command.deletesOutputOnFailure() && !command.overwrites();
-                yield FFmpegRun.start(commandLine(command), listener, command.expectedLength(),
+                yield FFmpegRun.start(commandLine(command), listener, Expected.of(command, release()),
                         new OutputCleanup(cleansUp ? command.protectedOutputs() : List.of()));
             }
             case HlsPackage hls -> startPackage(hls.plan(), listener);
@@ -205,14 +205,14 @@ public final class FFmpeg {
     private FFmpegRun startPackage(HlsPlan plan, Consumer<Progress> listener) {
         List<String> commandLine = commandLine(plan.command());
         plan.film().ifPresent(film -> HdrFormat.warnAbout(film, plan.folder()));
-        return startInFolder(commandLine, listener, plan.length(),
+        return startInFolder(commandLine, listener, Expected.of(plan, release()),
                 () -> plan.settings().addsToExisting() ? HlsAddition.prepare(plan) : HlsNewPackage.prepare(plan));
     }
 
     private FFmpegRun startPreviews(SeekBarPlan plan, Consumer<Progress> listener) {
         List<String> commandLine = commandLine(plan.command());
         HdrFormat.warnAbout(plan.video(), plan.folder());
-        return startInFolder(commandLine, listener, Optional.of(plan.length()), () -> SeekBarCompletion.prepare(plan));
+        return startInFolder(commandLine, listener, Expected.NOTHING, () -> SeekBarCompletion.prepare(plan));
     }
 
     /** Makes a folder ready, and returns what completes it after the run. */
@@ -223,7 +223,7 @@ public final class FFmpeg {
     }
 
     private static FFmpegRun startInFolder(
-            List<String> commandLine, Consumer<Progress> listener, Optional<Duration> length,
+            List<String> commandLine, Consumer<Progress> listener, Expected expected,
             FolderPreparation preparation) {
         FolderCompletion completion;
         try {
@@ -232,13 +232,17 @@ public final class FFmpeg {
             throw new FFmpegFailedException(e.getMessage(), OptionalInt.empty(), List.of(), commandLine, e);
         }
         try {
-            FFmpegRun run = FFmpegRun.start(commandLine, listener, length, completion);
+            FFmpegRun run = FFmpegRun.start(commandLine, listener, expected, completion);
             completion.lock().isWrittenBy(run.handle());
             return run;
         } catch (RuntimeException e) {
             completion.close();
             throw e;
         }
+    }
+
+    private Optional<Version> release() {
+        return Version.parse(version);
     }
 
     private List<String> commandLine(FFmpegCommand command) {

@@ -293,7 +293,7 @@ class HlsPlanTest {
         List<String> expected = new ArrayList<>(ownArguments(packageOf(video(640, 360))));
         replace(expected, List.of("-c:v", "libx264", "-crf", "23"), List.of("-c:v", "libx265", "-crf", "28"));
         replace(expected, List.of("800k", "-bufsize", "1600k"), List.of("560k", "-bufsize", "1120k"));
-        replace(expected, List.of("-sc_threshold", "0"), List.of("-x265-params", "open-gop=0"));
+        replace(expected, List.of("-sc_threshold", "0"), List.of("-x265-params", "open-gop=0:min-keyint=1"));
         replace(expected, List.of("-fpsmax"), List.of("-tag:v", "hvc1", "-fpsmax"));
 
         assertThat(ownArguments(packageOf(video(640, 360)).videoCodec(VideoCodec.H265)))

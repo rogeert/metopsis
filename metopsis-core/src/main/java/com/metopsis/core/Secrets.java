@@ -30,7 +30,8 @@ record Secrets(Map<String, String> known) {
             Set.of("-headers", "-cookies", "-authorization", "-password", "-ftp-password", "-ftp-anonymous-password",
                     "-passphrase", "-secret", "-key", "-key_pem", "-cryptokey", "-decryption_key", "-decryption_keys",
                     "-cenc_decryption_key", "-cenc_decryption_keys", "-encryption_key", "-hls_enc_key",
-                    "-srtp_in_params", "-srtp_out_params", "-activation_bytes", "-audible_key");
+                    "-srtp_in_params", "-srtp_out_params", "-activation_bytes", "-audible_key",
+                    "-hca_lowkey", "-hca_highkey", "-hca_subkey", "-rtmp_conn", "-rtmp_playpath");
 
     /** An option can be for one stream, such as {@code -password:a:0}. */
     private static final char STREAM_SIGN = ':';

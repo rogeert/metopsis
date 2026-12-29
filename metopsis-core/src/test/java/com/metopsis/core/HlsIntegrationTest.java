@@ -97,6 +97,7 @@ class HlsIntegrationTest {
         assertThat(result.ending()).isEqualTo(Ending.COMPLETED);
         assertThat(updates).isSortedAccordingTo((a, b) -> a.time().compareTo(b.time()));
         assertThat(updates.getLast().time()).isBetween(Duration.ofMillis(13_900), Duration.ofMillis(14_100));
+        assertThat(updates.getLast().percent().orElseThrow()).isGreaterThan(99);
         for (String size : List.of("video/720p", "video/480p", "video/360p")) {
             assertThat(lengths(size)).containsExactly(6, 6, 2);
             assertStartsWithKeyFrames(size);
@@ -533,10 +534,10 @@ class HlsIntegrationTest {
         assertThat(logOf(readingAll(playlist, "warning"))).isBlank();
     }
 
-    /** FFmpeg 6 only reads subtitles from HLS if it is asked to. FFmpeg 9.1 must do it without that. */
+    /** FFmpeg 6 and 7 only read subtitles from HLS if they are asked to. Later ones must do it without that. */
     private static String[] readingAll(Path playlist, String logLevel) {
         List<String> arguments = new ArrayList<>();
-        if (ffmpeg.version().startsWith("6.")) {
+        if (Version.parse(ffmpeg.version()).filter(version -> version.major() < 8).isPresent()) {
             arguments.addAll(List.of("-strict", "experimental", "-allowed_extensions", "ALL"));
         }
         arguments.addAll(List.of(

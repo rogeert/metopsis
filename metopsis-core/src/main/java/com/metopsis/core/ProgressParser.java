@@ -22,14 +22,14 @@ final class ProgressParser {
     private static final String SPEED = "speed";
     private static final String SPEED_UNIT = "x";
     private static final String SIZE = "total_size";
+    private static final double MILLIS_IN_SECOND = 1000;
 
     private final Map<String, String> block = new HashMap<>();
-    private final Optional<Duration> length;
+    private final Expected expected;
     private Duration time;
 
-    /** @param length how much there will be; empty if unknown */
-    ProgressParser(Optional<Duration> length) {
-        this.length = length;
+    ProgressParser(Expected expected) {
+        this.expected = expected;
     }
 
     /** Whether a line is the last of a block. */
@@ -59,7 +59,26 @@ final class ProgressParser {
         if (time == null) {
             return Optional.empty();
         }
-        return Optional.of(new Progress(time, number(FRAME), decimal(FPS), decimal(SPEED), number(SIZE), length));
+        OptionalLong frame = number(FRAME);
+        OptionalDouble speed = decimal(SPEED);
+        Duration written = timeOf(frame);
+        if (written.compareTo(time) <= 0) {
+            return Optional.of(progress(time, frame, speed));
+        }
+        // FFmpeg divides the time that it reports by how long it has worked.
+        double factor = Progress.seconds(written) / Progress.seconds(time);
+        return Optional.of(progress(written, frame, speed.isPresent() && Double.isFinite(factor)
+                ? OptionalDouble.of(speed.getAsDouble() * factor) : OptionalDouble.empty()));
+    }
+
+    private Progress progress(Duration written, OptionalLong frame, OptionalDouble speed) {
+        return new Progress(written, frame, decimal(FPS), speed, number(SIZE), expected.length());
+    }
+
+    /** Zero if the reported time is to be taken. */
+    private Duration timeOf(OptionalLong frame) {
+        return expected.frameRate().isEmpty() ? Duration.ZERO : Duration.ofMillis(
+                Math.round(frame.orElse(0) * MILLIS_IN_SECOND / expected.frameRate().getAsDouble()));
     }
 
     /** Empty for {@code N/A}, and for the negative values that FFmpeg can report at the start. */
