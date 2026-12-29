@@ -18,6 +18,7 @@ enum Flag {
     START("-ss"),
     /** After a jump, FFmpeg also gives what comes before the wanted time. */
     KEEP_EARLIER("-noaccurate_seek"),
+    SKIP_FRAMES("-skip_frame"),
     INPUT("-i"),
 
     VERSION("-version"),

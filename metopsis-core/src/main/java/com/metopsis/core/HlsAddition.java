@@ -18,7 +18,7 @@ import org.slf4j.LoggerFactory;
  * they are complete, they move to their places. So the package can be played all the time, and stays as it was if
  * anything goes wrong before that.
  */
-final class HlsAddition implements HlsCompletion {
+final class HlsAddition implements FolderCompletion {
 
     private static final Logger LOG = LoggerFactory.getLogger(HlsAddition.class);
 
@@ -31,13 +31,13 @@ final class HlsAddition implements HlsCompletion {
     /** Of the new tracks alone, in their own folder. */
     private final HlsPlan plan;
 
-    private final HlsFolderLock lock;
+    private final FolderLock lock;
     private final HlsSwap.Renaming renaming;
 
     /** Whether a track of the package could not go back to its place. */
     private boolean hasLostTrack;
 
-    private HlsAddition(Path folder, HlsPlan plan, HlsFolderLock lock, HlsSwap.Renaming renaming) {
+    private HlsAddition(Path folder, HlsPlan plan, FolderLock lock, HlsSwap.Renaming renaming) {
         this.folder = folder;
         this.plan = plan;
         this.lock = lock;
@@ -45,75 +45,75 @@ final class HlsAddition implements HlsCompletion {
     }
 
     @Override
-    public HlsFolderLock lock() {
+    public FolderLock lock() {
         return lock;
     }
 
     /**
      * Makes everything ready for FFmpeg.
      *
-     * @throws HlsFolder.UnusableException if there is no package, or if the tracks can't be added. Then nothing changed
+     * @throws UnusableFolderException if there is no package, or if the tracks can't be added. Then nothing changed
      */
-    static HlsAddition prepare(HlsPlan plan) throws HlsFolder.UnusableException {
+    static HlsAddition prepare(HlsPlan plan) throws UnusableFolderException {
         return prepare(plan, HlsSwap::rename);
     }
 
-    static HlsAddition prepare(HlsPlan plan, HlsSwap.Renaming renaming) throws HlsFolder.UnusableException {
+    static HlsAddition prepare(HlsPlan plan, HlsSwap.Renaming renaming) throws UnusableFolderException {
         Path folder = plan.folder().getParent();
         HlsFolder existing = new HlsFolder(folder);
         try {
             existing.readFinished();
             existing.checkInput(plan.input());
-            HlsFolderLock lock = HlsFolderLock.take(folder);
+            FolderLock lock = FolderLock.take(folder);
             try {
                 HlsSwap.recover(folder);
                 checkFolders(existing, plan);
                 new HlsFolder(plan.folder()).prepareInside(plan);
                 return new HlsAddition(folder, plan, lock, renaming);
-            } catch (IOException | HlsFolder.UnusableException | RuntimeException e) {
+            } catch (IOException | UnusableFolderException | RuntimeException e) {
                 lock.close();
                 throw e;
             }
         } catch (IOException e) {
-            throw new HlsFolder.UnusableException("The package in \"" + folder + "\" can't be changed: " + e
+            throw new UnusableFolderException("The package in \"" + folder + "\" can't be changed: " + e
                     + ". Check that this program may write there, and that no other program uses it.", e);
         }
     }
 
-    private static void checkFolders(HlsFolder existing, HlsPlan plan) throws IOException, HlsFolder.UnusableException {
+    private static void checkFolders(HlsFolder existing, HlsPlan plan) throws IOException, UnusableFolderException {
         HlsFolder.Finished finished = existing.readFinished();
         HlsSegmentFormat format = existing.formatOf(finished.record());
         if (!plan.audio().isEmpty() && format != plan.settings().format()) {
-            throw new HlsFolder.UnusableException("The segments of the package are " + format + ", but the new ones would be "
+            throw new UnusableFolderException("The segments of the package are " + format + ", but the new ones would be "
                     + plan.settings().format() + ". Call segmentFormat(HlsSegmentFormat." + format + ").", null);
         }
         if (!plan.audio().isEmpty() && plan.settings().key().isEmpty() && existing.isEncrypted(finished.record())) {
-            throw new HlsFolder.UnusableException("The package is encrypted, but the new sound would not be. Call"
+            throw new UnusableFolderException("The package is encrypted, but the new sound would not be. Call"
                     + " encryptedWith(...) with its key, or with a new one.", null);
         }
         for (String name : plan.record().folders().keySet()) {
             boolean isKnown = finished.record().folders().containsKey(name);
             if (isKnown && (finished.record().folders().get(name) != plan.record().folders().get(name)
                     || finished.master().lists(name) && !finished.master().hasTrack(name))) {
-                throw new HlsFolder.UnusableException("\"" + name + "\" in the package has something of another kind."
+                throw new UnusableFolderException("\"" + name + "\" in the package has something of another kind."
                         + OTHER_FOLDER, null);
             }
             if (isKnown && finished.master().lists(name) && plan.settings().existing() != HlsPackage.Existing.ADD_OR_REPLACE) {
-                throw new HlsFolder.UnusableException("The package already has a track in \"" + name + "\". To replace it,"
+                throw new UnusableFolderException("The package already has a track in \"" + name + "\". To replace it,"
                         + " call addToExistingOrReplace()." + OTHER_FOLDER, null);
             }
             if (isKnown && existing.has(name)) {
                 existing.requireOnlyTrack(name, finished.record().folders().get(name));
             }
             if (!isKnown && existing.has(name)) {
-                throw new HlsFolder.UnusableException("The folder \"" + name + "\" is there already, but isn't part of"
+                throw new UnusableFolderException("The folder \"" + name + "\" is there already, but isn't part of"
                         + " the package. Move it away." + OTHER_FOLDER, null);
             }
         }
         try {
             HlsFolderPattern.checkTogether(List.copyOf(finished.record().with(plan.record()).folders().keySet()));
         } catch (IllegalArgumentException e) {
-            throw new HlsFolder.UnusableException(e.getMessage(), e);
+            throw new UnusableFolderException(e.getMessage(), e);
         }
     }
 
@@ -131,14 +131,14 @@ final class HlsAddition implements HlsCompletion {
             throw new FFmpegRun.UnfinishedException("The tracks couldn't be added, and the package in \"" + folder
                     + "\" is damaged: " + e.getMessage() + "\nClose the programs that use the folder. The next run that"
                     + " adds tracks puts the replaced ones back first, or do it yourself.", e);
-        } catch (IOException | HlsFolder.UnusableException e) {
+        } catch (IOException | UnusableFolderException e) {
             throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the tracks couldn't be added to the package"
                     + " in \"" + folder + "\": " + e + "\nCheck the free space, and that no other program uses the"
                     + " folder. Then run it again.", e);
         }
     }
 
-    private void addTracks(BooleanSupplier isAbandoned) throws IOException, HlsFolder.UnusableException,
+    private void addTracks(BooleanSupplier isAbandoned) throws IOException, UnusableFolderException,
             FFmpegRun.UnfinishedException, FFmpegRun.AbandonedException {
         HlsFolder.Finished finished = new HlsFolder(folder).readFinished();
         HlsPlaylists playlists = new HlsPlaylists(plan);

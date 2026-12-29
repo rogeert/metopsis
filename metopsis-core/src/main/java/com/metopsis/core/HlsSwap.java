@@ -78,9 +78,9 @@ final class HlsSwap {
      * because that would delete them.
      *
      * @param folder of the package, which is locked
-     * @throws HlsFolder.UnusableException if a track can't be put back. Then nothing is lost, and the next run tries again
+     * @throws UnusableFolderException if a track can't be put back. Then nothing is lost, and the next run tries again
      */
-    static void recover(Path folder) throws IOException, HlsFolder.UnusableException {
+    static void recover(Path folder) throws IOException, UnusableFolderException {
         Path unfinished = folder.resolve(HlsLayout.UNFINISHED_MASTER);
         Path newTracks = folder.resolve(HlsLayout.ADDED);
         if (!Files.exists(unfinished) || !Files.isDirectory(newTracks)) {
@@ -101,7 +101,7 @@ final class HlsSwap {
                 Files.createDirectories(place.getParent());
                 rename(old, place);
             } catch (IOException e) {
-                throw new HlsFolder.UnusableException("An earlier run ended while it replaced \"" + place + "\", and the"
+                throw new UnusableFolderException("An earlier run ended while it replaced \"" + place + "\", and the"
                         + " old track can't be put back from \"" + old + "\": " + e + "\nClose the programs that use the"
                         + " folder, and run it again.", e);
             }
@@ -109,7 +109,7 @@ final class HlsSwap {
         }
         try (DirectoryStream<Path> lost = Files.newDirectoryStream(newTracks, REPLACED + "*")) {
             for (Path old : lost) {
-                throw new HlsFolder.UnusableException("An earlier run ended while it replaced tracks, and nothing tells"
+                throw new UnusableFolderException("An earlier run ended while it replaced tracks, and nothing tells"
                         + " where \"" + old + "\" belongs. Compare it with the folders in \"" + HlsLayout.MASTER
                         + "\", and move it to the one that is missing, or in place of the"
                         + " new one.", null);
@@ -128,7 +128,7 @@ final class HlsSwap {
      * @throws IOException if it failed. Then the package is as before
      */
     void run(HlsRecord before, HlsRecord after, Map<String, HlsLayout.Content> added, String master)
-            throws IOException, HlsFolder.UnusableException {
+            throws IOException, UnusableFolderException {
         HlsFolder existing = new HlsFolder(folder);
         boolean hadRecord = existing.has(HlsLayout.RECORD);
         Map<String, Path> replaced = placesForReplaced(existing, added);
@@ -166,7 +166,7 @@ final class HlsSwap {
 
     /** They are known to the list of the folder that they are in, so that they are deleted with it. */
     private Map<String, Path> placesForReplaced(HlsFolder existing, Map<String, HlsLayout.Content> added)
-            throws IOException, HlsFolder.UnusableException {
+            throws IOException, UnusableFolderException {
         Map<String, Path> places = new HashMap<>();
         List<String> names = List.copyOf(plan.record().folders().keySet());
         Map<String, HlsLayout.Content> known = new LinkedHashMap<>(plan.record().folders());

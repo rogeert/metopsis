@@ -13,9 +13,9 @@ final class LockingHost {
 
     /** @param args the folder */
     public static void main(String[] args) throws IOException {
-        try (HlsFolderLock _ = HlsFolderLock.take(Path.of(args[0]))) {
+        try (FolderLock _ = FolderLock.take(Path.of(args[0]))) {
             System.out.println(LOCKED);
-        } catch (HlsFolder.UnusableException e) {
+        } catch (UnusableFolderException e) {
             System.out.println(REFUSED);
         }
     }

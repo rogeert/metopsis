@@ -46,7 +46,7 @@ public final class JobEngine implements AutoCloseable {
      * come.
      *
      * @param name what to call the job, for people; several jobs can have the same name
-     * @param task an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its turn comes
+     * @param task such as an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its turn comes
      * @throws IllegalArgumentException if the name is blank
      * @throws IllegalStateException if the engine is closed
      */

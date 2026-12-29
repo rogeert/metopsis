@@ -20,15 +20,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Keeps other runs out of the folder of a package, also those of other programs. It is a locked file in the folder that
+ * Keeps other runs out of a folder that a run fills, also those of other programs. It is a locked file in the folder that
  * names the FFmpeg that writes there.
  *
  * <p>If the program is killed, the system takes back the lock, but its FFmpeg can go on for a while. The file stays, and
  * whoever comes next looks whether that FFmpeg still runs.
  */
-final class HlsFolderLock implements AutoCloseable {
+final class FolderLock implements AutoCloseable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(HlsFolderLock.class);
+    private static final Logger LOG = LoggerFactory.getLogger(FolderLock.class);
+
+    /** The locked file. */
+    static final String NAME = "metopsis.lock";
 
     private static final String READ_AND_WRITE = "rw";
 
@@ -53,7 +56,7 @@ final class HlsFolderLock implements AutoCloseable {
 
     private final AtomicBoolean isClosed = new AtomicBoolean();
 
-    private HlsFolderLock(Path path, Object held, RandomAccessFile file) {
+    private FolderLock(Path path, Object held, RandomAccessFile file) {
         this.path = path;
         this.held = held;
         this.file = file;
@@ -62,9 +65,9 @@ final class HlsFolderLock implements AutoCloseable {
     /**
      * Locks a folder.
      *
-     * @throws HlsFolder.UnusableException if another run writes there
+     * @throws UnusableFolderException if another run writes there
      */
-    static HlsFolderLock take(Path folder) throws IOException, HlsFolder.UnusableException {
+    static FolderLock take(Path folder) throws IOException, UnusableFolderException {
         // The same folder can have several paths, also real ones. On Windows there are no keys.
         Path real = folder.toRealPath();
         Object held = keyOf(real).orElse(real);
@@ -73,14 +76,14 @@ final class HlsFolderLock implements AutoCloseable {
         }
         try {
             return lock(folder, held);
-        } catch (IOException | HlsFolder.UnusableException | RuntimeException e) {
+        } catch (IOException | UnusableFolderException | RuntimeException e) {
             HELD.remove(held);
             throw e;
         }
     }
 
-    private static HlsFolderLock lock(Path folder, Object held) throws IOException, HlsFolder.UnusableException {
-        Path path = folder.resolve(HlsLayout.LOCK);
+    private static FolderLock lock(Path folder, Object held) throws IOException, UnusableFolderException {
+        Path path = folder.resolve(NAME);
         try {
             Files.createFile(path);
         } catch (FileAlreadyExistsException e) {
@@ -96,19 +99,19 @@ final class HlsFolderLock implements AutoCloseable {
             }
             Optional<ProcessHandle> writer = writerIn(file);
             if (writer.isPresent()) {
-                throw new HlsFolder.UnusableException("The program that made the folder \"" + folder + "\" was ended,"
+                throw new UnusableFolderException("The program that made the folder \"" + folder + "\" was ended,"
                         + " but its FFmpeg is still writing there: process " + writer.get().pid()
                         + ". Wait until it is done, or choose another folder.", null);
             }
-            return new HlsFolderLock(path, held, file);
-        } catch (IOException | HlsFolder.UnusableException | RuntimeException e) {
+            return new FolderLock(path, held, file);
+        } catch (IOException | UnusableFolderException | RuntimeException e) {
             file.close();
             throw e;
         }
     }
 
-    private static HlsFolder.UnusableException inUse(Path folder) {
-        return new HlsFolder.UnusableException("Another run is writing to the folder \"" + folder
+    private static UnusableFolderException inUse(Path folder) {
+        return new UnusableFolderException("Another run is writing to the folder \"" + folder
                 + "\". Wait for it, or choose another folder.", null);
     }
 

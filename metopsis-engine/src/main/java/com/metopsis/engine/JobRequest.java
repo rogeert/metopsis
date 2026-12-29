@@ -65,7 +65,7 @@ public final class JobRequest {
      * A job with a task that is ready.
      *
      * @param name what to call the job, for people; several jobs can have the same name
-     * @param task an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its turn comes
+     * @param task such as an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its turn comes
      * @throws IllegalArgumentException if the name is blank
      */
     public static JobRequest of(String name, FFmpegTask task) {

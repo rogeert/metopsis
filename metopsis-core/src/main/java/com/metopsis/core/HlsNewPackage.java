@@ -10,11 +10,11 @@ import java.util.function.BooleanSupplier;
  *
  * @param emptiedOnFailure the folder, if nothing but this run can have written there and a failure should leave nothing
  */
-record HlsNewPackage(HlsPlaylists playlists, HlsFolderLock lock, Optional<HlsFolder> emptiedOnFailure)
-        implements HlsCompletion {
+record HlsNewPackage(HlsPlaylists playlists, FolderLock lock, Optional<HlsFolder> emptiedOnFailure)
+        implements FolderCompletion {
 
-    /** @throws HlsFolder.UnusableException if the folder can't be used. Then nothing has changed */
-    static HlsNewPackage prepare(HlsPlan plan) throws HlsFolder.UnusableException {
+    /** @throws UnusableFolderException if the folder can't be used. Then nothing has changed */
+    static HlsNewPackage prepare(HlsPlan plan) throws UnusableFolderException {
         HlsFolder folder = new HlsFolder(plan.folder());
         boolean cleansUp = plan.settings().deletesOnFailure() && !plan.settings().overwrites();
         return new HlsNewPackage(

@@ -68,7 +68,7 @@ final class Thumbnails {
                 .toList();
     }
 
-    private static VideoStream filmIn(MediaInfo film) {
+    static VideoStream filmIn(MediaInfo film) {
         return MainStreams.film(film).orElseThrow(() -> new IllegalArgumentException(
                 "There is no film in " + RecipeCommand.nameOf(film) + ", only sound."));
     }

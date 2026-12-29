@@ -46,14 +46,14 @@ class HlsFolderTest {
         return HlsPackage.of(Input.of(around.resolve("film.mkv")), FILM, folder).sizes(HlsSize.P360);
     }
 
-    private static void prepare(HlsPackage hls) throws HlsFolder.UnusableException {
+    private static void prepare(HlsPackage hls) throws UnusableFolderException {
         HlsPlan plan = hls.plan();
         new HlsFolder(plan.folder()).prepare(plan).close();
     }
 
     private void refuses(HlsPackage hls, String reason) throws IOException {
         List<Path> before = all();
-        assertThatExceptionOfType(HlsFolder.UnusableException.class)
+        assertThatExceptionOfType(UnusableFolderException.class)
                 .isThrownBy(() -> prepare(hls))
                 .withMessageContaining(reason);
         assertThat(all()).isEqualTo(before);
@@ -95,7 +95,7 @@ class HlsFolderTest {
         HlsPlan broken = new HlsPlan(
                 plan.input(), folder, plan.settings(), plan.filmLength(), plan.film(), plan.pictures(), plan.audio(), inTheWay);
 
-        assertThatExceptionOfType(HlsFolder.UnusableException.class)
+        assertThatExceptionOfType(UnusableFolderException.class)
                 .isThrownBy(() -> new HlsFolder(folder).prepare(broken));
 
         assertThat(folder).isEmptyDirectory();
@@ -295,7 +295,7 @@ class HlsFolderTest {
             Path stubborn = filesIn(folder).get(i);
             Files.setAttribute(stubborn, "dos:readonly", true);
 
-            assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> prepare(hls().overwrite()));
+            assertThatExceptionOfType(UnusableFolderException.class).isThrownBy(() -> prepare(hls().overwrite()));
 
             assertThat(folder.resolve("metopsis.package")).exists();
             assertThat(folder.resolve("master.m3u8")).satisfiesAnyOf(
@@ -365,7 +365,7 @@ class HlsFolderTest {
     @Test
     void letsOnlyOneRunIn() throws Exception {
         HlsPlan plan = hls().overwrite().plan();
-        try (HlsFolderLock _ = new HlsFolder(folder).prepare(plan)) {
+        try (FolderLock _ = new HlsFolder(folder).prepare(plan)) {
             make("video/360p/00000.m4s");
             refuses(hls().overwrite(), "Another run is writing");
             refuses(hls(), "isn't empty");
@@ -396,24 +396,24 @@ class HlsFolderTest {
         make("metopsis.lock");
         Files.writeString(folder.resolve("metopsis.lock"), "1 " + "x".repeat(60));
         Thread.currentThread().interrupt();
-        try (HlsFolderLock lock = HlsFolderLock.take(folder)) {
+        try (FolderLock lock = FolderLock.take(folder)) {
             lock.isWrittenBy(ProcessHandle.current());
-            assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> HlsFolderLock.take(folder));
+            assertThatExceptionOfType(UnusableFolderException.class).isThrownBy(() -> FolderLock.take(folder));
             assertThat(folder.resolve("metopsis.lock"))
                     .hasSize((ProcessHandle.current().pid() + " " + started()).length());
         } finally {
             assertThat(Thread.interrupted()).isTrue();
         }
         assertThat(folder.resolve("metopsis.lock")).doesNotExist();
-        HlsFolderLock.take(folder).close();
+        FolderLock.take(folder).close();
     }
 
     /** One that is refused must not open the file: on Linux and macOS, closing it would free the lock for others. */
     @Test
     void keepsTheLockAfterRefusingAnotherRun() throws Exception {
         make("metopsis.lock");
-        try (HlsFolderLock _ = HlsFolderLock.take(folder)) {
-            assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> HlsFolderLock.take(folder));
+        try (FolderLock _ = FolderLock.take(folder)) {
+            assertThatExceptionOfType(UnusableFolderException.class).isThrownBy(() -> FolderLock.take(folder));
             assertThat(lockElsewhere()).contains(LockingHost.REFUSED);
         }
         assertThat(lockElsewhere()).contains(LockingHost.LOCKED);
@@ -435,10 +435,10 @@ class HlsFolderTest {
             for (int run = 0; run < 4; run++) {
                 runs.submit(() -> {
                     for (int i = 0; i < 2_000; i++) {
-                        try (HlsFolderLock _ = HlsFolderLock.take(folder)) {
+                        try (FolderLock _ = FolderLock.take(folder)) {
                             most.accumulateAndGet(holders.incrementAndGet(), Math::max);
                             holders.decrementAndGet();
-                        } catch (HlsFolder.UnusableException e) {
+                        } catch (UnusableFolderException e) {
                             Thread.onSpinWait();
                         }
                     }
@@ -468,7 +468,7 @@ class HlsFolderTest {
         Path stubborn = folder.resolve("en/sound/00000.ts");
         Files.setAttribute(stubborn, "dos:readonly", true);
 
-        assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> prepare(hls().overwrite()));
+        assertThatExceptionOfType(UnusableFolderException.class).isThrownBy(() -> prepare(hls().overwrite()));
 
         assertThat(stubborn).exists();
         assertThat(folder.resolve("master.m3u8")).doesNotExist();
@@ -502,7 +502,7 @@ class HlsFolderTest {
     void acceptsAnAddress() {
         HlsPackage hls = HlsPackage.of(Input.of("https://example.org/film.mp4"), FILM, folder);
         assertThatCode(() -> prepare(hls.overwrite())).doesNotThrowAnyException();
-        assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> prepare(hls));
+        assertThatExceptionOfType(UnusableFolderException.class).isThrownBy(() -> prepare(hls));
     }
 
     @Test

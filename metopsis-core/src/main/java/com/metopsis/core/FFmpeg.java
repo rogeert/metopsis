@@ -2,6 +2,7 @@ package com.metopsis.core;
 
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -106,7 +107,7 @@ public final class FFmpeg {
     }
 
     /**
-     * Runs a command or makes an HLS package, and waits for its end.
+     * Runs a command, or makes an HLS package or previews, and waits for its end.
      *
      * @throws FFmpegFailedException if the run fails
      * @throws InterruptedException if the thread is interrupted; FFmpeg is stopped first
@@ -119,7 +120,7 @@ public final class FFmpeg {
     }
 
     /**
-     * Runs a command or makes an HLS package, and waits for its end, with progress.
+     * Runs a command, or makes an HLS package or previews, and waits for its end, with progress.
      *
      * @param listener gets the progress about twice per second, on a thread of its own. If it is slow, it misses some
      *     updates, but gets the last one. If it fails, the run goes on
@@ -134,10 +135,10 @@ public final class FFmpeg {
     }
 
     /**
-     * Starts a command or an HLS package in the background. Close the returned run when you are done with it.
+     * Starts a command, an HLS package or previews in the background. Close the returned run when you are done with it.
      *
      * @throws FFmpegFailedException if an output exists and may not be replaced, or if the folder of an HLS package
-     *     can't be used
+     *     or of previews can't be used
      * @throws IllegalArgumentException if the system can't pass on an argument, or if the settings of an HLS
      *     package don't fit the film
      * @throws IllegalStateException if the program is already exiting
@@ -147,12 +148,12 @@ public final class FFmpeg {
     }
 
     /**
-     * Starts a command or an HLS package in the background, with progress. Close the returned run when you are done with
-     * it.
+     * Starts a command, an HLS package or previews in the background, with progress. Close the returned run when you
+     * are done with it.
      *
      * @param listener gets the progress, as in {@link #run(FFmpegTask, Consumer)}
      * @throws FFmpegFailedException if an output exists and may not be replaced, or if the folder of an HLS package
-     *     can't be used
+     *     or of previews can't be used
      * @throws IllegalArgumentException if the system can't pass on an argument, or if the settings of an HLS
      *     package don't fit the film
      * @throws IllegalStateException if the program is already exiting
@@ -169,6 +170,7 @@ public final class FFmpeg {
                         new OutputCleanup(cleansUp ? command.protectedOutputs() : List.of()));
             }
             case HlsPackage hls -> startPackage(hls.plan(), listener);
+            case SeekBarPreviews previews -> startPreviews(previews.plan(), listener);
         };
     }
 
@@ -203,14 +205,34 @@ public final class FFmpeg {
     private FFmpegRun startPackage(HlsPlan plan, Consumer<Progress> listener) {
         List<String> commandLine = commandLine(plan.command());
         plan.film().ifPresent(film -> HdrFormat.warnAbout(film, plan.folder()));
-        HlsCompletion completion;
+        return startInFolder(commandLine, listener, plan.length(),
+                () -> plan.settings().addsToExisting() ? HlsAddition.prepare(plan) : HlsNewPackage.prepare(plan));
+    }
+
+    private FFmpegRun startPreviews(SeekBarPlan plan, Consumer<Progress> listener) {
+        List<String> commandLine = commandLine(plan.command());
+        HdrFormat.warnAbout(plan.video(), plan.folder());
+        return startInFolder(commandLine, listener, Optional.of(plan.length()), () -> SeekBarCompletion.prepare(plan));
+    }
+
+    /** Makes a folder ready, and returns what completes it after the run. */
+    @FunctionalInterface
+    private interface FolderPreparation {
+
+        FolderCompletion prepare() throws UnusableFolderException;
+    }
+
+    private static FFmpegRun startInFolder(
+            List<String> commandLine, Consumer<Progress> listener, Optional<Duration> length,
+            FolderPreparation preparation) {
+        FolderCompletion completion;
         try {
-            completion = plan.settings().addsToExisting() ? HlsAddition.prepare(plan) : HlsNewPackage.prepare(plan);
-        } catch (HlsFolder.UnusableException e) {
+            completion = preparation.prepare();
+        } catch (UnusableFolderException e) {
             throw new FFmpegFailedException(e.getMessage(), OptionalInt.empty(), List.of(), commandLine, e);
         }
         try {
-            FFmpegRun run = FFmpegRun.start(commandLine, listener, plan.length(), completion);
+            FFmpegRun run = FFmpegRun.start(commandLine, listener, length, completion);
             completion.lock().isWrittenBy(run.handle());
             return run;
         } catch (RuntimeException e) {

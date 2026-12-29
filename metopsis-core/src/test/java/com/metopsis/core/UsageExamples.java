@@ -94,7 +94,7 @@ final class UsageExamples {
                 Output.of(Path.of("stopped.mp4")).videoCodec(VideoCodec.H264).audioCodec(AudioCodec.AAC));
 
         try (FFmpegRun run = ffmpeg.start(command)) {
-            Thread.sleep(Duration.ofMillis(1500));
+            Thread.sleep(Duration.ofSeconds(3));
             run.progress().ifPresent(p -> System.out.println("Written so far: " + p.time()));
 
             run.stop();

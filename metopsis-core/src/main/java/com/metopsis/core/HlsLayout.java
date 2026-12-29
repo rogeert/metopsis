@@ -15,9 +15,6 @@ final class HlsLayout {
     /** Until the master playlist is complete. */
     static final String UNFINISHED_MASTER = MASTER + ".new";
 
-    /** Locked while a run writes to the folder. */
-    static final String LOCK = "metopsis.lock";
-
     /** Where new tracks for a finished package are until they are complete. */
     static final String ADDED = "metopsis.added";
 
@@ -42,7 +39,7 @@ final class HlsLayout {
     private static final String LINES = "p";
 
     private static final Predicate<String> TOP_FILES =
-            Set.of(MASTER, UNFINISHED_MASTER, LOCK, RECORD, UNFINISHED_RECORD)::contains;
+            Set.of(MASTER, UNFINISHED_MASTER, FolderLock.NAME, RECORD, UNFINISHED_RECORD)::contains;
 
     /** What a folder of a package has in it. */
     enum Content {
@@ -95,7 +92,7 @@ final class HlsLayout {
 
     /** Whether a run may have left this file before it wrote the list of folders. */
     static boolean isBeforeRecord(String name) {
-        return name.equals(LOCK) || name.equals(UNFINISHED_RECORD);
+        return name.equals(FolderLock.NAME) || name.equals(UNFINISHED_RECORD);
     }
 
     /** Names of folders and files as a player needs them. */
