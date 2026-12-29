@@ -75,7 +75,8 @@ final class FakeTool {
     static List<String> java(Class<?> main, List<String> jvmOptions) {
         List<String> command = new ArrayList<>();
         command.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
-        command.addAll(List.of("-Xshare:auto", "-XX:TieredStopAtLevel=1", "-Xmx64m"));
+        // FFmpeg writes UTF-8 everywhere, but Java on Windows doesn't.
+        command.addAll(List.of("-Xshare:auto", "-XX:TieredStopAtLevel=1", "-Xmx64m", "-Dstdout.encoding=UTF-8"));
         command.addAll(jvmOptions);
         command.addAll(List.of("-cp", classPath(), main.getName()));
         return command;

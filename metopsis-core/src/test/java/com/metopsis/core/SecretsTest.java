@@ -22,7 +22,7 @@ class SecretsTest {
     /** Names of files, addresses and other things, and the keys that every copy of a player has. */
     private static final Set<String> HARMLESS = Set.of(
             "-key_file", "-private_key", "-hls_key_info_file", "-hls_enc_key_url", "-routing_key", "-passlogfile",
-            "-pass_types", "-aa_fixed_key", "-audible_fixed_key");
+            "-pass_types", "-aa_fixed_key", "-audible_fixed_key", "-cache_key");
 
     @ParameterizedTest
     @CsvSource(quoteCharacter = '`', textBlock = """

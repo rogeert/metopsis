@@ -68,7 +68,10 @@ jobs:
 
       - name: Install FFmpeg on macOS
         if: runner.os == 'macOS'
-        run: brew install --quiet ffmpeg
+        # The formula "ffmpeg" leaves out zimg, WebP, subtitles in the picture and more.
+        run: |
+          brew install --quiet ffmpeg-full
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
 
       - name: Install FFmpeg on Windows
         if: runner.os == 'Windows'

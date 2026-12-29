@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -53,6 +54,6 @@ class ArgumentPassingTest {
         Process host = new ProcessBuilder(FakeTool.java(ArgumentEcho.class, jvmOptions))
                 .redirectError(ProcessBuilder.Redirect.INHERIT)
                 .start();
-        return host.inputReader().lines().toList();
+        return host.inputReader(StandardCharsets.UTF_8).lines().toList();
     }
 }
