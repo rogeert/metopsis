@@ -342,7 +342,8 @@ class SavedJobsTest {
         List<SavedList.Job> jobs = new ArrayList<>();
         for (SavedList.Writer writer : writers) {
             long number = jobs.size() + 1;
-            String output = folder.resolve(number + ".mkv").toString();
+            // The service saves real paths, and a temporary folder can be behind a link or a short name.
+            String output = folder.toRealPath().resolve(number + ".mkv").toString();
             jobs.add(new SavedList.Job(
                     number, List.of(film.toString()), output, false, SavedList.Making.of(COPY), Optional.empty(),
                     List.of(), List.of(output), Optional.empty(), JobStatus.RUNNING, Optional.of(start),

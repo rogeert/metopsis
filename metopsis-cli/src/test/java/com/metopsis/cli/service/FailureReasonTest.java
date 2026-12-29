@@ -1,6 +1,7 @@
 package com.metopsis.cli.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.metopsis.cli.InstalledFFmpeg;
 import com.metopsis.cli.TestMedia;
@@ -76,6 +77,7 @@ class FailureReasonTest {
     void explainsThatAPictureIsTooSmallForTheGraphicsCard() throws Exception {
         FFmpeg ffmpeg = InstalledFFmpeg.orSkip();
         VideoEncoder card = InstalledFFmpeg.cardOrSkip(ffmpeg, VideoCodec.H264);
+        assumeTrue(card.toString().endsWith("_nvenc"), "only NVIDIA cards refuse small pictures");
         Path film = TestMedia.film(ffmpeg, folder.resolve("film.mkv"), "96x54", 1);
         try (JobEngine engine = JobEngine.create(ffmpeg)) {
             JobSnapshot end = engine.submit("film", FFmpegCommand.of(

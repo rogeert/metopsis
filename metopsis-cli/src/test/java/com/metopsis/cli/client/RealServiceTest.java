@@ -10,7 +10,6 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.metopsis.cli.InstalledFFmpeg;
 import com.metopsis.cli.TestMedia;
@@ -25,6 +24,7 @@ import com.metopsis.cli.protocol.Refusal;
 import com.metopsis.cli.protocol.Request;
 import com.metopsis.cli.protocol.Settings;
 import com.metopsis.cli.protocol.Wire;
+import com.metopsis.cli.service.Rights;
 import com.metopsis.cli.service.ServiceMain;
 import java.io.OutputStream;
 import java.net.StandardProtocolFamily;
@@ -63,7 +63,7 @@ class RealServiceTest {
 
     @BeforeEach
     void prepare() {
-        assumeFalse(System.getProperty("user.name").equals("root"), "the service doesn't run as root");
+        Rights.requireOrdinary();
         InstalledFFmpeg.orSkip();
         home = new Home(folder.resolve("home"));
         client = new ServiceClient(home, StartOptions.NONE);
@@ -137,16 +137,17 @@ class RealServiceTest {
         assertThat(client.ask(new Request.Jobs()).interrupted()).isZero();
     }
 
-    /** FFmpeg goes on for the 6 seconds that its film takes, and nobody ends it. */
+    /** FFmpeg goes on for the 8 seconds that its film takes, and nobody ends it. */
     @Test
     void jobsSurviveAServiceThatWasKilled() throws Exception {
-        Path film = TestMedia.film(InstalledFFmpeg.orSkip(), folder.resolve("film.mkv"), "320x180", 6);
+        Path film = TestMedia.film(InstalledFFmpeg.orSkip(), folder.resolve("film.mkv"), "320x180", 8);
         Settings realTime = new Settings.Options(List.of("-vf", "realtime", "-preset", "ultrafast"));
         Process service = launch();
         for (String output : List.of("1.mkv", "2.mkv", "3.mkv")) {
             client.ask(new Request.Submit(new NewJob(
                     film.toString(), folder.resolve(output).toString(), IfTaken.REFUSE, realTime, Optional.empty())));
         }
+        awaitProgressOfFirstTwo();
         kill(service);
 
         client.start();
@@ -163,6 +164,14 @@ class RealServiceTest {
         }
         assertThat(details(list, 3).row().state()).isEqualTo(JobStatus.COMPLETED);
         assertThat(details(list, 1).row().state()).isEqualTo(JobStatus.INTERRUPTED);
+    }
+
+    /** By then the list on the disk names their FFmpeg. Without that, a new service can't tell who writes. */
+    private void awaitProgressOfFirstTwo() throws Exception {
+        while (!client.ask(new Request.Jobs()).jobs().stream().limit(2)
+                .allMatch(job -> job.time().filter(Duration::isPositive).isPresent())) {
+            Thread.sleep(20);
+        }
     }
 
     /** A new service answers before its first job has had its turn. */

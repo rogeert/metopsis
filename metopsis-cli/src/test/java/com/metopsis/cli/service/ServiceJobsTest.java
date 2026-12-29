@@ -24,6 +24,7 @@ import com.metopsis.core.FFmpeg;
 import com.metopsis.core.FFmpegCommand;
 import com.metopsis.core.MediaInfo;
 import com.metopsis.core.VideoCodec;
+import com.metopsis.core.VideoEncoder;
 import com.metopsis.engine.EngineSettings;
 import com.metopsis.engine.JobEngine;
 import java.nio.charset.StandardCharsets;
@@ -304,6 +305,10 @@ class ServiceJobsTest {
             awaitEnd(number);
         }
 
+        // A job has ended a moment before the oldest one makes room.
+        while (jobs.list("").jobs().size() > 2) {
+            Thread.sleep(20);
+        }
         assertThat(jobs.list("").jobs()).extracting(JobRow::number).containsExactly(3L, 4L);
         assertRefused(Refusal.UNKNOWN_JOB, () -> jobs.details(1));
         assertRefused(Refusal.UNKNOWN_JOB, () -> jobs.stop(99));
@@ -393,7 +398,7 @@ class ServiceJobsTest {
     @ParameterizedTest
     @EnumSource(names = {"H264", "H265"})
     void encodesOnTheGraphicsCard(Picture picture) throws Exception {
-        InstalledFFmpeg.cardOrSkip(ffmpeg, JobCommand.codecOf(picture));
+        VideoEncoder card = InstalledFFmpeg.cardOrSkip(ffmpeg, JobCommand.codecOf(picture));
         Settings settings = new Settings.Codecs(
                 picture, Quality.NORMAL, PictureSize.ORIGINAL, Sound.AAC, EncodeOn.GRAPHICS_CARD);
 
@@ -402,7 +407,8 @@ class ServiceJobsTest {
         assertThat(awaitEnd(number).reason()).isEmpty();
         assertThat(jobs.details(number).settings()).isEqualTo(settings);
         // Only Matroska files name the encoder.
-        assertThat(Files.readString(folder.resolve("card.mkv"), StandardCharsets.ISO_8859_1)).contains("_nvenc");
+        assertThat(Files.readString(folder.resolve("card.mkv"), StandardCharsets.ISO_8859_1))
+                .contains(card.toString());
     }
 
     @Test
@@ -587,12 +593,13 @@ class ServiceJobsTest {
 
     @Test
     void joinsOnTheGraphicsCard() throws Exception {
-        InstalledFFmpeg.cardOrSkip(ffmpeg, VideoCodec.H264);
+        VideoEncoder card = InstalledFFmpeg.cardOrSkip(ffmpeg, VideoCodec.H264);
         NewJob join = new NewJob(List.of(film.toString(), film.toString()), file("card.mkv"), IfTaken.NUMBER,
                 new Settings.Join(EncodeOn.GRAPHICS_CARD), Optional.empty());
 
         assertThat(awaitEnd(jobs.add(join).number()).reason()).isEmpty();
-        assertThat(Files.readString(folder.resolve("card.mkv"), StandardCharsets.ISO_8859_1)).contains("_nvenc");
+        assertThat(Files.readString(folder.resolve("card.mkv"), StandardCharsets.ISO_8859_1))
+                .contains(card.toString());
     }
 
     /** A voice recorder uses 16 kHz and mono. FFmpeg 9.1 never finishes this at that rate. */
