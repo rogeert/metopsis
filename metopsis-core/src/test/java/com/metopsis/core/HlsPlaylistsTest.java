@@ -29,7 +29,8 @@ class HlsPlaylistsTest {
     private Path folder;
 
     private static final Map<String, HlsTrackFiles> FILES = Map.of(
-            "video/1080p", new HlsTrackFiles("avc1.640028", List.of(new Segment(6, 3_000_000), new Segment(6, 1_500_000))),
+            "video/1080p", new HlsTrackFiles("avc1.640028",
+            List.of(new Segment(6, 3_000_000), new Segment(6, 1_500_000))),
             "video/720p", new HlsTrackFiles("avc1.64001f", List.of(new Segment(6, 750_000), new Segment(6, 750_000))),
             "video/360p", new HlsTrackFiles("avc1.64001e", List.of(new Segment(6, 75_000), new Segment(6, 75_000))),
             "audio/en", new HlsTrackFiles("mp4a.40.2", List.of(new Segment(6, 96_000), new Segment(6, 75_000))),

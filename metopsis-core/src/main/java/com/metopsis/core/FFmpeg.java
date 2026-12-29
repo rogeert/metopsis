@@ -77,12 +77,12 @@ public final class FFmpeg {
     }
 
     /**
-     * The graphics card if it can encode this now, otherwise the processor. The code that uses the answer is the same for
-     * both.
+     * The graphics card if it can encode this now, otherwise the processor. The code that uses the answer is the same
+     * for both.
      *
-     * <p>This takes about 0.2 seconds, because it encodes one picture to find out. Keep the answer instead of asking for
-     * every film. It is no promise: the card can be busy later, or not take the size or the pixel format of a film. That
-     * run then fails, and says what to do.
+     * <p>This takes about 0.2 seconds, because it encodes one picture to find out. Keep the answer instead of asking
+     * for every film. It is no promise: the card can be busy later, or not take the size or the pixel format of a film.
+     * That run then fails, and says what to do.
      *
      * <p>Metopsis can use NVIDIA cards, AMD cards on Windows (with FFmpeg 8.0 or newer) and Linux, and Macs with an
      * Apple chip. They encode {@link VideoCodec#H264} and {@link VideoCodec#H265}, and newer cards also {@link
@@ -182,8 +182,8 @@ public final class FFmpeg {
                 throw notStarted(command, existsAlready(existing), null);
             }
         } catch (UncheckedIOException e) {
-            throw notStarted(command, e.getMessage() + ", so nothing was written.\nAllow this program to list the folder,"
-                    + " or call overwrite() on the command if files there may be replaced.", e);
+            throw notStarted(command, e.getMessage() + ", so nothing was written.\nAllow this program to list the"
+                    + " folder, or call overwrite() on the command if files there may be replaced.", e);
         }
     }
 

@@ -23,8 +23,8 @@ import java.util.stream.Stream;
 /**
  * All jobs of an engine and the queue. Decides what runs next.
  *
- * <p>One lock guards everything. It is never held for long: sources, starts and the wait for the end of a run each happen
- * on the thread of the job. A stop that comes during a start is kept until that has returned.
+ * <p>One lock guards everything. It is never held for long: sources, starts and the wait for the end of a run each
+ * happen on the thread of the job. A stop that comes during a start is kept until that has returned.
  */
 final class JobTable {
 

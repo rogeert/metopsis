@@ -144,7 +144,8 @@ class RealEngineTest {
             Job refused = engine.submit("package", hls);
             Path film = folder.resolve("film.mkv");
             Job withPictures = engine.submit(
-                    "subtitles", HlsPackage.of(Input.of(film), withDvdSubtitles(ffmpeg.probe(film)), folder.resolve("other")));
+                    "subtitles", HlsPackage.of(Input.of(film), withDvdSubtitles(ffmpeg.probe(film)),
+                    folder.resolve("other")));
             Job next = engine.submit("next", quick(file("next.mkv")));
 
             JobSnapshot end = refused.await();
@@ -166,7 +167,8 @@ class RealEngineTest {
     private static MediaInfo withDvdSubtitles(MediaInfo film) {
         List<MediaStream> streams = new ArrayList<>(film.streams());
         streams.add(new SubtitleStream(2, Optional.of("dvd_subtitle"), Set.of(), Map.of(), Map.of()));
-        return new MediaInfo(film.input(), film.formatName(), film.duration(), film.sizeBytes(), film.bitRate(), streams,
+        return new MediaInfo(film.input(), film.formatName(), film.duration(), film.sizeBytes(), film.bitRate(),
+                streams,
                 film.chapters(), film.tags(), film.properties(), film.rawJson());
     }
 

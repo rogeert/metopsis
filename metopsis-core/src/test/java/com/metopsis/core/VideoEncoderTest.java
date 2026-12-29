@@ -32,7 +32,8 @@ class VideoEncoderTest {
     @Test
     void alwaysAsksTheCardForAQuality() {
         assertRendered(FILE.videoEncoder(H264), "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "23", "-b:v", "0");
-        assertRendered(FILE.videoEncoder(H265), "-c:v", "hevc_nvenc", "-tag:v", "hvc1", "-rc", "vbr", "-cq", "28", "-b:v", "0");
+        assertRendered(FILE.videoEncoder(H265), "-c:v", "hevc_nvenc", "-tag:v", "hvc1", "-rc", "vbr", "-cq", "28",
+                "-b:v", "0");
         assertRendered(FILE.videoEncoder(AV1), "-c:v", "av1_nvenc", "-rc", "vbr", "-cq", "35", "-b:v", "0");
     }
 
@@ -57,7 +58,8 @@ class VideoEncoderTest {
     @Test
     void checksTheQualityForTheCard() {
         assertThat(FILE.videoEncoder(H264).crf(51).arguments(1)).containsSequence("-cq", "51");
-        assertRejected(FILE.videoEncoder(H264).crf(0), "crf for H264 on the graphics card goes from 1 to 51, but is 0.");
+        assertRejected(FILE.videoEncoder(H264).crf(0), "crf for H264 on the graphics card goes from 1 to 51, but is"
+                + " 0.");
         assertRejected(FILE.videoEncoder(H265).crf(52), "from 1 to 51");
         assertRejected(FILE.videoEncoder(AV1).crf(52), "from 1 to 51");
         assertRejected(FILE.videoEncoder(H264).crf(20).videoKbps(1000), "not both");
@@ -78,12 +80,15 @@ class VideoEncoderTest {
                         TestCards.apple(VideoCodec.H264)),
                 "-c:v", "h264_videotoolbox", "-prio_speed", "1", "-g", "250", "-pix_fmt", "nv12", "-q:v", "62");
         assertRendered(
-                FILE.videoEncoder(TestCards.apple(VideoCodec.H265)).preset(Preset.SLOW).pixelFormat(PixelFormat.YUV420P10),
-                "-c:v", "hevc_videotoolbox", "-tag:v", "hvc1", "-prio_speed", "0", "-g", "250", "-pix_fmt", "p010le", "-q:v", "46");
+                FILE.videoEncoder(TestCards.apple(VideoCodec.H265)).preset(Preset.SLOW)
+                        .pixelFormat(PixelFormat.YUV420P10),
+                "-c:v", "hevc_videotoolbox", "-tag:v", "hvc1", "-prio_speed", "0", "-g", "250", "-pix_fmt", "p010le",
+                "-q:v", "46");
         assertRendered(
                 FILE.videoEncoder(TestCards.apple(VideoCodec.H264)).videoKbps(2500),
                 "-c:v", "h264_videotoolbox", "-b:v", "2500k", "-g", "250");
-        assertThat(FILE.videoEncoder(TestCards.apple(VideoCodec.H264)).crf(51).arguments(1)).containsSequence("-q:v", "1");
+        assertThat(FILE.videoEncoder(TestCards.apple(VideoCodec.H264)).crf(51).arguments(1))
+                .containsSequence("-q:v", "1");
     }
 
     @Test
@@ -114,7 +119,8 @@ class VideoEncoderTest {
                 VideoFilter.maxSize(1280, 720) + "," + VideoFilter.mirror() + ",format=nv12,hwupload");
         assertRendered(
                 FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.H265)),
-                "-c:v", "hevc_vaapi", "-tag:v", "hvc1", "-rc_mode", "CQP", "-qp", "28", "-vf", "format=nv12|p010le,hwupload");
+                "-c:v", "hevc_vaapi", "-tag:v", "hvc1", "-rc_mode", "CQP", "-qp", "28", "-vf",
+                "format=nv12|p010le,hwupload");
         assertRendered(
                 FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.AV1)).crf(30).pixelFormat(PixelFormat.P010),
                 "-c:v", "av1_vaapi", "-rc_mode", "CQP", "-global_quality:v", "120", "-vf", "format=p010le,hwupload");
@@ -127,7 +133,8 @@ class VideoEncoderTest {
     void limitsTheBitrate() {
         Output limited = FILE.crf(20).maxVideoKbps(3000);
         assertRendered(
-                limited.videoCodec(VideoCodec.H264), "-c:v", "libx264", "-crf", "20", "-maxrate", "3000k", "-bufsize", "6000k");
+                limited.videoCodec(VideoCodec.H264), "-c:v", "libx264", "-crf", "20", "-maxrate", "3000k", "-bufsize",
+                "6000k");
         assertRendered(
                 limited.videoEncoder(TestCards.amdOnLinux(VideoCodec.H264)),
                 "-c:v", "h264_vaapi", "-b:v", "2000k", "-vf", "format=nv12,hwupload", "-maxrate", "3000k", "-bufsize",
@@ -140,7 +147,8 @@ class VideoEncoderTest {
         assertRejected(FILE.videoCodec(VideoCodec.AV1).maxVideoKbps(3000), "for AV1 only on a graphics card");
         for (VideoCodec codec : List.of(
                 VideoCodec.VP9, VideoCodec.VP8, VideoCodec.MPEG2, VideoCodec.PRORES)) {
-            assertRejected(FILE.videoCodec(codec).maxVideoKbps(3000), "maxVideoKbps needs videoCodec to be one of H264, H265");
+            assertRejected(FILE.videoCodec(codec).maxVideoKbps(3000), "maxVideoKbps needs videoCodec to be one of"
+                    + " H264, H265");
         }
     }
 

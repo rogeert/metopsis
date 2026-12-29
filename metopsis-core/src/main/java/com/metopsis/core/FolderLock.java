@@ -20,11 +20,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Keeps other runs out of a folder that a run fills, also those of other programs. It is a locked file in the folder that
- * names the FFmpeg that writes there.
+ * Keeps other runs out of a folder that a run fills, also those of other programs. It is a locked file in the folder
+ * that names the FFmpeg that writes there.
  *
- * <p>If the program is killed, the system takes back the lock, but its FFmpeg can go on for a while. The file stays, and
- * whoever comes next looks whether that FFmpeg still runs.
+ * <p>If the program is killed, the system takes back the lock, but its FFmpeg can go on for a while. The file stays,
+ * and whoever comes next looks whether that FFmpeg still runs.
  */
 final class FolderLock implements AutoCloseable {
 
@@ -40,9 +40,9 @@ final class FolderLock implements AutoCloseable {
     private static final int LONGEST_WRITER = 100;
 
     /**
-     * The folders that this program has locked. The only state that everything shares, because the lock is like that too:
-     * on Linux and macOS it belongs to the program, which loses it as soon as it closes the file anywhere. So a second
-     * run may not even open it. A second copy of this class, from another class loader, doesn't see these.
+     * The folders that this program has locked. The only state that everything shares, because the lock is like that
+     * too: on Linux and macOS it belongs to the program, which loses it as soon as it closes the file anywhere. So a
+     * second run may not even open it. A second copy of this class, from another class loader, doesn't see these.
      */
     private static final Set<Object> HELD = ConcurrentHashMap.newKeySet();
 
@@ -166,8 +166,9 @@ final class FolderLock implements AutoCloseable {
     /**
      * Lets others in. Can be called twice.
      *
-     * <p>The file of the next run must not be deleted. Where an open file can be deleted, that happens while it is still
-     * locked. Windows refuses that, so there it happens afterwards, and would be refused if the next run had opened it.
+     * <p>The file of the next run must not be deleted. Where an open file can be deleted, that happens while it is
+     * still locked. Windows refuses that, so there it happens afterwards, and would be refused if the next run had
+     * opened it.
      */
     @Override
     public void close() {

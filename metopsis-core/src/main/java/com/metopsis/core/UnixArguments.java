@@ -5,8 +5,8 @@ import java.nio.charset.CharsetEncoder;
 import java.util.List;
 
 /**
- * Refuses arguments that Java would change on their way to a process. Outside Windows, it writes them in the encoding of
- * the locale, with a question mark for each character that this doesn't have.
+ * Refuses arguments that Java would change on their way to a process. Outside Windows, it writes them in the encoding
+ * of the locale, with a question mark for each character that this doesn't have.
  */
 final class UnixArguments {
 
@@ -33,9 +33,10 @@ final class UnixArguments {
         commandLine.stream().filter(argument -> !encoder.canEncode(argument)).findFirst().ifPresent(argument -> {
             String character = argument.codePoints().mapToObj(Character::toString)
                     .filter(one -> !encoder.canEncode(one)).findFirst().orElse("");
-            throw new IllegalArgumentException("The character \"" + character + "\" can't be passed on to FFmpeg, because"
-                    + " the locale of this program uses " + encoding + ". Start the program with a UTF-8 locale, such as"
-                    + " with the environment variable LC_ALL=C.UTF-8.");
+            throw new IllegalArgumentException("The character \"" + character + "\" can't be passed on to FFmpeg,"
+                    + " because the locale of this program uses"
+                    + " " + encoding + ". Start the program with a UTF-8 locale, such"
+                    + " as with the environment variable LC_ALL=C.UTF-8.");
         });
     }
 }

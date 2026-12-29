@@ -20,6 +20,7 @@ class ArgumentPassingTest {
 
     @Test
     void passesDifficultArgumentsOnUnchanged() throws IOException {
+        TestSystem.requireNamesWithAnyLetters();
         assertThat(echo(List.of()))
                 .containsExactlyElementsOf(DIFFICULT.stream().map(a -> a + "|next").toList());
     }

@@ -32,7 +32,8 @@ enum FailureAdvice {
     NOT_ON_THIS_CARD(
             "No capable devices found",
             "The graphics card can't encode this video. For H.264, many allow at most 4096 pixels in width, and only 8"
-                    + " bits: call pixelFormat(YUV420P), choose H265, or encode on the processor with videoCodec(...)."),
+                    + " bits: call pixelFormat(YUV420P), choose H265, or encode on the processor with"
+                    + " videoCodec(...)."),
     NO_COLOUR_CONVERSION(
             "No such filter: '(zscale|tonemap)'",
             "This FFmpeg can't convert the colours of HDR films: it has no filter called %s.",
@@ -55,7 +56,8 @@ enum FailureAdvice {
     /** Also logs the sign of the next one. */
     ENCODER_REFUSED(
             "Generic error in an external library",
-            "The encoder can't work with these settings. The errors before it say why, such as an odd width or height."),
+            "The encoder can't work with these settings. The errors before it say why, such as an odd width or"
+                    + " height."),
     /** Other failures end with this too, but there it is left out as a consequence. */
     NOTHING_THERE(
             "Empty output stream|Output file is empty|Nothing was written into output file",
@@ -65,18 +67,15 @@ enum FailureAdvice {
     private static final int SHOWN_ERRORS = 5;
 
     /** What FFmpeg logs after a cause, so that it tells nothing unless it is all there is. */
-    private static final Pattern CONSEQUENCE = Pattern.compile("Error while opening encoder - maybe incorrect parameters"
-            + "|Could not open encoder before EOF"
-            + "|Error sending frames to consumers"
-            + "|Error while filtering"
-            + "|Task finished with error"
-            + "|Terminating thread with error"
-            + "|Nothing was written into output file"
+    private static final Pattern CONSEQUENCE = Pattern.compile("Error while opening encoder - maybe incorrect"
+            + " parameters|Could not open encoder before EOF|Error sending frames to consumers|Error while"
+            + " filtering|Task finished with error|Terminating thread with error|Nothing was written into output file"
             // FFmpeg 9.1, if a JPEG file got no picture that says which colors it has.
             + "|Non full-range YUV is non-standard");
 
     private static final String NO_CARD =
-            "Metopsis can use NVIDIA and AMD cards, and Apple chips. Update the driver, or use graphicsCardOrProcessor(...).";
+            "Metopsis can use NVIDIA and AMD cards, and Apple chips. Update the driver, or use"
+                    + " graphicsCardOrProcessor(...).";
     private static final String LINE_BREAK = "\n";
     private static final String INDENT = "  ";
     private static final String UNKNOWN_FAILURE = "All logged errors and the full command line are in this exception.";

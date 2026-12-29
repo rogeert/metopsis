@@ -13,14 +13,10 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.Set;
 import java.util.function.Predicate;
 
 /** Finds out what an input contains. */
 final class InputProbe {
-
-    private static final String TRANSFER = "color_transfer";
-    private static final Set<String> HDR_TRANSFERS = Set.of("smpte2084", "arib-std-b67");
 
     private final FFmpeg ffmpeg;
 
@@ -76,10 +72,9 @@ final class InputProbe {
     }
 
     private static MediaSummary.Frame frameOf(VideoStream film) {
-        boolean hdr = Optional.ofNullable(film.properties().get(TRANSFER)).filter(HDR_TRANSFERS::contains).isPresent();
         boolean isOnItsSide = film.rotation() == Rotation.CLOCKWISE_90 || film.rotation() == Rotation.CLOCKWISE_270;
         return isOnItsSide
-                ? new MediaSummary.Frame(film.height(), film.width(), hdr)
-                : new MediaSummary.Frame(film.width(), film.height(), hdr);
+                ? new MediaSummary.Frame(film.height(), film.width(), film.isHdr())
+                : new MediaSummary.Frame(film.width(), film.height(), film.isHdr());
     }
 }

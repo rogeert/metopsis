@@ -41,6 +41,7 @@ class RecipesIntegrationTest {
 
     @BeforeAll
     static void makeFilms() throws Exception {
+        TestSystem.requireNamesWithAnyLetters();
         ffmpeg = InstalledFFmpeg.get();
         InstalledFFmpeg.generate(films,
                 "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=4", "-f", "lavfi", "-i", "sine=d=4:r=48000",
@@ -58,8 +59,8 @@ class RecipesIntegrationTest {
                     "-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=5", "-f", "lavfi", "-i", "sine=d=10:r=48000",
                     "-c:v", "libx264", "-g", "50", "-pix_fmt", "yuv420p", "-c:a", "aac", "long-sound" + ending);
         }
-        InstalledFFmpeg.generate(films, "-i", "beep-at-18.mp4", "-map", "0", "-c:v", "mpeg2video", "-q:v", "2", "-g", "50",
-                "-c:a", "mp2", "-b:a", "192k", "beep-at-18.mpg");
+        InstalledFFmpeg.generate(films, "-i", "beep-at-18.mp4", "-map", "0", "-c:v", "mpeg2video", "-q:v", "2", "-g",
+                "50", "-c:a", "mp2", "-b:a", "192k", "beep-at-18.mpg");
         InstalledFFmpeg.generate(films, "-i", "long-sound.mp4", "-c:v", "mpeg2video", "-q:v", "2", "-g", "50",
                 "-c:a", "mp2", "long-sound.mpg");
         for (String ending : List.of(".mp4", ".mkv")) {
@@ -67,8 +68,8 @@ class RecipesIntegrationTest {
             InstalledFFmpeg.generate(films,
                     "-f", "lavfi", "-i", "color=s=320x180:r=25:d=20,geq=lum='40+40*floor(T/5)':cb=128:cr=128,"
                             + "select='not(mod(n,125))'",
-                    "-f", "lavfi", "-i", "sine=d=20:r=48000", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p",
-                    "-c:a", "aac", "slides" + ending);
+                    "-f", "lavfi", "-i", "sine=d=20:r=48000", "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt",
+                    "yuv420p", "-c:a", "aac", "slides" + ending);
         }
         InstalledFFmpeg.generate(films, "-display_rotation", "90", "-i", "long-sound.mp4", "-c", "copy", "upright.mp4");
         InstalledFFmpeg.generate(films, "-i", "long-sound.mp4", "-map", "0:v", "-c", "copy", "silent.mp4");
@@ -250,7 +251,8 @@ class RecipesIntegrationTest {
                         + ":d=11,geq=lum='16+219*mod(floor(N/pow(2,floor(X/16))),2)':cb=128:cr=128",
                 "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", film.toString());
 
-        ffmpeg.run(Recipes.trim(ffmpeg.probe(film), Duration.ofMillis(from), Duration.ofMillis(from + 2000), in("p.mp4")));
+        ffmpeg.run(Recipes.trim(ffmpeg.probe(film), Duration.ofMillis(from), Duration.ofMillis(from + 2000),
+                in("p.mp4")));
 
         InstalledFFmpeg.generate(folder, "-i", in("p.mp4").toString(), "-vf", "scale=12:1:flags=area,format=gray",
                 "-f", "rawvideo", "numbers.raw");
@@ -271,7 +273,8 @@ class RecipesIntegrationTest {
     @Test
     void cutsAFilmOfAnOddSize() throws Exception {
         Path odd = in("odd.mkv");
-        InstalledFFmpeg.generate(folder, "-f", "lavfi", "-i", "testsrc2=s=321x181:r=25:d=2", "-c:v", "ffv1", odd.toString());
+        InstalledFFmpeg.generate(folder, "-f", "lavfi", "-i", "testsrc2=s=321x181:r=25:d=2", "-c:v", "ffv1",
+                odd.toString());
 
         ffmpeg.run(Recipes.trim(ffmpeg.probe(odd), Duration.ofSeconds(1), Duration.ofSeconds(2), in("part.mp4")));
 
@@ -295,8 +298,8 @@ class RecipesIntegrationTest {
     @Test
     void takesFlacOutOfAPartWithItsOwnLength() throws Exception {
         Path film = in("film.mkv");
-        InstalledFFmpeg.generate(folder, "-i", films.resolve("long-sound.mp4").toString(), "-c:v", "copy", "-c:a", "flac",
-                film.toString());
+        InstalledFFmpeg.generate(folder, "-i", films.resolve("long-sound.mp4").toString(), "-c:v", "copy", "-c:a",
+                "flac", film.toString());
         ffmpeg.run(Recipes.trimFast(ffmpeg.probe(film), Duration.ZERO, Duration.ofSeconds(2), in("part.mkv")));
 
         ffmpeg.run(Recipes.audioOnly(ffmpeg.probe(in("part.mkv")), in("part.flac")));

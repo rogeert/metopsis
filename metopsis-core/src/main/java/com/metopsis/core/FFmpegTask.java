@@ -3,8 +3,8 @@ package com.metopsis.core;
 import java.util.List;
 
 /**
- * What FFmpeg can run: a command, an HLS package, or pictures for a seek bar. A minor version may add another kind, so a {@code switch} over it
- * needs a {@code default}.
+ * What FFmpeg can run: a command, an HLS package, or pictures for a seek bar. A minor version may add another kind, so
+ * a {@code switch} over it needs a {@code default}.
  */
 public sealed interface FFmpegTask permits FFmpegCommand, HlsPackage, SeekBarPreviews {
 

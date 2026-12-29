@@ -82,15 +82,15 @@ final class HlsFolder {
     Finished readFinished() throws IOException, UnusableFolderException {
         Path master = folder.resolve(HlsLayout.MASTER);
         if (!Files.exists(master)) {
-            throw new UnusableFolderException("There is no finished HLS package in \"" + folder + "\", so nothing can be added."
-                    + " Make one first, without addToExisting().", null);
+            throw new UnusableFolderException("There is no finished HLS package in \"" + folder
+                    + "\", so nothing can be added. Make one first, without addToExisting().", null);
         }
         HlsRecord record = readRecord().orElseThrow(() -> new UnusableFolderException("The package in \"" + folder
                 + "\" isn't from Metopsis, so nothing can be added. Make a new one from the film.", null));
         HlsMaster playlist = new HlsMaster(Files.readString(master));
         if (playlist.isEmpty()) {
-            throw new UnusableFolderException("The master playlist \"" + master + "\" was changed and lists nothing to play, so"
-                    + " nothing can be added. Make the package again.", null);
+            throw new UnusableFolderException("The master playlist \"" + master + "\" was changed and lists nothing to"
+                    + " play, so nothing can be added. Make the package again.", null);
         }
         return new Finished(record, playlist);
     }
@@ -149,8 +149,8 @@ final class HlsFolder {
      * Checks that nothing but an earlier package is in the folder, and lists all of it in the order in which it can be
      * deleted. The lock isn't part of it.
      *
-     * <p>Two things must be true for each file: its folder is one that the package says it has, and its name is one that
-     * a package has there.
+     * <p>Two things must be true for each file: its folder is one that the package says it has, and its name is one
+     * that a package has there.
      *
      * @throws UnusableFolderException if there is one that may not be deleted, or if there is anything else
      */
@@ -215,7 +215,8 @@ final class HlsFolder {
         }
         Optional<HlsRecord> inMaster = readRecord(master);
         if (hasOwn && !inMaster.filter(record.get()::hasAllOf).isPresent()) {
-            throw new UnusableFolderException("The folder \"" + folder + "\" has a master playlist, \"" + HlsLayout.MASTER
+            throw new UnusableFolderException("The folder \"" + folder + "\" has a master playlist, \""
+                    + HlsLayout.MASTER
                     + "\", that doesn't match the list of folders in \"" + HlsLayout.RECORD + "\", so it is probably"
                     + " from another tool. Nothing was deleted. Delete the folder yourself, or choose another.", null);
         }
@@ -235,8 +236,8 @@ final class HlsFolder {
 
     private UnusableFolderException damaged(Path file, Exception cause) {
         return new UnusableFolderException("The list of folders in \"" + file + "\" was changed or is damaged,"
-                + " so it isn't certain what belongs to the package. Nothing was deleted. Delete the folder yourself, or"
-                + " choose another.", cause);
+                + " so it isn't certain what belongs to the package. Nothing was deleted. Delete the folder yourself,"
+                + " or choose another.", cause);
     }
 
     /** Adds everything below a folder, and what is in a folder before the folder itself. */

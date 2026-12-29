@@ -83,9 +83,10 @@ class ServiceJobsTest {
         }
     }
 
-    private ServiceJobs jobs(ServiceJobs.GraphicsCard card) throws Exception {
+    private ServiceJobs jobs(JobTasks.GraphicsCard card) throws Exception {
         ServiceJobs made = new ServiceJobs(
-                engine, SETTINGS, new InputProbe(ffmpeg), card, new JobListFile(folder.resolve("jobs.dat")));
+                engine, SETTINGS, new JobTasks(new InputProbe(ffmpeg), card),
+                new JobListFile(folder.resolve("jobs.dat")));
         made.load();
         made.begin();
         return made;

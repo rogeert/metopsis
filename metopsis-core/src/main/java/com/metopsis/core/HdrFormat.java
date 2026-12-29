@@ -81,7 +81,9 @@ enum HdrFormat {
         return of(film).filter(format -> matrix.equals(UNKNOWN) || MATRICES.contains(matrix));
     }
 
-    /** Gives light itself, without a curve. What the film says about its colours is only in the file with FFmpeg 9.1. */
+    /**
+     * Gives light itself, without a curve. What the film says about its colours is only in the file with FFmpeg 9.1.
+     */
     private String filter(VideoStream film) {
         String matrix = property(film, ProbeKey.COLOR_SPACE);
         String primaries = property(film, ProbeKey.COLOR_PRIMARIES);

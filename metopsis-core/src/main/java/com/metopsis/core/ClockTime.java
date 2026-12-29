@@ -15,6 +15,7 @@ final class ClockTime {
                 : time.toMinutes() + ":" + seconds;
         int millis = time.toMillisPart();
         return millis == 0
-                ? minutesAndSeconds : minutesAndSeconds + String.format(Locale.ROOT, ".%03d", millis).replaceFirst("0+$", "");
+                ? minutesAndSeconds : minutesAndSeconds
+                        + String.format(Locale.ROOT, ".%03d", millis).replaceFirst("0+$", "");
     }
 }

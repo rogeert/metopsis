@@ -138,7 +138,8 @@ class EncoderFinderTest {
                 windowsWhere("OpenEncodeSessionEx failed: out of memory (10)", null), VideoCodec.H264))
                 .isEqualTo(TestCards.amdOnWindows(VideoCodec.H264)));
 
-        assertThat(log).contains("h264_amf encodes H264, because another graphics card failed", "takes no more encodes");
+        assertThat(log).contains("h264_amf encodes H264, because another graphics card failed",
+                "takes no more encodes");
         assertThat(CapturedLog.of(() -> inOneGo(windowsWhere("Cannot load nvcuda.dll", null), VideoCodec.H264)))
                 .isEmpty();
     }
@@ -147,8 +148,8 @@ class EncoderFinderTest {
     @Test
     void needsAnFFmpegThatCanPlaceKeyFramesOnAmdCards() {
         EncoderFinder old = new EncoderFinder(command -> command.arguments().contains("h264_amf")
-                ? FakeTool.command(Behaviour.LOG_AND_EXIT, "0", "[warning] Codec AVOption forced_idr (Forcing I frames as"
-                        + " IDR frames) has not been used for any stream.")
+                ? FakeTool.command(Behaviour.LOG_AND_EXIT, "0", "[warning] Codec AVOption forced_idr"
+                        + " (Forcing I frames as IDR frames) has not been used for any stream.")
                 : FakeTool.command(Behaviour.LOG_AND_EXIT, "1", "[error] Cannot load nvcuda.dll"),
                 EncoderFinder.LIMIT, WINDOWS);
 
@@ -182,7 +183,8 @@ class EncoderFinderTest {
     /** That is no answer about the card. */
     @Test
     void passesOnThatFFmpegCannotBeStarted() {
-        EncoderFinder broken = new EncoderFinder(_ -> List.of(Path.of("no-such-ffmpeg").toString()), EncoderFinder.LIMIT, LINUX);
+        EncoderFinder broken = new EncoderFinder(_ -> List.of(Path.of("no-such-ffmpeg").toString()),
+                EncoderFinder.LIMIT, LINUX);
 
         assertThatExceptionOfType(FFmpegUnavailableException.class)
                 .isThrownBy(() -> broken.graphicsCardOrProcessor(VideoCodec.H264));

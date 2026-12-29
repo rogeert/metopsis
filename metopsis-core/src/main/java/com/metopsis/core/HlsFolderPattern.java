@@ -131,7 +131,8 @@ record HlsFolderPattern(String text) {
                 String other = known.putIfAbsent(path.toLowerCase(Locale.ROOT), path);
                 if (other != null && !other.equals(path)) {
                     throw new IllegalArgumentException("The folders \"" + other + "\" and \"" + path + "\" differ only"
-                            + " in capital letters, which Windows and macOS don't tell apart. Write them the same way.");
+                            + " in capital letters, which Windows and macOS don't tell apart. Write them the same"
+                            + " way.");
                 }
             }
         }

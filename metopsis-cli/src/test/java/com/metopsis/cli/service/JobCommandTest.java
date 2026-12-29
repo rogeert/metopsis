@@ -34,8 +34,8 @@ class JobCommandTest {
     @Test
     void makesSmallerFilesThatApplePlays() {
         assertThat(arguments(codecs(Picture.H265, Quality.NORMAL, PictureSize.ORIGINAL, Sound.OPUS)))
-                .containsExactly("-i", "file:old.mkv", "-c:v", "libx265", "-tag:v", "hvc1", "-crf", "25", "-c:a", "libopus",
-                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-map", "0:V:0?",
+                .containsExactly("-i", "file:old.mkv", "-c:v", "libx265", "-tag:v", "hvc1", "-crf", "25", "-c:a",
+                "libopus", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-map", "0:V:0?",
                         "-map", "0:a?", "file:new.mp4");
     }
 
@@ -45,7 +45,8 @@ class JobCommandTest {
         VideoEncoder given = InstalledFFmpeg.orSkip().graphicsCardOrProcessor(VideoCodec.VP9);
         for (Picture picture : List.of(Picture.H264, Picture.H265)) {
             Settings.Codecs codecs = codecs(picture, Quality.NORMAL, PictureSize.ORIGINAL, Sound.NONE);
-            assertThat(JobCommand.of("old.mkv", OUTPUT, codecs, Optional.empty(), Optional.of(given), false).arguments())
+            assertThat(JobCommand.of("old.mkv", OUTPUT, codecs, Optional.empty(), Optional.of(given), false)
+                    .arguments())
                     .containsSequence("-c:v", "libvpx-vp9");
         }
     }

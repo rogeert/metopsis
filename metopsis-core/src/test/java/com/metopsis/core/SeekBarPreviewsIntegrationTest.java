@@ -34,6 +34,7 @@ class SeekBarPreviewsIntegrationTest {
 
     @BeforeAll
     static void makeFilms() throws Exception {
+        TestSystem.requireNamesWithAnyLetters();
         ffmpeg = InstalledFFmpeg.get();
         String flash = "color=black:s=320x180:r=10:d=8.5,drawbox=c=white:t=fill:enable='between(t,4,5.95)'";
         InstalledFFmpeg.generate(films, "-f", "lavfi", "-i", flash, "-f", "lavfi", "-i", "sine=d=12", "-c:v", "libx264",
@@ -99,7 +100,8 @@ class SeekBarPreviewsIntegrationTest {
 
         assertThat(files()).containsExactly("previews.vtt", "sheet-001.jpg", "sheet-002.jpg");
         assertThat(ImageIO.read(folder().resolve("sheet-002.jpg").toFile()).getWidth()).isEqualTo(640);
-        assertThat(previews.webVtt()).content().contains("00:01:43.000 --> 00:01:44.000\nsheet-002.jpg#xywh=192,0,64,36");
+        assertThat(previews.webVtt()).content().contains(
+                "00:01:43.000 --> 00:01:44.000\nsheet-002.jpg#xywh=192,0,64,36");
     }
 
     @Test

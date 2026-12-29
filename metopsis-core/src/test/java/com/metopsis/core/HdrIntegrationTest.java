@@ -15,8 +15,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Converts HDR films with four colours. Their values were worked out from the formulas of ITU-R BT.2100 and BT.2408, not
- * with FFmpeg: white and grey (60 %), red and the colour of skin, as an ordinary screen shows them.
+ * Converts HDR films with four colours. Their values were worked out from the formulas of ITU-R BT.2100 and BT.2408,
+ * not with FFmpeg: white and grey (60 %), red and the colour of skin, as an ordinary screen shows them.
  */
 @Timeout(60)
 class HdrIntegrationTest {
@@ -85,8 +85,8 @@ class HdrIntegrationTest {
         ffmpeg.run(Recipes.thumbnail(film, folder.resolve("p.webp")));
 
         assertThat(everythingAbout(films.resolve(name).toString())).contains("Mastering display", "Content light");
-        for (String result : List.of("stream/video/360p/index.m3u8", "stream/video/240p/index.m3u8", "part.mp4", "all.mp4",
-                "p.png", "p.jpg", "p.webp")) {
+        for (String result : List.of("stream/video/360p/index.m3u8", "stream/video/240p/index.m3u8", "part.mp4",
+                "all.mp4", "p.png", "p.jpg", "p.webp")) {
             assertColours(result);
         }
         for (String result : List.of("stream/video/360p/index.m3u8", "part.mp4", "all.mp4")) {
@@ -118,7 +118,8 @@ class HdrIntegrationTest {
         InstalledFFmpeg.generate(folder, "-f", "lavfi", "-i", "color=white:s=640x360:r=25:d=1,format=gbrp,"
                 + "drawbox=x=160:w=160:c=0x999999:t=fill,drawbox=x=320:w=160:c=0xCC1A1A:t=fill,"
                 + "drawbox=x=480:w=160:c=0xD9A68C:t=fill,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p",
-                "-c:v", "libx264", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "hd.mp4");
+                "-c:v", "libx264", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                "hd.mp4");
 
         ffmpeg.run(Recipes.thumbnail(ffmpeg.probe(folder.resolve("hd.mp4")), folder.resolve(picture)));
 
@@ -139,8 +140,8 @@ class HdrIntegrationTest {
     /** Looks at one pixel in the middle of each column. */
     private void assertColours(String result) throws Exception {
         Path pixels = folder.resolve("pixels.rgb");
-        InstalledFFmpeg.generate(folder, "-i", result, "-frames:v", "1", "-vf", "format=rgb24,scale=4:1:flags=neighbor", "-f",
-                "rawvideo", pixels.toString());
+        InstalledFFmpeg.generate(folder, "-i", result, "-frames:v", "1", "-vf", "format=rgb24,scale=4:1:flags=neighbor",
+                "-f", "rawvideo", pixels.toString());
         byte[] shown = Files.readAllBytes(pixels);
         for (int i = 0; i < SHOWN.length; i++) {
             for (int part = 0; part < 3; part++) {

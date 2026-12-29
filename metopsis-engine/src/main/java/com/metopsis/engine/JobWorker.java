@@ -15,7 +15,8 @@ final class JobWorker {
     private JobWorker() {}
 
     /** @param whenEnded only called if there was a run */
-    static void start(JobId id, Supplier<RunStart> starter, Consumer<RunStart> whenStarted, Consumer<RunEnd> whenEnded) {
+    static void start(JobId id, Supplier<RunStart> starter, Consumer<RunStart> whenStarted,
+            Consumer<RunEnd> whenEnded) {
         // The thread that gives the turn can be that of a source, whose values are not for this one.
         Thread.ofVirtual().name(THREAD_NAME + id).inheritInheritableThreadLocals(false)
                 .start(JobLogContext.around(id, () -> {

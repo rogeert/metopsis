@@ -42,11 +42,12 @@ public final class JobEngine implements AutoCloseable {
      * Adds a job. It starts at once if its turn has come, and otherwise after the jobs that were submitted before.
      * {@link JobRequest#withPriority} changes that order.
      *
-     * <p>This doesn't wait for the start of FFmpeg, so the job is {@link JobState#QUEUED} at first, also if its turn has
-     * come.
+     * <p>This doesn't wait for the start of FFmpeg, so the job is {@link JobState#QUEUED} at first, also if its turn
+     * has come.
      *
      * @param name what to call the job, for people; several jobs can have the same name
-     * @param task such as an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its turn comes
+     * @param task such as an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its
+     *     turn comes
      * @throws IllegalArgumentException if the name is blank
      * @throws IllegalStateException if the engine is closed
      */

@@ -10,8 +10,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /**
- * Works out the command that joins films. All of them are brought to one size, rate and kind of sound, and then encoded:
- * copied, films that aren't alike in everything give a broken one, and FFmpeg reports success.
+ * Works out the command that joins films. All of them are brought to one size, rate and kind of sound, and then
+ * encoded: copied, films that aren't alike in everything give a broken one, and FFmpeg reports success.
  */
 final class Joining {
 
@@ -63,7 +63,8 @@ final class Joining {
 
     private FFmpegCommand command(Path target, VideoEncoder encoder) {
         String upload = encoder.uploadInGraph(FilmFormat.PIXELS);
-        Output output = FilmFormat.encodePicture(FilmFormat.into(target).option(Flag.MAP.text(), upload.isEmpty() ? PICTURE : UPLOADED),
+        Output output = FilmFormat.encodePicture(
+                FilmFormat.into(target).option(Flag.MAP.text(), upload.isEmpty() ? PICTURE : UPLOADED),
                 encoder.afterGraph());
         if (hasSound) {
             output = output.option(Flag.MAP.text(), SOUND)
@@ -74,7 +75,8 @@ final class Joining {
                         films.stream().map(MediaInfo::input).toList(),
                         List.of(FilmFormat.withoutChapters(output)),
                         List.of(target))
-                .option(Flag.COMPLEX_FILTER.text(), filter() + (upload.isEmpty() ? "" : ";" + PICTURE + "null" + upload + UPLOADED))
+                .option(Flag.COMPLEX_FILTER.text(),
+                        filter() + (upload.isEmpty() ? "" : ";" + PICTURE + "null" + upload + UPLOADED))
                 .expectedLength(lengthOfAll());
     }
 

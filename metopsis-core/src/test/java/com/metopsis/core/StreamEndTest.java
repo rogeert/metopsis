@@ -29,13 +29,15 @@ class StreamEndTest {
 
     @Test
     void readsTheLengthOfTheStream() {
-        assertThat(end(Map.of("start_time", "0.000000"), Map.of("start_time", "0.040000", "duration", "5.000000"), Map.of()))
+        assertThat(end(Map.of("start_time", "0.000000"), Map.of("start_time", "0.040000", "duration", "5.000000"),
+                Map.of()))
                 .contains(Duration.ofMillis(5040));
     }
 
     @Test
     void countsFromTheStartOfTheFile() {
-        assertThat(end(Map.of("start_time", "1.458667"), Map.of("start_time", "1.480000", "duration", "5.000000"), Map.of()))
+        assertThat(end(Map.of("start_time", "1.458667"), Map.of("start_time", "1.480000", "duration", "5.000000"),
+                Map.of()))
                 .contains(Duration.ofNanos(5_021_333_000L));
     }
 

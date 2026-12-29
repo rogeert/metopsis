@@ -20,7 +20,8 @@ final class HlsMaster {
     private final List<String> lines;
 
     HlsMaster(String text) {
-        lines = new ArrayList<>(text.lines().map(String::stripTrailing).filter(line -> !HlsRecord.isPart(line)).toList());
+        lines = new ArrayList<>(text.lines().map(String::stripTrailing).filter(line -> !HlsRecord.isPart(line))
+                .toList());
     }
 
     /** Whether there is nothing to play. */
@@ -74,7 +75,8 @@ final class HlsMaster {
         }
         lines.add(replaced.isPresent() ? old : placeFor(type), track.toString());
         String group = track.get("GROUP-ID").orElseThrow();
-        lines.replaceAll(line -> line.startsWith(HlsTag.VARIANT) && HlsTag.read(HlsTag.VARIANT, line).get(type).isEmpty()
+        lines.replaceAll(line -> line.startsWith(HlsTag.VARIANT) && HlsTag.read(HlsTag.VARIANT, line).get(type)
+                .isEmpty()
                 ? HlsTag.read(HlsTag.VARIANT, line).quoted(type, group).toString() : line);
     }
 

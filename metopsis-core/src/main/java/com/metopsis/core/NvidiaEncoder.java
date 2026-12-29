@@ -38,7 +38,8 @@ enum NvidiaEncoder implements CardEncoder {
         translated.put(Flag.RATE_CONTROL, VARIABLE_BITRATE);
         if (!settings.containsKey(Flag.VIDEO_BITRATE)) {
             translated.remove(Flag.CRF);
-            translated.put(Flag.CARD_QUALITY, settings.getOrDefault(Flag.CRF, Integer.toString(CardEncoder.usualQuality(codec))));
+            translated.put(Flag.CARD_QUALITY,
+                    settings.getOrDefault(Flag.CRF, Integer.toString(CardEncoder.usualQuality(codec))));
             translated.put(Flag.VIDEO_BITRATE, NO_BITRATE_LIMIT);
         }
         translated.computeIfPresent(Flag.PRESET, (_, name) -> speedOf(Preset.named(name)));

@@ -4,8 +4,8 @@ import java.util.OptionalInt;
 
 /**
  * What AAC needs to sound like the original, and to finish: FFmpeg 9.1 can encode a mono track for ever if it has short
- * sounds between silence, such as a voice, and gets 3900 to 4300 bits for each 1024 samples. That is 192 kbit/s at 48 kHz,
- * but also 128 at 32 kHz and 64 at 16 kHz. Stereo and 5.1 finished at every rate that was tried, from 64 to 768.
+ * sounds between silence, such as a voice, and gets 3900 to 4300 bits for each 1024 samples. That is 192 kbit/s at 48
+ * kHz, but also 128 at 32 kHz and 64 at 16 kHz. Stereo and 5.1 finished at every rate that was tried, from 64 to 768.
  */
 final class AacSettings {
 
@@ -37,7 +37,9 @@ final class AacSettings {
         return channels == STEREO_CHANNELS ? STEREO : MONO;
     }
 
-    /** The sample rate that a track must get so that FFmpeg finishes it with up to 128 kbit/s; empty to keep its own. */
+    /**
+     * The sample rate that a track must get so that FFmpeg finishes it with up to 128 kbit/s; empty to keep its own.
+     */
     static OptionalInt sampleRateFor(AudioStream sound) {
         return sampleRateFor(sound.channels(), sound.sampleRate());
     }

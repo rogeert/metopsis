@@ -10,8 +10,8 @@ import java.util.regex.Pattern;
 
 /**
  * Finds the outputs among raw arguments. FFmpeg has hundreds of options, and only itself knows which of them have a
- * value. So after an option that isn't known here, something that looks like a file is taken both ways: as its value and
- * as an output. What follows then belongs to the options before it, or not.
+ * value. So after an option that isn't known here, something that looks like a file is taken both ways: as its value
+ * and as an output. What follows then belongs to the options before it, or not.
  */
 final class RawOutputs {
 

@@ -45,6 +45,7 @@ class HlsIntegrationTest {
 
     @BeforeAll
     static void makeFilms() throws Exception {
+        TestSystem.requireNamesWithAnyLetters();
         ffmpeg = InstalledFFmpeg.get();
         Files.writeString(films.resolve("en.srt"), """
                 1
@@ -57,7 +58,8 @@ class HlsIntegrationTest {
                 """);
         // A white flash and a beep, both from 3 to 3.2 seconds. FLAC, because AAC would start before the picture.
         InstalledFFmpeg.generate(films,
-                "-f", "lavfi", "-i", "color=black:s=1280x720:r=25:d=14,drawbox=c=white:t=fill:enable='between(t,3,3.2)'",
+                "-f", "lavfi", "-i",
+                "color=black:s=1280x720:r=25:d=14,drawbox=c=white:t=fill:enable='between(t,3,3.2)'",
                 "-f", "lavfi", "-i", "aevalsrc='sin(5529*t)*between(t,3,3.2)':d=14:s=48000",
                 "-f", "lavfi", "-i", "sine=d=14", "-i", "en.srt", "-i", "en.srt",
                 "-map", "0", "-map", "1", "-map", "2", "-map", "3", "-map", "4",
@@ -258,7 +260,8 @@ class HlsIntegrationTest {
         Path film = films.resolve("far.mkv");
         ffmpeg.run(HlsPackage.of(Input.of(film).startAt(Duration.ofSeconds(30)), ffmpeg.probe(film), in("")));
 
-        assertThat(in("subtitles/und/subtitles.vtt")).content().contains("00:15.000 --> 00:16.000").doesNotContain("Over");
+        assertThat(in("subtitles/und/subtitles.vtt")).content().contains("00:15.000 --> 00:16.000")
+                .doesNotContain("Over");
     }
 
     @Test
@@ -365,7 +368,8 @@ class HlsIntegrationTest {
     void warnsAboutHdrOnlyAtTheStart() throws Exception {
         Path film = films.resolve("silent.mp4");
         MediaInfo hdr = Films.info(
-                Films.video(0, 640, 360, Rotation.NONE, Map.of("color_transfer", "smpte2084", "color_space", "ipt-c2")));
+                Films.video(0, 640, 360, Rotation.NONE,
+                Map.of("color_transfer", "smpte2084", "color_space", "ipt-c2")));
         HlsPackage hls = HlsPackage.of(Input.of(film), hdr, in("")).sizes(HlsSize.P240).preset(Preset.ULTRAFAST);
 
         assertThat(CapturedLog.of(hls::arguments)).isEmpty();
@@ -489,7 +493,8 @@ class HlsIntegrationTest {
         List<String> lines = Files.readAllLines(in(track + "/index.m3u8"));
         assertThat(lines).startsWith("#EXTM3U").endsWith("#EXT-X-ENDLIST").contains("#EXT-X-PLAYLIST-TYPE:VOD");
         double longest = lines.stream().filter(line -> line.startsWith("#EXT-X-TARGETDURATION:"))
-                .mapToDouble(line -> Double.parseDouble(line.substring(line.indexOf(':') + 1))).findFirst().orElseThrow();
+                .mapToDouble(line -> Double.parseDouble(line.substring(line.indexOf(':') + 1))).findFirst()
+                .orElseThrow();
         lines.stream().filter(line -> !line.startsWith("#")).forEach(line -> {
             assertThat(line).matches("\\d{5}\\.(m4s|ts)");
             assertThat(in(track).resolve(line)).isNotEmptyFile();
@@ -516,7 +521,8 @@ class HlsIntegrationTest {
 
     private void assertStartsWithKeyFrames(String size) throws Exception {
         String log = logOf("-loglevel", "info", "-skip_frame", "nokey", "-copyts",
-                "-i", in(size + "/index.m3u8").toString(), "-vf", "showinfo", "-fps_mode", "passthrough", "-f", "null", "-");
+                "-i", in(size + "/index.m3u8").toString(), "-vf", "showinfo", "-fps_mode", "passthrough", "-f", "null",
+                "-");
         List<Double> times = Pattern.compile("pts_time:([0-9.]+)").matcher(log).results()
                 .map(match -> Double.valueOf(match.group(1))).toList();
         assertThat(times).containsExactly(10.0, 16.0, 22.0);
@@ -546,7 +552,8 @@ class HlsIntegrationTest {
         commandLine.addAll(List.of("-hide_banner", "-nostats", "-nostdin"));
         commandLine.addAll(List.of(arguments));
         Path log = Files.createTempFile(results, "ffmpeg", ".log");
-        Process process = new ProcessBuilder(commandLine).redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        Process process = new ProcessBuilder(commandLine).redirectErrorStream(true).redirectOutput(log.toFile())
+                .start();
         try {
             assertThat(process.waitFor(Duration.ofSeconds(30))).isTrue();
         } finally {

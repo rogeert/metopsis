@@ -115,7 +115,8 @@ class HlsAdditionIntegrationTest {
 
     private long peak() throws IOException {
         return master().lines().filter(line -> line.startsWith(HlsTag.VARIANT)).findFirst()
-                .map(line -> Long.valueOf(HlsTag.read(HlsTag.VARIANT, line).get("BANDWIDTH").orElseThrow())).orElseThrow();
+                .map(line -> Long.valueOf(HlsTag.read(HlsTag.VARIANT, line).get("BANDWIDTH").orElseThrow()))
+                .orElseThrow();
     }
 
     /** The average rate. */
@@ -203,6 +204,7 @@ class HlsAdditionIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void undoesEverythingIfOneStepFails(boolean replaces) throws Exception {
+        TestSystem.requireOrdinaryUser();
         assumeTrue(Files.getFileStore(films).supportsFileAttributeView(PosixFileAttributeView.class));
         InstalledFFmpeg.generate(films, "-i", "italian.wav", "-i", "italian.srt", "-map", "0", "-map", "1",
                 "-metadata:s", "language=ita", "both.mkv");

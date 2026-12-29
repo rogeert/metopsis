@@ -84,7 +84,8 @@ final class HlsAddition implements FolderCompletion {
         HlsFolder.Finished finished = existing.readFinished();
         HlsSegmentFormat format = existing.formatOf(finished.record());
         if (!plan.audio().isEmpty() && format != plan.settings().format()) {
-            throw new UnusableFolderException("The segments of the package are " + format + ", but the new ones would be "
+            throw new UnusableFolderException("The segments of the package are " + format
+                    + ", but the new ones would be "
                     + plan.settings().format() + ". Call segmentFormat(HlsSegmentFormat." + format + ").", null);
         }
         if (!plan.audio().isEmpty() && plan.settings().key().isEmpty() && existing.isEncrypted(finished.record())) {
@@ -98,7 +99,8 @@ final class HlsAddition implements FolderCompletion {
                 throw new UnusableFolderException("\"" + name + "\" in the package has something of another kind."
                         + OTHER_FOLDER, null);
             }
-            if (isKnown && finished.master().lists(name) && plan.settings().existing() != HlsPackage.Existing.ADD_OR_REPLACE) {
+            if (isKnown && finished.master().lists(name)
+                    && plan.settings().existing() != HlsPackage.Existing.ADD_OR_REPLACE) {
                 throw new UnusableFolderException("The package already has a track in \"" + name + "\". To replace it,"
                         + " call addToExistingOrReplace()." + OTHER_FOLDER, null);
             }
@@ -132,8 +134,9 @@ final class HlsAddition implements FolderCompletion {
                     + "\" is damaged: " + e.getMessage() + "\nClose the programs that use the folder. The next run that"
                     + " adds tracks puts the replaced ones back first, or do it yourself.", e);
         } catch (IOException | UnusableFolderException e) {
-            throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the tracks couldn't be added to the package"
-                    + " in \"" + folder + "\": " + e + "\nCheck the free space, and that no other program uses the"
+            throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the tracks couldn't be added to the"
+                    + " package in"
+                    + " \"" + folder + "\": " + e + "\nCheck the free space, and that no other program uses the"
                     + " folder. Then run it again.", e);
         }
     }
@@ -146,8 +149,8 @@ final class HlsAddition implements FolderCompletion {
         playlists.encryptTracks(isAbandoned);
         Map<String, HlsTrackFiles> files = playlists.readTracks();
         if (files.isEmpty() && plan.subtitles().isEmpty()) {
-            throw new FFmpegRun.UnfinishedException("The input gave no sound, so there is nothing to add. If only a part"
-                    + " of it was asked for, that part may start after its end.", null);
+            throw new FFmpegRun.UnfinishedException("The input gave no sound, so there is nothing to add. If only a"
+                    + " part of it was asked for, that part may start after its end.", null);
         }
         List<HlsTrackFiles> oldSound = soundIn(finished.master().audioFolders());
         playlists.finishTracks(files, lengthOf(finished.record()));

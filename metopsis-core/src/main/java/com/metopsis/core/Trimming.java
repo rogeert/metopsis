@@ -28,7 +28,8 @@ final class Trimming {
             SoundFormat format = SoundFormat.of(target);
             AudioStream sound = soundIn(source);
             checkIsBefore(source.duration(), from, RecipeCommand.nameOf(source));
-            return command(seek.in(source.input()), format.encode(sound, output.map(sound)), target, FailsOn.EMPTY_STREAM)
+            return command(seek.in(source.input()), format.encode(sound, output.map(sound)), target,
+                    FailsOn.EMPTY_STREAM)
                     .expectedLength(lengthOfPart(source, from, to));
         }
         FilmFormat.checkForEncoding(target);
@@ -129,8 +130,8 @@ final class Trimming {
                     + target.getFileName() + " as it is. Keep the ending, or cut it exactly.");
         }
         if (format == SoundFormat.FLAC) {
-            throw new IllegalArgumentException("A copied part of a FLAC file would still say that it has the old length."
-                    + " Cut it exactly instead, which loses nothing either.");
+            throw new IllegalArgumentException("A copied part of a FLAC file would still say that it has the old"
+                    + " length. Cut it exactly instead, which loses nothing either.");
         }
     }
 

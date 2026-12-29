@@ -8,8 +8,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Finds out when a stream ends. The streams of a file can have different lengths, and the length of the file is that of the
- * longest one.
+ * Finds out when a stream ends. The streams of a file can have different lengths, and the length of the file is that of
+ * the longest one.
  */
 final class StreamEnd {
 

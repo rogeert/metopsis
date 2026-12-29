@@ -93,7 +93,8 @@ class HlsFolderTest {
         List<HlsTrack<SubtitleStream>> inTheWay = HlsTrack.of(
                 List.of(SUBTITLES), Map.of(SUBTITLES, "audio"), "Subtitles", Optional.empty());
         HlsPlan broken = new HlsPlan(
-                plan.input(), folder, plan.settings(), plan.filmLength(), plan.film(), plan.pictures(), plan.audio(), inTheWay);
+                plan.input(), folder, plan.settings(), plan.filmLength(), plan.film(), plan.pictures(), plan.audio(),
+                inTheWay);
 
         assertThatExceptionOfType(UnusableFolderException.class)
                 .isThrownBy(() -> new HlsFolder(folder).prepare(broken));

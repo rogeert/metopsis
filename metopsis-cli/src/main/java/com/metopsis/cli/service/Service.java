@@ -49,7 +49,7 @@ final class Service {
         this.engine = JobEngine.create(ffmpeg, settings);
         this.inputs = new InputProbe(ffmpeg);
         this.jobs = new ServiceJobs(
-                engine, settings, inputs, ffmpeg::graphicsCard, new JobListFile(home.jobs()));
+                engine, settings, new JobTasks(inputs, ffmpeg::graphicsCard), new JobListFile(home.jobs()));
         this.greeting = new Greeting(
                 Wire.VERSION, UUID.randomUUID().toString(), ProcessHandle.current().pid(), Instant.now());
     }

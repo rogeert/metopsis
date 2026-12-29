@@ -21,8 +21,8 @@ import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
- * A name in which FFmpeg puts a number for each file, such as {@code s-%03d.png}. The number can be in a folder too, and
- * several times.
+ * A name in which FFmpeg puts a number for each file, such as {@code s-%03d.png}. The number can be in a folder too,
+ * and several times.
  */
 final class NumberedName {
 

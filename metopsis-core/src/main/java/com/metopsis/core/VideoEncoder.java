@@ -10,9 +10,9 @@ import java.util.Optional;
  * Output#videoEncoder(VideoEncoder)} or {@link HlsPackage#videoEncoder(VideoEncoder)}.
  *
  * <p>The graphics card is much faster, and leaves the processor free. {@link Output#crf(int)} and {@link
- * Output#preset(Preset)} work with both. The same number gives a similar picture, not the same one, and usually a larger
- * file on the card. An NVIDIA card also keeps to the highest bitrate of the level it picks for the video, so a grainy
- * film can get less quality than asked for.
+ * Output#preset(Preset)} work with both. The same number gives a similar picture, not the same one, and usually a
+ * larger file on the card. An NVIDIA card also keeps to the highest bitrate of the level it picks for the video, so a
+ * grainy film can get less quality than asked for.
  *
  * <p>Metopsis uses NVIDIA cards, AMD cards and Apple chips. On an AMD card in Linux, a preset changes nothing, and
  * a filter graph that you write yourself with {@code -filter_complex} doesn't work: use {@link

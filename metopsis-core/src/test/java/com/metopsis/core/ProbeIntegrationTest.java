@@ -70,6 +70,7 @@ class ProbeIntegrationTest {
 
     @Test
     void readsFilesWithDifficultNames() throws IOException, InterruptedException {
+        TestSystem.requireNamesWithAnyLetters();
         for (String name : new String[] {"-dash.mkv", "with space & more.mkv", "ünï ☃.mkv", "100%.mkv"}) {
             Path file = Files.copy(folder.resolve("movie.mkv"), folder.resolve(name));
 

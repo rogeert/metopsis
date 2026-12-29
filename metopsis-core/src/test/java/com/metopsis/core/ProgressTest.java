@@ -104,10 +104,12 @@ class ProgressTest {
         assertThat(progress.length()).contains(Duration.ofSeconds(12));
         assertThat(progress.percent()).hasValue(50);
         assertThat(progress.timeLeft()).contains(Duration.ofSeconds(3));
-        assertThat(atSixSeconds(Duration.ofSeconds(12), "0.7x").orElseThrow().timeLeft()).contains(Duration.ofSeconds(9));
+        assertThat(atSixSeconds(Duration.ofSeconds(12), "0.7x").orElseThrow().timeLeft())
+                .contains(Duration.ofSeconds(9));
         assertThat(atSixSeconds(Duration.ofSeconds(4), "2x").orElseThrow().percent()).hasValue(100);
         assertThat(atSixSeconds(Duration.ofSeconds(4), "2x").orElseThrow().timeLeft()).contains(Duration.ZERO);
-        assertThat(atSixSeconds(Duration.ofSeconds(Long.MAX_VALUE), "1x").orElseThrow().percent().orElseThrow()).isCloseTo(0, within(1.0));
+        assertThat(atSixSeconds(Duration.ofSeconds(Long.MAX_VALUE), "1x").orElseThrow().percent().orElseThrow())
+                .isCloseTo(0, within(1.0));
     }
 
     private static Optional<Progress> atSixSeconds(Duration length, String speed) {

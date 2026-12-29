@@ -198,7 +198,8 @@ class OutputTest {
     @ParameterizedTest
     @ValueSource(strings = {"film.mp4", "film.M4V", "film.mov"})
     void namesH265SoThatPlayersOfAppleAcceptIt(String file) {
-        assertThat(Output.of(Path.of(file)).videoCodec(VideoCodec.H265).arguments(1)).containsSequence("-tag:v", "hvc1");
+        assertThat(Output.of(Path.of(file)).videoCodec(VideoCodec.H265).arguments(1))
+                .containsSequence("-tag:v", "hvc1");
     }
 
     @Test
@@ -324,7 +325,8 @@ class OutputTest {
     @ParameterizedTest
     @ValueSource(strings = {"-vf", "-s", "-filter:v", "-filter", "-s:v:0", "-filter:v:0", "-/filter:v"})
     void refusesASizeBesideAnotherVideoFilter(String option) {
-        assertRejected(FILE.maxPictureSize(1280, 720).option(option, "x"), option + " can't be used together with videoFilter");
+        assertRejected(FILE.maxPictureSize(1280, 720).option(option, "x"), option + " can't be used together with"
+                + " videoFilter");
     }
 
     @ParameterizedTest

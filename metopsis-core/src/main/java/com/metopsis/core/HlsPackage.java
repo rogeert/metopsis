@@ -31,9 +31,9 @@ import java.util.function.Consumer;
  * stopped early leaves a shorter package that can be played. If there is a {@link #masterPlaylist()}, the package is
  * usable.
  *
- * <p>The video becomes H.264 with 8 bits, unless {@link #videoCodec} or {@link #copyVideo} say otherwise, and the colours of an HDR film are converted for ordinary
- * screens. The sound becomes AAC, in stereo or mono unless {@link #maxAudioChannels} allows more. Titles, places and
- * other tags of the film stay out of the files.
+ * <p>The video becomes H.264 with 8 bits, unless {@link #videoCodec} or {@link #copyVideo} say otherwise, and the
+ * colours of an HDR film are converted for ordinary screens. The sound becomes AAC, in stereo or mono unless {@link
+ * #maxAudioChannels} allows more. Titles, places and other tags of the film stay out of the files.
  *
  * <p>Packages are immutable: every method returns a new one.
  */
@@ -191,7 +191,8 @@ public final class HlsPackage implements FFmpegTask {
 
     /**
      * Sets the picture sizes. Without this, they are {@link HlsSize#P1080}, {@link HlsSize#P720}, {@link HlsSize#P480}
-     * and {@link HlsSize#P360}. The picture is never made larger: a size larger than the film gives the film's own size.
+     * and {@link HlsSize#P360}. The picture is never made larger: a size larger than the film gives the film's own
+     * size.
      */
     public HlsPackage sizes(HlsSize size, HlsSize... more) {
         Set<HlsSize> chosen = EnumSet.of(size, more);
@@ -249,8 +250,9 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
-     * Copies the picture of the film instead of encoding it: very fast, and without loss. The package then has one size,
-     * that of the film, so {@link #sizes}, {@link #preset} and the encoder have no effect. The sound is still encoded.
+     * Copies the picture of the film instead of encoding it: very fast, and without loss. The package then has one
+     * size, that of the film, so {@link #sizes}, {@link #preset} and the encoder have no effect. The sound is still
+     * encoded.
      *
      * <p>A segment can only start at a key frame of the film. If those are far apart, segments get longer than {@link
      * #segmentLength}, and players start and jump more slowly.
@@ -268,8 +270,8 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
-     * Leaves out the video, for a package with sound only. A file without a picture needs this too. What was set for the
-     * video then has no effect.
+     * Leaves out the video, for a package with sound only. A file without a picture needs this too. What was set for
+     * the video then has no effect.
      */
     public HlsPackage withoutVideo() {
         return with(changed -> changed.leavesOutVideo = true);
@@ -392,8 +394,9 @@ public final class HlsPackage implements FFmpegTask {
         Set<S> chosen = new HashSet<>();
         for (S track : tracks) {
             if (!film.contains(track)) {
-                throw new IllegalArgumentException("Stream " + track.index() + " isn't " + kind + " of this film. Choose"
-                        + " from " + method + " of the MediaInfo that the package was made with.");
+                throw new IllegalArgumentException("Stream " + track.index() + " isn't " + kind
+                        + " of this film. Choose from"
+                        + " " + method + " of the MediaInfo that the package was made with.");
             }
             if (!chosen.add(track)) {
                 throw new IllegalArgumentException("Stream " + track.index() + " is chosen twice."
@@ -455,10 +458,10 @@ public final class HlsPackage implements FFmpegTask {
      * readable. This is no copy protection as in shops for films (DRM). For Safari, {@link HlsSegmentFormat#MPEG_TS} is
      * the safer {@link #segmentFormat}; nobody has tested encrypted packages there yet.
      *
-     * <p>FFmpeg writes the segments unencrypted. When it is done, they are encrypted, which takes about as long as copying
-     * the package. So publish the folder only when the run has ended. With {@link #addToExisting()}, the new sound is in
-     * the folder {@code metopsis.added} until then: a web server must not give that to anyone. If the run fails or is
-     * stopped too early, everything unencrypted is deleted. Only if this program is killed can it stay.
+     * <p>FFmpeg writes the segments unencrypted. When it is done, they are encrypted, which takes about as long as
+     * copying the package. So publish the folder only when the run has ended. With {@link #addToExisting()}, the new
+     * sound is in the folder {@code metopsis.added} until then: a web server must not give that to anyone. If the run
+     * fails or is stopped too early, everything unencrypted is deleted. Only if this program is killed can it stay.
      */
     public HlsPackage encryptedWith(HlsKey key) {
         Objects.requireNonNull(key, "key");
@@ -476,10 +479,10 @@ public final class HlsPackage implements FFmpegTask {
      *         .language(italian.subtitleStreams().getFirst(), "it"));
      * }</pre>
      *
-     * <p>The new tracks must have the same times as the film. The package can be played while this runs, and changes only
-     * when everything is complete; after a failure or a stop, it is as before. If it has a track in the same folder, the
-     * run is refused; see {@link #addToExistingOrReplace()}. The default track stays the same. Only packages of Metopsis can be
-     * changed.
+     * <p>The new tracks must have the same times as the film. The package can be played while this runs, and changes
+     * only when everything is complete; after a failure or a stop, it is as before. If it has a track in the same
+     * folder, the run is refused; see {@link #addToExistingOrReplace()}. The default track stays the same. Only
+     * packages of Metopsis can be changed.
      *
      * <p>{@link #segmentFormat} must be the one of the package, and {@link #segmentLength} should be. New sound for an
      * encrypted package needs {@link #encryptedWith} too. The settings for the picture have no effect. The last call of
@@ -490,8 +493,8 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
-     * As {@link #addToExisting()}, but tracks of the package that are in the same folders are replaced. One that was the
-     * default stays it.
+     * As {@link #addToExisting()}, but tracks of the package that are in the same folders are replaced. One that was
+     * the default stays it.
      */
     public HlsPackage addToExistingOrReplace() {
         return with(changed -> changed.existing = Existing.ADD_OR_REPLACE);

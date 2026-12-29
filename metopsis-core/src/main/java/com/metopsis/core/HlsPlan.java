@@ -89,15 +89,16 @@ record HlsPlan(
                         : HlsPicture.of(video, settings.sizes())).orElse(List.of()),
                 audioTracks(info, settings),
                 HlsTrack.of(
-                        names.ofSubtitles(subtitlesFor(info, settings)), settings.subtitleFolders().foldersOf(convertible),
+                        names.ofSubtitles(subtitlesFor(info, settings)),
+                        settings.subtitleFolders().foldersOf(convertible),
                         UNNAMED_SUBTITLES, Optional.empty()));
         if (settings.addsToExisting() && plan.audio().isEmpty() && plan.subtitles().isEmpty()) {
             throw new IllegalArgumentException("Nothing is left to add: neither sound nor subtitles were chosen, or the"
                     + " input has none.");
         }
         if (!settings.addsToExisting() && plan.mediaFolders().isEmpty()) {
-            throw new IllegalArgumentException("Nothing is left to play: the package would have neither video nor sound."
-                    + " Keep at least one.");
+            throw new IllegalArgumentException("Nothing is left to play: the package would have neither video nor"
+                    + " sound. Keep at least one.");
         }
         film.ifPresent(video -> plan.checkVideo());
         HlsFolderPattern.checkTogether(
@@ -121,8 +122,8 @@ record HlsPlan(
      */
     static void check(MediaInfo info, Path folder) {
         if (MainStreams.film(info).isEmpty() && info.audioStreams().isEmpty() && info.subtitleStreams().isEmpty()) {
-            throw new IllegalArgumentException("An HLS package needs video or sound, or subtitles for one that is there,"
-                    + " but the input has nothing of that. Cover art doesn't count.");
+            throw new IllegalArgumentException("An HLS package needs video or sound, or subtitles for one that is"
+                    + " there, but the input has nothing of that. Cover art doesn't count.");
         }
         if (FILLED_IN_BY_FFMPEG.matcher(folder.toString()).find()) {
             throw new IllegalArgumentException("FFmpeg would put something else in place of the %d or %v in the folder"
@@ -167,19 +168,20 @@ record HlsPlan(
     private void checkVideo() {
         HlsVideoFormat video = videoFormat();
         if (video.needsFmp4() && settings.format() != HlsSegmentFormat.FMP4) {
-            throw new IllegalArgumentException(video + " can't be in " + settings.format() + " segments, because players"
-                    + " don't take it there. Use segmentFormat(FMP4), or H264.");
+            throw new IllegalArgumentException(video + " can't be in " + settings.format()
+                    + " segments, because players don't take it there. Use segmentFormat(FMP4), or H264.");
         }
         if (settings.copiesVideo() && input.start().isPresent()) {
-            throw new IllegalArgumentException("A picture that is copied can only start at a key frame, so it wouldn't fit"
-                    + " the sound. Cut the film with Recipes.trimFast first, or leave out copyVideo().");
+            throw new IllegalArgumentException("A picture that is copied can only start at a key frame, so it wouldn't"
+                    + " fit the sound. Cut the film with Recipes.trimFast first, or leave out copyVideo().");
         }
     }
 
     /** The frames per second in the package; empty if unknown. */
     OptionalDouble frameRate() {
         OptionalDouble rate = film.map(VideoStream::frameRate).orElse(OptionalDouble.empty());
-        return rate.isPresent() && !settings.copiesVideo() ? OptionalDouble.of(Math.min(rate.getAsDouble(), MOST_FRAMES)) : rate;
+        return rate.isPresent() && !settings.copiesVideo()
+                ? OptionalDouble.of(Math.min(rate.getAsDouble(), MOST_FRAMES)) : rate;
     }
 
     /** How long the package will be; empty if unknown. */
@@ -218,7 +220,8 @@ record HlsPlan(
         audio.forEach(track -> outputs.add(audioOutput(track)));
         subtitles.forEach(track -> outputs.add(subtitleOutput(track)));
         FFmpegCommand command = FFmpegCommand.of(List.of(input), outputs);
-        return film.filter(video -> !settings.copiesVideo()).map(video -> command.option(Flag.COMPLEX_FILTER.text(), pictureFilter(video))).orElse(command);
+        return film.filter(video -> !settings.copiesVideo())
+                .map(video -> command.option(Flag.COMPLEX_FILTER.text(), pictureFilter(video))).orElse(command);
     }
 
     /** Decodes the film once, and makes all sizes from that. */

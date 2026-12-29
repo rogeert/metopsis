@@ -55,6 +55,11 @@ public record VideoStream(
         return pixelFormatName.filter(format.ffmpegName()::equals).isPresent();
     }
 
+    /** Whether the film is in HDR10 or HLG, brighter than ordinary screens show. See {@link VideoFilter#hdrToSdr}. */
+    public boolean isHdr() {
+        return HdrFormat.of(this).isPresent();
+    }
+
     /** Whether this is a picture that belongs to the file, not a video. */
     public boolean isCoverArt() {
         return dispositions.contains(Disposition.ATTACHED_PIC);

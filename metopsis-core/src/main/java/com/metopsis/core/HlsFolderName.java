@@ -29,12 +29,12 @@ final class HlsFolderName {
         }
         String[] names = folder.split(SEPARATOR, -1);
         if (!Arrays.stream(names).allMatch(NAME.asMatchPredicate())) {
-            return Optional.of("can't be used. Names can have the letters a to z, digits, \"-\" and \".\", may not start"
-                    + " or end with \".\", and are separated by one \"/\".");
+            return Optional.of("can't be used. Names can have the letters a to z, digits, \"-\" and \".\", may not"
+                    + " start or end with \".\", and are separated by one \"/\".");
         }
         if (HlsLayout.isReserved(names[0].toLowerCase(Locale.ROOT))) {
-            return Optional.of("can't be used, because \"" + names[0] + "\" is something else in a package. Choose another"
-                    + " name.");
+            return Optional.of("can't be used, because \"" + names[0] + "\" is something else in a package. Choose"
+                    + " another name.");
         }
         return Arrays.stream(names).filter(HlsFolderName::isReserved).findFirst().map(name ->
                 "can't be used, because Windows reserves the name \"" + name + "\". Choose another.");

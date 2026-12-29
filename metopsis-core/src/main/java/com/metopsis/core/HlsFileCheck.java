@@ -53,8 +53,8 @@ final class HlsFileCheck {
     private static void require(boolean isComplete, String track, String file) throws FFmpegRun.UnfinishedException {
         if (!isComplete) {
             throw new FFmpegRun.UnfinishedException("FFmpeg could not write \"" + HlsLayout.address(track, file)
-                    + "\" completely, so the package can't be played. The disk was probably full.\nCheck the free space,"
-                    + " then run it again.", null);
+                    + "\" completely, so the package can't be played. The disk was probably full.\nCheck the free"
+                    + " space, then run it again.", null);
         }
     }
 

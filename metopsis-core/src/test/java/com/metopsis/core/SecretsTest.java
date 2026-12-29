@@ -27,7 +27,7 @@ class SecretsTest {
     @ParameterizedTest
     @CsvSource(quoteCharacter = '`', textBlock = """
             http://me:geheim@host:9/a.m3u8?token=geheim&id=5, http://***@host:9/a.m3u8?token=***&id=***
-            Opening 'http://me:p@ss@host/a.ts?sig=geheim' for reading, Opening 'http://***@host/a.ts?sig=***' for reading
+            Opening 'http://me:p@ss@h/a.ts?sig=geheim' for reading, Opening 'http://***@h/a.ts?sig=***' for reading
             crypto+https://host/a.ts?geheim, crypto+https://host/a.ts?***
             srt://host:9000?passphrase=geheim&mode=caller, srt://host:9000?passphrase=***&mode=***
             http://me:geh'eim@host/a.mp4?token=geh'eim, http://***@host/a.mp4?token=***

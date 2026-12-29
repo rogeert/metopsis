@@ -77,7 +77,8 @@ final class EncoderFinder {
         }
         if (failures.isEmpty()) {
             throw new FFmpegFailedException(
-                    "Apple's chips can't encode " + codec + ".\nChoose H264 or H265, or use graphicsCardOrProcessor(...).",
+                    "Apple's chips can't encode " + codec + ".\nChoose H264 or H265, or use"
+                            + " graphicsCardOrProcessor(...).",
                     OptionalInt.empty(), List.of(), List.of());
         }
         FFmpegFailedException shown = failures.stream()
@@ -111,7 +112,8 @@ final class EncoderFinder {
                     OptionalInt.of(exit.code()), exit.errors(), trial));
         }
         String keyFrames = Flag.FULL_KEY_FRAMES_OF_AMF.text().substring(Arguments.OPTION_PREFIX.length());
-        if (process.log().stream().map(LogLine::text).anyMatch(line -> line.contains(keyFrames) && line.contains(UNUSED_OPTION))) {
+        if (process.log().stream().map(LogLine::text)
+                .anyMatch(line -> line.contains(keyFrames) && line.contains(UNUSED_OPTION))) {
             return Optional.of(new FFmpegFailedException(
                     TOO_OLD_FOR_AMD + "\nInstall a newer one, or encode on the processor.",
                     OptionalInt.empty(), exit.errors(), trial));

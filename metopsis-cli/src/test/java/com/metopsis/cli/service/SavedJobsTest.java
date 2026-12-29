@@ -61,8 +61,9 @@ class SavedJobsTest {
             this(list, ffmpeg::graphicsCard);
         }
 
-        Run(Path list, ServiceJobs.GraphicsCard card) throws Exception {
-            jobs = new ServiceJobs(engine, SETTINGS, new InputProbe(ffmpeg), card, new JobListFile(list));
+        Run(Path list, JobTasks.GraphicsCard card) throws Exception {
+            jobs = new ServiceJobs(engine, SETTINGS, new JobTasks(new InputProbe(ffmpeg), card),
+                    new JobListFile(list));
             jobs.load();
             jobs.begin();
         }

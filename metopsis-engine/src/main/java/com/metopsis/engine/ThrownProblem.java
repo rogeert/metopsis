@@ -3,8 +3,8 @@ package com.metopsis.engine;
 import java.util.function.Function;
 
 /**
- * Tells what other code has thrown. Its exceptions can fail too when they are printed, and so can a logger. The job must
- * still end.
+ * Tells what other code has thrown. Its exceptions can fail too when they are printed, and so can a logger. The job
+ * must still end.
  */
 final class ThrownProblem {
 

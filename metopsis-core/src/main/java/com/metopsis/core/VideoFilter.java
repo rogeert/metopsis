@@ -130,7 +130,8 @@ public final class VideoFilter {
      * @param factor from 0 (black and white) to 3; 1 changes nothing
      */
     public static VideoFilter saturation(double factor) {
-        return new VideoFilter("eq=saturation=" + Arguments.requireWithin(0, HIGHEST_SATURATION, factor, "The saturation"));
+        return new VideoFilter("eq=saturation="
+                + Arguments.requireWithin(0, HIGHEST_SATURATION, factor, "The saturation"));
     }
 
     /** Starts with black. */

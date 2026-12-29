@@ -135,7 +135,8 @@ class HlsEncryptionIntegrationTest {
                 .withMessageContaining("Call encryptedWith(...)");
         ffmpeg.run(more.encryptedWith(key));
 
-        assertThat(contentOf(address("/stream/master.m3u8")).lines()).filteredOn(line -> !line.startsWith("#")).hasSize(3);
+        assertThat(contentOf(address("/stream/master.m3u8")).lines()).filteredOn(line -> !line.startsWith("#"))
+                .hasSize(3);
         ffmpeg.run(HlsPackage.of(film, results.resolve("stream")).addToExisting().audioTracks(List.of())
                 .language(film.subtitleStreams().getFirst(), "it"));
         assertThat(results.resolve("stream/subtitles/it")).isDirectory();

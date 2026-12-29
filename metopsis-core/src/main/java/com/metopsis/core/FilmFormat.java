@@ -90,7 +90,8 @@ enum FilmFormat {
         for (int i = 0; i < tracks.size(); i++) {
             String track = ":" + i;
             encoded = encoded.option(
-                    Flag.AUDIO_BITRATE.text() + track, AacSettings.kbpsFor(tracks.get(i).channels()) + Arguments.KILOBITS);
+                    Flag.AUDIO_BITRATE.text() + track,
+                    AacSettings.kbpsFor(tracks.get(i).channels()) + Arguments.KILOBITS);
             OptionalInt sampleRate = AacSettings.sampleRateFor(tracks.get(i));
             if (sampleRate.isPresent()) {
                 encoded = encoded.option(

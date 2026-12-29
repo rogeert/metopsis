@@ -203,7 +203,8 @@ class HlsPlanTest {
         refuses(hls.audioFolders("subtitles"), "\"subtitles/en\" would be inside \"subtitles\"");
         refuses(hls.audioFolders("Subtitles/sound"), "\"Subtitles\" and \"subtitles\" differ only in capital letters");
         refuses(hls.audioFolders("com{number}"), "Windows reserves the name \"com1\"");
-        refuses(hls.audioFolders("a".repeat(98) + "{language}").subtitleFolders("b{number}").videoFolders("v/{quality}"),
+        refuses(hls.audioFolders("a".repeat(98) + "{language}").subtitleFolders("b{number}")
+                .videoFolders("v/{quality}"),
                 null);
         refuses(hls.audioFolders("a".repeat(99) + "{language}"), "more than 100 characters");
     }
@@ -342,8 +343,8 @@ class HlsPlanTest {
                 Arguments.of(Films.film("vp9", "yuv420p", Rotation.NONE, Map.of()), "vp9"),
                 Arguments.of(Films.film("h264", "yuv422p", Rotation.NONE, Map.of()), "yuv422p"),
                 Arguments.of(Films.film("hevc", "yuv420p10le", Rotation.NONE, Map.of()), "yuv420p10le"),
-                Arguments.of(Films.film("hevc", "yuv420p", Rotation.NONE, Map.of("color_transfer", "smpte2084")), "HDR"),
-                Arguments.of(Films.film("h264", "yuv420p", Rotation.CLOCKWISE_90, Map.of()), "turned"),
+                Arguments.of(Films.film("hevc", "yuv420p", Rotation.NONE, Map.of("color_transfer", "smpte2084")),
+                "HDR"), Arguments.of(Films.film("h264", "yuv420p", Rotation.CLOCKWISE_90, Map.of()), "turned"),
                 Arguments.of(Films.film("h264", "yuv420p", Rotation.NONE, Map.of("field_order", "tt")), "interlaced"));
     }
 
@@ -408,11 +409,12 @@ class HlsPlanTest {
 
     private static List<String> video(String source, String rate, String buffer, String folder) {
         return Stream.of(
-                        List.of("-c:v", "libx264", "-crf", "23", "-preset", "fast", "-pix_fmt", "yuv420p", "-maxrate", rate,
+                        List.of("-c:v", "libx264", "-crf", "23", "-preset", "fast", "-pix_fmt", "yuv420p", "-maxrate",
+                        rate,
                                 "-bufsize", buffer),
                         segments(folder),
-                        List.of("-map", source, "-fpsmax", "60", "-force_key_frames", "expr:gte(t,n_forced*6)", "-sc_threshold", "0",
-                                "file:out/" + folder + "/index.m3u8"))
+                        List.of("-map", source, "-fpsmax", "60", "-force_key_frames", "expr:gte(t,n_forced*6)",
+                        "-sc_threshold", "0", "file:out/" + folder + "/index.m3u8"))
                 .flatMap(List::stream)
                 .toList();
     }
@@ -446,8 +448,8 @@ class HlsPlanTest {
                 .segmentFormat(HlsSegmentFormat.MPEG_TS)
                 .segmentLength(Duration.ofMillis(2500));
         assertThat(String.join(" ", ownArguments(hls)))
-                .contains("-hls_segment_type mpegts", "out/video/360p/%05d.ts -muxdelay 0 -muxpreload 0", "-hls_time 2.5",
-                        "n_forced*2.5")
+                .contains("-hls_segment_type mpegts", "out/video/360p/%05d.ts -muxdelay 0 -muxpreload 0",
+                "-hls_time 2.5", "n_forced*2.5")
                 .doesNotContain("init.mp4", "-hls_segment_options");
     }
 
@@ -497,7 +499,8 @@ class HlsPlanTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"a%db, false", "a%vb, false", "a%%b, true", "a%05d, false", "100%, true", "50% down, true", "a%20b, true"})
+    @CsvSource({"a%db, false", "a%vb, false", "a%%b, true", "a%05d, false", "100%, true", "50% down, true",
+            "a%20b, true"})
     void refusesOnlyFoldersThatFFmpegWouldRename(String name, boolean isFine) {
         MediaInfo info = Films.info(Films.video(0, 640, 360));
         if (isFine) {

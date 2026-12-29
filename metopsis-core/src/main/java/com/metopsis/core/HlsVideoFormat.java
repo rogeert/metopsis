@@ -7,7 +7,9 @@ import java.util.stream.Stream;
 /** The codecs that the picture of an HLS package can have. */
 enum HlsVideoFormat {
     H264(VideoCodec.H264, 100, Map.of(Flag.SCENE_CUTS, "0")),
-    /** Otherwise its key frames are open: pictures after them need some before them, and then no segment stands alone. */
+    /**
+     * Otherwise its key frames are open: pictures after them need some before them, and then no segment stands alone.
+     */
     H265(VideoCodec.H265, 70, Map.of(Flag.X265_SETTINGS, "open-gop=0")),
     AV1(VideoCodec.AV1, 50, Map.of());
 

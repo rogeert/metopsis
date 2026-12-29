@@ -55,9 +55,9 @@ public final class HlsKey {
             throw new IllegalArgumentException("The key must have " + LENGTH + " bytes, but has " + bytes.length + ".");
         }
         if (!isUsable(Objects.requireNonNull(address, "address"))) {
-            throw new IllegalArgumentException("Players can't use \"" + address + "\" as the address of the key. It must"
-                    + " start with a protocol or \"/\", such as https://example.com/keys/7 or /keys/7, and have no spaces"
-                    + " or quotes.");
+            throw new IllegalArgumentException("Players can't use \"" + address + "\" as the address of the key. It"
+                    + " must start with a protocol or \"/\", such as https://example.com/keys/7 or /keys/7, and have"
+                    + " no spaces or quotes.");
         }
         return new HlsKey(bytes.clone(), address);
     }

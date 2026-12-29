@@ -72,14 +72,18 @@ class FailureAdviceTest {
     @CsvSource(
             delimiter = '|',
             value = {
-                "[libx264] width not divisible by 2 (321x181);Generic error in an external library|The encoder can't work",
+                "[libx264] width not divisible by 2 (321x181);Generic error in an external library|The encoder can't"
+                        + " work",
                 "Error opening output file: No such file or directory|Check that the file and its folder exist",
-                "Error while opening encoder - maybe incorrect parameters;Could not open encoder before EOF|Nothing is there at the wanted time",
-                "Non full-range YUV is non-standard, set strict_std_compliance to at most unofficial to use it.;Error while opening encoder - maybe incorrect parameters|Nothing is there at the wanted time"
+                "Error while opening encoder - maybe incorrect parameters;Could not open encoder before EOF|Nothing is"
+                        + " there at the wanted time",
+                "Non full-range YUV is non-standard, set strict_std_compliance to at most unofficial to use it.;Error"
+                        + " while opening encoder - maybe incorrect parameters|Nothing is there at the wanted time"
             })
     void findsTheCauseBeforeThatNothingWasWritten(String errors, String advice) {
         List<String> all = Stream.concat(Stream.of(errors.split(";")), Stream.of(
-                "Nothing was written into output file, because at least one of its streams received no packets.")).toList();
+                "Nothing was written into output file, because at least one of its streams received no packets."))
+                        .toList();
 
         assertThat(FailureAdvice.message("FFmpeg failed.", all)).contains(advice);
     }
@@ -93,7 +97,8 @@ class FailureAdviceTest {
                         "Error sending frames to consumers: Invalid argument",
                         "Task finished with error: Invalid argument",
                         "Terminating thread with error: Invalid argument",
-                        "Nothing was written into output file, because at least one of its streams received no packets.")))
+                        "Nothing was written into output file, because at least one of its streams received no"
+                                + " packets.")))
                 .isEqualTo("""
                         FFmpeg failed.
                           opus only supported in MP4.
@@ -107,7 +112,8 @@ class FailureAdviceTest {
             delimiter = '|',
             value = {
                 "OpenEncodeSessionEx failed: incompatible client key (21): (no details)|takes no more encodes now",
-                "InitializeEncoder failed: invalid param (8): Frame Dimension less than the minimum supported value.|small",
+                "InitializeEncoder failed: invalid param (8): Frame Dimension less than the minimum supported"
+                        + " value.|small",
                 "InitializeEncoder failed: Frame dimensions are less than the minimum supported value.|small",
                 "Some other reason|only 8 bits: call pixelFormat(YUV420P)"
             })

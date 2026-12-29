@@ -30,7 +30,8 @@ class SeekBarPreviewsTest {
     @Test
     void readsOnlyKeyFramesUnlessAsked() {
         List<String> exact = List.of("-i", "file:film.mkv", "-map", "0:0", "-vf",
-                "fps=1000/3000:start_time=0:eof_action=pass,scale=160:90,setsar=1,tpad=stop=-1:stop_mode=clone,tile=10x9",
+                "fps=1000/3000:start_time=0:eof_action=pass,scale=160:90,setsar=1,"
+                        + "tpad=stop=-1:stop_mode=clone,tile=10x9",
                 "-frames:v", "1", "-q:v", "5", "file:previews/sheet-%03d.jpg");
 
         assertThat(of(250).exact().arguments()).containsSubsequence(exact).doesNotContain("-skip_frame");
@@ -56,7 +57,8 @@ class SeekBarPreviewsTest {
     void saysWhichPictureBelongsToWhichTime() {
         MediaInfo film = film(Duration.ofMillis(252_345), VIDEO);
 
-        String[] cues = SeekBarPreviews.of(film, FOLDER).interval(Duration.ofMillis(2500)).plan().webVtt().split("\n\n");
+        String[] cues = SeekBarPreviews.of(film, FOLDER).interval(Duration.ofMillis(2500)).plan().webVtt()
+                .split("\n\n");
 
         assertThat(cues).hasSize(102);
         assertThat(cues[0]).isEqualTo("WEBVTT");

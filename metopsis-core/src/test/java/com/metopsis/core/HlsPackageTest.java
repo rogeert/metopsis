@@ -24,7 +24,8 @@ class HlsPackageTest {
     private static final AudioStream OTHER_SOUND = Films.audio(2, 2, Map.of());
     private static final SubtitleStream SUBTITLES = Films.subtitles(3, "ass");
     private static final MediaInfo FILM =
-            Films.info(Films.film("h264", "yuv420p", Rotation.NONE, Map.of()), SOUND, OTHER_SOUND, SUBTITLES, Films.subtitles(4, "ass"));
+            Films.info(Films.film("h264", "yuv420p", Rotation.NONE, Map.of()), SOUND, OTHER_SOUND, SUBTITLES,
+            Films.subtitles(4, "ass"));
 
     private static final HlsKey KEY = HlsKey.random("/keys/1");
 
@@ -71,7 +72,8 @@ class HlsPackageTest {
     void startsWithTheDefaults() {
         assertThat(DEFAULTS.plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P1080, HlsSize.P720, HlsSize.P480, HlsSize.P360), Duration.ofSeconds(6),
-                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, false, Optional.empty(),
+                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, false,
+                Optional.empty(),
                 Optional.empty(), OptionalInt.empty(), HlsAudioChannels.STEREO, new HlsFolderPattern("video/{quality}"),
                 new HlsFolderPattern("audio/{language}"), new HlsFolderPattern("subtitles/{language}"),
                 TrackNames.NONE, Optional.empty(), false, HlsPackage.Existing.KEEP, false));
@@ -171,7 +173,8 @@ class HlsPackageTest {
                 TestCards.nvidia(VideoCodec.H264), true, true, Optional.of(List.of(OTHER_SOUND)),
                 Optional.of(List.of(SUBTITLES)), OptionalInt.of(256), HlsAudioChannels.SURROUND_5_1,
                 new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"), new HlsFolderPattern("s"),
-                new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), Optional.of(KEY), true, HlsPackage.Existing.DELETE, true));
+                new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), Optional.of(KEY), true,
+                HlsPackage.Existing.DELETE, true));
     }
 
     @Test

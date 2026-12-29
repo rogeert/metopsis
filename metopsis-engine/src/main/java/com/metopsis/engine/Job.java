@@ -87,8 +87,8 @@ public final class Job {
     }
 
     /**
-     * Which process FFmpeg is while the job runs; empty before and after that, or if the system doesn't tell. With it, a
-     * program that was ended in the middle can find out later whether FFmpeg still goes on.
+     * Which process FFmpeg is while the job runs; empty before and after that, or if the system doesn't tell. With it,
+     * a program that was ended in the middle can find out later whether FFmpeg still goes on.
      */
     public Optional<FFmpegProcess> process() {
         return table.process(this);

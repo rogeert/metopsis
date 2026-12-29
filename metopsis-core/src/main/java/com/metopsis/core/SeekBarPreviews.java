@@ -8,8 +8,8 @@ import java.util.Optional;
 
 /**
  * Small pictures of a film that a player shows above its seek bar: a folder with sheets of up to 100 pictures each, and
- * a WebVTT file that says which part of which sheet belongs to which time. Players such as Video.js, Shaka and JW Player
- * can use it, some with a plugin.
+ * a WebVTT file that says which part of which sheet belongs to which time. Players such as Video.js, Shaka and JW
+ * Player can use it, some with a plugin.
  *
  * <pre>{@code
  * MediaInfo film = ffmpeg.probe(Path.of("holiday.mkv"));

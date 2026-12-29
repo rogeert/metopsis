@@ -17,8 +17,8 @@ final class UnusableFolderException extends Exception {
     /** Why the system refused something while the folder was made ready. */
     static UnusableFolderException because(IOException problem, Path folder) {
         return new UnusableFolderException(switch (problem) {
-            case FileAlreadyExistsException e -> "\"" + e.getFile() + "\" was just made by someone else. Only one run can"
-                    + " write to a folder, so choose another one.";
+            case FileAlreadyExistsException e -> "\"" + e.getFile() + "\" was just made by someone else. Only one run"
+                    + " can write to a folder, so choose another one.";
             case NoSuchFileException _ -> "The folder \"" + folder + "\" can't be made, because the one around it is"
                     + " missing. Make that first.";
             default -> "The folder \"" + folder + "\" can't be used: " + problem

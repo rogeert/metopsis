@@ -7,8 +7,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Gives a film a steady frame rate from the first moment on. In slideshows and recordings of a screen, a picture can stay
- * for many seconds. Without this, a part that begins meanwhile has no picture until the next one comes.
+ * Gives a film a steady frame rate from the first moment on. In slideshows and recordings of a screen, a picture can
+ * stay for many seconds. Without this, a part that begins meanwhile has no picture until the next one comes.
  */
 final class SteadyPicture {
 
@@ -29,8 +29,9 @@ final class SteadyPicture {
     private static final double TOLERANCE = 0.001;
 
     /**
-     * The filter moves each picture to the nearest place. If the start is about half a picture away from one, a tenth of a
-     * millisecond decides on the side, and pictures would get lost and doubled. MKV rounds times by more than that.
+     * The filter moves each picture to the nearest place. If the start is about half a picture away from one, a tenth
+     * of a millisecond decides on the side, and pictures would get lost and doubled. MKV rounds times by more than
+     * that.
      */
     private static final double THIRD = 1.0 / 3;
 

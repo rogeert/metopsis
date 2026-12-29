@@ -10,6 +10,7 @@ import org.junit.jupiter.api.condition.DisabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import com.metopsis.cli.InstalledFFmpeg;
 import com.metopsis.cli.TestMedia;
@@ -62,6 +63,7 @@ class RealServiceTest {
 
     @BeforeEach
     void prepare() {
+        assumeFalse(System.getProperty("user.name").equals("root"), "the service doesn't run as root");
         InstalledFFmpeg.orSkip();
         home = new Home(folder.resolve("home"));
         client = new ServiceClient(home, StartOptions.NONE);

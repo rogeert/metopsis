@@ -7,8 +7,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Stops one process when the JVM exits, and waits for what is left to do with its files. Each process has its own guard, so
- * there is no shared list of processes.
+ * Stops one process when the JVM exits, and waits for what is left to do with its files. Each process has its own
+ * guard, so there is no shared list of processes.
  */
 final class ShutdownGuard {
 

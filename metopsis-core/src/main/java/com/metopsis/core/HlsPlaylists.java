@@ -83,8 +83,9 @@ final class HlsPlaylists {
             String name = plan.folderOf(picture);
             if (!files.containsKey(name) && HlsTrackFiles.readFinished(plan.folder().resolve(name))
                     .filter(track -> track.seconds() > 0).isPresent()) {
-                throw new FFmpegRun.UnfinishedException("FFmpeg made the picture in \"" + name + "\", but doesn't say how"
-                        + " it is encoded, which players must know. Use segments in FMP4, or a newer FFmpeg.", null);
+                throw new FFmpegRun.UnfinishedException("FFmpeg made the picture in \"" + name
+                        + "\", but doesn't say how it is encoded, which players must know. Use segments in FMP4, or a"
+                        + " newer FFmpeg.", null);
             }
         }
     }

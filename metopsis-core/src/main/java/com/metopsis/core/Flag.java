@@ -1,6 +1,8 @@
 package com.metopsis.core;
 
-/** The FFmpeg flags that Metopsis writes, reads or rejects. For an output, the order here is the order of the arguments. */
+/**
+ * The FFmpeg flags that Metopsis writes, reads or rejects. For an output, the order here is the order of the arguments.
+ */
 enum Flag {
     HIDE_BANNER("-hide_banner"),
     NO_STATS("-nostats"),

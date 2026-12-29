@@ -17,8 +17,8 @@ import java.util.stream.Stream;
  * A file or URL that FFmpeg writes, with the settings that apply to it.
  *
  * <p>Outputs are immutable: every method returns a new one. The order of the calls doesn't matter, except for the
- * maps, which set the order of the streams in the file, and for the filters. Settings that don't fit together are rejected by {@link
- * FFmpegCommand#of(Input, Output, Output...)}.
+ * maps, which set the order of the streams in the file, and for the filters. Settings that don't fit together are
+ * rejected by {@link FFmpegCommand#of(Input, Output, Output...)}.
  */
 public final class Output {
 
@@ -41,8 +41,8 @@ public final class Output {
     private static final int BUFFER_SECONDS = 2;
 
     /**
-     * FFmpeg uses only the last of the filters, also if it is for one track, and applies the size after them. With a slash, it reads the filter from a file.
-     * Not those for sound.
+     * FFmpeg uses only the last of the filters, also if it is for one track, and applies the size after them. With a
+     * slash, it reads the filter from a file. Not those for sound.
      */
     private static final Pattern SETS_VIDEO_FILTER = Pattern.compile("-/?(vf|s|filter)(:(?!a).*)?");
 
@@ -95,8 +95,8 @@ public final class Output {
     }
 
     /**
-     * Encodes the video with this codec. {@link VideoCodec#H265} in an MP4 or MOV file gets the name {@code hvc1}, which
-     * players of Apple need, unless {@code option("-tag:v", ...)} sets another.
+     * Encodes the video with this codec. {@link VideoCodec#H265} in an MP4 or MOV file gets the name {@code hvc1},
+     * which players of Apple need, unless {@code option("-tag:v", ...)} sets another.
      */
     public Output videoCodec(VideoCodec codec) {
         return videoEncoder(VideoEncoder.onProcessor(codec));
@@ -129,8 +129,8 @@ public final class Output {
 
     /**
      * Sets a constant quality; lower is better and gives larger files. Only for {@link VideoCodec#H264} and {@link
-     * VideoCodec#H265} (0 to 51), and {@link VideoCodec#VP9} and {@link VideoCodec#AV1} (0 to 63). On the graphics card,
-     * it goes from 1 to 51.
+     * VideoCodec#H265} (0 to 51), and {@link VideoCodec#VP9} and {@link VideoCodec#AV1} (0 to 63). On the graphics
+     * card, it goes from 1 to 51.
      */
     public Output crf(int quality) {
         return with(Flag.CRF, Integer.toString(Arguments.requireAtLeast(0, quality, "The quality")));
@@ -147,11 +147,12 @@ public final class Output {
     }
 
     /**
-     * Limits the video bitrate, for example to what a connection allows. It can be higher for a moment, but not over two
-     * seconds. Use it with {@link #crf(int)}: scenes that need less get less. AMD cards and Apple chips can't combine the
-     * two. They then take an average of two thirds of the limit instead of the quality.
+     * Limits the video bitrate, for example to what a connection allows. It can be higher for a moment, but not over
+     * two seconds. Use it with {@link #crf(int)}: scenes that need less get less. AMD cards and Apple chips can't
+     * combine the two. They then take an average of two thirds of the limit instead of the quality.
      *
-     * <p>Only for {@link VideoCodec#H264} and {@link VideoCodec#H265}, and for {@link VideoCodec#AV1} on a graphics card.
+     * <p>Only for {@link VideoCodec#H264} and {@link VideoCodec#H265}, and for {@link VideoCodec#AV1} on a graphics
+     * card.
      */
     public Output maxVideoKbps(int kilobitsPerSecond) {
         return with(Flag.HIGHEST_RATE, kilobits(kilobitsPerSecond, "The highest video bitrate"))
@@ -219,8 +220,8 @@ public final class Output {
     }
 
     /**
-     * Sets the audio bitrate. Not for the lossless codecs. For mono in AAC, choose at most 128 and a sample rate of 44100
-     * or 48000: FFmpeg 9.1 never finishes some recordings of voices if it gets about four bits for each sample.
+     * Sets the audio bitrate. Not for the lossless codecs. For mono in AAC, choose at most 128 and a sample rate of
+     * 44100 or 48000: FFmpeg 9.1 never finishes some recordings of voices if it gets about four bits for each sample.
      */
     public Output audioKbps(int kilobitsPerSecond) {
         return with(Flag.AUDIO_BITRATE, kilobits(kilobitsPerSecond, "The audio bitrate"));
@@ -406,7 +407,8 @@ public final class Output {
             options.stream().filter(SETS_VIDEO_FILTER.asMatchPredicate()).findFirst().ifPresent(option -> {
                 throw new IllegalArgumentException(option + " can't be used together with "
                         + (settings.containsKey(Flag.VIDEO_FILTER) ? VIDEO_ENCODING.get(Flag.VIDEO_FILTER)
-                                : "the encoder " + videoEncoder + ", which needs a filter itself") + ": FFmpeg would ignore one of them or change their"
+                                : "the encoder " + videoEncoder + ", which needs a filter itself")
+                                + ": FFmpeg would ignore one of them or change their"
                         + " order. Remove one, or add your own filter with videoFilter(VideoFilter.of(...)).");
             });
         }

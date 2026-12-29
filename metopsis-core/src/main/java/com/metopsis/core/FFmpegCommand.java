@@ -11,8 +11,8 @@ import java.util.stream.Stream;
  * Everything FFmpeg needs to know for one run: inputs, outputs and their settings.
  *
  * <p>Commands are immutable, so they can be kept, shared and run again. Building one starts nothing. If an output
- * exists, the run fails before anything is written, unless {@link #overwrite()} is called. That includes every number of
- * a name such as {@code s-%03d.png}. {@link #existingOutputs()} says what isn't protected.
+ * exists, the run fails before anything is written, unless {@link #overwrite()} is called. That includes every number
+ * of a name such as {@code s-%03d.png}. {@link #existingOutputs()} says what isn't protected.
  */
 public final class FFmpegCommand implements FFmpegTask {
 
@@ -68,7 +68,8 @@ public final class FFmpegCommand implements FFmpegTask {
         List<List<String>> perOutput = outputs.stream().map(output -> output.arguments(inputs.size())).toList();
         perOutput.forEach(arguments::addAll);
         return new FFmpegCommand(
-                false, false, optionsFor(outputs), List.copyOf(arguments), perOutput.stream().map(PossibleOutput::of).toList(),
+                false, false, optionsFor(outputs), List.copyOf(arguments),
+                perOutput.stream().map(PossibleOutput::of).toList(),
                 Optional.empty());
     }
 
@@ -110,8 +111,8 @@ public final class FFmpegCommand implements FFmpegTask {
     }
 
     /**
-     * Replaces output files that already exist. Nothing else is deleted: if an earlier run made more numbered files than
-     * this one, the rest of them stays.
+     * Replaces output files that already exist. Nothing else is deleted: if an earlier run made more numbered files
+     * than this one, the rest of them stays.
      */
     public FFmpegCommand overwrite() {
         return new FFmpegCommand(true, deletesOutputOnFailure, options, inputsAndOutputs, outputs, expectedLength);
@@ -179,17 +180,17 @@ public final class FFmpegCommand implements FFmpegTask {
      * FFmpeg may replace only some of them. Lower numbers than {@code -start_number} don't count.
      *
      * <p>FFmpeg can replace other files without asking, and they aren't in this list: segments and other files that
-     * formats such as {@code hls} and {@code dash} name themselves, the targets of {@code tee}, names made from the time
-     * with {@code -strftime}, and files that other options or filters write, such as logs. Give such a run a folder of
-     * its own. For HLS, {@link HlsPackage} protects the whole folder. A file that is made after the check can be
-     * replaced too.
+     * formats such as {@code hls} and {@code dash} name themselves, the targets of {@code tee}, names made from the
+     * time with {@code -strftime}, and files that other options or filters write, such as logs. Give such a run a
+     * folder of its own. For HLS, {@link HlsPackage} protects the whole folder. A file that is made after the check can
+     * be replaced too.
      *
      * <p>Use at most 19 digits, as in {@code %019d}. FFmpeg 6.1.1 cuts longer numbers off, so its files replace each
      * other, and an existing file with such a cut name isn't in this list. FFmpeg 9.1 does it right.
      *
-     * <p>In a {@link #raw} command, an output directly after an option that Metopsis doesn't know may be the value of that
-     * option. A single file can then be missing here, but FFmpeg itself keeps it. A numbered name is found if it has an
-     * ending. To be sure, write another option with its value in between, such as {@code -c copy}.
+     * <p>In a {@link #raw} command, an output directly after an option that Metopsis doesn't know may be the value of
+     * that option. A single file can then be missing here, but FFmpeg itself keeps it. A numbered name is found if it
+     * has an ending. To be sure, write another option with its value in between, such as {@code -c copy}.
      *
      * @throws java.io.UncheckedIOException if a folder can't be listed
      */

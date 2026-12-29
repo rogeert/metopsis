@@ -12,8 +12,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Which encoders of graphics cards are worth a try on this computer. Intel's aren't used: that was decided for the whole
- * library.
+ * Which encoders of graphics cards are worth a try on this computer. Intel's aren't used: that was decided for the
+ * whole library.
  *
  * @param system the name that Java has for the operating system
  * @param drivers where Linux lists the graphics cards

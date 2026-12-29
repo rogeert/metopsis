@@ -30,7 +30,8 @@ class MediaInfoMapperTest {
 
     /** A file with one stream. */
     private static MediaStream stream(String values) throws ParseException {
-        return MediaInfoMapper.map(FILE, "{\"streams\":[{\"index\":0," + values + "}],\"format\":{\"format_name\":\"x\"}}")
+        return MediaInfoMapper.map(FILE,
+                "{\"streams\":[{\"index\":0," + values + "}],\"format\":{\"format_name\":\"x\"}}")
                 .streams()
                 .getFirst();
     }

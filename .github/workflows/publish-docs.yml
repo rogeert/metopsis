@@ -33,6 +33,12 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
+      - uses: actions/setup-java@v6 # for the examples in Java
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: docs/package.json
@@ -47,6 +53,11 @@ jobs:
           bun run check:types
           bun run build
           bun run check:links
+
+      - name: Compile the examples
+        run: |
+          (cd .. && ./mvnw -B -ntp -q install -DskipTests)
+          bun run check:examples
 
       - name: Deploy to Cloudflare
         env:

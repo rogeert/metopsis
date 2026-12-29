@@ -46,8 +46,8 @@ public final class FFmpegFailedException extends FFmpegException {
     }
 
     /**
-     * Whether a signal from outside this program ended FFmpeg, such as Ctrl+C or the shutdown of the system. FFmpeg then
-     * finishes its files, so they are kept even with {@link FFmpegTask#deleteOutputOnFailure()}.
+     * Whether a signal from outside this program ended FFmpeg, such as Ctrl+C or the shutdown of the system. FFmpeg
+     * then finishes its files, so they are kept even with {@link FFmpegTask#deleteOutputOnFailure()}.
      */
     public boolean stoppedBySignal() {
         return stoppedBySignal;

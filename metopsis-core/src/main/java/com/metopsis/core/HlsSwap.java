@@ -27,8 +27,8 @@ final class HlsSwap {
     private static final Logger LOG = LoggerFactory.getLogger(HlsSwap.class);
 
     /**
-     * Where replaced tracks wait in the folder for new ones, until everything is in its place. The number is that of the
-     * new track in the list of that folder, from 1 on, so that a later run can tell where the old one belongs.
+     * Where replaced tracks wait in the folder for new ones, until everything is in its place. The number is that of
+     * the new track in the list of that folder, from 1 on, so that a later run can tell where the old one belongs.
      */
     private static final String REPLACED = HlsLayout.PRIVATE_NAMES + "replaced-";
 
@@ -102,8 +102,8 @@ final class HlsSwap {
                 rename(old, place);
             } catch (IOException e) {
                 throw new UnusableFolderException("An earlier run ended while it replaced \"" + place + "\", and the"
-                        + " old track can't be put back from \"" + old + "\": " + e + "\nClose the programs that use the"
-                        + " folder, and run it again.", e);
+                        + " old track can't be put back from \"" + old + "\": " + e + "\nClose the programs that use"
+                        + " the folder, and run it again.", e);
             }
             LOG.info("Put {} back, which an earlier run had not finished replacing.", place);
         }

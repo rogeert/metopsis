@@ -24,7 +24,7 @@ final class HlsCopying {
         if (film.pixelFormatName().filter(PIXELS::contains).isEmpty()) {
             throw refused("its pixels are " + film.pixelFormatName().orElse("unknown") + ", not yuv420p");
         }
-        if (HdrFormat.of(film).isPresent()) {
+        if (film.isHdr()) {
             throw refused("it is in HDR");
         }
         if (film.rotation() != Rotation.NONE) {
