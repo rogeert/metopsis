@@ -212,7 +212,7 @@ FFmpegCommand onCard = FFmpegCommand.of(
                 .audioCodec(AudioCodec.AAC));
 ```
 
-It uses NVIDIA, AMD or Apple hardware if it works, and the processor otherwise. It encodes one picture to find out, so ask once and keep the answer. `graphicsCard(codec)` fails instead of using the processor. `Recipes.trim`, `Recipes.join` and `HlsPackage.videoEncoder` take the same encoder. AMD and Apple haven't been tested on real hardware.
+It uses NVIDIA, AMD or Apple hardware if it works, and the processor otherwise. It encodes one picture to find out, so ask once and keep the answer. `graphicsCard(codec)` fails instead of using the processor. `Recipes.trim`, `Recipes.join` and `HlsPackage.videoEncoder` take the same encoder. AMD hasn't been tested, and Apple only on a virtual Mac.
 
 ## Running and stopping
 
