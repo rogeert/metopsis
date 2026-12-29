@@ -39,12 +39,23 @@ record HlsTrackFiles(String codec, List<Segment> segments) {
 
     /** Empty if the track has nothing in it, such as sound that is over before the part of the film starts. */
     static Optional<HlsTrackFiles> read(Path folder) throws IOException {
-        Matcher codec = CODEC.matcher(Files.readString(folder.resolve(HlsLayout.CODEC_FILE)));
-        if (!codec.find()) {
+        Optional<String> codec = codecOf(folder);
+        if (codec.isEmpty()) {
             return Optional.empty();
         }
-        HlsTrackFiles files = new HlsTrackFiles(codec.group(1), segmentsIn(folder));
+        HlsTrackFiles files = new HlsTrackFiles(codec.get(), segmentsIn(folder));
         return files.seconds() > 0 ? Optional.of(files) : Optional.empty();
+    }
+
+    /** FFmpeg tells it for sound, and for the picture in transport streams. */
+    private static Optional<String> codecOf(Path folder) throws IOException {
+        Path start = folder.resolve(HlsLayout.START_FILE);
+        Optional<String> picture = Files.exists(start) ? CodecBox.nameIn(start) : Optional.empty();
+        if (picture.isPresent()) {
+            return picture;
+        }
+        Matcher codec = CODEC.matcher(Files.readString(folder.resolve(HlsLayout.CODEC_FILE)));
+        return codec.find() ? Optional.of(codec.group(1)) : Optional.empty();
     }
 
     /** Of a finished package, in which only the master playlist has the codecs. Empty if there is no such track. */
@@ -66,11 +77,15 @@ record HlsTrackFiles(String codec, List<Segment> segments) {
     /** The highest {@link #peakRate} of several tracks, whose segments are about as long as the longest. */
     static long highestPeak(List<HlsTrackFiles> tracks) {
         return tracks.stream().mapToLong(track -> track.peakRate(
-                track.segments.stream().mapToDouble(Segment::seconds).max().orElse(0))).max().orElse(0);
+                track.longestSegment())).max().orElse(0);
     }
 
     static long highestAverage(List<HlsTrackFiles> tracks) {
         return tracks.stream().mapToLong(HlsTrackFiles::averageRate).max().orElse(0);
+    }
+
+    double longestSegment() {
+        return segments.stream().mapToDouble(Segment::seconds).max().orElse(0);
     }
 
     double seconds() {

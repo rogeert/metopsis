@@ -20,6 +20,7 @@ import com.metopsis.engine.EngineSettings;
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobEngine;
 import com.metopsis.engine.JobSnapshot;
+import com.metopsis.engine.JobState;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -150,10 +151,14 @@ final class ServiceJobs {
     }
 
     private synchronized void onChange(JobSnapshot change) {
-        if (!change.state().isFinished()) {
-            return;
-        }
         jobs.values().stream().filter(job -> job.isIn(change.id())).findFirst().ifPresent(job -> {
+            if (change.state() == JobState.RUNNING) {
+                job.noteProcess();
+                save();
+            }
+            if (!change.state().isFinished()) {
+                return;
+            }
             job.settle();
             // Without names and messages, because they can contain passwords.
             LOG.info("Job {} ended: {}.", job.number(), job.status());
@@ -296,7 +301,6 @@ final class ServiceJobs {
             LOG.error("Job {} can't be started.", job.number(), e);
             job.fails(FailureReason.NOT_BY_FFMPEG);
         }
-        // With the process, so that the next service can recognise it.
         save();
     }
 

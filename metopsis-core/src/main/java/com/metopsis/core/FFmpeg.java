@@ -165,7 +165,7 @@ public final class FFmpeg {
                     requireNoOutput(command);
                 }
                 boolean cleansUp = command.deletesOutputOnFailure() && !command.overwrites();
-                yield FFmpegRun.start(commandLine(command), listener,
+                yield FFmpegRun.start(commandLine(command), listener, command.expectedLength(),
                         new OutputCleanup(cleansUp ? command.protectedOutputs() : List.of()));
             }
             case HlsPackage hls -> startPackage(hls.plan(), listener);
@@ -210,7 +210,7 @@ public final class FFmpeg {
             throw new FFmpegFailedException(e.getMessage(), OptionalInt.empty(), List.of(), commandLine, e);
         }
         try {
-            FFmpegRun run = FFmpegRun.start(commandLine, listener, completion);
+            FFmpegRun run = FFmpegRun.start(commandLine, listener, plan.length(), completion);
             completion.lock().isWrittenBy(run.handle());
             return run;
         } catch (RuntimeException e) {

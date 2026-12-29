@@ -112,7 +112,7 @@ public final class VideoFilter {
      * @param change from -1 (very dark) to 1 (very bright); 0 changes nothing
      */
     public static VideoFilter brightness(double change) {
-        return new VideoFilter("eq=brightness=" + within(-1, 1, change, "The brightness"));
+        return new VideoFilter("eq=brightness=" + Arguments.requireWithin(-1, 1, change, "The brightness"));
     }
 
     /**
@@ -121,7 +121,7 @@ public final class VideoFilter {
      * @param factor from 0 (all grey) to 2; 1 changes nothing
      */
     public static VideoFilter contrast(double factor) {
-        return new VideoFilter("eq=contrast=" + within(0, HIGHEST_CONTRAST, factor, "The contrast"));
+        return new VideoFilter("eq=contrast=" + Arguments.requireWithin(0, HIGHEST_CONTRAST, factor, "The contrast"));
     }
 
     /**
@@ -130,7 +130,7 @@ public final class VideoFilter {
      * @param factor from 0 (black and white) to 3; 1 changes nothing
      */
     public static VideoFilter saturation(double factor) {
-        return new VideoFilter("eq=saturation=" + within(0, HIGHEST_SATURATION, factor, "The saturation"));
+        return new VideoFilter("eq=saturation=" + Arguments.requireWithin(0, HIGHEST_SATURATION, factor, "The saturation"));
     }
 
     /** Starts with black. */
@@ -140,10 +140,7 @@ public final class VideoFilter {
 
     /** Gets black from this time of the result on, and stays so. */
     public static VideoFilter fadeOut(Duration start, Duration length) {
-        if (start.isNegative()) {
-            throw new IllegalArgumentException("A fade can't start before the film, but starts at " + start + ".");
-        }
-        return new VideoFilter("fade=out:st=" + Arguments.seconds(start) + ":d="
+        return new VideoFilter("fade=out:st=" + Arguments.fadeStart(start) + ":d="
                 + Arguments.positiveSeconds(length, "The length of the fade"));
     }
 
@@ -239,14 +236,6 @@ public final class VideoFilter {
             throw new IllegalArgumentException(what + " must be even, but is " + side + ".");
         }
         return side;
-    }
-
-    private static double within(double lowest, double highest, double value, String what) {
-        if (!(value >= lowest && value <= highest)) {
-            throw new IllegalArgumentException(
-                    what + " goes from " + lowest + " to " + highest + ", but is " + value + ".");
-        }
-        return value;
     }
 
     /** FFmpeg reads the text twice: first it looks for the end of the filter, then for that of the option. */

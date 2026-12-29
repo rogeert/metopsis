@@ -31,7 +31,7 @@ import java.util.function.Consumer;
  * stopped early leaves a shorter package that can be played. If there is a {@link #masterPlaylist()}, the package is
  * usable.
  *
- * <p>The video becomes H.264 with 8 bits, and the colours of an HDR film are converted for ordinary
+ * <p>The video becomes H.264 with 8 bits, unless {@link #videoCodec} or {@link #copyVideo} say otherwise, and the colours of an HDR film are converted for ordinary
  * screens. The sound becomes AAC, in stereo or mono unless {@link #maxAudioChannels} allows more. Titles, places and
  * other tags of the film stay out of the files.
  *
@@ -65,6 +65,7 @@ public final class HlsPackage implements FFmpegTask {
             HlsSegmentFormat format,
             Preset preset,
             VideoEncoder encoder,
+            boolean copiesVideo,
             boolean leavesOutVideo,
             Optional<List<AudioStream>> audio,
             Optional<List<SubtitleStream>> subtitles,
@@ -108,6 +109,7 @@ public final class HlsPackage implements FFmpegTask {
         private HlsSegmentFormat format = HlsSegmentFormat.FMP4;
         private Preset preset = Preset.MEDIUM;
         private VideoEncoder encoder = VideoEncoder.onProcessor(VideoCodec.H264);
+        private boolean copiesVideo;
         private boolean leavesOutVideo;
         private Optional<List<AudioStream>> audio = Optional.empty();
         private Optional<List<SubtitleStream>> subtitles = Optional.empty();
@@ -132,6 +134,7 @@ public final class HlsPackage implements FFmpegTask {
             format = settings.format;
             preset = settings.preset;
             encoder = settings.encoder;
+            copiesVideo = settings.copiesVideo;
             leavesOutVideo = settings.leavesOutVideo;
             audio = settings.audio;
             subtitles = settings.subtitles;
@@ -148,8 +151,8 @@ public final class HlsPackage implements FFmpegTask {
         }
 
         Settings build() {
-            return new Settings(sizes, segmentLength, format, preset, encoder, leavesOutVideo, audio, subtitles,
-                    audioKbps, maxAudioChannels, videoFolders, audioFolders, subtitleFolders, names, key,
+            return new Settings(sizes, segmentLength, format, preset, encoder, copiesVideo, leavesOutVideo, audio,
+                    subtitles, audioKbps, maxAudioChannels, videoFolders, audioFolders, subtitleFolders, names, key,
                     skipsUnsupportedSubtitles, existing, deletesOnFailure);
         }
     }
@@ -204,7 +207,10 @@ public final class HlsPackage implements FFmpegTask {
         return with(changed -> changed.segmentLength = length);
     }
 
-    /** Sets the file format of the segments. Without this, it is {@link HlsSegmentFormat#FMP4}. */
+    /**
+     * Sets the file format of the segments. Without this, it is {@link HlsSegmentFormat#FMP4}, the only one for H.265
+     * and AV1.
+     */
     public HlsPackage segmentFormat(HlsSegmentFormat format) {
         Objects.requireNonNull(format, "format");
         return with(changed -> changed.format = format);
@@ -217,8 +223,20 @@ public final class HlsPackage implements FFmpegTask {
     }
 
     /**
+     * Encodes all sizes with this codec, on the processor. Without this, it is {@link VideoCodec#H264}, which plays
+     * everywhere. {@link VideoCodec#H265} and {@link VideoCodec#AV1} need less space for the same picture, but older
+     * devices and some browsers can't play them. AV1 takes many times longer, and ignores the {@link #preset}.
+     *
+     * @throws IllegalArgumentException for any other codec
+     */
+    public HlsPackage videoCodec(VideoCodec codec) {
+        return videoEncoder(VideoEncoder.onProcessor(codec));
+    }
+
+    /**
      * Encodes all sizes on the graphics card or the processor, as {@link FFmpeg#graphicsCardOrProcessor(VideoCodec)} or
-     * {@link FFmpeg#graphicsCard(VideoCodec)} found out for {@link VideoCodec#H264}. Without this, it is the processor.
+     * {@link FFmpeg#graphicsCard(VideoCodec)} found out for a codec that {@link #videoCodec} takes. Without this, it is
+     * the processor.
      *
      * <p>Every size is one encode on the card, and its driver limits how many run at once, to 12 or fewer. If the card
      * refuses a size, for example because it is very small, the run fails.
@@ -226,11 +244,27 @@ public final class HlsPackage implements FFmpegTask {
      * @throws IllegalArgumentException if the encoder is for another codec
      */
     public HlsPackage videoEncoder(VideoEncoder encoder) {
-        if (encoder.codec() != VideoCodec.H264) {
-            throw new IllegalArgumentException("An HLS package needs an encoder for H264, but this one is for "
-                    + encoder.codec() + ".");
-        }
+        HlsVideoFormat.of(encoder.codec());
         return with(changed -> changed.encoder = encoder);
+    }
+
+    /**
+     * Copies the picture of the film instead of encoding it: very fast, and without loss. The package then has one size,
+     * that of the film, so {@link #sizes}, {@link #preset} and the encoder have no effect. The sound is still encoded.
+     *
+     * <p>A segment can only start at a key frame of the film. If those are far apart, segments get longer than {@link
+     * #segmentLength}, and players start and jump more slowly.
+     *
+     * <p>To encode only films that can't be copied, catch the exception. An input that starts later than the film is
+     * refused when the package is run.
+     *
+     * @throws IllegalArgumentException if the film can't be copied, with the reason: only H.264, H.265 and AV1 with 8
+     *     bits can, and nothing that is in HDR, interlaced or has to be turned
+     */
+    public HlsPackage copyVideo() {
+        HlsCopying.check(MainStreams.film(info).orElseThrow(
+                () -> new IllegalArgumentException("The input has no video that could be copied.")));
+        return with(changed -> changed.copiesVideo = true);
     }
 
     /**

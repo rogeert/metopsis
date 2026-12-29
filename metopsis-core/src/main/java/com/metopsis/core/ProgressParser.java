@@ -24,7 +24,13 @@ final class ProgressParser {
     private static final String SIZE = "total_size";
 
     private final Map<String, String> block = new HashMap<>();
+    private final Optional<Duration> length;
     private Duration time;
+
+    /** @param length how much there will be; empty if unknown */
+    ProgressParser(Optional<Duration> length) {
+        this.length = length;
+    }
 
     /** Whether a line is the last of a block. */
     static boolean endsBlock(String line) {
@@ -53,7 +59,7 @@ final class ProgressParser {
         if (time == null) {
             return Optional.empty();
         }
-        return Optional.of(new Progress(time, number(FRAME), decimal(FPS), decimal(SPEED), number(SIZE)));
+        return Optional.of(new Progress(time, number(FRAME), decimal(FPS), decimal(SPEED), number(SIZE), length));
     }
 
     /** Empty for {@code N/A}, and for the negative values that FFmpeg can report at the start. */

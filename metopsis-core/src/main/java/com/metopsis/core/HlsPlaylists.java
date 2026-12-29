@@ -35,6 +35,9 @@ final class HlsPlaylists {
     private static final String SUBTITLE_GROUP = "subtitles";
     private static final String LINE_BREAK = "\n";
 
+    /** How many times longer than asked for a segment may be without a warning. */
+    private static final int MUCH_LONGER = 3;
+
     private final HlsPlan plan;
 
     HlsPlaylists(HlsPlan plan) {
@@ -58,6 +61,7 @@ final class HlsPlaylists {
         checkTracks();
         encryptTracks(isAbandoned);
         Map<String, HlsTrackFiles> files = readTracks();
+        requireCodecs(files);
         double seconds = lengthOf(files);
         if (seconds == 0) {
             if (mayBeMissing) {
@@ -68,8 +72,31 @@ final class HlsPlaylists {
                     + (plan.film().isPresent() ? "picture" : "sound") + ", so there is nothing to play. If only a part"
                     + " of it was asked for, that part may start after its end.", null);
         }
+        warnAboutLongSegments(files);
         finishTracks(files, seconds);
         writeMaster(plan.folder(), master(files::get));
+    }
+
+    /** Without them, the package would look as if it had no picture. */
+    private void requireCodecs(Map<String, HlsTrackFiles> files) throws IOException, FFmpegRun.UnfinishedException {
+        for (HlsPicture picture : plan.pictures()) {
+            String name = plan.folderOf(picture);
+            if (!files.containsKey(name) && HlsTrackFiles.readFinished(plan.folder().resolve(name))
+                    .filter(track -> track.seconds() > 0).isPresent()) {
+                throw new FFmpegRun.UnfinishedException("FFmpeg made the picture in \"" + name + "\", but doesn't say how"
+                        + " it is encoded, which players must know. Use segments in FMP4, or a newer FFmpeg.", null);
+            }
+        }
+    }
+
+    /** Only possible if the picture was copied. */
+    private void warnAboutLongSegments(Map<String, HlsTrackFiles> files) {
+        double longest = files.values().stream().mapToDouble(HlsTrackFiles::longestSegment).max().orElse(0);
+        if (longest > MUCH_LONGER * plan.settings().segmentLength().toMillis() / 1000.0) {
+            LOG.warn("{} has a segment of {} seconds, because the key frames of the film are far apart. Players start"
+                    + " and jump slowly in it. Leave out copyVideo() for shorter ones.", plan.folder(),
+                    Math.round(longest));
+        }
     }
 
     /** @throws FFmpegRun.UnfinishedException if a file that FFmpeg wrote isn't complete */
@@ -170,8 +197,11 @@ final class HlsPlaylists {
     String master(Function<String, HlsTrackFiles> files) {
         List<String> lines = new ArrayList<>(List.of(
                 "#EXTM3U",
-                "#EXT-X-VERSION:" + plan.settings().format().playlistVersion(),
-                "#EXT-X-INDEPENDENT-SEGMENTS"));
+                "#EXT-X-VERSION:" + plan.settings().format().playlistVersion()));
+        if (plan.film().isEmpty() || !plan.settings().copiesVideo()) {
+            // Nobody knows that of the key frames of a film.
+            lines.add("#EXT-X-INDEPENDENT-SEGMENTS");
+        }
         List<HlsTrack<AudioStream>> audible = HlsTrack.withDefault(plan.audio().stream()
                 .filter(track -> files.apply(track.folder()) != null)
                 .toList());

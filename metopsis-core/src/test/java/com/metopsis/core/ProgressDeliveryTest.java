@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -86,7 +87,7 @@ class ProgressDeliveryTest {
                     busy.countDown();
                     awaitQuietly(goOn);
                 },
-                Duration.ofMillis(50), () -> {});
+                Optional.empty(), Duration.ofMillis(50), () -> {});
         report(delivery, 1);
         busy.await();
         report(delivery, 2);

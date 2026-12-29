@@ -2,6 +2,7 @@ package com.metopsis.core;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.within;
 
 import java.time.Duration;
 import java.util.List;
@@ -13,7 +14,7 @@ import org.junit.jupiter.api.Test;
 /** The blocks were written by FFmpeg 9.1. */
 class ProgressTest {
 
-    private final ProgressParser parser = new ProgressParser();
+    private final ProgressParser parser = new ProgressParser(Optional.empty());
 
     private List<Progress> parse(String text) {
         return text.lines().map(parser::accept).flatMap(Optional::stream).toList();
@@ -40,7 +41,8 @@ class ProgressTest {
                         OptionalLong.of(90),
                         OptionalDouble.of(59.94),
                         OptionalDouble.of(56.6),
-                        OptionalLong.of(118_094)));
+                        OptionalLong.of(118_094),
+                        Optional.empty()));
     }
 
     @Test
@@ -51,7 +53,8 @@ class ProgressTest {
                         OptionalLong.empty(),
                         OptionalDouble.empty(),
                         OptionalDouble.of(95.2),
-                        OptionalLong.of(27_903)));
+                        OptionalLong.of(27_903),
+                        Optional.empty()));
     }
 
     @Test
@@ -62,7 +65,8 @@ class ProgressTest {
                         OptionalLong.of(90),
                         OptionalDouble.of(0),
                         OptionalDouble.of(218),
-                        OptionalLong.empty()));
+                        OptionalLong.empty(),
+                        Optional.empty()));
         assertThat(parse("out_time_us=1\nspeed=N/A\nprogress=continue").getFirst().speed()).isEmpty();
     }
 
@@ -83,7 +87,8 @@ class ProgressTest {
                         OptionalLong.empty(),
                         OptionalDouble.empty(),
                         OptionalDouble.empty(),
-                        OptionalLong.empty()));
+                        OptionalLong.empty(),
+                        Optional.empty()));
     }
 
     @Test
@@ -93,6 +98,35 @@ class ProgressTest {
     }
 
     @Test
+    void tellsHowMuchIsLeft() {
+        Progress progress = atSixSeconds(Duration.ofSeconds(12), "2.0x").orElseThrow();
+
+        assertThat(progress.length()).contains(Duration.ofSeconds(12));
+        assertThat(progress.percent()).hasValue(50);
+        assertThat(progress.timeLeft()).contains(Duration.ofSeconds(3));
+        assertThat(atSixSeconds(Duration.ofSeconds(12), "0.7x").orElseThrow().timeLeft()).contains(Duration.ofSeconds(9));
+        assertThat(atSixSeconds(Duration.ofSeconds(4), "2x").orElseThrow().percent()).hasValue(100);
+        assertThat(atSixSeconds(Duration.ofSeconds(4), "2x").orElseThrow().timeLeft()).contains(Duration.ZERO);
+        assertThat(atSixSeconds(Duration.ofSeconds(Long.MAX_VALUE), "1x").orElseThrow().percent().orElseThrow()).isCloseTo(0, within(1.0));
+    }
+
+    private static Optional<Progress> atSixSeconds(Duration length, String speed) {
+        ProgressParser parser = new ProgressParser(Optional.of(length));
+        parser.accept("out_time_us=6000000");
+        parser.accept("speed=" + speed);
+        return parser.accept("progress=continue");
+    }
+
+    @Test
+    void doesNotGuessWhatIsLeft() {
+        assertThat(at(Duration.ofSeconds(3)).percent()).isEmpty();
+        assertThat(at(Duration.ofSeconds(3)).timeLeft()).isEmpty();
+        assertThat(atSixSeconds(Duration.ofSeconds(12), "0x").orElseThrow().timeLeft()).isEmpty();
+        assertThat(atSixSeconds(Duration.ofSeconds(12), "N/A").orElseThrow().timeLeft()).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
     void estimatesThePercentage() {
         Progress progress = at(Duration.ofSeconds(3));
 
@@ -102,6 +136,7 @@ class ProgressTest {
     }
 
     @Test
+    @SuppressWarnings("deprecation")
     void rejectsAPercentageOfNothing() {
         assertThatIllegalArgumentException().isThrownBy(() -> at(Duration.ZERO).percentOf(Duration.ZERO));
         assertThatIllegalArgumentException().isThrownBy(() -> at(Duration.ZERO).percentOf(Duration.ofSeconds(-1)));
@@ -109,6 +144,7 @@ class ProgressTest {
 
     private static Progress at(Duration time) {
         return new Progress(
-                time, OptionalLong.empty(), OptionalDouble.empty(), OptionalDouble.empty(), OptionalLong.empty());
+                time, OptionalLong.empty(), OptionalDouble.empty(), OptionalDouble.empty(), OptionalLong.empty(),
+                Optional.empty());
     }
 }

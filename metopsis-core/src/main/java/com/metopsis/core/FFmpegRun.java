@@ -93,8 +93,14 @@ public final class FFmpegRun implements AutoCloseable {
     }
 
     static FFmpegRun start(List<String> commandLine, Consumer<Progress> listener, Completion completion) {
+        return start(commandLine, listener, Optional.empty(), completion);
+    }
+
+    /** @param length how much there will be, for the progress; empty if unknown */
+    static FFmpegRun start(
+            List<String> commandLine, Consumer<Progress> listener, Optional<Duration> length, Completion completion) {
         ProgressDelivery delivery = new ProgressDelivery(
-                listener, ProgressDelivery.LAST_UPDATE_LIMIT, completion::outputsAreOpen);
+                listener, length, ProgressDelivery.LAST_UPDATE_LIMIT, completion::outputsAreOpen);
         try {
             AtomicReference<Exception> problem = new AtomicReference<>();
             SupervisedProcess process = SupervisedProcess.start(

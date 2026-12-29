@@ -34,8 +34,8 @@ class JobCommandTest {
     @Test
     void makesSmallerFilesThatApplePlays() {
         assertThat(arguments(codecs(Picture.H265, Quality.NORMAL, PictureSize.ORIGINAL, Sound.OPUS)))
-                .containsExactly("-i", "file:old.mkv", "-c:v", "libx265", "-crf", "25", "-c:a", "libopus",
-                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-map", "0:V:0?", "-tag:v", "hvc1",
+                .containsExactly("-i", "file:old.mkv", "-c:v", "libx265", "-tag:v", "hvc1", "-crf", "25", "-c:a", "libopus",
+                        "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-map", "0:V:0?",
                         "-map", "0:a?", "file:new.mp4");
     }
 

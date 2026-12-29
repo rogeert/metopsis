@@ -34,8 +34,6 @@ public final class Recipes {
      * <p>If the film has several audio tracks, the one that players choose is taken. For another one, use {@link
      * Output#map(MediaStream)}. Tags are kept, and phones store the place of a recording in them. A cover is left out.
      *
-     * <p>For {@link Progress#percentOf}, the length is that of the film.
-     *
      * @param film what {@link FFmpeg#probe(Path)} says about it
      * @throws IllegalArgumentException if the film has no sound, the target has another ending, or it is the film itself
      */
@@ -44,7 +42,8 @@ public final class Recipes {
         AudioStream sound = MainStreams.sound(film).orElseThrow(
                 () -> new IllegalArgumentException("There is no sound in " + RecipeCommand.nameOf(film) + "."));
         return RecipeCommand.of(
-                List.of(film.input()), List.of(format.put(sound, Output.of(target).map(sound))), List.of(target));
+                List.of(film.input()), List.of(format.put(sound, Output.of(target).map(sound))), List.of(target))
+                .expectedLength(film.duration());
     }
 
     /**
@@ -134,8 +133,6 @@ public final class Recipes {
      * with AAC sound, and keeps all its audio tracks. Subtitles, chapters and covers are left out, and the colours of
      * an HDR film are converted for ordinary screens. A sound file can have the endings that {@link #audioOnly} has.
      *
-     * <p>For {@link Progress#percentOf}, the length is {@code to} minus {@code from}, or less if the film ends before.
-     *
      * @param film what {@link FFmpeg#probe(Path)} says about it
      * @param to the end of the part. It may be after the end of the film
      * @throws IllegalArgumentException if the part isn't in the film, the target has another ending, or it is the film
@@ -185,8 +182,6 @@ public final class Recipes {
      * stereo AAC sound. Each film gives one audio track, the one that players choose, or silence. If its sound is
      * longer than its picture, the last picture stays until the sound ends. Subtitles, chapters and covers are left
      * out, and the colours of HDR films are converted for ordinary screens.
-     *
-     * <p>For {@link Progress#percentOf}, the length is the sum of all films.
      *
      * @param films what {@link FFmpeg#probe(Path)} says about them, from 2 to 50. A film can be there more than once
      * @throws IllegalArgumentException if one has no picture, the target has another ending, or it is one of the films

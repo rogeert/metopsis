@@ -17,7 +17,7 @@ final class ProgressDelivery implements OutputReader {
 
     private static final Logger LOG = LoggerFactory.getLogger(ProgressDelivery.class);
 
-    private final ProgressParser parser = new ProgressParser();
+    private final ProgressParser parser;
     private final Consumer<Progress> listener;
     private final Duration lastUpdateLimit;
     private final Runnable whenFirstBlock;
@@ -36,11 +36,16 @@ final class ProgressDelivery implements OutputReader {
     private boolean failureLogged;
 
     ProgressDelivery(Consumer<Progress> listener) {
-        this(listener, LAST_UPDATE_LIMIT, () -> {});
+        this(listener, Optional.empty(), LAST_UPDATE_LIMIT, () -> {});
     }
 
-    /** @param whenFirstBlock called when FFmpeg reports for the first time, also if it doesn't know the time yet */
-    ProgressDelivery(Consumer<Progress> listener, Duration lastUpdateLimit, Runnable whenFirstBlock) {
+    /**
+     * @param length how much there will be; empty if unknown
+     * @param whenFirstBlock called when FFmpeg reports for the first time, also if it doesn't know the time yet
+     */
+    ProgressDelivery(
+            Consumer<Progress> listener, Optional<Duration> length, Duration lastUpdateLimit, Runnable whenFirstBlock) {
+        this.parser = new ProgressParser(length);
         this.whenFirstBlock = whenFirstBlock;
         this.listener = listener;
         this.lastUpdateLimit = lastUpdateLimit;

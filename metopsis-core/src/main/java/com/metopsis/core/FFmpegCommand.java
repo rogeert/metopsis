@@ -1,6 +1,7 @@
 package com.metopsis.core;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -31,14 +32,17 @@ public final class FFmpegCommand implements FFmpegTask {
     /** The outputs in there. More than there are if raw arguments can be read in several ways. */
     private final List<PossibleOutput> outputs;
 
+    private final Optional<Duration> expectedLength;
+
     private FFmpegCommand(
             boolean overwrite, boolean deletesOutputOnFailure, List<String> options, List<String> inputsAndOutputs,
-            List<PossibleOutput> outputs) {
+            List<PossibleOutput> outputs, Optional<Duration> expectedLength) {
         this.overwrite = overwrite;
         this.deletesOutputOnFailure = deletesOutputOnFailure;
         this.options = options;
         this.inputsAndOutputs = inputsAndOutputs;
         this.outputs = outputs;
+        this.expectedLength = expectedLength;
     }
 
     /**
@@ -64,7 +68,8 @@ public final class FFmpegCommand implements FFmpegTask {
         List<List<String>> perOutput = outputs.stream().map(output -> output.arguments(inputs.size())).toList();
         perOutput.forEach(arguments::addAll);
         return new FFmpegCommand(
-                false, false, optionsFor(outputs), List.copyOf(arguments), perOutput.stream().map(PossibleOutput::of).toList());
+                false, false, optionsFor(outputs), List.copyOf(arguments), perOutput.stream().map(PossibleOutput::of).toList(),
+                Optional.empty());
     }
 
     /** FFmpeg opens a graphics card for all outputs together. */
@@ -94,7 +99,7 @@ public final class FFmpegCommand implements FFmpegTask {
                 throw Arguments.standardStreamRejected(list.get(i));
             }
         }
-        return new FFmpegCommand(false, false, List.of(), list, RawOutputs.in(list));
+        return new FFmpegCommand(false, false, List.of(), list, RawOutputs.in(list), Optional.empty());
     }
 
     /** The only accepted use: {@code -f null -} decodes the inputs and writes nothing. */
@@ -109,12 +114,12 @@ public final class FFmpegCommand implements FFmpegTask {
      * this one, the rest of them stays.
      */
     public FFmpegCommand overwrite() {
-        return new FFmpegCommand(true, deletesOutputOnFailure, options, inputsAndOutputs, outputs);
+        return new FFmpegCommand(true, deletesOutputOnFailure, options, inputsAndOutputs, outputs, expectedLength);
     }
 
     @Override
     public FFmpegCommand deleteOutputOnFailure() {
-        return new FFmpegCommand(overwrite, true, options, inputsAndOutputs, outputs);
+        return new FFmpegCommand(overwrite, true, options, inputsAndOutputs, outputs, expectedLength);
     }
 
     /**
@@ -127,7 +132,30 @@ public final class FFmpegCommand implements FFmpegTask {
     public FFmpegCommand option(String name, String... values) {
         return new FFmpegCommand(
                 overwrite, deletesOutputOnFailure, Arguments.withOption(options, name, values), inputsAndOutputs,
-                outputs);
+                outputs, expectedLength);
+    }
+
+    /**
+     * Tells how much this command will write, so that {@link Progress#percent()} and {@link Progress#timeLeft()} work.
+     * It changes nothing else: to write less, use {@link Output#duration} or {@link Input#duration}. The {@link
+     * Recipes} know their length already.
+     *
+     * @param length usually {@link MediaInfo#duration()}
+     * @throws IllegalArgumentException if it isn't above zero
+     */
+    public FFmpegCommand expectedLength(Duration length) {
+        if (!length.isPositive()) {
+            throw new IllegalArgumentException("The expected length must be above zero, but is " + length + ".");
+        }
+        return expectedLength(Optional.of(length));
+    }
+
+    FFmpegCommand expectedLength(Optional<Duration> length) {
+        return new FFmpegCommand(overwrite, deletesOutputOnFailure, options, inputsAndOutputs, outputs, length);
+    }
+
+    Optional<Duration> expectedLength() {
+        return expectedLength;
     }
 
     boolean overwrites() {
@@ -182,7 +210,8 @@ public final class FFmpegCommand implements FFmpegTask {
     @Override
     public boolean equals(Object other) {
         return other instanceof FFmpegCommand command
-                && deletesOutputOnFailure == command.deletesOutputOnFailure && arguments().equals(command.arguments());
+                && deletesOutputOnFailure == command.deletesOutputOnFailure
+                && expectedLength.equals(command.expectedLength) && arguments().equals(command.arguments());
     }
 
     @Override

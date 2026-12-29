@@ -4,7 +4,7 @@ package com.metopsis.core;
  * The picture sizes of an {@link HlsPackage}.
  *
  * <p>Each is a box that the picture must fit in, turned for an upright picture. The picture keeps its shape: a film of
- * 2.40:1 gets 1920 x 800 in {@link #P1080}.
+ * 2.40:1 gets 1920 x 800 in {@link #P1080}. The bitrates are for H.264. H.265 gets 70 percent of them, and AV1 half.
  *
  * <p>A minor version may add constants, so a {@code switch} needs a {@code default}.
  */

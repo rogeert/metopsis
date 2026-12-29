@@ -9,6 +9,7 @@ import com.metopsis.cli.protocol.Writer;
 import com.metopsis.core.FFmpegTask;
 import com.metopsis.engine.Job;
 import com.metopsis.engine.JobId;
+import com.metopsis.engine.JobState;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -159,8 +160,12 @@ final class ListedJob {
         task = Optional.of(made);
     }
 
+    /** While the engine starts FFmpeg, its job is still queued. For the list, it was started already. */
     Outcome now() {
-        return run.map(job -> Outcome.of(job.snapshot(), isStopWanted)).orElse(outcome);
+        return run.map(Job::snapshot)
+                .filter(job -> job.state() != JobState.QUEUED)
+                .map(job -> Outcome.of(job, isStopWanted))
+                .orElse(outcome);
     }
 
     JobStatus status() {
@@ -187,7 +192,11 @@ final class ListedJob {
 
     void runsAs(Job job) {
         run = Optional.of(job);
-        writer = SavedList.Writer.of(job.process());
+    }
+
+    /** To be called once FFmpeg runs, so that the next service can recognise it. */
+    void noteProcess() {
+        run.ifPresent(job -> writer = SavedList.Writer.of(job.process()));
     }
 
     /** It wasn't started after all. */

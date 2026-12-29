@@ -52,7 +52,11 @@ public final class Output {
     private static final Map<Flag, String> AUDIO_ENCODING = Map.of(
             Flag.AUDIO_BITRATE, "audioKbps",
             Flag.AUDIO_CHANNELS, "audioChannels",
-            Flag.AUDIO_SAMPLE_RATE, "audioSampleRate");
+            Flag.AUDIO_SAMPLE_RATE, "audioSampleRate",
+            Flag.AUDIO_FILTER, "audioFilter");
+
+    /** As for the video. */
+    private static final Pattern SETS_AUDIO_FILTER = Pattern.compile("-/?(af|filter:a.*)");
 
     private final String target;
     private final List<StreamMap> maps;
@@ -233,6 +237,14 @@ public final class Output {
     public Output audioSampleRate(int hertz) {
         return with(
                 Flag.AUDIO_SAMPLE_RATE, Integer.toString(Arguments.requireAtLeast(1, hertz, "The sample rate")));
+    }
+
+    /**
+     * Changes the sound, after the filters that are already there. It can't be used with {@code -af} or {@code
+     * -filter:a} of your own, because FFmpeg would ignore one of them.
+     */
+    public Output audioFilter(AudioFilter filter) {
+        return with(Flag.AUDIO_FILTER, filter.after(settings.getOrDefault(Flag.AUDIO_FILTER, "")));
     }
 
     /** Converts the subtitles to this format. Subtitles made of pictures can only be copied. */
@@ -442,6 +454,13 @@ public final class Output {
     private void checkAudio() {
         if (isCopied(Flag.AUDIO_CODEC)) {
             rejectSettingsOfCopy(AUDIO_ENCODING, "audio");
+        }
+        if (settings.containsKey(Flag.AUDIO_FILTER)) {
+            options.stream().filter(SETS_AUDIO_FILTER.asMatchPredicate()).findFirst().ifPresent(option -> {
+                throw new IllegalArgumentException(option + " can't be used together with audioFilter: FFmpeg would"
+                        + " ignore one of them. Remove one, or add your own filter with"
+                        + " audioFilter(AudioFilter.of(...)).");
+            });
         }
         if (audioCodec != null && audioCodec.isLossless() && settings.containsKey(Flag.AUDIO_BITRATE)) {
             throw new IllegalArgumentException(audioCodec + " is lossless, so audioKbps has no effect. Remove it.");

@@ -35,6 +35,12 @@ final class Films {
                 Optional.empty(), OptionalLong.empty(), Set.of(), Map.of(), properties);
     }
 
+    /** 1920x800, with 25 pictures a second. */
+    static VideoStream film(String codec, String pixels, Rotation rotation, Map<String, String> properties) {
+        return new VideoStream(0, Optional.of(codec), 1920, 800, rotation, OptionalDouble.of(25), Optional.of(pixels),
+                OptionalLong.empty(), Set.of(), Map.of(), properties);
+    }
+
     static VideoStream coverArt(int index) {
         return new VideoStream(index, Optional.of("mjpeg"), 600, 600, Rotation.NONE, OptionalDouble.empty(),
                 Optional.empty(), OptionalLong.empty(), Set.of(Disposition.ATTACHED_PIC), Map.of(), Map.of());

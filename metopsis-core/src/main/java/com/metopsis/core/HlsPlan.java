@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 /**
  * What an HLS package will have, worked out for one film.
  *
+ * @param filmLength how long the whole input is; empty if unknown
  * @param film empty for sound only
  * @param pictures the largest first; none for sound only
  */
@@ -25,6 +26,7 @@ record HlsPlan(
         Input input,
         Path folder,
         HlsPackage.Settings settings,
+        Optional<Duration> filmLength,
         Optional<VideoStream> film,
         List<HlsPicture> pictures,
         List<HlsTrack<AudioStream>> audio,
@@ -38,7 +40,6 @@ record HlsPlan(
     static final Duration START = Duration.ofSeconds(10);
 
     private static final PixelFormat PIXELS = PixelFormat.YUV420P;
-    private static final int QUALITY = 23;
     private static final int AUDIO_KBPS = 128;
     private static final int SURROUND_KBPS = 384;
 
@@ -82,8 +83,10 @@ record HlsPlan(
                 input,
                 folder,
                 settings,
+                info.duration(),
                 film,
-                film.map(video -> HlsPicture.of(video, settings.sizes())).orElse(List.of()),
+                film.map(video -> settings.copiesVideo() ? List.of(HlsPicture.copied(video))
+                        : HlsPicture.of(video, settings.sizes())).orElse(List.of()),
                 audioTracks(info, settings),
                 HlsTrack.of(
                         names.ofSubtitles(subtitlesFor(info, settings)), settings.subtitleFolders().foldersOf(convertible),
@@ -96,6 +99,7 @@ record HlsPlan(
             throw new IllegalArgumentException("Nothing is left to play: the package would have neither video nor sound."
                     + " Keep at least one.");
         }
+        film.ifPresent(video -> plan.checkVideo());
         HlsFolderPattern.checkTogether(
                 Stream.concat(plan.mediaFolders().stream(), plan.subtitleFolders().stream()).toList());
         return plan;
@@ -155,10 +159,32 @@ record HlsPlan(
                 + stream.language().map(language -> codec + ", " + language).orElse(codec) + ")";
     }
 
+    private HlsVideoFormat videoFormat() {
+        return settings.copiesVideo()
+                ? film.flatMap(HlsCopying::formatOf).orElseThrow() : HlsVideoFormat.of(settings.encoder().codec());
+    }
+
+    private void checkVideo() {
+        HlsVideoFormat video = videoFormat();
+        if (video.needsFmp4() && settings.format() != HlsSegmentFormat.FMP4) {
+            throw new IllegalArgumentException(video + " can't be in " + settings.format() + " segments, because players"
+                    + " don't take it there. Use segmentFormat(FMP4), or H264.");
+        }
+        if (settings.copiesVideo() && input.start().isPresent()) {
+            throw new IllegalArgumentException("A picture that is copied can only start at a key frame, so it wouldn't fit"
+                    + " the sound. Cut the film with Recipes.trimFast first, or leave out copyVideo().");
+        }
+    }
+
     /** The frames per second in the package; empty if unknown. */
     OptionalDouble frameRate() {
         OptionalDouble rate = film.map(VideoStream::frameRate).orElse(OptionalDouble.empty());
-        return rate.isPresent() ? OptionalDouble.of(Math.min(rate.getAsDouble(), MOST_FRAMES)) : rate;
+        return rate.isPresent() && !settings.copiesVideo() ? OptionalDouble.of(Math.min(rate.getAsDouble(), MOST_FRAMES)) : rate;
+    }
+
+    /** How long the package will be; empty if unknown. */
+    Optional<Duration> length() {
+        return input.lengthOf(filmLength);
     }
 
     /** Where a picture size goes, relative to the package. */
@@ -192,7 +218,7 @@ record HlsPlan(
         audio.forEach(track -> outputs.add(audioOutput(track)));
         subtitles.forEach(track -> outputs.add(subtitleOutput(track)));
         FFmpegCommand command = FFmpegCommand.of(List.of(input), outputs);
-        return film.map(video -> command.option(Flag.COMPLEX_FILTER.text(), pictureFilter(video))).orElse(command);
+        return film.filter(video -> !settings.copiesVideo()).map(video -> command.option(Flag.COMPLEX_FILTER.text(), pictureFilter(video))).orElse(command);
     }
 
     /** Decodes the film once, and makes all sizes from that. */
@@ -218,15 +244,13 @@ record HlsPlan(
     }
 
     private Output videoOutput(HlsPicture picture, String source) {
-        int rate = picture.size().maxKbps();
+        if (settings.copiesVideo()) {
+            return videoFormat().copy(segments(folderOf(picture)).map(film.orElseThrow()));
+        }
         String length = Arguments.seconds(settings.segmentLength());
-        Output output = segments(folderOf(picture))
-                .option(Flag.MAP.text(), source)
-                .videoEncoder(settings.encoder().afterGraph())
-                .preset(settings.preset())
-                .pixelFormat(PIXELS)
-                .crf(QUALITY)
-                .maxVideoKbps(rate)
+        Output mapped = segments(folderOf(picture)).option(Flag.MAP.text(), source).pixelFormat(PIXELS);
+        Output output = videoFormat()
+                .encode(mapped, settings.encoder().afterGraph(), settings.preset(), picture.size())
                 .option(Flag.HIGHEST_FRAME_RATE.text(), String.valueOf(MOST_FRAMES))
                 .option(Flag.KEY_FRAMES.text(), "expr:gte(t,n_forced*" + length + ")");
         for (Map.Entry<Flag, String> setting : settings.encoder().forSegments().entrySet()) {

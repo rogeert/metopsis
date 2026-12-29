@@ -20,8 +20,6 @@ import java.util.Optional;
  */
 public final class VideoEncoder {
 
-    private static final String NEVER = "0";
-
     private final VideoCodec codec;
     private final Optional<CardEncoder> card;
 
@@ -65,7 +63,8 @@ public final class VideoEncoder {
 
     /** What it needs so that every wanted key frame can start a segment. */
     Map<Flag, String> forSegments() {
-        return card.map(CardEncoder::forSegments).orElse(Map.of(Flag.SCENE_CUTS, NEVER));
+        return card.map(CardEncoder::forSegments)
+                .orElseGet(() -> HlsVideoFormat.of(codec).forSegmentsOnProcessor());
     }
 
     /** The card that FFmpeg must open for the whole command, if this encoder needs that. */

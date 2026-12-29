@@ -116,6 +116,22 @@ final class Arguments {
         return value;
     }
 
+    /** Also refuses what isn't a number. */
+    static double requireWithin(double lowest, double highest, double value, String what) {
+        if (!(value >= lowest && value <= highest)) {
+            throw new IllegalArgumentException(
+                    what + " goes from " + lowest + " to " + highest + ", but is " + value + ".");
+        }
+        return value;
+    }
+
+    static String fadeStart(Duration start) {
+        if (start.isNegative()) {
+            throw new IllegalArgumentException("A fade can't start before the film, but starts at " + start + ".");
+        }
+        return seconds(start);
+    }
+
     /** Seconds with up to six decimals, the finest that FFmpeg reads. */
     static String seconds(Duration duration) {
         return exactSeconds(duration).toPlainString();

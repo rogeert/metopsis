@@ -84,6 +84,7 @@ enum Flag {
     RATE_BUFFER("-bufsize"),
     KEY_FRAMES("-force_key_frames"),
     FULL_KEY_FRAMES("-forced-idr"),
+    X265_SETTINGS("-x265-params"),
     SCENE_CUTS("-sc_threshold"),
     TAGS("-map_metadata"),
     CHAPTERS("-map_chapters"),

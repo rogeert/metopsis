@@ -24,7 +24,7 @@ class HlsPackageTest {
     private static final AudioStream OTHER_SOUND = Films.audio(2, 2, Map.of());
     private static final SubtitleStream SUBTITLES = Films.subtitles(3, "ass");
     private static final MediaInfo FILM =
-            Films.info(Films.video(0, 1920, 1080), SOUND, OTHER_SOUND, SUBTITLES, Films.subtitles(4, "ass"));
+            Films.info(Films.film("h264", "yuv420p", Rotation.NONE, Map.of()), SOUND, OTHER_SOUND, SUBTITLES, Films.subtitles(4, "ass"));
 
     private static final HlsKey KEY = HlsKey.random("/keys/1");
 
@@ -39,6 +39,7 @@ class HlsPackageTest {
         PRESET("preset", Preset.ULTRAFAST, hls -> hls.preset(Preset.ULTRAFAST)),
         ENCODER("encoder", TestCards.nvidia(VideoCodec.H264),
                 hls -> hls.videoEncoder(TestCards.nvidia(VideoCodec.H264))),
+        COPIED("copiesVideo", true, HlsPackage::copyVideo),
         NO_VIDEO("leavesOutVideo", true, HlsPackage::withoutVideo),
         AUDIO_TRACKS("audio", Optional.of(List.of(OTHER_SOUND)), hls -> hls.audioTracks(List.of(OTHER_SOUND))),
         SUBTITLE_TRACKS("subtitles", Optional.of(List.of(SUBTITLES)), hls -> hls.subtitleTracks(List.of(SUBTITLES))),
@@ -70,7 +71,7 @@ class HlsPackageTest {
     void startsWithTheDefaults() {
         assertThat(DEFAULTS.plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P1080, HlsSize.P720, HlsSize.P480, HlsSize.P360), Duration.ofSeconds(6),
-                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, Optional.empty(),
+                HlsSegmentFormat.FMP4, Preset.MEDIUM, VideoEncoder.onProcessor(VideoCodec.H264), false, false, Optional.empty(),
                 Optional.empty(), OptionalInt.empty(), HlsAudioChannels.STEREO, new HlsFolderPattern("video/{quality}"),
                 new HlsFolderPattern("audio/{language}"), new HlsFolderPattern("subtitles/{language}"),
                 TrackNames.NONE, Optional.empty(), false, HlsPackage.Existing.KEEP, false));
@@ -152,8 +153,8 @@ class HlsPackageTest {
     @Test
     void refusesAnEncoderForAnotherCodec() {
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> DEFAULTS.videoEncoder(VideoEncoder.onProcessor(VideoCodec.H265)))
-                .withMessageContaining("this one is for H265");
+                .isThrownBy(() -> DEFAULTS.videoEncoder(VideoEncoder.onProcessor(VideoCodec.VP9)))
+                .withMessageContaining("H264, H265, AV1, but not VP9");
     }
 
     /** With every other setting changed before, so that one that falls back to its default is noticed. */
@@ -167,7 +168,7 @@ class HlsPackageTest {
 
         assertThat(last.method.apply(hls).plan().settings()).isEqualTo(new Settings(
                 Set.of(HlsSize.P240), Duration.ofSeconds(4), HlsSegmentFormat.MPEG_TS, Preset.ULTRAFAST,
-                TestCards.nvidia(VideoCodec.H264), true, Optional.of(List.of(OTHER_SOUND)),
+                TestCards.nvidia(VideoCodec.H264), true, true, Optional.of(List.of(OTHER_SOUND)),
                 Optional.of(List.of(SUBTITLES)), OptionalInt.of(256), HlsAudioChannels.SURROUND_5_1,
                 new HlsFolderPattern("{quality}"), new HlsFolderPattern("a{number}"), new HlsFolderPattern("s"),
                 new TrackNames(Map.of(1, "it"), Map.of(2, "Comments")), Optional.of(KEY), true, HlsPackage.Existing.DELETE, true));

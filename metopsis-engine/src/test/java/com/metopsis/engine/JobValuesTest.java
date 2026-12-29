@@ -175,7 +175,7 @@ class JobValuesTest {
                 .hasSameHashCodeAs(snapshot(JobState.RUNNING, TIME, NO_TIME, NO_FAILURE))
                 .isNotEqualTo(running.withProgress(new Progress(
                         Duration.ofSeconds(1), OptionalLong.empty(), OptionalDouble.empty(), OptionalDouble.empty(),
-                        OptionalLong.empty())))
+                        OptionalLong.empty(), Optional.empty())))
                 .isNotEqualTo(running.stopping(StopReason.REQUESTED))
                 .hasToString("Job 1 \"name\" is " + JobState.RUNNING);
     }

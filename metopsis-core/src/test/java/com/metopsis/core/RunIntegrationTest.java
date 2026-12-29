@@ -122,13 +122,14 @@ class RunIntegrationTest {
 
         RunResult result = ffmpeg.run(
                 FFmpegCommand.of(
-                        movie(), Output.of(target).videoCodec(VideoCodec.H264).crf(30).audioCodec(AudioCodec.AAC)),
+                        movie(), Output.of(target).videoCodec(VideoCodec.H264).crf(30).audioCodec(AudioCodec.AAC))
+                        .expectedLength(LENGTH),
                 updates::add);
 
         assertThat(result.ending()).isEqualTo(Ending.COMPLETED);
         assertThat(updates).isNotEmpty().isSortedAccordingTo((a, b) -> a.time().compareTo(b.time()));
         assertThat(updates.getLast()).isEqualTo(result.lastProgress().orElseThrow());
-        assertThat(updates.getLast().percentOf(LENGTH)).isBetween(98.0, 100.0);
+        assertThat(updates.getLast().percent().orElseThrow()).isBetween(98.0, 100.0);
         MediaInfo converted = ffmpeg.probe(target);
         assertThat(converted.mayBe(Container.MP4)).isTrue();
         assertThat(converted.videoStreams().getFirst().hasCodec(VideoCodec.H264)).isTrue();

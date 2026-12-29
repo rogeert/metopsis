@@ -1,5 +1,6 @@
 package com.metopsis.core;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +29,17 @@ record HlsPicture(HlsSize size, Dimensions dimensions) {
         sizes.stream().sorted(Comparator.naturalOrder())
                 .forEach(size -> pictures.put(fit(shown.width(), shown.height(), size), size));
         return pictures.entrySet().stream().map(entry -> new HlsPicture(entry.getValue(), entry.getKey())).toList();
+    }
+
+    /** The film as it is. It gets the name of the smallest size that holds it, or else that of the largest. */
+    static HlsPicture copied(VideoStream film) {
+        ShownSize shown = ShownSize.of(film);
+        double longSide = Math.max(shown.width(), shown.height());
+        double shortSide = Math.min(shown.width(), shown.height());
+        HlsSize size = Arrays.stream(HlsSize.values()).sorted(Comparator.reverseOrder())
+                .filter(each -> longSide <= each.longSide() && shortSide <= each.shortSide())
+                .findFirst().orElse(HlsSize.P2160);
+        return new HlsPicture(size, new Dimensions((int) Math.round(shown.width()), (int) Math.round(shown.height())));
     }
 
     private static Dimensions fit(double width, double height, HlsSize size) {

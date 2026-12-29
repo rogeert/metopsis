@@ -54,8 +54,7 @@ final class UsageExamples {
                 .preset(Preset.SLOW)
                 .withoutUnsupportedSubtitles()
                 .overwrite();
-        Duration length = Duration.ofSeconds(3);
-        try (FFmpegRun run = ffmpeg.start(hls, progress -> System.out.println(progress.percentOf(length)))) {
+        try (FFmpegRun run = ffmpeg.start(hls, progress -> System.out.println(progress.percent()))) {
             run.await();
         }
     }
@@ -67,9 +66,10 @@ final class UsageExamples {
         FFmpegCommand command = FFmpegCommand.of(
                         Input.of(source),
                         Output.of(Path.of("movie.mp4")).videoCodec(VideoCodec.H264).crf(23).audioCodec(AudioCodec.AAC))
+                .expectedLength(length)
                 .overwrite();
 
-        ffmpeg.run(command, progress -> System.out.printf("%.0f%%%n", progress.percentOf(length)));
+        ffmpeg.run(command, progress -> System.out.printf("%.0f%%%n", progress.percent().orElseThrow()));
     }
 
     private static void decideFromWhatWasProbed(FFmpeg ffmpeg, MediaInfo movie) throws InterruptedException {

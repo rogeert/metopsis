@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -73,7 +74,14 @@ final class Joining {
                         films.stream().map(MediaInfo::input).toList(),
                         List.of(FilmFormat.withoutChapters(output)),
                         List.of(target))
-                .option(Flag.COMPLEX_FILTER.text(), filter() + (upload.isEmpty() ? "" : ";" + PICTURE + "null" + upload + UPLOADED));
+                .option(Flag.COMPLEX_FILTER.text(), filter() + (upload.isEmpty() ? "" : ";" + PICTURE + "null" + upload + UPLOADED))
+                .expectedLength(lengthOfAll());
+    }
+
+    private Optional<Duration> lengthOfAll() {
+        return films.stream().map(MediaInfo::duration)
+                .reduce(Optional.of(Duration.ZERO), (sum, next) -> sum.flatMap(all -> next.map(all::plus)))
+                .filter(Duration::isPositive);
     }
 
     private String filter() {

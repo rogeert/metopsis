@@ -25,14 +25,14 @@ class VideoEncoderTest {
                 "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "20", "-b:v", "0", "-preset", "p5", "-pix_fmt", "yuv420p");
         assertRendered(
                 FILE.videoEncoder(H265).videoKbps(2500),
-                "-c:v", "hevc_nvenc", "-rc", "vbr", "-b:v", "2500k");
+                "-c:v", "hevc_nvenc", "-tag:v", "hvc1", "-rc", "vbr", "-b:v", "2500k");
     }
 
     /** FFmpeg would give the card only about 2 Mbit/s. */
     @Test
     void alwaysAsksTheCardForAQuality() {
         assertRendered(FILE.videoEncoder(H264), "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "23", "-b:v", "0");
-        assertRendered(FILE.videoEncoder(H265), "-c:v", "hevc_nvenc", "-rc", "vbr", "-cq", "28", "-b:v", "0");
+        assertRendered(FILE.videoEncoder(H265), "-c:v", "hevc_nvenc", "-tag:v", "hvc1", "-rc", "vbr", "-cq", "28", "-b:v", "0");
         assertRendered(FILE.videoEncoder(AV1), "-c:v", "av1_nvenc", "-rc", "vbr", "-cq", "35", "-b:v", "0");
     }
 
@@ -79,7 +79,7 @@ class VideoEncoderTest {
                 "-c:v", "h264_videotoolbox", "-prio_speed", "1", "-g", "250", "-pix_fmt", "nv12", "-q:v", "62");
         assertRendered(
                 FILE.videoEncoder(TestCards.apple(VideoCodec.H265)).preset(Preset.SLOW).pixelFormat(PixelFormat.YUV420P10),
-                "-c:v", "hevc_videotoolbox", "-prio_speed", "0", "-g", "250", "-pix_fmt", "p010le", "-q:v", "46");
+                "-c:v", "hevc_videotoolbox", "-tag:v", "hvc1", "-prio_speed", "0", "-g", "250", "-pix_fmt", "p010le", "-q:v", "46");
         assertRendered(
                 FILE.videoEncoder(TestCards.apple(VideoCodec.H264)).videoKbps(2500),
                 "-c:v", "h264_videotoolbox", "-b:v", "2500k", "-g", "250");
@@ -95,7 +95,7 @@ class VideoEncoderTest {
                 "-forced_idr", "1", "-pix_fmt", "nv12");
         assertRendered(
                 FILE.videoEncoder(TestCards.amdOnWindows(VideoCodec.H265)),
-                "-c:v", "hevc_amf", "-rc", "cqp", "-qp_i", "28", "-qp_p", "28", "-forced_idr", "1");
+                "-c:v", "hevc_amf", "-tag:v", "hvc1", "-rc", "cqp", "-qp_i", "28", "-qp_p", "28", "-forced_idr", "1");
         assertRendered(
                 FILE.videoEncoder(TestCards.amdOnWindows(VideoCodec.AV1)).crf(30),
                 "-c:v", "av1_amf", "-rc", "cqp", "-qp_i", "120", "-qp_p", "120", "-forced_idr", "1");
@@ -114,7 +114,7 @@ class VideoEncoderTest {
                 VideoFilter.maxSize(1280, 720) + "," + VideoFilter.mirror() + ",format=nv12,hwupload");
         assertRendered(
                 FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.H265)),
-                "-c:v", "hevc_vaapi", "-rc_mode", "CQP", "-qp", "28", "-vf", "format=nv12|p010le,hwupload");
+                "-c:v", "hevc_vaapi", "-tag:v", "hvc1", "-rc_mode", "CQP", "-qp", "28", "-vf", "format=nv12|p010le,hwupload");
         assertRendered(
                 FILE.videoEncoder(TestCards.amdOnLinux(VideoCodec.AV1)).crf(30).pixelFormat(PixelFormat.P010),
                 "-c:v", "av1_vaapi", "-rc_mode", "CQP", "-global_quality:v", "120", "-vf", "format=p010le,hwupload");

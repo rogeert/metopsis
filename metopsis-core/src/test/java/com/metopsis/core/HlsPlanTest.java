@@ -14,6 +14,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalLong;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Function;
@@ -21,7 +23,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /** Which pictures and tracks an HLS package gets. */
 class HlsPlanTest {
@@ -281,6 +285,81 @@ class HlsPlanTest {
                 "-c:v", "h264_nvenc", "-rc", "vbr", "-cq", "23", "-b:v", "0", "-preset", "p4"));
         replace(expected, List.of("-sc_threshold", "0"), List.of("-forced-idr", "1"));
         assertThat(ownArguments(hls)).containsExactlyElementsOf(expected);
+    }
+
+    @Test
+    void needsMoreForH265() {
+        List<String> expected = new ArrayList<>(ownArguments(packageOf(video(640, 360))));
+        replace(expected, List.of("-c:v", "libx264", "-crf", "23"), List.of("-c:v", "libx265", "-crf", "28"));
+        replace(expected, List.of("800k", "-bufsize", "1600k"), List.of("560k", "-bufsize", "1120k"));
+        replace(expected, List.of("-sc_threshold", "0"), List.of("-x265-params", "open-gop=0"));
+        replace(expected, List.of("-fpsmax"), List.of("-tag:v", "hvc1", "-fpsmax"));
+
+        assertThat(ownArguments(packageOf(video(640, 360)).videoCodec(VideoCodec.H265)))
+                .containsExactlyElementsOf(expected);
+    }
+
+    /** libaom refuses a highest rate, and has other names for its speed. */
+    @Test
+    void givesAv1ItsLimitAsTheBitrate() {
+        List<String> arguments = ownArguments(packageOf(video(640, 360)).videoCodec(VideoCodec.AV1));
+
+        assertThat(arguments).containsSequence("-crf", "35", "-b:v", "400k").contains("libaom-av1")
+                .doesNotContain("-maxrate", "-preset", "-sc_threshold");
+        assertThat(ownArguments(packageOf(video(640, 360)).videoEncoder(TestCards.nvidia(VideoCodec.AV1))))
+                .contains("av1_nvenc", "-maxrate").doesNotContain("-preset");
+    }
+
+    @Test
+    void refusesNewCodecsInOldSegments() {
+        HlsPackage hls = packageOf(video(640, 360)).segmentFormat(HlsSegmentFormat.MPEG_TS).videoCodec(VideoCodec.H265);
+
+        refuses(hls, "H265 can't be in MPEG_TS segments");
+        assertThat(hls.videoCodec(VideoCodec.H264).plan().pictures()).isNotEmpty();
+    }
+
+    @Test
+    void copiesThePicture() {
+        HlsPackage hls = packageOf(Films.film("hevc", "yuv420p", Rotation.NONE, Map.of())).copyVideo();
+
+        assertThat(hls.plan().pictures()).containsExactly(picture(HlsSize.P1080, 1920, 800));
+        assertThat(ownArguments(hls)).containsSequence("-map", "0:0", "-c:v", "copy").containsSequence("-tag:v", "hvc1")
+                .doesNotContain("-filter_complex", "-crf", "-force_key_frames", "-fpsmax");
+        refuses(hls.segmentFormat(HlsSegmentFormat.MPEG_TS), "H265 can't be in MPEG_TS");
+        assertThat(hls.plan().settings().copiesVideo()).isTrue();
+    }
+
+    @Test
+    void cannotCopyFromTheMiddle() {
+        MediaInfo info = Films.info(Films.film("h264", "yuv420p", Rotation.NONE, Map.of()));
+
+        refuses(HlsPackage.of(info.input().startAt(Duration.ofSeconds(1)), info, Path.of("out")).copyVideo(),
+                "Recipes.trimFast");
+    }
+
+    static Stream<Arguments> filmsThatNeedEncoding() {
+        return Stream.of(
+                Arguments.of(Films.film("vp9", "yuv420p", Rotation.NONE, Map.of()), "vp9"),
+                Arguments.of(Films.film("h264", "yuv422p", Rotation.NONE, Map.of()), "yuv422p"),
+                Arguments.of(Films.film("hevc", "yuv420p10le", Rotation.NONE, Map.of()), "yuv420p10le"),
+                Arguments.of(Films.film("hevc", "yuv420p", Rotation.NONE, Map.of("color_transfer", "smpte2084")), "HDR"),
+                Arguments.of(Films.film("h264", "yuv420p", Rotation.CLOCKWISE_90, Map.of()), "turned"),
+                Arguments.of(Films.film("h264", "yuv420p", Rotation.NONE, Map.of("field_order", "tt")), "interlaced"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("filmsThatNeedEncoding")
+    void saysWhyAFilmCannotBeCopied(VideoStream film, String reason) {
+        HlsPackage hls = packageOf(film);
+
+        assertThatThrownBy(hls::copyVideo).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContainingAll("can't be copied", reason, "Leave out copyVideo()");
+    }
+
+    @Test
+    void cannotCopySoundOnly() {
+        assertThatThrownBy(() -> packageOf(Films.audio(0, 2, Map.of())).copyVideo())
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("no video");
     }
 
     /** They can't combine a quality with the highest bitrate that the connection of a player allows. */

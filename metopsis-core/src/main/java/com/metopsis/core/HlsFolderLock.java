@@ -39,21 +39,21 @@ final class HlsFolderLock implements AutoCloseable {
     /**
      * The folders that this program has locked. The only state that everything shares, because the lock is like that too:
      * on Linux and macOS it belongs to the program, which loses it as soon as it closes the file anywhere. So a second
-     * run may not even open it.
+     * run may not even open it. A second copy of this class, from another class loader, doesn't see these.
      */
-    private static final Set<Path> HELD = ConcurrentHashMap.newKeySet();
+    private static final Set<Object> HELD = ConcurrentHashMap.newKeySet();
 
     private final Path path;
 
     /** The folder as it is in {@link #HELD}. */
-    private final Path held;
+    private final Object held;
 
     /** Not used through its channel, which an interrupt would close, and the lock would be gone. */
     private final RandomAccessFile file;
 
     private final AtomicBoolean isClosed = new AtomicBoolean();
 
-    private HlsFolderLock(Path path, Path held, RandomAccessFile file) {
+    private HlsFolderLock(Path path, Object held, RandomAccessFile file) {
         this.path = path;
         this.held = held;
         this.file = file;
@@ -65,7 +65,9 @@ final class HlsFolderLock implements AutoCloseable {
      * @throws HlsFolder.UnusableException if another run writes there
      */
     static HlsFolderLock take(Path folder) throws IOException, HlsFolder.UnusableException {
-        Path held = folder.toRealPath();
+        // The same folder can have several paths, also real ones. On Windows there are no keys.
+        Path real = folder.toRealPath();
+        Object held = keyOf(real).orElse(real);
         if (!HELD.add(held)) {
             throw inUse(folder);
         }
@@ -77,7 +79,7 @@ final class HlsFolderLock implements AutoCloseable {
         }
     }
 
-    private static HlsFolderLock lock(Path folder, Path held) throws IOException, HlsFolder.UnusableException {
+    private static HlsFolderLock lock(Path folder, Object held) throws IOException, HlsFolder.UnusableException {
         Path path = folder.resolve(HlsLayout.LOCK);
         try {
             Files.createFile(path);

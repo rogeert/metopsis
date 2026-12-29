@@ -28,7 +28,8 @@ final class Trimming {
             SoundFormat format = SoundFormat.of(target);
             AudioStream sound = soundIn(source);
             checkIsBefore(source.duration(), from, RecipeCommand.nameOf(source));
-            return command(seek.in(source.input()), format.encode(sound, output.map(sound)), target, FailsOn.EMPTY_STREAM);
+            return command(seek.in(source.input()), format.encode(sound, output.map(sound)), target, FailsOn.EMPTY_STREAM)
+                    .expectedLength(lengthOfPart(source, from, to));
         }
         FilmFormat.checkForEncoding(target);
         checkIsBefore(StreamEnd.of(source, film.get()), from, pictureOf(source));
@@ -44,7 +45,7 @@ final class Trimming {
                 command(seek.inWithEarlierPictures(source.input()), output, target, FailsOn.EMPTY_STREAM);
         HdrFormat.warnAbout(film.get(), target);
         LeftOut.warnAboutSubtitles(List.of(source), target);
-        return command;
+        return command.expectedLength(lengthOfPart(source, from, to));
     }
 
     static FFmpegCommand fast(MediaInfo source, Duration from, Duration to, Path target) {
@@ -57,7 +58,8 @@ final class Trimming {
             checkCanBeCopied(source, sound, SoundFormat.of(target), target);
             checkIsBefore(knownFor(source, source.duration(), from), from, RecipeCommand.nameOf(source));
             Output output = Output.of(target).duration(length).copyAudio().map(sound);
-            return command(seek.in(source.input()), output, target, FailsOn.EMPTY_FILE);
+            return command(seek.in(source.input()), output, target, FailsOn.EMPTY_FILE)
+                    .expectedLength(lengthOfPart(source, from, to));
         }
         FilmFormat.checkForCopying(target);
         if (Seek.isWrongIn(source)) {
@@ -72,7 +74,7 @@ final class Trimming {
         output = FilmFormat.copyPicture(with(tracksThatReach(from, source), output), film.get(), target);
         FFmpegCommand command = command(seek.in(source.input()), output, target, FailsOn.EMPTY_FILE);
         LeftOut.warnAboutSubtitles(List.of(source), target);
-        return command;
+        return command.expectedLength(lengthOfPart(source, from, to));
     }
 
     private static void checkTimes(Duration from, Duration to) {
@@ -83,6 +85,11 @@ final class Trimming {
             throw new IllegalArgumentException("The end of a part must be after its start, but it goes from "
                     + ClockTime.of(from) + " to " + (to.isNegative() ? to : ClockTime.of(to)) + ".");
         }
+    }
+
+    private static Optional<Duration> lengthOfPart(MediaInfo source, Duration from, Duration to) {
+        Duration end = source.duration().filter(known -> known.compareTo(to) < 0).orElse(to);
+        return Optional.of(end.minus(from)).filter(Duration::isPositive);
     }
 
     private static AudioStream soundIn(MediaInfo source) {
