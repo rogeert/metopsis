@@ -23,14 +23,38 @@ import java.util.stream.Stream;
 /**
  * All jobs of an engine and the queue. Decides what runs next.
  *
- * <p>One lock guards everything, including the start of FFmpeg. So a stop comes either before the start, and the job is
- * cancelled, or after it, and reaches the run. The lock is never held while waiting for a run to end.
+ * <p>One lock guards everything. It is never held for long: sources, starts and the wait for the end of a run each happen
+ * on the thread of the job. A stop that comes during a start is kept until that has returned.
  */
 final class JobTable {
 
     private static final Comparator<Job> NEXT_FIRST = Comparator
             .comparing((Job job) -> job.request().priority(), Comparator.reverseOrder())
             .thenComparing(job -> job.id().value());
+
+    /**
+     * Those that share a number of turns.
+     *
+     * @param queue the next one first
+     */
+    private record Lane(int turns, NavigableSet<Job> queue) {
+
+        Lane(int turns) {
+            this(turns, new TreeSet<>(NEXT_FIRST));
+        }
+    }
+
+    /** What happens to a job while its FFmpeg is being started. */
+    private static final class Starting {
+
+        private Optional<StopReason> stop = Optional.empty();
+        private Optional<Progress> progress = Optional.empty();
+
+        /** The first reason counts. */
+        void stop(StopReason reason) {
+            stop = stop.or(() -> Optional.of(reason));
+        }
+    }
 
     /** @param limit stops it after a while */
     private record Running(ActiveRun run, Optional<Timers.Timer> limit) {}
@@ -40,16 +64,17 @@ final class JobTable {
     private final EngineSettings settings;
     private final Listeners listeners;
 
-    /** Fair, so that a row of failing starts can't keep the others waiting. */
-    private final Lock lock = new ReentrantLock(true);
+    private final Lock lock = new ReentrantLock();
+
+    private final Lane usualLane;
+
+    /** For jobs that use the graphics card; the usual one if they have no limit of their own. */
+    private final Lane cardLane;
 
     // Everything below is guarded by the lock, and so is what a job holds.
 
     /** The jobs that are listed, in the order of submission. */
     private final Map<JobId, Job> jobs = new LinkedHashMap<>();
-
-    /** The next one first. */
-    private final NavigableSet<Job> queue = new TreeSet<>(NEXT_FIRST);
 
     /** The jobs that wait for others. They are neither in the queue nor have a turn. */
     private final Dependencies dependencies = new Dependencies();
@@ -59,6 +84,9 @@ final class JobTable {
 
     /** The jobs whose source works, also if they were stopped meanwhile. They have their turn, like those that run. */
     private final Map<Job, Preparation> preparing = new LinkedHashMap<>();
+
+    /** The jobs whose FFmpeg is being started. They have their turn, but are still queued for everybody else. */
+    private final Map<Job, Starting> starting = new LinkedHashMap<>();
 
     private final Map<Job, Running> running = new LinkedHashMap<>();
 
@@ -77,6 +105,9 @@ final class JobTable {
         this.runner = runner;
         this.timers = timers;
         this.settings = settings;
+        this.usualLane = new Lane(settings.maxRunning());
+        this.cardLane = settings.maxOnGraphicsCard().isPresent()
+                ? new Lane(settings.maxOnGraphicsCard().getAsInt()) : usualLane;
         this.listeners = listeners;
     }
 
@@ -91,8 +122,7 @@ final class JobTable {
             request.key().ifPresent(key -> keys.put(key, added));
             listeners.stateChanged(added.current());
             queueOrWait(added, request.dependencies());
-            // One attempt is enough: if others wait although a turn is free, a worker is already starting them.
-            startNext();
+            fillFreeTurns();
             return added;
         });
     }
@@ -104,10 +134,18 @@ final class JobTable {
         }
         List<Job> unfinished = needed.stream().filter(job -> !job.current().state().isFinished()).toList();
         if (unfinished.isEmpty()) {
-            queue.add(added);
+            queueUp(added);
         } else {
             dependencies.add(added, unfinished);
         }
+    }
+
+    private void queueUp(Job job) {
+        laneOf(job).queue().add(job);
+    }
+
+    private Lane laneOf(Job job) {
+        return job.request().usesGraphicsCard() ? cardLane : usualLane;
     }
 
     private void requireOwn(List<Job> needed) {
@@ -124,6 +162,10 @@ final class JobTable {
             listeners.add(listener);
             return null;
         });
+    }
+
+    boolean isClosed() {
+        return locked(() -> closed || runner.isExiting());
     }
 
     private void requireOpen() {
@@ -190,9 +232,9 @@ final class JobTable {
         locked(() -> {
             switch (job.current().state()) {
                 case QUEUED -> {
-                    // Otherwise closing was first. The job then ends when its source has returned.
+                    // Otherwise closing was first. The job then ends when its source or start has returned.
                     if (!closed) {
-                        cancel(job, StopReason.REQUESTED);
+                        stopBeforeRun(job);
                     }
                 }
                 case RUNNING -> stopRun(job, StopReason.REQUESTED);
@@ -200,6 +242,15 @@ final class JobTable {
             }
             return null;
         });
+    }
+
+    private void stopBeforeRun(Job job) {
+        Starting start = starting.get(job);
+        if (start == null) {
+            cancel(job, StopReason.REQUESTED);
+        } else {
+            start.stop(StopReason.REQUESTED);
+        }
     }
 
     void stopAll() {
@@ -229,13 +280,16 @@ final class JobTable {
             stopRuns(StopReason.ENGINE_CLOSED);
             preparing.values().forEach(Preparation::interrupt);
             return Stream.concat(
-                            running.keySet().stream().<Uninterrupted.Wait>map(job -> job::await),
+                            Stream.concat(running.keySet().stream(), starting.keySet().stream())
+                                    .<Uninterrupted.Wait>map(job -> job::await),
                             preparing.values().stream().<Uninterrupted.Wait>map(source -> source::await))
                     .toList();
         });
     }
 
+    /** Also those that are just being started. */
     private void stopRuns(StopReason reason) {
+        starting.values().forEach(start -> start.stop(reason));
         running.keySet().stream()
                 .filter(job -> job.current().state() == JobState.RUNNING)
                 .toList()
@@ -247,8 +301,10 @@ final class JobTable {
      * and none is cancelled because of another.
      */
     private void cancelWaiting(StopReason reason) {
-        Stream.of(queue, pausing.keySet(), dependencies.waiting())
+        Stream.of(usualLane.queue(), cardLane.queue(), pausing.keySet(), dependencies.waiting())
                 .flatMap(Collection::stream)
+                // Both lanes can be the same.
+                .distinct()
                 .sorted(Comparator.comparing((Job job) -> job.id().value()).reversed())
                 // One that has just ended can still be here, if its end showed that the program exits.
                 .filter(job -> !job.current().state().isFinished())
@@ -257,7 +313,7 @@ final class JobTable {
     }
 
     private void cancel(Job job, StopReason reason) {
-        queue.remove(job);
+        laneOf(job).queue().remove(job);
         Optional.ofNullable(pausing.remove(job)).ifPresent(Timers.Timer::cancel);
         finish(job, job.current().cancelled(reason));
     }
@@ -267,35 +323,35 @@ final class JobTable {
         running.get(job).run().stop();
     }
 
-    /** Lets go of the lock between two starts, because each can take a moment. */
     private void fillFreeTurns() {
-        while (locked(this::startNext)) {}
+        fillFreeTurns(usualLane);
+        if (cardLane != usualLane) {
+            fillFreeTurns(cardLane);
+        }
     }
 
-    /**
-     * Gives a free turn to the next job.
-     *
-     * @return whether there was one, also if its start failed; then the next can be tried
-     */
-    private boolean startNext() {
-        if (queue.isEmpty() || running.size() + preparing.size() >= settings.maxRunning()) {
-            return false;
+    private void fillFreeTurns(Lane lane) {
+        long free = lane.turns() - Stream.of(preparing.keySet(), starting.keySet(), running.keySet())
+                .flatMap(Collection::stream).filter(job -> laneOf(job) == lane).count();
+        for (; free > 0 && !lane.queue().isEmpty(); free--) {
+            giveTurn(lane.queue().pollFirst());
         }
-        Job job = queue.pollFirst();
+    }
+
+    private void giveTurn(Job job) {
         switch (job.request().work()) {
-            case JobRequest.Work.Ready(FFmpegTask task) -> run(job, task);
+            case JobRequest.Work.Ready(FFmpegTask task) -> start(job, task);
             case JobRequest.Work.Later(TaskSource source) -> {
                 if (runner.isExiting()) {
                     // Otherwise the source could save that the job runs, although it only waited.
-                    exit(job);
-                    return true;
+                    exit(job, StopReason.ENGINE_CLOSED);
+                    return;
                 }
                 Preparation preparation = new Preparation(job.id(), source, outcome -> prepared(job, outcome));
                 preparing.put(job, preparation);
                 preparation.start();
             }
         }
-        return true;
     }
 
     /** Called on the thread of the source, once that has returned. */
@@ -305,46 +361,64 @@ final class JobTable {
             if (!job.current().state().isFinished()) {
                 goOn(job, outcome);
             }
-            return startNext();
+            fillFreeTurns();
+            return null;
         });
-        fillFreeTurns();
     }
 
     private void goOn(Job job, Preparation.Outcome outcome) {
         if (closed || runner.isExiting()) {
             // Whatever the source did: core refuses to work then, so most sources fail.
-            exit(job);
+            exit(job, StopReason.ENGINE_CLOSED);
             return;
         }
         switch (outcome) {
-            case Preparation.Outcome.Ready(FFmpegTask task) -> run(job, task);
+            case Preparation.Outcome.Ready(FFmpegTask task) -> start(job, task);
             case Preparation.Outcome.Withdrawn() -> cancel(job, StopReason.WITHDRAWN);
             case Preparation.Outcome.Failed(JobFailure failure, boolean isMistake) -> {
                 job.addAttempt(Optional.empty(), Optional.of(failure));
                 if (isMistake) {
                     finish(job, job.current().failed(failure, List.of()));
                 } else {
-                    attemptFailed(job, failure, List.of());
+                    attemptFailed(job, failure, List.of(), true);
                 }
             }
         }
     }
 
-    private void run(Job job, FFmpegTask task) {
+    private void start(Job job, FFmpegTask task) {
+        int attempts = job.current().failedAttempts();
         // The last attempt keeps what it has made, for people to look at.
-        switch (start(job, hasAnotherAttempt(job) ? task.deleteOutputOnFailure() : task)) {
-            case RunStart.Started(ActiveRun run) -> {
-                running.put(job, new Running(run, job.request().timeLimit()
-                        .map(limit -> timers.after(limit, () -> stopAfterLimit(job, run)))));
-                changeState(job, job.current().running());
-                JobWorker.start(job.id(), run, end -> ended(job, end));
+        FFmpegTask attempt = hasAnotherAttempt(job) ? task.deleteOutputOnFailure() : task;
+        starting.put(job, new Starting());
+        JobWorker.start(
+                job.id(), () -> runner.start(attempt, progress -> report(job, attempts, progress)),
+                start -> started(job, start), end -> ended(job, end));
+    }
+
+    /** Called by the worker of the job, once the start has returned. */
+    private void started(Job job, RunStart start) {
+        locked(() -> {
+            Starting meanwhile = starting.remove(job);
+            switch (start) {
+                case RunStart.Started(ActiveRun run) -> {
+                    running.put(job, new Running(run, job.request().timeLimit()
+                            .map(limit -> timers.after(limit, () -> stopAfterLimit(job, run)))));
+                    changeState(job, job.current().running());
+                    meanwhile.progress.ifPresent(progress -> changeProgress(job, progress));
+                    meanwhile.stop.ifPresent(reason -> stopRun(job, reason));
+                }
+                case RunStart.NotStarted(JobFailure failure) -> {
+                    job.addAttempt(Optional.empty(), Optional.of(failure));
+                    finish(job, meanwhile.stop
+                            .map(reason -> job.current().waitingForAnotherAttempt(failure).cancelled(reason))
+                            .orElseGet(() -> job.current().failed(withEarlier(job, failure), List.of())));
+                }
+                case RunStart.Exiting() -> exit(job, meanwhile.stop.orElse(StopReason.ENGINE_CLOSED));
             }
-            case RunStart.NotStarted(JobFailure failure) -> {
-                job.addAttempt(Optional.empty(), Optional.of(failure));
-                finish(job, job.current().failed(withEarlier(job, failure), List.of()));
-            }
-            case RunStart.Exiting() -> exit(job);
-        }
+            fillFreeTurns();
+            return null;
+        });
     }
 
     private static boolean hasAnotherAttempt(Job job) {
@@ -360,16 +434,16 @@ final class JobTable {
                 .orElse(failure);
     }
 
-    private void attemptFailed(Job job, JobFailure failure, List<String> errors) {
+    private void attemptFailed(Job job, JobFailure failure, List<String> errors, boolean canGoOn) {
         boolean isEnding = closed || runner.isExiting();
         if (!hasAnotherAttempt(job) || job.current().state() == JobState.STOPPING
-                || failure.isAfterSignal() && !isEnding) {
+                || !canGoOn && !isEnding) {
             finish(job, job.current().failed(failure, errors));
             return;
         }
         changeState(job, job.current().waitingForAnotherAttempt(failure));
         if (isEnding) {
-            exit(job);
+            exit(job, StopReason.ENGINE_CLOSED);
             return;
         }
         int attempts = job.current().failedAttempts();
@@ -382,11 +456,11 @@ final class JobTable {
         locked(() -> {
             if (pausing.containsKey(job) && job.current().failedAttempts() == attempts) {
                 pausing.remove(job);
-                queue.add(job);
+                queueUp(job);
+                fillFreeTurns();
             }
             return null;
         });
-        fillFreeTurns();
     }
 
     /** Can come late, so it looks whether this run is still the one of the job. */
@@ -401,32 +475,26 @@ final class JobTable {
     }
 
     /** Takes no more jobs, and cancels those that wait. Core stops the ones that are running. */
-    private void exit(Job job) {
+    private void exit(Job job, StopReason reason) {
         closed = true;
         cancelWaiting(StopReason.ENGINE_CLOSED);
-        cancel(job, StopReason.ENGINE_CLOSED);
-    }
-
-    private RunStart start(Job job, FFmpegTask task) {
-        int attempts = job.current().failedAttempts();
-        try {
-            return JobLogContext.call(
-                    job.id(), () -> runner.start(task, progress -> report(job, attempts, progress)));
-        } catch (Throwable e) {
-            // Also for an Error: the job has left the queue, so it would never end.
-            return new RunStart.NotStarted(JobWorker.unexpected(job.id(), e));
-        }
+        cancel(job, reason);
     }
 
     /** Can come late, so it looks whether this attempt is still going on. */
     private void report(Job job, int attempts, Progress progress) {
         locked(() -> {
             if (!job.current().state().isFinished() && job.current().failedAttempts() == attempts) {
-                job.change(job.current().withProgress(progress));
-                listeners.progressed(job.current());
+                Optional.ofNullable(starting.get(job)).ifPresentOrElse(
+                        start -> start.progress = Optional.of(progress), () -> changeProgress(job, progress));
             }
             return null;
         });
+    }
+
+    private void changeProgress(Job job, Progress progress) {
+        job.change(job.current().withProgress(progress));
+        listeners.progressed(job.current());
     }
 
     /** Called by the worker of the job, once no process of it is left. */
@@ -437,7 +505,9 @@ final class JobTable {
             job.addAttempt(Optional.of(over.run().log()), end.reason());
             switch (end) {
                 case RunEnd.Ended(var result) -> finish(job, job.current().ended(result));
-                case RunEnd.Failed(var failure, var errors) -> attemptFailed(job, failure, errors);
+                // After a signal, core keeps the files, so another attempt couldn't start.
+                case RunEnd.Failed(var failure, var errors, boolean bySignal) ->
+                        attemptFailed(job, failure, errors, !bySignal);
                 case RunEnd.Lost(var failure) -> finish(job, job.current().failed(failure, List.of()));
             }
             if (!closed && runner.isExiting()) {
@@ -445,9 +515,9 @@ final class JobTable {
                 closed = true;
                 cancelWaiting(StopReason.ENGINE_CLOSED);
             }
-            return startNext();
+            fillFreeTurns();
+            return null;
         });
-        fillFreeTurns();
     }
 
     /** Sets the end of a job, and lets go on or cancels what depends on it. No recursion: a chain can be long. */
@@ -471,7 +541,7 @@ final class JobTable {
                 waiting.change(next);
                 listeners.progressed(next);
                 if (!dependencies.isWaiting(waiting)) {
-                    queue.add(waiting);
+                    queueUp(waiting);
                 }
             }
         }

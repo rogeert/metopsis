@@ -76,11 +76,12 @@ class JobListenerTest {
     void reportsEveryChangeOfAllJobsInOrder() throws InterruptedException {
         engine.addListener(received::add);
         Job first = submit("first");
-        Job second = submit("second");
         FakeRun run = runner.next();
+        Job second = submit("second");
         run.report(3);
         run.complete();
         first.await();
+        runner.next();
         second.stop();
         engine.close();
 
@@ -357,8 +358,8 @@ class JobListenerTest {
         engine.addListener(slow);
         Job first = submit("first");
         Job second = submit("second");
-        FakeRun firstRun = runner.next();
-        FakeRun secondRun = runner.next();
+        FakeRun firstRun = runner.next("first");
+        FakeRun secondRun = runner.next("second");
         awaitQuietly(slow.entered);
 
         firstRun.report(1);

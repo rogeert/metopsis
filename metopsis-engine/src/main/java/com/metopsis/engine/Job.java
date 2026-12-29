@@ -79,7 +79,8 @@ public final class Job {
 
     /**
      * Stops the job without waiting for its end. A job that waits for its turn is cancelled. One that is running gets
-     * 10 seconds to finish its files. Does nothing if the job has ended or is already stopping.
+     * 10 seconds to finish its files. If FFmpeg is just being started, the job stays {@link JobState#QUEUED} for that
+     * moment, and is then stopped. Does nothing if the job has ended or is already stopping.
      */
     public void stop() {
         table.stop(this);

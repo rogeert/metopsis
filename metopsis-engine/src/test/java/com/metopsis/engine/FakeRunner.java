@@ -23,12 +23,15 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import org.slf4j.MDC;
 
 /** Runs tasks without any process. A run ends when a test says so, or when it is stopped, as with core. */
@@ -37,6 +40,8 @@ final class FakeRunner implements Runner {
     static final FFmpegProcess PROCESS = new FFmpegProcess(4711, Instant.EPOCH);
 
     static final JobFailure FAILURE = new JobFailure("FFmpeg failed.\nTry something else.", OptionalInt.of(1));
+
+    private static final Duration LONGEST_WAIT = Duration.ofSeconds(20);
 
     static JobFailure failure(String message) {
         return new JobFailure(message, OptionalInt.empty());
@@ -75,6 +80,21 @@ final class FakeRunner implements Runner {
         return FFmpegCommand.raw("-i", name + ".mkv", name + ".mp4");
     }
 
+    /** A start takes a moment, on a thread of its own. */
+    static void awaitRunning(Job job) throws InterruptedException {
+        await(() -> job.snapshot().state() == JobState.RUNNING, () -> job + " doesn't run: " + job.snapshot());
+    }
+
+    private static void await(BooleanSupplier condition, Supplier<String> problem) throws InterruptedException {
+        long end = System.nanoTime() + LONGEST_WAIT.toNanos();
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > end) {
+                throw new IllegalStateException(problem.get());
+            }
+            Thread.sleep(1);
+        }
+    }
+
     static Progress progress(int seconds) {
         return new Progress(
                 Duration.ofSeconds(seconds),
@@ -91,7 +111,7 @@ final class FakeRunner implements Runner {
         startedInterrupted |= Thread.currentThread().isInterrupted();
         return refusal.apply(task).orElseGet(() -> {
             mostRunning.accumulateAndGet(running.incrementAndGet(), Math::max);
-            FakeRun run = new FakeRun(progress);
+            FakeRun run = new FakeRun(task, progress);
             all.add(run);
             started.add(run);
             return new RunStart.Started(run);
@@ -112,12 +132,23 @@ final class FakeRunner implements Runner {
         isExiting = true;
     }
 
-    /** The run that was started next, once there is one. */
+    /** The run that was started next, once the engine knows of it. */
     FakeRun next() throws InterruptedException {
-        FakeRun run = started.poll(20, TimeUnit.SECONDS);
+        FakeRun run = started.poll(LONGEST_WAIT.toSeconds(), TimeUnit.SECONDS);
         if (run == null) {
             throw new IllegalStateException("No other run was started.");
         }
+        run.awaitTaken();
+        return run;
+    }
+
+    /** The run of the {@link #command} with this name. Jobs that have their turn together start in any order. */
+    FakeRun next(String name) throws InterruptedException {
+        FFmpegCommand wanted = command(name);
+        await(() -> started.stream().anyMatch(run -> run.task.equals(wanted)), () -> name + " was not started.");
+        FakeRun run = started.stream().filter(each -> each.task.equals(wanted)).findFirst().orElseThrow();
+        started.remove(run);
+        run.awaitTaken();
         return run;
     }
 
@@ -150,14 +181,23 @@ final class FakeRunner implements Runner {
     /** One run. Only its first end counts. */
     final class FakeRun implements ActiveRun {
 
+        private final FFmpegTask task;
         private final Consumer<Progress> progress;
+        private final CountDownLatch taken = new CountDownLatch(1);
         private final CompletableFuture<RunEnd> end = new CompletableFuture<>();
         private final AtomicInteger stops = new AtomicInteger();
         private final List<LogLine> lines = new CopyOnWriteArrayList<>();
         private volatile boolean endsWhenStopped = true;
 
-        private FakeRun(Consumer<Progress> progress) {
+        private FakeRun(FFmpegTask task, Consumer<Progress> progress) {
+            this.task = task;
             this.progress = progress;
+        }
+
+        private void awaitTaken() throws InterruptedException {
+            if (!taken.await(LONGEST_WAIT.toSeconds(), TimeUnit.SECONDS)) {
+                throw new IllegalStateException("The engine doesn't wait for this run.");
+            }
         }
 
         @Override
@@ -192,7 +232,11 @@ final class FakeRunner implements Runner {
         }
 
         void fail(JobFailure failure) {
-            end.complete(new RunEnd.Failed(failure, List.of("an error")));
+            end.complete(new RunEnd.Failed(failure, List.of("an error"), false));
+        }
+
+        void failBySignal() {
+            end.complete(new RunEnd.Failed(FAILURE, List.of("an error"), true));
         }
 
         void breakDown(Throwable problem) {
@@ -219,6 +263,7 @@ final class FakeRunner implements Runner {
 
         @Override
         public RunEnd awaitEnd() throws InterruptedException {
+            taken.countDown();
             ThrownProblem.logSafely(() -> logContexts.add(MDC.getCopyOfContextMap()));
             try {
                 return end.get();

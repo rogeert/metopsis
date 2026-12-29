@@ -40,10 +40,11 @@ public final class JobRequest {
     /** What can be chosen. */
     private record Settings(
             Optional<JobKey> key, JobPriority priority, Retries retries, Optional<Duration> timeLimit,
-            List<Job> dependencies) {
+            List<Job> dependencies, boolean usesGraphicsCard) {
 
         private static final Settings DEFAULTS = new Settings(
-                Optional.empty(), JobPriority.NORMAL, new Retries(0, Duration.ZERO), Optional.empty(), List.of());
+                Optional.empty(), JobPriority.NORMAL, new Retries(0, Duration.ZERO), Optional.empty(), List.of(),
+                false);
     }
 
     /**
@@ -95,14 +96,16 @@ public final class JobRequest {
      */
     public JobRequest withKey(JobKey key) {
         return with(new Settings(
-                Optional.of(key), settings.priority, settings.retries, settings.timeLimit, settings.dependencies));
+                Optional.of(key), settings.priority, settings.retries, settings.timeLimit, settings.dependencies,
+                settings.usesGraphicsCard));
     }
 
     /** Sets which waiting jobs come first. Without this, it is {@link JobPriority#NORMAL}. */
     public JobRequest withPriority(JobPriority priority) {
         Objects.requireNonNull(priority, "priority");
         return with(new Settings(
-                settings.key, priority, settings.retries, settings.timeLimit, settings.dependencies));
+                settings.key, priority, settings.retries, settings.timeLimit, settings.dependencies,
+                settings.usesGraphicsCard));
     }
 
     /**
@@ -114,7 +117,7 @@ public final class JobRequest {
      * the job fails and replaces nothing.
      *
      * <p>A job isn't tried again if FFmpeg couldn't be started, if it was stopped or reached its time limit, or if
-     * somebody else stopped FFmpeg with a signal (exit code 255). FFmpeg itself takes a connection that breaks for the
+     * somebody else stopped FFmpeg with a signal. FFmpeg itself takes a connection that breaks for the
      * end of the film: add {@code .option("-xerror")} to the command to make that a failure.
      *
      * @param retries how many more attempts there can be after the first
@@ -127,7 +130,7 @@ public final class JobRequest {
                     + retries + " and " + pause + ".");
         }
         return with(new Settings(settings.key, settings.priority, new Retries(retries, pause), settings.timeLimit,
-                settings.dependencies));
+                settings.dependencies, settings.usesGraphicsCard));
     }
 
     /**
@@ -143,7 +146,8 @@ public final class JobRequest {
             throw new IllegalArgumentException("The time limit must be above zero, but is " + limit + ".");
         }
         return with(new Settings(
-                settings.key, settings.priority, settings.retries, Optional.of(limit), settings.dependencies));
+                settings.key, settings.priority, settings.retries, Optional.of(limit), settings.dependencies,
+                settings.usesGraphicsCard));
     }
 
     /** As {@link #withDependencies(Collection)}. */
@@ -165,7 +169,22 @@ public final class JobRequest {
      */
     public JobRequest withDependencies(Collection<Job> jobs) {
         List<Job> each = List.copyOf(new LinkedHashSet<>(jobs));
-        return with(new Settings(settings.key, settings.priority, settings.retries, settings.timeLimit, each));
+        return with(new Settings(settings.key, settings.priority, settings.retries, settings.timeLimit, each,
+                settings.usesGraphicsCard));
+    }
+
+    /**
+     * Says whether the job uses the graphics card, for {@link EngineSettings#withMaxOnGraphicsCard}. The engine can't
+     * see that by itself. Without this, it doesn't.
+     *
+     * <pre>{@code
+     * VideoEncoder encoder = ffmpeg.graphicsCardOrProcessor(VideoCodec.H264);
+     * JobRequest.of("Holiday film", task).withGraphicsCard(encoder.usesGraphicsCard());
+     * }</pre>
+     */
+    public JobRequest withGraphicsCard(boolean usesCard) {
+        return with(new Settings(settings.key, settings.priority, settings.retries, settings.timeLimit,
+                settings.dependencies, usesCard));
     }
 
     private JobRequest with(Settings changed) {
@@ -194,6 +213,10 @@ public final class JobRequest {
 
     List<Job> dependencies() {
         return settings.dependencies;
+    }
+
+    boolean usesGraphicsCard() {
+        return settings.usesGraphicsCard;
     }
 
     Optional<Duration> timeLimit() {

@@ -1,5 +1,6 @@
 package com.metopsis.engine;
 
+import static com.metopsis.engine.FakeRunner.awaitRunning;
 import static com.metopsis.engine.FakeRunner.command;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -100,7 +101,7 @@ class TaskSourceTest {
         assertThat(end.failure().orElseThrow().message()).contains("couldn't be made", "The database is down.");
         assertThat(end.startedAt()).isEmpty();
         assertThat(log).contains("job 1", "IOException: The database is down.");
-        assertThat(next.snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(next);
     }
 
     @Test
@@ -316,7 +317,7 @@ class TaskSourceTest {
         runner.next().complete();
 
         assertThat(self.join().await().state()).isEqualTo(JobState.COMPLETED);
-        assertThat(engine.submit("still open", command("next")).snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(engine.submit("still open", command("next")));
     }
 
     @Test

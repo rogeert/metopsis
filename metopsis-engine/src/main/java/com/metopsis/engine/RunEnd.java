@@ -14,13 +14,17 @@ sealed interface RunEnd {
     default Optional<JobFailure> reason() {
         return switch (this) {
             case Ended ended -> Optional.empty();
-            case Failed(var failure, var errors) -> Optional.of(failure);
+            case Failed(var failure, var errors, var bySignal) -> Optional.of(failure);
             case Lost(var failure) -> Optional.of(failure);
         };
     }
 
-    /** It failed by itself. */
-    record Failed(JobFailure failure, List<String> errors) implements RunEnd {}
+    /**
+     * It failed.
+     *
+     * @param bySignal whether somebody else stopped it
+     */
+    record Failed(JobFailure failure, List<String> errors, boolean bySignal) implements RunEnd {}
 
     /** Something happened that core doesn't document. Nobody knows what the files are like. */
     record Lost(JobFailure failure) implements RunEnd {}

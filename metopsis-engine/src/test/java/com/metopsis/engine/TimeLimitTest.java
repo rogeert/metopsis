@@ -1,5 +1,6 @@
 package com.metopsis.engine;
 
+import static com.metopsis.engine.FakeRunner.awaitRunning;
 import static com.metopsis.engine.FakeRunner.command;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -60,7 +61,7 @@ class TimeLimitTest {
         runner.next().complete();
         runner.next();
 
-        assertThat(job.snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(job);
         assertThat(timers.all()).hasSize(1);
     }
 
@@ -98,7 +99,7 @@ class TimeLimitTest {
 
         assertThat(job.snapshot()).isEqualTo(end);
         assertThat(run.stops()).isZero();
-        assertThat(next.snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(next);
     }
 
     @Test
@@ -116,7 +117,7 @@ class TimeLimitTest {
 
         limit.fire();
 
-        assertThat(job.snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(job);
         assertThat(second.stops()).isZero();
     }
 

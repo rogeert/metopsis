@@ -2,7 +2,6 @@ package com.metopsis.engine;
 
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Supplier;
 import org.slf4j.MDC;
 
 /**
@@ -20,15 +19,8 @@ final class JobLogContext {
         return () -> run(id, action);
     }
 
-    static void run(JobId id, Runnable action) {
-        call(id, () -> {
-            action.run();
-            return null;
-        });
-    }
-
     /** Without the values of the thread, which can belong to another job or to whoever submits one. */
-    static <T> T call(JobId id, Supplier<T> action) {
+    static void run(JobId id, Runnable action) {
         AtomicReference<Map<String, String>> before = new AtomicReference<>();
         ThrownProblem.logSafely(() -> {
             before.set(MDC.getCopyOfContextMap());
@@ -36,7 +28,7 @@ final class JobLogContext {
             MDC.put(KEY, id.toString());
         });
         try {
-            return action.get();
+            action.run();
         } finally {
             ThrownProblem.logSafely(() -> {
                 MDC.clear();

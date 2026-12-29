@@ -1,5 +1,6 @@
 package com.metopsis.engine;
 
+import static com.metopsis.engine.FakeRunner.awaitRunning;
 import static com.metopsis.engine.FakeRunner.command;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -13,7 +14,6 @@ import java.io.PrintStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -71,7 +71,7 @@ class RetryTest {
         assertThat(job.await(Duration.ZERO)).isEmpty();
 
         timers.last().fire();
-        assertThat(job.snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(job);
         assertThat(job.snapshot().failure()).isEmpty();
         assertThat(job.snapshot().failedAttempts()).isOne();
         runner.next().complete();
@@ -101,13 +101,12 @@ class RetryTest {
     /** Core keeps the file then, so another attempt would only say that it exists. */
     @Test
     void isNotTriedAgainAfterASignalFromSomebodyElse() throws InterruptedException {
-        JobFailure signal = new JobFailure("FFmpeg was stopped.", OptionalInt.of(255));
         Job job = engine.submit(request(2));
 
-        runner.next().fail(signal);
+        runner.next().failBySignal();
 
         assertThat(job.await().state()).isEqualTo(JobState.FAILED);
-        assertThat(job.await().failure()).contains(signal);
+        assertThat(job.await().failure()).contains(FakeRunner.FAILURE);
         assertThat(timers.all()).isEmpty();
     }
 
@@ -118,13 +117,13 @@ class RetryTest {
         Job third = engine.submit("third", command("third"));
 
         FakeTimer pause = failNext(job);
-        assertThat(second.snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(second);
         pause.fire();
         assertThat(job.snapshot().state()).isEqualTo(JobState.QUEUED);
 
         runner.next().complete();
         second.await();
-        assertThat(job.snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(job);
         assertThat(third.snapshot().state()).isEqualTo(JobState.QUEUED);
     }
 

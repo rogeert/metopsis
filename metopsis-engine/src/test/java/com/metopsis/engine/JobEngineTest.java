@@ -1,5 +1,6 @@
 package com.metopsis.engine;
 
+import static com.metopsis.engine.FakeRunner.awaitRunning;
 import static com.metopsis.engine.FakeRunner.command;
 import static com.metopsis.engine.FakeRunner.progress;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,7 +50,7 @@ class JobEngineTest {
     @Test
     void runsAJobAndTellsEverythingAboutIt() throws InterruptedException {
         Job job = submit("film");
-        assertThat(stateOf(job)).isEqualTo(JobState.RUNNING);
+        awaitRunning(job);
         assertThat(job.snapshot().progress()).isEmpty();
         FakeRun run = runner.next();
 
@@ -75,11 +76,13 @@ class JobEngineTest {
         Job running = submit("film");
         Job waiting = submit("next");
 
+        awaitRunning(running);
         assertThat(running.process()).contains(FakeRunner.PROCESS);
         assertThat(waiting.process()).isEmpty();
         runner.next().complete();
         running.await();
         assertThat(running.process()).isEmpty();
+        awaitRunning(waiting);
         assertThat(waiting.process()).contains(FakeRunner.PROCESS);
     }
 
@@ -87,14 +90,15 @@ class JobEngineTest {
     void runsAFewAtOnceInTheOrderOfSubmission() throws InterruptedException {
         engine = runner.engine(EngineSettings.defaults());
         List<Job> jobs = IntStream.rangeClosed(1, 5).mapToObj(i -> submit("film" + i)).toList();
+        FakeRun first = runner.next("film1");
+        FakeRun second = runner.next("film2");
         assertThat(jobs).extracting(JobEngineTest::stateOf)
                 .containsExactly(
                         JobState.RUNNING, JobState.RUNNING, JobState.QUEUED, JobState.QUEUED, JobState.QUEUED);
-        FakeRun first = runner.next();
-        FakeRun second = runner.next();
 
         second.complete();
         jobs.get(1).await();
+        awaitRunning(jobs.get(2));
 
         assertThat(jobs).extracting(JobEngineTest::stateOf)
                 .containsExactly(
@@ -107,8 +111,9 @@ class JobEngineTest {
             assertThat(job.await().state()).isEqualTo(JobState.COMPLETED);
         }
         assertThat(runner.tasks())
-                .containsExactly(command("film1"), command("film2"), command("film3"), command("film4"),
+                .containsExactlyInAnyOrder(command("film1"), command("film2"), command("film3"), command("film4"),
                         command("film5"));
+        assertThat(runner.tasks().subList(0, 2)).doesNotContain(command("film3"));
         assertThat(runner.mostRunning()).isEqualTo(2);
     }
 
@@ -123,7 +128,7 @@ class JobEngineTest {
         assertThat(end.state()).isEqualTo(JobState.FAILED);
         assertThat(end.failure()).contains(FakeRunner.FAILURE);
         assertThat(end.errors()).containsExactly("an error");
-        assertThat(stateOf(next)).isEqualTo(JobState.RUNNING);
+        awaitRunning(next);
     }
 
     @Test
@@ -142,7 +147,7 @@ class JobEngineTest {
             assertThat(job.await().failure()).contains(reason);
             assertThat(job.await().startedAt()).isEmpty();
         }
-        assertThat(stateOf(good)).isEqualTo(JobState.RUNNING);
+        awaitRunning(good);
     }
 
     @Test
@@ -159,7 +164,7 @@ class JobEngineTest {
         refusing.next();
 
         assertThat(bad).extracting(JobEngineTest::stateOf).containsOnly(JobState.FAILED);
-        assertThat(stateOf(last)).isEqualTo(JobState.RUNNING);
+        awaitRunning(last);
     }
 
     @Test
@@ -182,7 +187,7 @@ class JobEngineTest {
 
         assertThat(failing.await().state()).isEqualTo(JobState.FAILED);
         assertThat(log).contains("Job 1", "the real cause");
-        assertThat(stateOf(next)).isEqualTo(JobState.RUNNING);
+        awaitRunning(next);
     }
 
     @Test
@@ -191,6 +196,7 @@ class JobEngineTest {
         Job second = submit("b");
         Job third = submit("b");
         second.stop();
+        awaitRunning(first);
 
         assertThat(engine.snapshots()).containsExactly(first.snapshot(), second.snapshot(), third.snapshot());
         assertThat(engine.find(new JobId(3))).contains(third);
@@ -203,9 +209,10 @@ class JobEngineTest {
         Job slow = submit("slow");
         Job quick = submit("quick");
         Job waiting = submit("waiting");
-        FakeRun slowRun = runner.next();
-        runner.next().complete();
+        FakeRun slowRun = runner.next("slow");
+        runner.next("quick").complete();
         quick.await();
+        awaitRunning(waiting);
         assertThat(engine.find(quick.id())).contains(quick);
 
         slowRun.complete();
@@ -287,7 +294,7 @@ class JobEngineTest {
         assertThat(queued.await().startedAt()).isEmpty();
         runner.next().complete();
         runner.next();
-        assertThat(stateOf(last)).isEqualTo(JobState.RUNNING);
+        awaitRunning(last);
         assertThat(runner.tasks()).containsExactly(command("first"), command("third"));
     }
 
@@ -315,7 +322,7 @@ class JobEngineTest {
         assertThat(running.await().state()).isEqualTo(JobState.STOPPED);
         assertThat(queued).extracting(JobEngineTest::stateOf).containsOnly(JobState.CANCELLED);
         assertThat(runner.tasks()).containsExactly(command("first"));
-        assertThat(stateOf(submit("new"))).isEqualTo(JobState.RUNNING);
+        awaitRunning(submit("new"));
     }
 
     @Test
@@ -379,7 +386,7 @@ class JobEngineTest {
 
         Job urgent = engine.submit(JobRequest.of("urgent", command("urgent")).withPriority(JobPriority.HIGH));
 
-        assertThat(stateOf(running)).isEqualTo(JobState.RUNNING);
+        awaitRunning(running);
         assertThat(run.stops()).isZero();
         assertThat(stateOf(urgent)).isEqualTo(JobState.QUEUED);
     }
@@ -390,7 +397,7 @@ class JobEngineTest {
 
         assertThat(job.await(Duration.ZERO)).isEmpty();
         assertThat(job.await(Duration.ofMillis(20))).isEmpty();
-        assertThat(stateOf(job)).isEqualTo(JobState.RUNNING);
+        awaitRunning(job);
 
         runner.next().complete();
         assertThat(job.await(Duration.ofSeconds(Long.MAX_VALUE))).contains(job.await());
@@ -409,7 +416,7 @@ class JobEngineTest {
         Thread.currentThread().interrupt();
         assertThatExceptionOfType(InterruptedException.class).isThrownBy(() -> job.await(Duration.ofMinutes(1)));
 
-        assertThat(stateOf(job)).isEqualTo(JobState.RUNNING);
+        awaitRunning(job);
     }
 
     @Test
@@ -482,7 +489,7 @@ class JobEngineTest {
 
         assertThat(submit("late").await().state()).isEqualTo(JobState.CANCELLED);
 
-        assertThat(stateOf(running)).isEqualTo(JobState.RUNNING);
+        awaitRunning(running);
         assertThat(run.stops()).isZero();
     }
 
@@ -506,8 +513,8 @@ class JobEngineTest {
         Job stopped = submit("first");
         Job byUser = submit("second");
         Job cancelled = submit("third");
-        runner.next();
-        FakeRun second = runner.next().keepGoingWhenStopped();
+        runner.next("first");
+        FakeRun second = runner.next("second").keepGoingWhenStopped();
         byUser.stop();
         CompletableFuture<Void> closed = CompletableFuture.runAsync(engine::close);
         assertThat(cancelled.await().stopReason()).contains(StopReason.ENGINE_CLOSED);

@@ -298,31 +298,6 @@ class JobRacesTest {
         assertThat(engine.snapshots()).hasSize(accepted.size());
     }
 
-    /** Whoever sees that a job has ended must also see that the next one has its turn. */
-    @RepeatedTest(TIMES)
-    void theNextJobRunsAsSoonAsTheEndIsVisible() throws Exception {
-        try (JobEngine engine = runner.engine(EngineSettings.defaults().withMaxRunning(1))) {
-            List<Job> jobs = IntStream.range(0, 21).mapToObj(i -> engine.submit("film", command("film"))).toList();
-            Callable<?> watch = () -> {
-                for (int i = 0; i < jobs.size() - 1; i++) {
-                    while (!jobs.get(i).snapshot().state().isFinished()) {
-                        Thread.onSpinWait();
-                    }
-                    assertThat(jobs.get(i + 1).snapshot().state()).isNotEqualTo(JobState.QUEUED);
-                }
-                return null;
-            };
-            Callable<?> complete = () -> {
-                for (int i = 0; i < jobs.size() - 1; i++) {
-                    runner.next().complete();
-                }
-                return null;
-            };
-
-            together(List.of(watch, watch, watch, complete));
-        }
-    }
-
     /** Success criterion SC-002. */
     @Test
     void runsAThousandJobsFromManyThreads() throws Exception {

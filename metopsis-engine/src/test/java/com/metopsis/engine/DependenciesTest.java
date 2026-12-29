@@ -1,5 +1,6 @@
 package com.metopsis.engine;
 
+import static com.metopsis.engine.FakeRunner.awaitRunning;
 import static com.metopsis.engine.FakeRunner.command;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
@@ -114,7 +115,7 @@ class DependenciesTest {
         runner.next().complete();
 
         FakeRun run = runner.next();
-        assertThat(waiting.snapshot().state()).isEqualTo(JobState.RUNNING);
+        awaitRunning(waiting);
         assertThat(later.snapshot().state()).isEqualTo(JobState.QUEUED);
         run.complete();
         runner.next().complete();
@@ -360,7 +361,7 @@ class DependenciesTest {
         Job first = submit("first");
         Job other = submit("other");
         Job last = submit("last", first, other);
-        runner.next().complete();
+        runner.next("first").complete();
         first.await();
         runner.next().complete();
         runner.next().complete();

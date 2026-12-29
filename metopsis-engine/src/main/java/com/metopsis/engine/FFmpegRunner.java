@@ -67,7 +67,8 @@ final class FFmpegRunner implements Runner {
             try (run) {
                 return new RunEnd.Ended(run.await());
             } catch (FFmpegFailedException e) {
-                return new RunEnd.Failed(new JobFailure(e.getMessage(), e.exitCode()), e.errors());
+                return new RunEnd.Failed(
+                        new JobFailure(e.getMessage(), e.exitCode()), e.errors(), e.stoppedBySignal());
             }
         }
     }

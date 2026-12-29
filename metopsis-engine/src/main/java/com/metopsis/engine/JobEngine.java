@@ -12,9 +12,6 @@ import java.util.Optional;
  * <p>Use one engine for the whole program and close it at the end. All methods can be called from any thread. Jobs live
  * in memory, and the engine doesn't keep the program running: when the program exits, its jobs are stopped. So wait for
  * the jobs that matter before {@code main} returns.
- *
- * <p>While FFmpeg is being started, other calls to the engine and its jobs wait. That usually takes a few hundredths of
- * a second. Replacing a large HLS package takes longer, above all in a network folder.
  */
 public final class JobEngine implements AutoCloseable {
 
@@ -45,8 +42,8 @@ public final class JobEngine implements AutoCloseable {
      * Adds a job. It starts at once if its turn has come, and otherwise after the jobs that were submitted before.
      * {@link JobRequest#withPriority} changes that order.
      *
-     * <p>At its start, core looks whether the output exists. Meanwhile nothing else happens in this engine, so it stands
-     * still if that disk doesn't answer.
+     * <p>This doesn't wait for the start of FFmpeg, so the job is {@link JobState#QUEUED} at first, also if its turn has
+     * come.
      *
      * @param name what to call the job, for people; several jobs can have the same name
      * @param task an {@code FFmpegCommand} or an {@code HlsPackage}. Whether it can work shows only when its turn comes
@@ -118,6 +115,11 @@ public final class JobEngine implements AutoCloseable {
      */
     public void removeListener(JobListener listener) {
         listeners.remove(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Whether it takes no more jobs, because it was closed or the program is exiting. */
+    public boolean isClosed() {
+        return table.isClosed();
     }
 
     /**
