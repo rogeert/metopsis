@@ -1,1 +1,3 @@
 com.metopsis.spring.MetopsisAutoConfiguration
+com.metopsis.spring.MetopsisHealthAutoConfiguration
+com.metopsis.spring.MetopsisMetricsAutoConfiguration

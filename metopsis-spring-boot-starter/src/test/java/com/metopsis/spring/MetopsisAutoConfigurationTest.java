@@ -56,6 +56,8 @@ class MetopsisAutoConfigurationTest {
             assertThat(properties.enabled()).isTrue();
             assertThat(properties.ffmpeg().home()).isNull();
             assertThat(properties.engine().maxRunning()).isEqualTo(EngineSettings.defaults().maxRunning());
+            assertThat(properties.engine().maxOnGraphicsCard()).isNull();
+            assertThat(EngineSettings.defaults().maxOnGraphicsCard()).isEmpty();
             assertThat(properties.engine().keptFinished()).isEqualTo(EngineSettings.defaults().keptFinished());
         });
     }
@@ -106,6 +108,7 @@ class MetopsisAutoConfigurationTest {
         @ParameterizedTest
         @CsvSource({
             "metopsis.engine.max-running,   0,  At least 1 job",
+            "metopsis.engine.max-on-graphics-card, 0, At least 1 job",
             "metopsis.engine.kept-finished, -1, must not be negative"
         })
         void namesAWrongSetting(String property, String value, String reason) {

@@ -78,7 +78,8 @@ class ApplicationStartTest {
 
         assertThat(SETTING.matcher(json).results().map(setting -> setting.group(1)))
                 .containsExactlyInAnyOrder("metopsis.enabled", "metopsis.ffmpeg.home", "metopsis.engine.max-running",
-                        "metopsis.engine.kept-finished");
+                        "metopsis.engine.kept-finished", "metopsis.engine.max-on-graphics-card",
+                        "management.health.metopsis.enabled");
         assertThat(json.replace(" ", ""))
                 .contains("\"defaultValue\":true", "\"defaultValue\":2", "\"defaultValue\":100");
     }

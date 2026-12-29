@@ -16,6 +16,7 @@ record MetopsisProperties(
     static final String PREFIX = "metopsis";
     static final String ENABLED = "enabled";
     static final String MAX_RUNNING = PREFIX + ".engine.max-running";
+    static final String MAX_ON_GRAPHICS_CARD = PREFIX + ".engine.max-on-graphics-card";
     static final String KEPT_FINISHED = PREFIX + ".engine.kept-finished";
 
     /**
@@ -30,7 +31,10 @@ record MetopsisProperties(
      * How the job engine works. The defaults are those of the engine; a test compares them.
      *
      * @param maxRunning How many jobs may run at once, at least 1.
+     * @param maxOnGraphicsCard How many jobs may run at once on the graphics card, at least 1. They then don't count
+     *     against max-running. Without it, there is one limit for all jobs.
      * @param keptFinished How many finished jobs the engine still lists, at least 0.
      */
-    record Engine(@DefaultValue("2") int maxRunning, @DefaultValue("100") int keptFinished) {}
+    record Engine(
+            @DefaultValue("2") int maxRunning, Integer maxOnGraphicsCard, @DefaultValue("100") int keptFinished) {}
 }

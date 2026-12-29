@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "management.health.metopsis.enabled",
+      "type": "java.lang.Boolean",
+      "description": "Whether the health of the application includes the job engine of Metopsis.",
+      "defaultValue": true
+    }
+  ]
+}

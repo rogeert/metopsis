@@ -48,6 +48,10 @@ public final class MetopsisAutoConfiguration {
         EngineSettings settings = checked(
                 MetopsisProperties.MAX_RUNNING, wanted.maxRunning(), EngineSettings.defaults()::withMaxRunning);
         settings = checked(MetopsisProperties.KEPT_FINISHED, wanted.keptFinished(), settings::withKeptFinished);
+        if (wanted.maxOnGraphicsCard() != null) {
+            settings = checked(MetopsisProperties.MAX_ON_GRAPHICS_CARD, wanted.maxOnGraphicsCard(),
+                    settings::withMaxOnGraphicsCard);
+        }
         return JobEngine.create(ffmpeg, settings);
     }
 

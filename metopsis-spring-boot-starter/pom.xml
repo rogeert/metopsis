@@ -44,6 +44,28 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter</artifactId>
     </dependency>
+    <!-- Optional: applications with Spring Boot Actuator have both, and the others don't get them from here. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-health</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-core</artifactId>
+      <optional>true</optional>
+    </dependency>
+    <!-- Only for the compiler, which warns if the annotations on the health of Spring Boot are missing. -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-annotations</artifactId>
+      <scope>provided</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-test</artifactId>
@@ -94,9 +116,12 @@
                   <includes>
                     <include>io.github.rogeert:metopsis-engine</include>
                     <include>org.springframework.boot:spring-boot-starter</include>
+                    <include>org.springframework.boot:spring-boot-health</include>
+                    <include>io.micrometer:micrometer-core</include>
+                    <include>com.fasterxml.jackson.core:jackson-annotations:*:*:provided</include>
                     <include>*:*:*:*:test</include>
                   </includes>
-                  <message>metopsis-spring-boot-starter may depend only on metopsis-engine and spring-boot-starter, so that it stays easy to add to any application.</message>
+                  <message>metopsis-spring-boot-starter may depend only on metopsis-engine and spring-boot-starter, and optionally on spring-boot-health and micrometer-core, so that it stays easy to add to any application.</message>
                 </bannedDependencies>
               </rules>
             </configuration>
