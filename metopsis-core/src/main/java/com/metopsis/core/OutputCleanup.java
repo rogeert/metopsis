@@ -9,6 +9,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,7 +42,7 @@ final class OutputCleanup implements FFmpegRun.Completion {
     }
 
     @Override
-    public void run(Ending ending) {
+    public void run(Ending ending, BooleanSupplier isAbandoned) {
         // Nothing was wrong, so nothing is left to do.
     }
 

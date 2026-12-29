@@ -8,6 +8,7 @@ import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,8 +51,12 @@ public final class FFmpegRun implements AutoCloseable {
         /** Called instead of {@link #run} if FFmpeg failed by itself. */
         default void failed() {}
 
-        /** @param ending either {@link Ending#COMPLETED} or {@link Ending#STOPPED} */
-        void run(Ending ending) throws UnfinishedException;
+        /**
+         * @param ending either {@link Ending#COMPLETED} or {@link Ending#STOPPED}
+         * @param isAbandoned whether a stop has waited long enough. Something slow must ask again and again
+         * @throws AbandonedException if it gave up because of that
+         */
+        void run(Ending ending, BooleanSupplier isAbandoned) throws UnfinishedException, AbandonedException;
 
         /** Called after every ending, also after a failure. Must not throw. */
         @Override
@@ -68,6 +73,12 @@ public final class FFmpegRun implements AutoCloseable {
         }
     }
 
+    /** The last step gave up, because a stop had waited long enough. */
+    static final class AbandonedException extends Exception {
+
+        private static final long serialVersionUID = 1L;
+    }
+
     private FFmpegRun(
             List<String> commandLine, ProgressDelivery delivery, SupervisedProcess process,
             AtomicReference<Exception> completionProblem) {
@@ -78,7 +89,7 @@ public final class FFmpegRun implements AutoCloseable {
     }
 
     static FFmpegRun start(List<String> commandLine, Consumer<Progress> listener) {
-        return start(commandLine, listener, ending -> {});
+        return start(commandLine, listener, (ending, isAbandoned) -> {});
     }
 
     static FFmpegRun start(List<String> commandLine, Consumer<Progress> listener, Completion completion) {
@@ -87,7 +98,7 @@ public final class FFmpegRun implements AutoCloseable {
         try {
             AtomicReference<Exception> problem = new AtomicReference<>();
             SupervisedProcess process = SupervisedProcess.start(
-                    commandLine, delivery, exit -> problem.set(complete(completion, exit)));
+                    commandLine, delivery, (exit, isAbandoned) -> complete(completion, exit, isAbandoned, problem));
             return new FFmpegRun(commandLine, delivery, process, problem);
         } catch (RuntimeException e) {
             delivery.finish();
@@ -95,20 +106,23 @@ public final class FFmpegRun implements AutoCloseable {
         }
     }
 
-    /** The problem, or null. */
-    private static Exception complete(Completion completion, ProcessExit exit) {
+    /** @param problem set if there is one */
+    private static ProcessExit complete(
+            Completion completion, ProcessExit exit, BooleanSupplier isAbandoned, AtomicReference<Exception> problem) {
         try (completion) {
             if (failed(exit)) {
                 if (!exit.isAfterSignal()) {
                     completion.failed();
                 }
             } else if (ending(exit) != Ending.ABORTED) {
-                completion.run(ending(exit));
+                completion.run(ending(exit), isAbandoned);
             }
-            return null;
+        } catch (AbandonedException e) {
+            return exit.abandoned();
         } catch (UnfinishedException | RuntimeException e) {
-            return e;
+            problem.set(e);
         }
+        return exit;
     }
 
     /** For looking only. */
@@ -170,7 +184,8 @@ public final class FFmpegRun implements AutoCloseable {
 
     /**
      * Asks FFmpeg to finish early, and returns at once. If it hasn't ended after 10 seconds, it is terminated or
-     * killed. Does nothing if the run has ended.
+     * killed. An HLS package that is being encrypted then gets as long to be finished; otherwise it is deleted. Does
+     * nothing if the run has ended.
      */
     public void stop() {
         stop(STOP_GRACE);
@@ -224,11 +239,12 @@ public final class FFmpegRun implements AutoCloseable {
 
     private Optional<FFmpegFailedException> failure(ProcessExit exit) {
         if (failed(exit)) {
-            return Optional.of(new FFmpegFailedException(
-                    FailureAdvice.message("FFmpeg failed with exit code " + exit.code() + ".", exit.errors()),
-                    OptionalInt.of(exit.code()),
-                    exit.errors(),
-                    commandLine));
+            String message =
+                    FailureAdvice.message("FFmpeg failed with exit code " + exit.code() + ".", exit.errors());
+            OptionalInt code = OptionalInt.of(exit.code());
+            return Optional.of(exit.isAfterSignal()
+                    ? FFmpegFailedException.afterSignal(message, code, exit.errors(), commandLine)
+                    : new FFmpegFailedException(message, code, exit.errors(), commandLine));
         }
         return Optional.ofNullable(completionProblem.get()).map(problem -> new FFmpegFailedException(
                 problem instanceof UnfinishedException ? problem.getMessage() : "The last step failed: " + problem,

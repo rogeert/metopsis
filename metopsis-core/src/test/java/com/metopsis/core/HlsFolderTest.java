@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+import java.util.ArrayList;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -403,6 +408,47 @@ class HlsFolderTest {
         HlsFolderLock.take(folder).close();
     }
 
+    /** One that is refused must not open the file: on Linux and macOS, closing it would free the lock for others. */
+    @Test
+    void keepsTheLockAfterRefusingAnotherRun() throws Exception {
+        make("metopsis.lock");
+        try (HlsFolderLock _ = HlsFolderLock.take(folder)) {
+            assertThatExceptionOfType(HlsFolder.UnusableException.class).isThrownBy(() -> HlsFolderLock.take(folder));
+            assertThat(lockElsewhere()).contains(LockingHost.REFUSED);
+        }
+        assertThat(lockElsewhere()).contains(LockingHost.LOCKED);
+    }
+
+    private String lockElsewhere() throws Exception {
+        List<String> command = new ArrayList<>(FakeTool.java(LockingHost.class, List.of()));
+        command.add(folder.toString());
+        Process host = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        return new String(host.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void neverGivesTheLockToTwoRuns() throws Exception {
+        make("metopsis.lock");
+        AtomicInteger holders = new AtomicInteger();
+        AtomicInteger most = new AtomicInteger();
+        try (ExecutorService runs = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (int run = 0; run < 4; run++) {
+                runs.submit(() -> {
+                    for (int i = 0; i < 2_000; i++) {
+                        try (HlsFolderLock _ = HlsFolderLock.take(folder)) {
+                            most.accumulateAndGet(holders.incrementAndGet(), Math::max);
+                            holders.decrementAndGet();
+                        } catch (HlsFolder.UnusableException e) {
+                            Thread.onSpinWait();
+                        }
+                    }
+                    return null;
+                });
+            }
+        }
+        assertThat(most).hasValue(1);
+    }
+
     private static Instant started() {
         return ProcessHandle.current().info().startInstant().orElseThrow();
     }
@@ -440,11 +486,13 @@ class HlsFolderTest {
                 for (String track : List.of("video/360p", "audio/und")) {
                     make(track + "/index.m3u8");
                     make(track + "/codec.m3u8");
+                    Files.writeString(folder.resolve(track + "/index.m3u8"), "#EXTM3U\n#EXT-X-ENDLIST\n");
+                    Files.writeString(folder.resolve(track + "/codec.m3u8"), "#EXTM3U\n");
                 }
             }
 
             assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
-                    .isThrownBy(() -> end.run(RunResult.Ending.COMPLETED))
+                    .isThrownBy(() -> end.run(RunResult.Ending.COMPLETED, () -> false))
                     .withMessageContaining(hasFiles ? "no picture" : "couldn't be written");
         }
         assertThat(folder).isEmptyDirectory();

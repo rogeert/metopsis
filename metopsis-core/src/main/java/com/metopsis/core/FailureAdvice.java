@@ -43,6 +43,10 @@ enum FailureAdvice {
     NO_FORMAT(
             "Unable to choose an output format",
             "Use a usual file extension for the output, such as .mp4, or call container(...)."),
+    NUMBERED_PICTURES(
+            "Could find no file with path '(?:file:)?(.*)' and index",
+            "FFmpeg takes the name of this picture for a numbered series: %s",
+            "For a single picture, rename the file so that there is no % in its name."),
     MISSING(
             "No such file or directory",
             "Check that the file and its folder exist. A relative path starts at the folder the program runs in."),

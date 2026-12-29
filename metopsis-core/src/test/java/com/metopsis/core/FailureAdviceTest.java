@@ -35,6 +35,15 @@ class FailureAdviceTest {
     }
 
     @Test
+    void explainsANameThatFFmpegTakesForASeries() {
+        assertThat(FailureAdvice.message("FFmpeg failed.", List.of(
+                        "[image2 @ 0x1] Could find no file with path 'file:a%03d.png' and index in the range 0-4",
+                        "Error opening input: No such file or directory")))
+                .startsWith("FFmpeg takes the name of this picture for a numbered series: a%03d.png\n")
+                .contains("no % in its name.");
+    }
+
+    @Test
     void explainsAnFFmpegThatCannotConvertHdr() {
         assertThat(FailureAdvice.message(
                         "FFmpeg failed.", List.of("No such filter: 'zscale'", "Error opening output file a.mp4.")))

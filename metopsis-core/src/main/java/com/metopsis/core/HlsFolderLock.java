@@ -4,10 +4,15 @@ import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.channels.OverlappingFileLockException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,15 +36,26 @@ final class HlsFolderLock implements AutoCloseable {
     private static final Pattern WRITER = Pattern.compile("(\\d{1,18}) (\\S+)");
     private static final int LONGEST_WRITER = 100;
 
+    /**
+     * The folders that this program has locked. The only state that everything shares, because the lock is like that too:
+     * on Linux and macOS it belongs to the program, which loses it as soon as it closes the file anywhere. So a second
+     * run may not even open it.
+     */
+    private static final Set<Path> HELD = ConcurrentHashMap.newKeySet();
+
     private final Path path;
+
+    /** The folder as it is in {@link #HELD}. */
+    private final Path held;
 
     /** Not used through its channel, which an interrupt would close, and the lock would be gone. */
     private final RandomAccessFile file;
 
     private final AtomicBoolean isClosed = new AtomicBoolean();
 
-    private HlsFolderLock(Path path, RandomAccessFile file) {
+    private HlsFolderLock(Path path, Path held, RandomAccessFile file) {
         this.path = path;
+        this.held = held;
         this.file = file;
     }
 
@@ -49,13 +65,32 @@ final class HlsFolderLock implements AutoCloseable {
      * @throws HlsFolder.UnusableException if another run writes there
      */
     static HlsFolderLock take(Path folder) throws IOException, HlsFolder.UnusableException {
+        Path held = folder.toRealPath();
+        if (!HELD.add(held)) {
+            throw inUse(folder);
+        }
+        try {
+            return lock(folder, held);
+        } catch (IOException | HlsFolder.UnusableException | RuntimeException e) {
+            HELD.remove(held);
+            throw e;
+        }
+    }
+
+    private static HlsFolderLock lock(Path folder, Path held) throws IOException, HlsFolder.UnusableException {
         Path path = folder.resolve(HlsLayout.LOCK);
+        try {
+            Files.createFile(path);
+        } catch (FileAlreadyExistsException e) {
+            // Of another run, or left by one that was killed.
+        }
+        Optional<Object> before = keyOf(path);
         RandomAccessFile file = new RandomAccessFile(path.toFile(), READ_AND_WRITE);
         try {
-            // The other run may have deleted the file just after it was opened here. Then this lock would mean nothing.
-            if (!isLocked(file) || !Files.exists(path)) {
-                throw new HlsFolder.UnusableException("Another run is writing to the folder \"" + folder
-                        + "\". Wait for it, or choose another folder.", null);
+            // Another program may have deleted the file, and a third one made a new one, just after it was opened here.
+            // Then this lock would mean nothing. On Windows there are no keys, but no open file can be deleted either.
+            if (!isLocked(file) || !Files.exists(path) || !keyOf(path).equals(before)) {
+                throw inUse(folder);
             }
             Optional<ProcessHandle> writer = writerIn(file);
             if (writer.isPresent()) {
@@ -63,10 +98,24 @@ final class HlsFolderLock implements AutoCloseable {
                         + " but its FFmpeg is still writing there: process " + writer.get().pid()
                         + ". Wait until it is done, or choose another folder.", null);
             }
-            return new HlsFolderLock(path, file);
+            return new HlsFolderLock(path, held, file);
         } catch (IOException | HlsFolder.UnusableException | RuntimeException e) {
             file.close();
             throw e;
+        }
+    }
+
+    private static HlsFolder.UnusableException inUse(Path folder) {
+        return new HlsFolder.UnusableException("Another run is writing to the folder \"" + folder
+                + "\". Wait for it, or choose another folder.", null);
+    }
+
+    /** What tells a file from a later one with the same name; empty on Windows, or if there is none. */
+    private static Optional<Object> keyOf(Path path) throws IOException {
+        try {
+            return Optional.ofNullable(Files.readAttributes(path, BasicFileAttributes.class).fileKey());
+        } catch (NoSuchFileException e) {
+            return Optional.empty();
         }
     }
 
@@ -129,6 +178,7 @@ final class HlsFolderLock implements AutoCloseable {
         if (!isDeleted && !isDeleted()) {
             LOG.debug("{} stays, but locks nobody out.", path);
         }
+        HELD.remove(held);
     }
 
     private boolean isDeleted() {

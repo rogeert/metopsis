@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Reads FFmpeg's log: keeps its beginning, its end and the last errors, and notices fatal ones. */
+/** Reads FFmpeg's log: keeps its beginning, its end and the last errors, and notices fatal ones and signals. */
 final class LogCollector {
 
     static final int KEPT_ERRORS = 50;
@@ -25,6 +25,9 @@ final class LogCollector {
 
     /** A name of its own, so that users can switch FFmpeg's output on alone. They write it in their settings. */
     private static final String LOGGER = "com.metopsis.ffmpeg";
+
+    /** What FFmpeg says when a signal ends it. The number follows. */
+    private static final String SIGNAL = "Exiting normally, received signal ";
 
     private static final String CUT = "...";
 
@@ -42,6 +45,7 @@ final class LogCollector {
     private final Deque<LogLine> lastLines = new ArrayDeque<>();
     private long count;
     private boolean fatal;
+    private boolean signal;
     private LogLevel level = LogLevel.INFO;
 
     LogCollector(Secrets secrets) {
@@ -81,6 +85,9 @@ final class LogCollector {
         // A line without a level continues the message before it.
         if (level.isAtLeastAsSevereAs(LogLevel.FATAL)) {
             fatal = true;
+        }
+        if (text.startsWith(SIGNAL)) {
+            signal = true;
         }
         if (text.isBlank()) {
             return level;
@@ -132,5 +139,9 @@ final class LogCollector {
 
     synchronized boolean hasFatal() {
         return fatal;
+    }
+
+    synchronized boolean hasSignal() {
+        return signal;
     }
 }

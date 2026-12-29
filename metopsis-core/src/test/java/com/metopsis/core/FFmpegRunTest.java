@@ -16,6 +16,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -23,6 +24,9 @@ import org.junit.jupiter.api.Timeout;
 
 @Timeout(60)
 class FFmpegRunTest {
+
+    /** Too long to count it in nanoseconds. */
+    private static final Duration LONGEST = Duration.ofSeconds(Long.MAX_VALUE);
 
     private static final Consumer<Progress> NOBODY = progress -> {};
 
@@ -340,7 +344,7 @@ class FFmpegRunTest {
     @Test
     void doesTheLastStepBeforeAnyoneHearsOfTheEnd() throws InterruptedException {
         AtomicReference<Ending> seen = new AtomicReference<>();
-        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.PROGRESS), NOBODY, ending -> {
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.PROGRESS), NOBODY, (ending, isAbandoned) -> {
             LockSupport.parkNanos(Duration.ofMillis(200).toNanos());
             seen.set(ending);
         })) {
@@ -353,7 +357,7 @@ class FFmpegRunTest {
 
     @Test
     void failsIfTheLastStepFails() {
-        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.PROGRESS), NOBODY, ending -> {
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.PROGRESS), NOBODY, (ending, isAbandoned) -> {
             throw new FFmpegRun.UnfinishedException("disk full", null);
         })) {
             assertThatExceptionOfType(FFmpegFailedException.class)
@@ -363,13 +367,48 @@ class FFmpegRunTest {
         }
     }
 
+    /** Such as an HLS package that is being encrypted. */
+    @Test
+    void aStopAlsoEndsTheLastStep() throws InterruptedException {
+        CompletableFuture<Void> begun = new CompletableFuture<>();
+        try (FFmpegRun run = FFmpegRun.start(
+                FakeTool.command(Behaviour.PROGRESS), NOBODY, (ending, isAbandoned) -> {
+                    begun.complete(null);
+                    while (!isAbandoned.getAsBoolean()) {
+                        Thread.onSpinWait();
+                    }
+                    throw new FFmpegRun.AbandonedException();
+                })) {
+            begun.join();
+            run.stop(Duration.ofMillis(100));
+            assertThat(run.await().ending()).isEqualTo(Ending.ABORTED);
+        }
+    }
+
+    @Test
+    void aStopGivesTheLastStepTime() throws InterruptedException {
+        CompletableFuture<Void> begun = new CompletableFuture<>();
+        AtomicBoolean wasAbandoned = new AtomicBoolean();
+        try (FFmpegRun run = FFmpegRun.start(
+                FakeTool.command(Behaviour.PROGRESS), NOBODY, (ending, isAbandoned) -> {
+                    begun.complete(null);
+                    LockSupport.parkNanos(Duration.ofMillis(300).toNanos());
+                    wasAbandoned.set(isAbandoned.getAsBoolean());
+                })) {
+            begun.join();
+            run.stop(LONGEST);
+            assertThat(run.await().ending()).isEqualTo(Ending.COMPLETED);
+        }
+        assertThat(wasAbandoned).isFalse();
+    }
+
     @Test
     void leavesOutTheLastStepAfterAFailure() {
         AtomicReference<Ending> seen = new AtomicReference<>();
         AtomicBoolean closed = new AtomicBoolean();
         FFmpegRun.Completion completion = new FFmpegRun.Completion() {
             @Override
-            public void run(Ending ending) {
+            public void run(Ending ending, BooleanSupplier isAbandoned) {
                 seen.set(ending);
             }
 
@@ -396,7 +435,7 @@ class FFmpegRunTest {
             }
 
             @Override
-            public void run(Ending ending) {
+            public void run(Ending ending, BooleanSupplier isAbandoned) {
                 calls.add("run");
             }
 
@@ -424,10 +463,20 @@ class FFmpegRunTest {
 
         // After Ctrl+C, FFmpeg finishes its files and ends with this code.
         calls.clear();
-        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.EXIT, "255"), NOBODY, completion)) {
-            assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(run::await);
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(
+                Behaviour.LOG_AND_EXIT, "255", "[info] Exiting normally, received signal 2."), NOBODY, completion)) {
+            assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(run::await)
+                    .matches(FFmpegFailedException::stoppedBySignal);
         }
         assertThat(calls).containsExactly("close");
+
+        // An encoder can fail with the same code.
+        calls.clear();
+        try (FFmpegRun run = FFmpegRun.start(FakeTool.command(Behaviour.EXIT, "255"), NOBODY, completion)) {
+            assertThatExceptionOfType(FFmpegFailedException.class).isThrownBy(run::await)
+                    .matches(failure -> !failure.stoppedBySignal());
+        }
+        assertThat(calls).containsExactly("failed", "close");
     }
 
     @Test

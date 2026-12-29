@@ -8,16 +8,22 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class HlsPlaylistsTest {
+
+    private static final BooleanSupplier NEVER = () -> false;
 
     @TempDir
     private Path folder;
@@ -136,7 +142,7 @@ class HlsPlaylistsTest {
                         Films.subtitles(3, "subrip")),
                 folder).withoutVideo();
 
-        new HlsPlaylists(hls.plan()).write(false);
+        new HlsPlaylists(hls.plan()).write(false, NEVER);
 
         assertThat(subtitles.resolve("index.m3u8")).content().contains("#EXTINF:6.000000,");
     }
@@ -228,12 +234,16 @@ class HlsPlaylistsTest {
                 folder);
     }
 
+    /** The smallest part that an MP4 file can have. */
+    private static final byte[] BOX = {0, 0, 0, 8, 'm', 'd', 'a', 't'};
+
     /** What FFmpeg leaves behind for a track. */
     private void make(String track, String codecs, double seconds) throws IOException {
         Path made = Files.createDirectories(folder.resolve(track));
         Files.writeString(made.resolve("codec.m3u8"), "#EXT-X-STREAM-INF:BANDWIDTH=1" + codecs + "\n");
-        Files.writeString(made.resolve("index.m3u8"), "#EXTM3U\n#EXTINF:" + seconds + ",\n00000.m4s\n");
-        Files.writeString(made.resolve("00000.m4s"), "data");
+        Files.writeString(made.resolve("index.m3u8"), "#EXTM3U\n#EXTINF:" + seconds + ",\n00000.m4s\n#EXT-X-ENDLIST\n");
+        Files.write(made.resolve("init.mp4"), BOX);
+        Files.write(made.resolve("00000.m4s"), BOX);
     }
 
     private Path master() {
@@ -243,7 +253,7 @@ class HlsPlaylistsTest {
     @Test
     void writesNothingAfterAStopBeforeTheFirstPieces() throws Exception {
         make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
-        new HlsPlaylists(withTwoSounds().plan()).write(true);
+        new HlsPlaylists(withTwoSounds().plan()).write(true, NEVER);
         assertThat(master()).doesNotExist();
     }
 
@@ -251,7 +261,7 @@ class HlsPlaylistsTest {
     void failsIfFFmpegLeftSomethingOut() throws Exception {
         make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
         assertThatExceptionOfType(IOException.class)
-                .isThrownBy(() -> new HlsPlaylists(withTwoSounds().plan()).write(false));
+                .isThrownBy(() -> new HlsPlaylists(withTwoSounds().plan()).write(false, NEVER));
         assertThat(master()).doesNotExist();
     }
 
@@ -261,7 +271,7 @@ class HlsPlaylistsTest {
         make("audio/und", "", 0);
         make("audio/und-2", ",CODECS=\"mp4a.40.2\"", 6);
 
-        new HlsPlaylists(withTwoSounds().plan()).write(false);
+        new HlsPlaylists(withTwoSounds().plan()).write(false, NEVER);
 
         assertThat(master()).content()
                 .contains("NAME=\"Audio 2\",DEFAULT=YES", "avc1.64001e,mp4a.40.2").doesNotContain("audio/und/");
@@ -271,9 +281,9 @@ class HlsPlaylistsTest {
     void saysIfThereIsNoPicture() throws Exception {
         make("video/360p", "", 0);
         assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
-                .isThrownBy(() -> new HlsPlaylists(silent().plan()).write(false))
+                .isThrownBy(() -> new HlsPlaylists(silent().plan()).write(false, NEVER))
                 .withMessageContaining("start after its end");
-        new HlsPlaylists(silent().plan()).write(true);
+        new HlsPlaylists(silent().plan()).write(true, NEVER);
         assertThat(master()).doesNotExist();
     }
 
@@ -283,7 +293,63 @@ class HlsPlaylistsTest {
         make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
         Files.createDirectory(folder.resolve("master.m3u8.new"));
         assertThatExceptionOfType(IOException.class)
-                .isThrownBy(() -> new HlsPlaylists(silent().plan()).write(false));
+                .isThrownBy(() -> new HlsPlaylists(silent().plan()).write(false, NEVER));
         assertThat(master()).doesNotExist();
+    }
+
+    /** FFmpeg 6.1 says that all is well when the disk is full. */
+    @ParameterizedTest
+    @CsvSource({"00000.m4s, 0", "00000.m4s, 7", "init.mp4, 0", "codec.m3u8, 0", "index.m3u8, 20"})
+    void failsIfAFileIsCutOff(String file, int length) throws Exception {
+        make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
+        Path cut = folder.resolve("video/360p").resolve(file);
+        Files.write(cut, Arrays.copyOf(Files.readAllBytes(cut), length));
+
+        assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
+                .isThrownBy(() -> new HlsPlaylists(silent().plan()).write(false, NEVER))
+                .withMessageContaining("\"video/360p/" + file + "\"").withMessageContaining("free space");
+        assertThat(master()).doesNotExist();
+    }
+
+    @Test
+    void failsIfASegmentIsMissing() throws Exception {
+        make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
+        Files.delete(folder.resolve("video/360p/00000.m4s"));
+        assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
+                .isThrownBy(() -> new HlsPlaylists(silent().plan()).write(false, NEVER));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"376, true", "300, false", "0, false"})
+    void looksForWholePacketsInTransportStreams(int length, boolean isComplete) throws Exception {
+        make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
+        Path track = folder.resolve("video/360p");
+        Files.writeString(track.resolve("index.m3u8"), "#EXTM3U\n#EXTINF:6,\n00000.ts\n#EXT-X-ENDLIST\n");
+        byte[] segment = new byte[length];
+        for (int packet = 0; packet < length; packet += 188) {
+            segment[packet] = 0x47;
+        }
+        Files.write(track.resolve("00000.ts"), segment);
+
+        HlsPlaylists playlists = new HlsPlaylists(silent().segmentFormat(HlsSegmentFormat.MPEG_TS).plan());
+        if (isComplete) {
+            playlists.write(false, NEVER);
+        } else {
+            assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
+                    .isThrownBy(() -> playlists.write(false, NEVER));
+        }
+        assertThat(Files.exists(master())).isEqualTo(isComplete);
+    }
+
+    @Test
+    void givesUpBetweenSegmentsAndLeavesNothingReadable() throws Exception {
+        make("video/360p", ",CODECS=\"avc1.64001e\"", 6);
+        HlsPlaylists playlists =
+                new HlsPlaylists(silent().encryptedWith(HlsKey.random("https://example.com/key")).plan());
+        silent().plan().record().write(folder);
+        assertThatExceptionOfType(FFmpegRun.AbandonedException.class)
+                .isThrownBy(() -> playlists.write(false, () -> true));
+        playlists.deleteIfReadable();
+        assertThat(folder).isEmptyDirectory();
     }
 }

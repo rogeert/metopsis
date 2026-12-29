@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.event.Level;
@@ -179,9 +180,11 @@ final class StopSequence {
     /** Waits until the process and everything that was found is gone, or the time is up. */
     boolean endsWithin(Duration limit) {
         long start = System.nanoTime();
+        // Not Duration.toNanos, which fails for very long ones.
+        long nanos = TimeUnit.NANOSECONDS.convert(limit);
         try {
             while (isAnythingAlive()) {
-                if (System.nanoTime() - start >= limit.toNanos()) {
+                if (System.nanoTime() - start >= nanos) {
                     return false;
                 }
                 Thread.sleep(POLL_INTERVAL);

@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,8 +48,10 @@ final class SupervisedProcess {
     /** The first problem while handling what the process wrote. */
     private final AtomicReference<Throwable> readingProblem = new AtomicReference<>();
 
-    /** What is left to do once the process has ended and before anyone is told. Must not throw. */
-    private final Consumer<ProcessExit> lastStep;
+    private final LastStep lastStep;
+
+    /** Whether the last step took longer than a stop allows. */
+    private volatile boolean abandoned;
 
     private volatile boolean readingOver;
 
@@ -58,8 +61,21 @@ final class SupervisedProcess {
     /** Done when, in addition, everything the process wrote has been handled. */
     private final CompletableFuture<ProcessExit> exit = new CompletableFuture<>();
 
+    /** What is left to do once the process has ended and before anyone is told. */
+    @FunctionalInterface
+    interface LastStep {
+
+        /**
+         * Must not throw.
+         *
+         * @param isAbandoned whether to give up, to be asked again and again
+         * @return the end that everyone is told
+         */
+        ProcessExit run(ProcessExit exit, BooleanSupplier isAbandoned);
+    }
+
     private SupervisedProcess(
-            ShutdownGuard.Guarded guarded, Secrets secrets, OutputReader output, Consumer<ProcessExit> lastStep) {
+            ShutdownGuard.Guarded guarded, Secrets secrets, OutputReader output, LastStep lastStep) {
         this.log = new LogCollector(secrets);
         this.process = guarded.process();
         this.stopSequence = guarded.stopSequence();
@@ -68,6 +84,7 @@ final class SupervisedProcess {
         this.lastStep = lastStep;
         this.outputThread = reader(WorkerThread.OUTPUT, process.getInputStream(), output::line);
         this.logThread = reader(WorkerThread.LOG, process.getErrorStream(), log::line);
+        guard.waitFor(this::limitLastStep);
     }
 
     /**
@@ -75,21 +92,20 @@ final class SupervisedProcess {
      *
      * @param commandLine the executable and its arguments
      * @throws FFmpegUnavailableException if the executable can't be started
-     * @throws IllegalArgumentException if Windows can't pass on one of the arguments
+     * @throws IllegalArgumentException if the system can't pass on one of the arguments
      * @throws IllegalStateException if the JVM is shutting down
      */
     static SupervisedProcess start(List<String> commandLine, OutputReader output) {
-        return start(commandLine, output, ended -> {});
+        return start(commandLine, output, (ended, isAbandoned) -> ended);
     }
 
     /**
      * Starts a process, as {@link #start(List, OutputReader)} does.
      *
-     * @param lastStep called once the process has ended, before anyone is told. Must not throw
+     * @param lastStep called once the process has ended, before anyone is told
      */
-    static SupervisedProcess start(
-            List<String> commandLine, OutputReader output, Consumer<ProcessExit> lastStep) {
-        ProcessBuilder builder = new ProcessBuilder(WindowsArguments.prepare(commandLine));
+    static SupervisedProcess start(List<String> commandLine, OutputReader output, LastStep lastStep) {
+        ProcessBuilder builder = new ProcessBuilder(WindowsArguments.prepare(UnixArguments.check(commandLine)));
         builder.environment().put(NO_COLOUR_VARIABLE, ENABLED);
         SupervisedProcess supervised;
         try {
@@ -154,7 +170,7 @@ final class SupervisedProcess {
      */
     ProcessExit awaitOrStop(Duration limit, Duration grace) throws InterruptedException, TimeoutException {
         try {
-            return exit.get(limit.toNanos(), TimeUnit.NANOSECONDS);
+            return exit.get(TimeUnit.NANOSECONDS.convert(limit), TimeUnit.NANOSECONDS);
         } catch (InterruptedException | TimeoutException e) {
             stop(grace);
             awaitGone();
@@ -164,9 +180,37 @@ final class SupervisedProcess {
         }
     }
 
-    /** Asks for a stop and returns at once. */
+    /**
+     * Asks for a stop and returns at once.
+     *
+     * @param grace how long to wait after each step of the stop, and then for the last step
+     */
     void stop(Duration grace) {
-        Thread.ofVirtual().name(WorkerThread.STOP.threadName()).start(logContext.around(() -> stopSequence.run(grace)));
+        Thread.ofVirtual().name(WorkerThread.STOP.threadName()).start(logContext.around(() -> {
+            stopSequence.run(grace);
+            limitLastStep(grace);
+        }));
+    }
+
+    /** Waits for the last step, and tells it to give up when the time is over. */
+    private void limitLastStep(Duration limit) {
+        if (!isGoneWithin(limit)) {
+            abandoned = true;
+        }
+    }
+
+    private boolean isGoneWithin(Duration limit) {
+        try {
+            gone.get(TimeUnit.NANOSECONDS.convert(limit), TimeUnit.NANOSECONDS);
+            return true;
+        } catch (TimeoutException e) {
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (ExecutionException e) {
+            throw new IllegalStateException("This is only ever completed.", e);
+        }
     }
 
     /** Waits until no process is left, even if interrupted. */
@@ -194,18 +238,21 @@ final class SupervisedProcess {
         try {
             // A launcher can end before the FFmpeg that it started.
             stopSequence.awaitDescendants();
-            guard.release();
             finishReading();
             // Windows says that a process has ended some milliseconds before it lets go of its files. The end of its
             // output comes after that. Before finish(), because the listener it waits for may be closing the run.
-            ProcessExit ended = new ProcessExit(
-                    process.exitValue(),
-                    stopSequence.wasRequested(),
-                    stopSequence.wasForced(),
-                    log.hasFatal() && !output.hasSeenWork(),
-                    log.errors(),
-                    elapsed);
-            lastStep.accept(ended);
+            ProcessExit ended = lastStep.run(
+                    new ProcessExit(
+                            process.exitValue(),
+                            stopSequence.wasRequested(),
+                            stopSequence.wasForced(),
+                            log.hasFatal() && !output.hasSeenWork(),
+                            log.hasSignal(),
+                            log.errors(),
+                            elapsed),
+                    () -> abandoned);
+            // Not before the last step: an exit of the program must wait for that too.
+            guard.release();
             gone.complete(null);
             output.finish();
             if (readingProblem.get() != null) {
@@ -216,6 +263,7 @@ final class SupervisedProcess {
             LOG.debug("Process {} ended with exit code {} after {}.", process.pid(), ended.code(), elapsed);
         } catch (Throwable e) {
             // Also for an Error: whoever waits must not wait for ever.
+            guard.release();
             gone.complete(null);
             exit.completeExceptionally(e);
         }

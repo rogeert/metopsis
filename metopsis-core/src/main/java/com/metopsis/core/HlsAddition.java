@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -117,13 +118,14 @@ final class HlsAddition implements HlsCompletion {
     }
 
     @Override
-    public void run(Ending ending) throws FFmpegRun.UnfinishedException {
+    public void run(Ending ending, BooleanSupplier isAbandoned)
+            throws FFmpegRun.UnfinishedException, FFmpegRun.AbandonedException {
         if (ending == Ending.STOPPED) {
             LOG.debug("The package in {} stays as it was, because the run was stopped.", folder);
             return;
         }
         try {
-            addTracks();
+            addTracks(isAbandoned);
         } catch (HlsSwap.NotUndoneException e) {
             hasLostTrack = true;
             throw new FFmpegRun.UnfinishedException("The tracks couldn't be added, and the package in \"" + folder
@@ -136,10 +138,12 @@ final class HlsAddition implements HlsCompletion {
         }
     }
 
-    private void addTracks() throws IOException, HlsFolder.UnusableException, FFmpegRun.UnfinishedException {
+    private void addTracks(BooleanSupplier isAbandoned) throws IOException, HlsFolder.UnusableException,
+            FFmpegRun.UnfinishedException, FFmpegRun.AbandonedException {
         HlsFolder.Finished finished = new HlsFolder(folder).readFinished();
         HlsPlaylists playlists = new HlsPlaylists(plan);
-        playlists.encryptTracks();
+        playlists.checkTracks();
+        playlists.encryptTracks(isAbandoned);
         Map<String, HlsTrackFiles> files = playlists.readTracks();
         if (files.isEmpty() && plan.subtitles().isEmpty()) {
             throw new FFmpegRun.UnfinishedException("The input gave no sound, so there is nothing to add. If only a part"

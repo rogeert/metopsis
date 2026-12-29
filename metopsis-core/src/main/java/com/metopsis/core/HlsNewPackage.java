@@ -3,6 +3,7 @@ package com.metopsis.core;
 import com.metopsis.core.RunResult.Ending;
 import java.io.IOException;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 /**
  * The end of a run that makes a package: its playlists, and then the folder is free for others.
@@ -21,9 +22,10 @@ record HlsNewPackage(HlsPlaylists playlists, HlsFolderLock lock, Optional<HlsFol
     }
 
     @Override
-    public void run(Ending ending) throws FFmpegRun.UnfinishedException {
+    public void run(Ending ending, BooleanSupplier isAbandoned)
+            throws FFmpegRun.UnfinishedException, FFmpegRun.AbandonedException {
         try {
-            playlists.write(ending == Ending.STOPPED);
+            playlists.write(ending == Ending.STOPPED, isAbandoned);
         } catch (IOException e) {
             failedAfter(ending);
             throw new FFmpegRun.UnfinishedException("FFmpeg did its part, but the playlists couldn't be written, so the"

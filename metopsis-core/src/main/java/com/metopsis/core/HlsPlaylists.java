@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -44,15 +45,18 @@ final class HlsPlaylists {
      * Completes the package after FFmpeg has ended properly.
      *
      * @param mayBeMissing whether FFmpeg was stopped, perhaps before it wrote anything. Then there is nothing to do
-     * @throws FFmpegRun.UnfinishedException if the input had nothing to play
+     * @param isAbandoned whether to give up
+     * @throws FFmpegRun.UnfinishedException if the input had nothing to play, or a file isn't complete
      */
-    void write(boolean mayBeMissing) throws IOException, FFmpegRun.UnfinishedException {
+    void write(boolean mayBeMissing, BooleanSupplier isAbandoned)
+            throws IOException, FFmpegRun.UnfinishedException, FFmpegRun.AbandonedException {
         if (mayBeMissing && !plan.mediaFolders().stream().map(plan.folder()::resolve)
                 .allMatch(HlsTrackFiles::areComplete)) {
             LOG.debug("{} was stopped too early to be played.", plan.folder());
             return;
         }
-        encryptTracks();
+        checkTracks();
+        encryptTracks(isAbandoned);
         Map<String, HlsTrackFiles> files = readTracks();
         double seconds = lengthOf(files);
         if (seconds == 0) {
@@ -68,12 +72,19 @@ final class HlsPlaylists {
         writeMaster(plan.folder(), master(files::get));
     }
 
+    /** @throws FFmpegRun.UnfinishedException if a file that FFmpeg wrote isn't complete */
+    void checkTracks() throws IOException, FFmpegRun.UnfinishedException {
+        for (String name : plan.mediaFolders()) {
+            HlsFileCheck.requireComplete(plan.folder(), name, plan.settings().format());
+        }
+    }
+
     /** Before anything is measured, because that makes the segments a little larger. */
-    void encryptTracks() throws IOException {
+    void encryptTracks(BooleanSupplier isAbandoned) throws IOException, FFmpegRun.AbandonedException {
         if (plan.settings().key().isPresent()) {
             HlsEncryption encryption = new HlsEncryption(plan.settings().key().get());
             for (String name : plan.mediaFolders()) {
-                encryption.encrypt(plan.folder().resolve(name));
+                encryption.encrypt(plan.folder().resolve(name), isAbandoned);
             }
         }
     }

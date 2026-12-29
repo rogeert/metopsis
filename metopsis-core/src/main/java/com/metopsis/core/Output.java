@@ -46,6 +46,8 @@ public final class Output {
      */
     private static final Pattern SETS_VIDEO_FILTER = Pattern.compile("-/?(vf|s|filter)(:(?!a).*)?");
 
+    private static final Pattern SETS_VIDEO_TAG = Pattern.compile("-(vtag|tag(:v.*)?)");
+
     /** Settings that need the audio to be encoded, with the names of their methods for error messages. */
     private static final Map<Flag, String> AUDIO_ENCODING = Map.of(
             Flag.AUDIO_BITRATE, "audioKbps",
@@ -88,7 +90,10 @@ public final class Output {
         return new Output(target, List.of(), null, null, Map.of(), List.of());
     }
 
-    /** Encodes the video with this codec. */
+    /**
+     * Encodes the video with this codec. {@link VideoCodec#H265} in an MP4 or MOV file gets the name {@code hvc1}, which
+     * players of Apple need, unless {@code option("-tag:v", ...)} sets another.
+     */
     public Output videoCodec(VideoCodec codec) {
         return videoEncoder(VideoEncoder.onProcessor(codec));
     }
@@ -327,7 +332,25 @@ public final class Output {
 
     /** In the order of {@link Flag}, because an {@link EnumMap} keeps that order. */
     private Map<Flag, String> completeSettings() {
-        return videoEncoder == null ? settings : videoEncoder.complete(settings);
+        if (videoEncoder == null) {
+            return settings;
+        }
+        Map<Flag, String> complete = videoEncoder.complete(settings);
+        if (videoEncoder.codec() == VideoCodec.H265 && VideoTag.isIn(format(), target) && !hasOwnTag()) {
+            complete.put(Flag.VIDEO_TAG, VideoTag.H265);
+        }
+        return complete;
+    }
+
+    private boolean hasOwnTag() {
+        return options.stream().anyMatch(SETS_VIDEO_TAG.asMatchPredicate());
+    }
+
+    /** What {@link #container} or an option says. FFmpeg uses the last format it is given, and options come last. */
+    private Optional<String> format() {
+        int value = options.lastIndexOf(Flag.FORMAT.text()) + 1;
+        return value > 0 && value < options.size() ? Optional.of(options.get(value))
+                : Optional.ofNullable(settings.get(Flag.FORMAT));
     }
 
     private void checkTarget() {
@@ -343,10 +366,8 @@ public final class Output {
         }
     }
 
-    /** FFmpeg uses the last format it is given. */
     private boolean writesNothing() {
-        int value = options.lastIndexOf(Flag.FORMAT.text()) + 1;
-        return value > 0 && value < options.size() && options.get(value).equals(Arguments.NULL_FORMAT);
+        return format().filter(Arguments.NULL_FORMAT::equals).isPresent();
     }
 
     private void checkMaps(int inputCount) {

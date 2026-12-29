@@ -78,7 +78,10 @@ class SupervisedProcessTest {
             public void finish() {
                 delivery.finish();
             }
-        }, exit -> seen.put("end", request()));
+        }, (exit, isAbandoned) -> {
+            seen.put("end", request());
+            return exit;
+        });
         return seen;
     }
 

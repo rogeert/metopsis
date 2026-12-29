@@ -25,7 +25,12 @@ public final class Input {
         this.options = options;
     }
 
-    /** Reads a file. */
+    /**
+     * Reads a file.
+     *
+     * <p>If the name of a picture has a number pattern in it, such as {@code scene-%03d.png}, FFmpeg reads all pictures
+     * with such names as a film.
+     */
     public static Input of(Path file) {
         return new Input(Arguments.file(file), null, null, List.of());
     }

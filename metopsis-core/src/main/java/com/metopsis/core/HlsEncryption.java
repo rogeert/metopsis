@@ -9,6 +9,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import javax.crypto.Cipher;
 import javax.crypto.CipherOutputStream;
 import javax.crypto.spec.IvParameterSpec;
@@ -43,8 +44,11 @@ record HlsEncryption(HlsKey key) {
     /**
      * Encrypts all segments in a folder. The key comes behind the start file in the playlist, so that one stays as it
      * is. It has nothing of the film.
+     *
+     * @param isAbandoned asked before each segment
+     * @throws FFmpegRun.AbandonedException if it gave up. Then some segments are readable
      */
-    void encrypt(Path folder) throws IOException {
+    void encrypt(Path folder, BooleanSupplier isAbandoned) throws IOException, FFmpegRun.AbandonedException {
         Path playlist = folder.resolve(HlsLayout.PLAYLIST);
         List<String> lines = new ArrayList<>();
         long number = 0;
@@ -56,6 +60,9 @@ record HlsEncryption(HlsKey key) {
                 lines.add(new HlsTag(KEY).plain(METHOD, AES_128).quoted(ADDRESS, key.address()).toString());
                 hasKey = true;
             } else if (!line.isBlank() && !line.startsWith(TAG_START)) {
+                if (isAbandoned.getAsBoolean()) {
+                    throw new FFmpegRun.AbandonedException();
+                }
                 encrypt(folder.resolve(line), number);
                 number++;
             }

@@ -13,14 +13,28 @@ public final class FFmpegFailedException extends FFmpegException {
     private final Integer exitCode;
     private final ArrayList<String> errors;
     private final ArrayList<String> commandLine;
+    private final boolean stoppedBySignal;
 
     FFmpegFailedException(String message, OptionalInt exitCode, List<String> errors, List<String> commandLine) {
         this(message, exitCode, errors, commandLine, null);
     }
 
+    /** For FFmpeg that somebody else stopped. */
+    static FFmpegFailedException afterSignal(
+            String message, OptionalInt exitCode, List<String> errors, List<String> commandLine) {
+        return new FFmpegFailedException(message, exitCode, errors, commandLine, null, true);
+    }
+
     FFmpegFailedException(
             String message, OptionalInt exitCode, List<String> errors, List<String> commandLine, Throwable cause) {
+        this(message, exitCode, errors, commandLine, cause, false);
+    }
+
+    private FFmpegFailedException(
+            String message, OptionalInt exitCode, List<String> errors, List<String> commandLine, Throwable cause,
+            boolean stoppedBySignal) {
         super(message, cause);
+        this.stoppedBySignal = stoppedBySignal;
         this.exitCode = exitCode.isPresent() ? exitCode.getAsInt() : null;
         this.errors = new ArrayList<>(errors);
         this.commandLine = new ArrayList<>(Secrets.hideInCommandLine(commandLine));
@@ -29,6 +43,14 @@ public final class FFmpegFailedException extends FFmpegException {
     /** The exit code, or empty if Metopsis had to stop the process or something else than FFmpeg failed. */
     public OptionalInt exitCode() {
         return exitCode == null ? OptionalInt.empty() : OptionalInt.of(exitCode);
+    }
+
+    /**
+     * Whether a signal from outside this program ended FFmpeg, such as Ctrl+C or the shutdown of the system. FFmpeg then
+     * finishes its files, so they are kept even with {@link FFmpegTask#deleteOutputOnFailure()}.
+     */
+    public boolean stoppedBySignal() {
+        return stoppedBySignal;
     }
 
     /** The last lines that were logged as errors, oldest first. */

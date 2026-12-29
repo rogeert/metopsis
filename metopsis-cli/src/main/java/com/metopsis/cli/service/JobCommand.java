@@ -41,10 +41,6 @@ final class JobCommand {
     private static final VideoFilter PHONE_SIZE = VideoFilter.of("scale='if(gt(iw,ih),-2,trunc(min(720,iw)/2)*2)'"
             + ":'if(gt(iw,ih),trunc(min(720,ih)/2)*2,-2)'");
 
-    /** Apple's players only accept H.265 in an MP4 under this name. */
-    private static final String VIDEO_TAG = "-tag:v";
-    private static final String APPLE_H265 = "hvc1";
-
     /** At a low rate, FFmpeg 9.1 never finishes some recordings of a voice in AAC. */
     private static final int USUAL_SAMPLE_RATE = 48_000;
 
@@ -133,8 +129,7 @@ final class JobCommand {
                     .pixelFormat(PixelFormat.YUV420P);
             case H265 -> encodedBy(card, output, VideoCodec.H265)
                     .crf(h265Crf(codecs.quality()))
-                    .videoFilter(size)
-                    .option(VIDEO_TAG, APPLE_H265);
+                    .videoFilter(size);
             case COPY -> output.copyVideo();
             case NONE -> output;
         };

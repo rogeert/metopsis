@@ -9,6 +9,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 @Timeout(60)
@@ -23,6 +24,18 @@ class ShutdownTest {
     @Test
     void doesNotKeepTheJvmAliveWhenMainReturns() throws IOException, InterruptedException {
         assertNothingIsLeft(Behaviour.QUIT_ON_Q, Behaviour.QUIT_ON_Q.name(), "return");
+    }
+
+    /** Otherwise the segments of a package that should be encrypted would stay readable. */
+    @ParameterizedTest
+    @CsvSource({"false, " + ExitingLastStep.FINISHED, "true, " + ExitingLastStep.CLEANED_UP})
+    void waitsForTheLastStep(String isEndless, String last) throws IOException, InterruptedException {
+        List<String> command = new ArrayList<>(FakeTool.java(ExitingLastStep.class, List.of()));
+        command.add(isEndless);
+        Process host = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+
+        assertThat(host.inputReader().lines()).contains(last);
+        assertThat(host.waitFor()).isZero();
     }
 
     private static void assertNothingIsLeft(Behaviour behaviour, String... arguments)

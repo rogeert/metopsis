@@ -287,7 +287,7 @@ class HlsAdditionIntegrationTest {
             Files.writeString(stream.resolve("metopsis.added/subtitles/it/subtitles.vtt"), "WEBVTT\n");
 
             assertThatExceptionOfType(FFmpegRun.UnfinishedException.class)
-                    .isThrownBy(() -> addition.run(Ending.COMPLETED))
+                    .isThrownBy(() -> addition.run(Ending.COMPLETED, () -> false))
                     .withMessageContainingAll("is damaged", "metopsis.replaced-1");
         }
         assertThat(track).doesNotExist();

@@ -4,8 +4,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.OptionalInt;
-import java.util.Set;
 import java.util.function.Predicate;
 
 /** The films that {@link Recipes} can make. The ending of the file decides. */
@@ -21,10 +21,6 @@ enum FilmFormat {
     private static final int QUALITY = 18;
     /** FFmpeg takes a format for old iPods otherwise, which can't have H.265. */
     private static final String IPOD_ENDING = ".m4v";
-
-    /** Players of Apple accept H.265 only under this name. */
-    private static final String H265_TAG = "hvc1";
-    private static final Set<String> WITH_TAG = Set.of(".mp4", IPOD_ENDING, ".mov");
 
     private static final String EVEN_SIZE = "crop=trunc(iw/2)*2:trunc(ih/2)*2:0:0";
 
@@ -60,9 +56,9 @@ enum FilmFormat {
     }
 
     static Output copyPicture(Output output, VideoStream film, Path target) {
-        boolean needsTag = film.hasCodec(VideoCodec.H265) && WITH_TAG.stream().anyMatch(e -> FileEnding.is(e, target));
+        boolean needsTag = film.hasCodec(VideoCodec.H265) && VideoTag.isIn(Optional.empty(), target.toString());
         Output copied = output.copyVideo();
-        return needsTag ? copied.option(Flag.VIDEO_TAG.text(), H265_TAG) : copied;
+        return needsTag ? copied.option(Flag.VIDEO_TAG.text(), VideoTag.H265) : copied;
     }
 
     /**

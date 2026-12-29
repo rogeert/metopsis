@@ -3,6 +3,9 @@ package com.metopsis.core;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,6 +13,16 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class SecretsTest {
+
+    /** With a text or bytes as the value. */
+    private static final Pattern SOUNDS_SECRET = Pattern.compile("\\s+(-[\\w-]*"
+            + "(?:key|pass|secret|token|cookie|headers|authorization|activation|srtp_\\w*params)[\\w-]*)"
+            + "\\s+<(?:string|binary|dictionary)>");
+
+    /** Names of files, addresses and other things, and the keys that every copy of a player has. */
+    private static final Set<String> HARMLESS = Set.of(
+            "-key_file", "-private_key", "-hls_key_info_file", "-hls_enc_key_url", "-routing_key", "-passlogfile",
+            "-pass_types", "-aa_fixed_key", "-audible_fixed_key");
 
     @ParameterizedTest
     @CsvSource(quoteCharacter = '`', textBlock = """
@@ -45,6 +58,28 @@ class SecretsTest {
                         "-encryption_key", "b", "-passphrase", "c", "-i", "https://host/?a=b")))
                 .containsExactly("ffmpeg", "-headers", "***", "-cookies", "***", "-decryption_key",
                         "***", "-encryption_key", "***", "-passphrase", "***", "-i", "https://host/?a=***");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "-hls_enc_key", "-ftp-password", "-password:a:0", "-key", "-cenc_decryption_keys", "-srtp_out_params"})
+    void hidesTheValue(String option) {
+        assertThat(Secrets.hideInCommandLine(List.of("ffmpeg", option, "geheim", "-y")))
+                .containsExactly("ffmpeg", option, "***", "-y");
+    }
+
+    /** A new FFmpeg can have a new one. */
+    @Test
+    void knowsEveryOptionOfThisFFmpegThatSoundsSecret() throws Exception {
+        InstalledFFmpeg.get();
+        Process help = new ProcessBuilder(
+                        BinaryFinder.find(System::getenv).ffmpeg().toString(), "-hide_banner", "-h", "full")
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        List<String> suspicious = help.inputReader().lines()
+                .map(line -> SOUNDS_SECRET.matcher(line)).filter(Matcher::lookingAt).map(match -> match.group(1))
+                .distinct().filter(option -> !HARMLESS.contains(option)).toList();
+
+        assertThat(suspicious).hasSizeGreaterThan(5).allMatch(Secrets::isSecretOption);
     }
 
     @ParameterizedTest

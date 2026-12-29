@@ -195,6 +195,26 @@ class OutputTest {
                 FILE.videoCodec(VideoCodec.H265)::preset);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"film.mp4", "film.M4V", "film.mov"})
+    void namesH265SoThatPlayersOfAppleAcceptIt(String file) {
+        assertThat(Output.of(Path.of(file)).videoCodec(VideoCodec.H265).arguments(1)).containsSequence("-tag:v", "hvc1");
+    }
+
+    @Test
+    void leavesTheNameOfTheCodecAloneElsewhere() {
+        Output film = Output.of(Path.of("film.mp4"));
+
+        assertThat(film.videoCodec(VideoCodec.H264).arguments(1)).doesNotContain("-tag:v");
+        assertThat(film.videoCodec(VideoCodec.H265).container(Container.MATROSKA).arguments(1))
+                .doesNotContain("-tag:v");
+        assertThat(film.videoCodec(VideoCodec.H265).option("-tag:v", "hev1").arguments(1))
+                .containsOnlyOnce("-tag:v").contains("hev1");
+        assertThat(film.videoCodec(VideoCodec.H265).option("-vtag", "hev1").arguments(1)).doesNotContain("-tag:v");
+        assertThat(Output.of(Path.of("film")).videoCodec(VideoCodec.H265).container(Container.MP4).arguments(1))
+                .contains("-tag:v");
+    }
+
     @Test
     void rendersEveryStreamType() {
         assertEveryConstant(

@@ -27,7 +27,13 @@ record Secrets(Map<String, String> known) {
 
     /** The value after each of these is secret as a whole. */
     private static final Set<String> SECRET_OPTIONS =
-            Set.of("-headers", "-cookies", "-decryption_key", "-encryption_key", "-passphrase");
+            Set.of("-headers", "-cookies", "-authorization", "-password", "-ftp-password", "-ftp-anonymous-password",
+                    "-passphrase", "-secret", "-key", "-key_pem", "-cryptokey", "-decryption_key", "-decryption_keys",
+                    "-cenc_decryption_key", "-cenc_decryption_keys", "-encryption_key", "-hls_enc_key",
+                    "-srtp_in_params", "-srtp_out_params", "-activation_bytes", "-audible_key");
+
+    /** An option can be for one stream, such as {@code -password:a:0}. */
+    private static final char STREAM_SIGN = ':';
 
     /** FFmpeg repeats a value that it can't use. */
     private static final Pattern REPEATED_VALUE = Pattern.compile("(Error setting option ("
@@ -143,8 +149,13 @@ record Secrets(Map<String, String> known) {
         boolean isSecret = false;
         for (String argument : commandLine) {
             shown.add(isSecret ? HIDDEN : hide(argument));
-            isSecret = SECRET_OPTIONS.contains(argument);
+            isSecret = isSecretOption(argument);
         }
         return List.copyOf(shown);
+    }
+
+    static boolean isSecretOption(String argument) {
+        int stream = argument.indexOf(STREAM_SIGN);
+        return SECRET_OPTIONS.contains(stream < 0 ? argument : argument.substring(0, stream));
     }
 }

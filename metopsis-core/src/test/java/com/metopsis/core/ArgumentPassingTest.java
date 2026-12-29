@@ -16,7 +16,7 @@ class ArgumentPassingTest {
 
     static final List<String> DIFFICULT = List.of(
             "plain", "a b", "say \"hi\" now", "a\"b", "\"quoted\"", "\"a\" b \"c\"", "end\\", "a b\\", "q\" end\\",
-            "back\\\"slash", "\"", "x=\"a b\":y='c'", "a&b|c^d");
+            "back\\\"slash", "\"", "Gr\u00fc\u00dfe", "x=\"a b\":y='c'", "a&b|c^d");
 
     @Test
     void passesDifficultArgumentsOnUnchanged() throws IOException {
