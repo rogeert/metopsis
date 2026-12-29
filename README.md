@@ -34,10 +34,10 @@ try (JobEngine engine = JobEngine.create(ffmpeg)) {
 
 - **Typed commands:** codecs, formats and filters are enums and methods. `option(...)` accepts any other FFmpeg option.
 - **Job engine:** queue, priorities, dependencies, retries, time limits, progress and listeners.
-- **HLS:** packages with several resolutions, languages, subtitles and AES-128 encryption.
+- **HLS:** packages in H.264, H.265 or AV1 with several resolutions, languages, subtitles and AES-128 encryption, and previews for the seek bar.
 - **Recipes:** audio extraction, thumbnails, trimming and joining in one call.
 - **Hardware encoding:** NVIDIA, AMD and Apple.
-- **Spring Boot starter:** `FFmpeg` and `JobEngine` as beans.
+- **Spring Boot starter:** `FFmpeg` and `JobEngine` as beans, with health and metrics.
 - **Few dependencies:** core and engine only need `slf4j-api`.
 
 ## Requirements

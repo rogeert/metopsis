@@ -43,12 +43,12 @@ JobEngine            public methods, nothing else
 One lock guards the queue and every job. Each listener's queue has a small lock of its own, which is never held while the listener is called, or while waiting for the big one. Each running job, each source that works and each listener has a virtual thread, and so have the timers of an engine.
 
 1. A job is `RUNNING` or `STOPPING` from the start of its run until its finished state is set. Together with the jobs whose source works, there are at most `maxRunning` of them.
-2. FFmpeg is started inside the lock. So a stop comes either before the start, and the job is `CANCELLED`, or after it, and reaches the run. The cost: other calls wait while a start takes place, usually tens of milliseconds.
+2. FFmpeg is started without the lock, on the thread of the job (since 1.1, see spec 020). The job has its turn, but is `QUEUED` for everybody else. A stop in this moment is kept until the start has returned. Then the job runs and is stopped, or is `CANCELLED` if the start failed.
 3. The next job is always the one with the highest priority, and among equals the oldest.
 4. A running job gets its finished state once, from its own thread, from what core said.
 5. That thread waits for the end, closes the run, and only then takes the lock. So a finished job has no process, and its last progress came before.
 6. The lock is never held while waiting for a run, closing one, or calling a listener.
-7. Setting the finished state, dropping old jobs and one attempt to start the next happen without letting go of the lock. If that attempt fails, the lock is free before the next attempt. `stopAll` and `close` empty the queue and ask all runs to stop in one go, so no job starts in between. `close` marks the engine as closed in the same go, so no job can be submitted in between.
+7. Setting the finished state, dropping old jobs and giving the turn to the next job happen without letting go of the lock. `stopAll` and `close` empty the queue and ask all runs to stop in one go, so no job starts in between. `close` marks the engine as closed in the same go, so no job can be submitted in between.
 8. Progress takes the lock, and is ignored for a finished job.
 9. Changes are queued for listeners inside the big lock, so their order is the order in which they happened.
 10. If the program is exiting, the engine marks itself as closed and cancels the whole queue. It learns that from a start, and asks before it calls a source, after that has returned, and when a run has ended. Core stops the jobs that run.

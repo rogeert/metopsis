@@ -17,9 +17,9 @@ Read the one that fits the task before you write code:
 | File | Read it for |
 | --- | --- |
 | [references/commands.md](references/commands.md) | Codecs, quality, filters, stream selection, recipes, graphics cards |
-| [references/hls.md](references/hls.md) | HLS: sizes, languages, subtitles, encryption, adding tracks |
+| [references/hls.md](references/hls.md) | HLS: sizes, codecs, languages, subtitles, encryption, adding tracks; previews for the seek bar |
 | [references/jobs.md](references/jobs.md) | Queue, retries, dependencies, listeners, saving jobs in a database |
-| [references/spring-boot.md](references/spring-boot.md) | Beans, properties, testing, shutdown |
+| [references/spring-boot.md](references/spring-boot.md) | Beans, properties, health, metrics, testing, shutdown |
 
 Don't guess a method that isn't in these files. Look it up in the sources of the installed JAR, its Javadoc or the [documentation](https://metopsis-docs.rogert-rekaj.workers.dev).
 
@@ -27,7 +27,7 @@ Don't guess a method that isn't in these files. Look it up in the sources of the
 
 | Artifact | Contents |
 | --- | --- |
-| `metopsis-core` | Probing, commands, recipes and HLS |
+| `metopsis-core` | Probing, commands, recipes, HLS and seek-bar previews |
 | `metopsis-engine` | Background jobs; includes core |
 | `metopsis-spring-boot-starter` | `FFmpeg` and `JobEngine` as beans, for Spring Boot 4.0 to 4.2; includes both |
 
@@ -102,8 +102,8 @@ FFmpegCommand command = FFmpegCommand.of(
                 .crf(23)
                 .audioCodec(AudioCodec.AAC));
 
-ffmpeg.run(command, progress -> info.duration().ifPresent(duration ->
-        System.out.printf("%.0f %%%n", progress.percentOf(duration))));
+ffmpeg.run(command.expectedLength(info.duration().orElseThrow()), progress ->
+        progress.percent().ifPresent(percent -> System.out.printf("%.0f %%%n", percent)));
 ```
 
 The same command as a background job:
@@ -121,8 +121,8 @@ try (JobEngine engine = JobEngine.create(ffmpeg)) {
 ## Choosing the API
 
 1. `Recipes` for audio extraction, thumbnails, trimming and joining.
-2. `HlsPackage` for HLS. Don't build it with `-f hls`.
-3. `FFmpegCommand` with the methods of `Input`, `Output` and `VideoFilter` for everything else.
+2. `HlsPackage` for HLS, and `SeekBarPreviews` for the pictures above a seek bar. Don't build HLS with `-f hls`.
+3. `FFmpegCommand` with the methods of `Input`, `Output`, `VideoFilter` and `AudioFilter` for everything else.
 4. `option(name, values...)` for an FFmpeg option without a method.
 5. `FFmpegCommand.raw(...)` only if nothing above can express it.
 

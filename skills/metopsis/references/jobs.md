@@ -1,6 +1,6 @@
 # Jobs
 
-`JobEngine` runs a few jobs at once and queues the others. Types are in `com.metopsis.engine`. A job runs an `FFmpegCommand`, a recipe or an `HlsPackage`.
+`JobEngine` runs a few jobs at once and queues the others. Types are in `com.metopsis.engine`. A job runs an `FFmpegCommand`, a recipe, an `HlsPackage` or `SeekBarPreviews`.
 
 The examples use one engine for the whole application:
 
@@ -36,6 +36,7 @@ Job thumbnail = engine.submit(JobRequest.of("Thumbnail", Recipes.thumbnail(info,
 - `withRetries`: further attempts, and the pause before each. Files of the failed attempt are deleted first, unless `overwrite()` is set.
 - `withTimeLimit`: running time only, without waiting. The job normally ends as `STOPPED`, or as `ABORTED` if FFmpeg doesn't finish in 10 seconds, with `StopReason.TIME_LIMIT`. It isn't tried again.
 - `withDependencies`: starts after these jobs have completed. If one doesn't, this job is `CANCELLED`. A second call replaces the first.
+- `withGraphicsCard`: says that the job uses the graphics card. With `EngineSettings.withMaxOnGraphicsCard(int)`, such jobs have a limit of their own and don't count against `maxRunning`. Pass `encoder.usesGraphicsCard()`.
 - FFmpeg takes a lost connection for the end of the input. Add `.option("-xerror")` to the command to make it a failure.
 
 ## Results
@@ -55,7 +56,7 @@ switch (result.state()) {
 
 | State | Meaning |
 | --- | --- |
-| `QUEUED` | Waits for its turn, a dependency or the next attempt |
+| `QUEUED` | Waits for its turn, a dependency, the start of FFmpeg or the next attempt |
 | `RUNNING`, `STOPPING` | FFmpeg runs, or is asked to stop |
 | `COMPLETED` | Finished |
 | `STOPPED` | Stopped early; the output is shorter, but playable |
@@ -72,13 +73,14 @@ A listener gets every change of state and the progress of all jobs. It runs on i
 ```java
 engine.addListener(job -> {
     String percent = job.progress()
-            .flatMap(progress -> info.duration().map(duration -> "%.0f %%".formatted(progress.percentOf(duration))))
+            .filter(progress -> progress.percent().isPresent())
+            .map(progress -> "%.0f %%".formatted(progress.percent().getAsDouble()))
             .orElse("");
     System.out.println(job.name() + " " + job.state() + " " + percent);
 });
 ```
 
-The percentage needs the duration of the job's own input. With several jobs, keep a `Map<JobKey, Duration>`, or show `progress.time()`.
+`progress.timeLeft()` is there too. Recipes, HLS packages and previews know their length. For other commands, call `command.expectedLength(duration)` before submitting, with the length of what is written; without it, both are empty.
 
 `JobSnapshot` has `id()`, `key()`, `name()`, `state()`, `progress()`, `failure()`, `errors()`, `stopReason()`, `failedAttempts()`, `dependencies()`, `submittedAt()`, `startedAt()` and `finishedAt()`.
 

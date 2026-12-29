@@ -243,7 +243,7 @@ The engine has 15 public types then, instead of 8.
 **Retries**
 
 - `withRetries(3, Duration.ofMinutes(1))` means up to four attempts, one minute apart.
-- Tried again: FFmpeg ran and failed, or the source threw an exception. Never: a refused start, such as an output that exists; a job that was stopped, reached its time limit or was withdrawn; exit code 255, because somebody else stopped FFmpeg and core keeps its files; a closed engine; an unexpected problem.
+- Tried again: FFmpeg ran and failed, or the source threw an exception. Never: a refused start, such as an output that exists; a job that was stopped, reached its time limit or was withdrawn; a signal, because somebody else stopped FFmpeg and core keeps its files; a closed engine; an unexpected problem.
 - In the pause the job is `QUEUED`, and others get its turn. Then it queues with its old number. Its snapshot has `failedAttempts` and the last `failure`; `startedAt`, `progress` and `errors` are empty again, because they belong to one attempt.
 - The source is asked again for each attempt. A fixed task is used again.
 - `stop` and `close` cancel a job in its pause at once. The key stays taken.
@@ -255,7 +255,7 @@ A failed attempt cleans up after itself before the next one starts. That one goe
 Core deletes a file of a command only if all of this is true:
 
 1. `overwrite()` was not called.
-2. The run failed by itself. A run that was stopped keeps its files, also if a signal from somebody else did it (exit code 255).
+2. The run failed by itself. A run that was stopped keeps its files, also if a signal from somebody else did it (exit code 255, and FFmpeg says so in its log).
 3. FFmpeg had reported progress. It opens all outputs before that, and `-n` lets it open a file only if there was none. So the file is its own.
 4. It is a single file that FFmpeg protects: not a series, playlist, segment or picture, and no doubtful output of a raw command.
 5. It is a regular file, not a link.
@@ -286,7 +286,7 @@ FFmpeg 9.1 reports success if a connection breaks in the middle, so such a job i
 - FFmpeg runs with `level+info`. `errors()` can miss an error that FFmpeg writes into the middle of an info line (see spec 001, Assumptions). In SLF4J, info lines go to `TRACE`.
 - An attempt whose source failed or whose start was refused has a failure and no log. A job that never tried anything has no attempts.
 - Listeners get no lines. For a live view, ask once a second; at the end, save `attempts()`.
-- Logins and all values after `?` in addresses, and the values of `-headers`, `-cookies`, `-decryption_key`, `-encryption_key` and `-passphrase`, are replaced by `***` in logs, errors, failure messages and SLF4J. Other secrets are not, such as a key in a path. `FFmpegFailedException.commandLine()` and `arguments()` stay exact.
+- Logins and all values after `?` in addresses, and the values of options that take a secret, such as `-headers` and `-passphrase`, are replaced by `***` in logs, errors, failure messages and SLF4J. Other secrets are not, such as a key in a path. `FFmpegFailedException.commandLine()` and `arguments()` stay exact.
 
 **When saving fails**
 
@@ -356,6 +356,7 @@ Dependencies and logs, by the reviewer on the same day:
 
 All is decided under the one lock of the engine, so one is always first:
 
+- **A reason to stop, and a start**: the reason is kept until the start has returned, see decision 1 of spec 020.
 - **Two reasons to stop** (stop, close, exit, time limit): the first gives the reason. The others find a job that is stopping, and do nothing.
 - **A reason to stop, and an attempt that fails**: if the stop is first, the job is `STOPPING`, becomes `FAILED` and isn't tried again. If the failure is first, the job is in its pause, and is cancelled there.
 - **A reason to stop, and a pause that ends**: if the stop is first, the job is cancelled, and the timer finds nothing. Otherwise the job is queued or runs, and is stopped as such.
@@ -369,7 +370,7 @@ All is decided under the one lock of the engine, so one is always first:
 | --- | --- |
 | `CompletableFuture` | A virtual thread with `await()` does it |
 | Listener for one job | Compare the key |
-| Percentage | `Progress.percentOf` exists, and the application knows the length |
+| Percentage | Added in 1.1 as `Progress.percent()`, see spec 020 |
 | A growing pause, a time limit for a source, another priority after submission | Nobody needs them |
 | Going on in the middle of a film | FFmpeg can't |
 

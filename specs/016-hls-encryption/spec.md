@@ -23,7 +23,7 @@ The segments are encrypted. Players ask the address for the key, and your server
 - The start files of fragmented MP4 and the subtitles stay readable. The start files say only which codec was used.
 - FFmpeg writes the segments unencrypted, and Metopsis encrypts them when FFmpeg is done, also after an early stop. The master playlist comes last. So the folder must not be published before the run has ended.
 - When sound is added to a published package, it is unencrypted in the folder `metopsis.added` until the end. A web server must not serve that folder.
-- If a run fails, is aborted, or is stopped before every track has a segment, the unencrypted files are deleted. Only if the program is killed can they stay.
+- If a run fails, is aborted, or is stopped before every track has a segment, the unencrypted files are deleted. Only if the program is killed can they stay. A stop during the encryption waits 10 seconds, and the end of the program 3; then they are deleted too.
 - Encrypting reads and writes the whole package once more. The progress has reached the end by then.
 - FFmpeg never gets the key. It isn't in the command, in logs or in `toString()`.
 - Metopsis doesn't store the key. Without it, the package can't be played by anyone.

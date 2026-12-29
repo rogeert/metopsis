@@ -23,8 +23,7 @@ final class JobEngineHealthIndicator extends AbstractHealthIndicator {
 
     @Override
     protected void doHealthCheck(Health.Builder builder) {
-        builder.status(engine.isClosed() ? Status.DOWN
-                : Status.UP);
+        builder.status(engine.isClosed() ? Status.DOWN : Status.UP);
         if (ffmpeg != null) {
             builder.withDetail(VERSION, ffmpeg.version());
         }

@@ -154,7 +154,26 @@ FFmpegCommand filtered = FFmpegCommand.of(
 | `hdrToSdr(VideoStream)` | Converts HDR; other videos stay as they are |
 | `of(String)` | Any other FFmpeg filter |
 
-Don't combine `videoFilter` with `-vf` or `-s` in `option`. Audio filters have no method: use `.option("-af", "loudnorm")`.
+Don't combine `videoFilter` with `-vf` or `-s` in `option`.
+
+Audio filters work the same way. They need an encoded sound, and don't go together with `-af`:
+
+```java
+FFmpegCommand evenSound = FFmpegCommand.of(
+        Input.of(Path.of("input.mp4")),
+        Output.of(Path.of("even-sound.mp4"))
+                .copyVideo()
+                .audioCodec(AudioCodec.AAC)
+                .audioFilter(AudioFilter.normalizeLoudness())
+                .audioFilter(AudioFilter.fadeIn(Duration.ofSeconds(1))));
+```
+
+| Filter | Description |
+| --- | --- |
+| `normalizeLoudness()`, `normalizeLoudness(double)` | To -16 LUFS, common for speech and web video, or to another value from -70 to -5 |
+| `volume(double)` | By decibels, -60 to 60; 0 changes nothing |
+| `fadeIn(length)`, `fadeOut(start, length)` | From and to silence |
+| `of(String)` | Any other FFmpeg filter |
 
 ## Recipes
 

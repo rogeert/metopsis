@@ -22,7 +22,7 @@ final class ServiceStarter {
 
     static final Duration START_LIMIT = Duration.ofSeconds(10);
 
-    /** The engine can need about 25 seconds until all jobs have ended. */
+    /** The engine can need about 35 seconds until all jobs have ended. */
     private static final Duration END_LIMIT = Duration.ofSeconds(40);
 
     private static final Duration PAUSE = Duration.ofMillis(20);

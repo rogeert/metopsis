@@ -117,8 +117,10 @@ public record LogLine(long number, Instant time, Level level, String text) {
     public enum Level { ERROR, WARNING, INFO }
 }
 
-public record Progress(Duration time, OptionalLong frame, OptionalDouble fps, OptionalDouble speed, OptionalLong sizeBytes) {
-    double percentOf(Duration total);                       // 0 to 100, an estimate
+public record Progress(Duration time, OptionalLong frame, OptionalDouble fps, OptionalDouble speed, OptionalLong sizeBytes,
+                       Optional<Duration> length) {
+    OptionalDouble percent();                               // 0 to 100, an estimate
+    Optional<Duration> timeLeft();
 }
 
 public record RunResult(Ending ending, Duration elapsed, Optional<Progress> lastProgress, List<String> errors) {

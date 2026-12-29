@@ -138,7 +138,7 @@ RUNNING ── exit 0 ───────────────────�
 | `frame`, `fps` | the same names | Empty for audio only. |
 | `sizeBytes`, `speed` | `total_size`, `speed` | Empty when `N/A`. |
 
-`percentOf` is an estimate. A finished run often ends just below 100, because the container's length and the last written time differ slightly; `run` returning is what says it is done. With `startAt` or `duration`, pass the length of the part, not of the file. A total of zero or less is rejected.
+`length` is what the command expects to write, if it is known; `percent()` and `timeLeft()` use it. Both are estimates. A finished run often ends just below 100, because the container's length and the last written time differ slightly; `run` returning is what says it is done. With `startAt` or `duration`, pass the length of the part to `expectedLength`, not that of the file. A length of zero or less is rejected. `percentOf` is deprecated since 1.1.
 
 ## Unknown streams
 

@@ -27,6 +27,8 @@ Recipes.join(inputs, target, encoder);
 HlsPackage.of(info, folder).videoEncoder(encoder);
 ```
 
+The driver limits the number of encodes at once, and an HLS package needs one for each resolution. The job engine can [limit the jobs on the card](/jobs#graphics-card) separately.
+
 ## Supported hardware
 
 | Hardware | Codecs | Requirements |

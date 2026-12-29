@@ -7,7 +7,7 @@ description: Run commands in the background with a queue, states and listeners
 
 ## Submitting
 
-A job runs an `FFmpegCommand`, a [recipe](/recipes) or an [HLS package](/streaming).
+A job runs an `FFmpegCommand`, a [recipe](/recipes), an [HLS package](/streaming) or [seek-bar previews](/streaming#seek-bar-previews).
 
 ```java
 import com.metopsis.engine.*;
@@ -45,6 +45,7 @@ Job thumbnail = engine.submit(JobRequest.of("Thumbnail",
 | `withRetries` | Number of further attempts after a failure, and the pause before each |
 | `withTimeLimit` | Stops the job after this running time |
 | `withDependencies` | Starts the job when the given jobs have completed |
+| `withGraphicsCard` | Counts the job against the [limit of the graphics card](#graphics-card) |
 
 If a dependency doesn’t complete, the job is cancelled. This includes a dependency stopped by its time limit.
 
@@ -55,12 +56,15 @@ FFmpeg treats a lost connection as the end of the input. To make it a failure th
 `snapshot()` returns the current state of a job.
 
 ```java
-Job job = engine.submit("Convert input.mkv", command);
-Duration duration = info.duration().orElseThrow();
+Job job = engine.submit("HLS", HlsPackage.of(info, Path.of("stream")));
 
-job.snapshot().progress().ifPresent(progress ->
-        System.out.printf("%.0f %%%n", progress.percentOf(duration)));
+job.snapshot().progress().ifPresent(progress -> {
+    progress.percent();   // => OptionalDouble, 0 to 100
+    progress.timeLeft();  // => Optional<Duration>
+});
 ```
+
+A command needs its [expected length](/basic-usage#progress) for these values.
 
 ## Listeners
 
@@ -86,7 +90,7 @@ A queued job is cancelled. A running job has 10 seconds to finish its files.
 
 | State | Meaning |
 | --- | --- |
-| `QUEUED` | Waiting to start, or for the next attempt |
+| `QUEUED` | Waiting for its turn, for the start of FFmpeg or for the next attempt |
 | `RUNNING` | FFmpeg is running |
 | `STOPPING` | A stop was requested |
 | `COMPLETED` | Finished |
@@ -121,6 +125,20 @@ By default, 2 jobs run at once, and the last 100 finished jobs are kept.
 JobEngine.create(ffmpeg, EngineSettings.defaults()
         .withMaxRunning(4)
         .withKeptFinished(20));
+```
+
+### Graphics card
+
+Jobs on the graphics card can have a limit of their own, so that they run next to those on the processor. State which jobs use the card:
+
+```java
+JobEngine cardEngine = JobEngine.create(ffmpeg, EngineSettings.defaults()
+        .withMaxOnGraphicsCard(1));
+
+VideoEncoder card = ffmpeg.graphicsCardOrProcessor(VideoCodec.H264);
+
+cardEngine.submit(JobRequest.of("HLS", HlsPackage.of(info, folder).videoEncoder(card))
+        .withGraphicsCard(card.usesGraphicsCard()));
 ```
 
 <Callout type="warn" title="Jobs are kept in memory only">

@@ -27,8 +27,7 @@ This gives H.264 video in up to four sizes, none larger than the film, every aud
 It is a run like any other:
 
 ```java
-Duration length = info.duration().orElseThrow();
-try (FFmpegRun run = ffmpeg.start(hls, progress -> show(progress.percentOf(length)))) {
+try (FFmpegRun run = ffmpeg.start(hls, progress -> progress.percent().ifPresent(this::show))) {
     // run.stop() ends it early; the result says STOPPED, and what is there by then can be played
     run.await();
 }
@@ -138,9 +137,9 @@ Names have only ASCII letters, digits, `-` and `.`, and playlists refer to files
 - Everything is checked before anything is deleted, and `master.m3u8` goes first. The old package is gone even if the new run then fails.
 - With `deleteOutputOnFailure()` and without `overwrite()`, a run that fails leaves the folder empty. If anything foreign is in it by then, nothing is deleted.
 - An input inside the folder is refused, also if its path is given as text.
-- Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. The file names the FFmpeg that writes there. If the program is killed, the file stays, and a new run is refused only as long as that FFmpeg goes on. On Linux and macOS, a run that is refused by another one of the same program may open the lock for other programs; runs of the same program stay out. This isn't tested.
+- Only one run can write to a folder. It holds a lock on the file `metopsis.lock` in it, which also keeps out other programs, and deletes that file at the end. The file names the FFmpeg that writes there. If the program is killed, the file stays, and a new run is refused only as long as that FFmpeg goes on. Two runs of the same program see each other through a list in memory, see decision 9 of spec 020.
 - A path with `%d`, `%05d` or `%v` in it is refused, because FFmpeg would replace that.
-- Making and clearing the folder is part of starting. In the engine, other calls wait for that, which can be long for a large package in a network folder.
+- Making and clearing the folder is part of starting. In the engine, the job is `QUEUED` for that long.
 
 **Old versions of FFmpeg**
 
@@ -195,7 +194,7 @@ All by the reviewer, on 2026-12-23 unless a row says otherwise.
 
 ## Left out
 
-Encryption, DRM, live streams, signed links, hardware encoders, adding tracks to an existing package, uploading. Also: video codecs other than H.264, surround sound, pictures for the seek bar, removing interlace lines, converting HDR colours.
+Encryption, DRM, live streams, signed links, hardware encoders, adding tracks to an existing package, uploading. Added later: other video codecs and pictures for the seek bar (spec 020), surround sound (spec 012). Also: removing interlace lines, converting HDR colours.
 
 ## User Scenarios & Testing
 

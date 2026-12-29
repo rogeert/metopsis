@@ -96,9 +96,29 @@ metopsis:
 | `metopsis.enabled` | `true` | Enables the auto-configuration |
 | `metopsis.ffmpeg.home` | the `PATH` | The FFmpeg folder |
 | `metopsis.engine.max-running` | `2` | Maximum number of running jobs |
+| `metopsis.engine.max-on-graphics-card` | none | Separate limit for jobs on the [graphics card](/jobs#graphics-card) |
 | `metopsis.engine.kept-finished` | `100` | Number of finished jobs to keep |
 
 `metopsis.ffmpeg.home` can also be set with the environment variable `METOPSIS_FFMPEG_HOME`.
+
+## Health and metrics
+
+With Spring Boot Actuator, the starter adds both. No configuration is required:
+
+```xml
+<dependency>
+  <groupId>org.springframework.boot</groupId>
+  <artifactId>spring-boot-starter-actuator</artifactId>
+</dependency>
+```
+
+The health component `metopsis` shows the FFmpeg version and the number of running and queued jobs. It is down only when the engine is closed: a failed job doesn’t affect it. To disable it, set `management.health.metopsis.enabled=false`.
+
+| Metric | Type | `state` |
+| --- | --- | --- |
+| `metopsis.jobs` | Gauge | `queued`, `running` |
+| `metopsis.jobs.finished` | Counter | `completed`, `stopped`, `aborted`, `cancelled`, `failed` |
+| `metopsis.jobs.duration` | Timer | As above, only for jobs that started |
 
 ## Custom beans
 
@@ -110,6 +130,6 @@ To test without FFmpeg, mock the `FFmpeg` bean with Mockito 5 or later, or set `
 
 ## Shutdown
 
-Jobs are stopped before other beans are destroyed. This can take up to about 25 seconds. Set timeouts such as `terminationGracePeriodSeconds` in Kubernetes accordingly.
+Jobs are stopped before other beans are destroyed. This can take up to about 35 seconds. Set timeouts such as `terminationGracePeriodSeconds` in Kubernetes accordingly.
 
 An application without a web server exits after `main`, which stops its jobs. Call `await()`, or set `spring.main.keep-alive=true`.

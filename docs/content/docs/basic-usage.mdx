@@ -72,14 +72,18 @@ Output.of(Path.of("output.mp4"))
 
 ## Progress
 
-The listener is called about twice per second.
+The listener is called about twice per second. Set the expected length of the output to get the percentage and the time left:
 
 ```java
-Duration duration = info.duration().orElseThrow();
+FFmpegCommand tracked = command.expectedLength(info.duration().orElseThrow());
 
-ffmpeg.run(command, progress ->
-        System.out.printf("%.0f %%%n", progress.percentOf(duration)));
+ffmpeg.run(tracked, progress -> {
+    progress.percent();   // => OptionalDouble, 0 to 100
+    progress.timeLeft();  // => Optional<Duration>
+});
 ```
+
+[Recipes](/recipes) and [HLS packages](/streaming) know their length. Both values are estimates, and empty if the length is unknown.
 
 ## Stopping
 

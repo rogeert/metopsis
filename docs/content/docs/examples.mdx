@@ -87,6 +87,25 @@ FFmpegCommand command = FFmpegCommand.of(
 | `hdrToSdr` | Convert HDR to SDR |
 | `of` | Any other FFmpeg filter, such as `VideoFilter.of("vignette")` |
 
+### Audio filters
+
+```java
+FFmpegCommand command = FFmpegCommand.of(
+        Input.of(Path.of("input.mp4")),
+        Output.of(Path.of("output.mp4"))
+                .copyVideo()
+                .audioCodec(AudioCodec.AAC)
+                .audioFilter(AudioFilter.normalizeLoudness())
+                .audioFilter(AudioFilter.fadeIn(Duration.ofSeconds(2))));
+```
+
+| Filter | Description |
+| --- | --- |
+| `normalizeLoudness` | Change the loudness to -16 LUFS, common for speech and web video, or to another value |
+| `volume` | Change the volume by decibels |
+| `fadeIn`, `fadeOut` | Fade from or to silence |
+| `of` | Any other FFmpeg filter, such as `AudioFilter.of("highpass=f=100")` |
+
 ## Replace the audio
 
 Inputs are counted from 0:

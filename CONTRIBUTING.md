@@ -6,7 +6,11 @@
 ./mvnw verify
 ```
 
-On Windows, use `.\mvnw verify`. The wrapper downloads Maven; only JDK 25 is needed. Tests that need FFmpeg are skipped if it isn't found. With `-Dmetopsis.requireFFmpeg=true`, they fail instead.
+On Windows, use `.\mvnw verify`. The wrapper downloads Maven; only JDK 25 is needed. Tests that need FFmpeg are skipped if it isn't found. With `-Dmetopsis.requireFFmpeg=true`, they fail instead. Compiler warnings, lines over 120 characters and tabs fail the build.
+
+On Linux and macOS, run the tests as a normal user and with a UTF-8 locale, such as `LC_ALL=C.UTF-8`. Otherwise, some are skipped.
+
+The workflow **Build** runs all tests on Linux for every push. On `main`, or started by hand, it also uses Windows, macOS and the newest FFmpeg.
 
 To use the current code in another project, run `./mvnw install` and take the version from `pom.xml`.
 

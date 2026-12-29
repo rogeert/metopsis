@@ -1,46 +1,116 @@
 # Spec 020: Version 1.1
 
-**Status**: draft; the open design questions are below
+**Created**: 2026-12-29
 
-The owner asked for all fixes and all features of the todo list from December 2026. This spec records what changes and why. Where an older spec says something else, this one counts.
+**Status**: Asked for by the owner. Built, not released.
 
-## Open design questions
+**Input**: Owner: "Fix and implement all features", about the todo list of December 2026, and "Yes do that as well", about health and metrics with two optional dependencies of the starter.
 
-For the reviewer to settle. The options have no order of preference.
+This spec records what changes and why. Where an older spec says something else, this one counts.
 
-**Q1. What happens to a stop while FFmpeg is being started?** The engine will start FFmpeg on the job's own thread, not under its lock, so there is now a moment (usually tens of milliseconds, seconds for a large HLS folder that is cleared) in which a job has its turn but FFmpeg doesn't run yet.
-- a: The job stays `QUEUED` until the start has returned. Then it becomes `RUNNING` and is stopped at once, or `CANCELLED` if the start failed. `close` waits for it.
-- b: It becomes `CANCELLED` at once, like a job whose source works. If FFmpeg then starts, it is stopped in the background, and `close` waits for it.
+## Fixes
 
-**Q2. Percent and time left.** Today a caller keeps the length of each job and calls `progress.percentOf(length)`.
-- a: In core. `FFmpegTask` knows its length: `HlsPackage` and `Recipes` by themselves, other commands by `FFmpegCommand.length(Duration)`. `Progress` gets a component for the whole length, and the methods `percent()` (`OptionalDouble`) and `timeLeft()` (`Optional<Duration>`).
-- b: In the engine. `JobRequest.withLength(Duration)`, and `JobSnapshot.percent()` and `timeLeft()`.
-- Also: should a command whose only input came from `MediaInfo.input()`, without start, duration or options, know its length by itself?
+1. **A full disk no longer gives a finished HLS package with holes.** FFmpeg 6.1 ends as if all went well when it can't write a segment. So Metopsis looks at every file that the playlists name before it writes the master playlist: whole boxes in MP4, whole packets in MPEG-TS. If one isn't complete, the run fails and says that the disk was probably full.
+2. **The end of the program waits for the encryption**, up to 3 seconds. If it isn't finished by then, the unencrypted files are deleted.
+3. **Exit code 255 counts as a signal only if FFmpeg says so in its log.** It also means "not permitted", for example without a driver for the graphics card. Such a run is now a usual failure: its files are deleted if that was asked for, and a job is tried again. `FFmpegFailedException.stoppedBySignal()` tells which one it was.
+4. **More options with secrets are hidden**: the list in `Secrets` now has every option of FFmpeg that takes a key, a password or a header.
+5. **Two runs can't write to the same HLS folder** through a link or after the lock file was deleted. See decision 9.
+6. **An argument that the system can't pass on is refused.** On Linux and macOS, Java passes arguments in the encoding of the locale, with a question mark for each character that it doesn't have. The message names the solution, `LC_ALL=C.UTF-8`.
+7. **FFmpeg is started outside the lock of the engine.** See decision 1.
+8. **H.265 in MP4 and MOV is named `hvc1`**, because Apple's players accept nothing else. An own `-tag:v` still counts.
+9. **GitHub builds and tests every push.** Linux on every push; Windows, macOS and the newest FFmpeg on `main` and by hand, because they cost more.
+10. **`stop()` reaches a run that is encrypting.** It gets as long as FFmpeg gets for each step, and is then given up: the package is deleted, and the run is `ABORTED`.
+11. **A run that is refused doesn't free the lock of the other one** on Linux and macOS. See decision 9.
+12. **A single picture whose name has a number pattern**, such as `a%03d.png`: the failure now says that FFmpeg takes it for a series. `Input.of(Path)` still allows such names, because that is how a series of pictures is read.
+13. **A very long `Duration` for `stop` no longer throws.**
+14. **Tests that need a normal user or a UTF-8 locale are skipped** without them, and say why.
+15. **Release leftovers**: the version is `1.1.0-SNAPSHOT`, and "Publish docs" compiles the examples first.
+16. **Tidying**: lines have at most 120 characters, and the build checks it with Checkstyle, a build plugin only. `ServiceJobs` of the CLI is split into `ServiceJobs`, `JobTasks` and `JobFiles`. The names of the HDR curves are in one place, `VideoStream.isHdr()`.
 
-**Q3. Audio filters.** A final class `AudioFilter` like `VideoFilter`, for `Output.audioFilter(AudioFilter)`: `normalizeLoudness()` (to -16 LUFS, the usual loudness on the web), `normalizeLoudness(double lufs)`, `volume(double decibels)`, `fadeIn(length)`, `fadeOut(start, length)`, `of(String)`.
-- a: Loudness in one pass (`loudnorm` with its dynamic mode, then `aresample=48000`, because it gives 192 kHz).
-- b: Also exact, in two passes: a measuring run first, whose result goes into the filter.
+## Features
 
-**Q4. Preview pictures for a seek bar.** Players such as Video.js, Shaka and JW take sheets of small pictures and a WebVTT file with `sheet.jpg#xywh=...`.
-- a: A new `FFmpegTask`, `SeekBarPreviews.of(film, folder)`, with `interval` and `maxWidth`. The run writes the sheets and then the WebVTT file, like an HLS package.
-- b: `Recipes.seekBarPictures(film, target)` for the sheets, and a second method that returns the WebVTT text, which the caller writes.
-- c: A setting of `HlsPackage`.
-- Also: read only key frames (many times faster, but a picture can be some seconds off), or every frame?
+| Feature | API |
+| --- | --- |
+| Percent and time left | `Progress.length`, `percent()`, `timeLeft()`, `FFmpegCommand.expectedLength(Duration)` |
+| Audio filters | `Output.audioFilter(AudioFilter)` |
+| Pictures for a seek bar | `SeekBarPreviews` |
+| HLS in H.265 and AV1 | `HlsPackage.videoCodec(VideoCodec)`, and `videoEncoder` for all three codecs |
+| HLS without encoding the video | `HlsPackage.copyVideo()` |
+| A limit for the graphics card | `EngineSettings.withMaxOnGraphicsCard(int)`, `JobRequest.withGraphicsCard(boolean)` |
+| Health and metrics | In the starter, with `spring-boot-health` and `micrometer-core` |
 
-**Q5. HLS in H.265 or AV1.** `HlsPackage.videoEncoder(...)` would accept encoders for `H265` and `AV1`. All sizes get the same codec. Both need `HlsSegmentFormat.FMP4`; with `MPEG_TS` the run is refused. Measured: H.265 has right segments and `CODECS` with FFmpeg 6.1, 7.1, 8.1 and 9.1. AV1 has both right with 8.1 and 9.1. With 6.1 and 7.1, FFmpeg gives no `CODECS`, and with 6.1 libsvtav1 ignores forced key frames.
-- a: Metopsis reads the codec of AV1 from `init.mp4` itself, and also sets the distance of key frames, so that it works with every version.
-- b: AV1 in HLS needs FFmpeg 8 or newer, and is refused with older ones.
-- Also: which quality and limits? Today they are CRF 23 and the table in spec 004 for H.264.
+## Decisions
 
-**Q6. HLS without encoding the video.**
-- a: `HlsPackage.copyVideo()`: one picture size, that of the film. The settings for sizes, encoder and preset have no effect. Segments are cut at the key frames of the film, so they can be longer than asked for. A film that doesn't fit (codec, 8 bits, HDR, rotation) is refused with the reason.
-- b: `HlsPackage.copyVideoIfPossible()`: as a, but a film that doesn't fit is encoded as usual.
-- c: The film's own size is copied, and smaller sizes are encoded next to it, with key frames where the film has them.
+The reviewer ruled on 2026-12-29. The owner can overrule each one.
 
-**Q7. A limit of its own for jobs on the graphics card.** `EngineSettings.withMaxOnGraphicsCard(int)`. Without it, all is as before. With it, jobs on the card count only against that limit, and the others only against `maxRunning`. How does the engine know which jobs use the card?
-- a: Core tells it: `FFmpegTask.usesGraphicsCard()`. For a job with a `TaskSource`, the caller says it with `JobRequest.onGraphicsCard()`.
-- b: Only the caller says it, for every job: `JobRequest.onGraphicsCard()`.
+### 1. A stop while FFmpeg is being started
 
-**Q8. Spring Boot.** Two optional dependencies of the starter, approved by the owner: `spring-boot-health` and `micrometer-core`. Health: `UP` with the version of FFmpeg and the numbers of jobs that run and wait; `DOWN` once the engine is closed. Metrics: a gauge `metopsis.jobs` by state (`queued`, `running`) and a timer `metopsis.jobs.finished` by end state. Is that the right set, and are the names right?
+A job has its turn, but stays `QUEUED` until the start has returned. It keeps its turn and its key.
 
-**Q9. A static set in `HlsFolderLock`.** `HELD` has the folders that this process writes to. Java's own check for two locks in one process doesn't see a file that was deleted and made again, and closing a second channel to the file lets go of the POSIX lock of the first. The constitution says "no mutable static state". Is the exception right, or is there another way? (The code is in `metopsis-core/src/main/java/com/metopsis/core/HlsFolderLock.java`.)
+- The first reason to stop counts. If the start worked, the job becomes `RUNNING` and at once `STOPPING`. If it failed, the job is `CANCELLED` with that reason and isn't tried again; the failure stays in `attempts()`, `failedAttempts` and the log.
+- `close` waits for the start.
+- The time limit counts from `RUNNING`.
+- Rejected: `CANCELLED` at once, with FFmpeg stopped in the background. A job that is finished would still have a process and write files.
+- The cost: when the end of a job is visible, the next one may not run yet.
+
+### 2. Percent and time left are in core
+
+- Recipes and packages know their length. Other commands are told with `expectedLength`. Pictures have none, so `percent()` is empty.
+- An input from `MediaInfo.input()` doesn't bring its length: options, filters and other inputs can change how much is written, and a wrong percentage is worse than none.
+- `percentOf(Duration)` is deprecated, and stays until 2.0.
+- Rejected: in the engine. A caller without jobs would have nothing.
+
+### 3. Audio filters
+
+- `normalizeLoudness()`, `normalizeLoudness(lufs)`, `volume(decibels)`, `fadeIn`, `fadeOut` and `of(String)`, used like `VideoFilter`.
+- Loudness takes one pass: `loudnorm` with -16 LUFS, a common loudness for speech and web video, a true peak of -1.5 dB and a range of 11 LU. `aresample=48000` follows, because `loudnorm` gives 192 kHz. The limits are -70 to -5 LUFS, those of FFmpeg.
+- Volume goes from -60 to 60 dB.
+- Refused together with `copyAudio()` and with an own `-af` or `-filter:a`.
+- Rejected: two passes. A command is one run, and the difference is small for the web.
+
+### 4. Pictures for a seek bar
+
+- `SeekBarPreviews` is a task of its own: a folder with sheets of up to 100 pictures and `previews.vtt`, which is written last. The folder can't be inside an HLS package, which accepts only its own files.
+- Only key frames are read, which is many times faster. `exact()` reads every picture.
+- One picture every 1 to 10 seconds, so that most films get about 100. The caller can choose 1 to 60 seconds and a width of 16 to 320.
+- Rejected: a recipe with the WebVTT text as a second step, because a caller can forget it; a setting of `HlsPackage`, because the previews are useful for MP4 too.
+
+### 5. HLS in H.265 and AV1
+
+- All sizes of a package have the same codec. The constant quality is 23 for H.264, 28 for H.265 and 35 for AV1. The limits are 100, 70 and 50 % of the table in spec 004.
+- H.265 is named `hvc1` and gets closed groups of pictures. AV1 on the processor gets an average bit rate instead of a limit, because its encoder has none for a constant quality, and it ignores the preset.
+- Metopsis reads the codec from the start file itself, for all three codecs. FFmpeg 6.1 and 7 give none for AV1, and FFmpeg 6.1, 8 and 9 give none for copied H.265.
+- Always 8 bits, and HDR is converted. `MPEG_TS` is refused with both.
+
+### 6. HLS without encoding the video
+
+- `copyVideo()` gives one size, that of the film. The sound is still encoded.
+- A film that doesn't fit is refused at once, with the reason: another codec, more than 8 bits, HDR, a rotation, interlaced lines or an unknown size. A run also refuses H.265 and AV1 with `MPEG_TS`, and an input with a start.
+- A segment starts at a key frame of the film. If one is more than three times as long as asked for, a warning is logged. The playlist doesn't promise independent segments.
+- `{quality}` is the smallest `HlsSize` that holds the film.
+- Rejected: `copyVideoIfPossible()`. Whether a film is copied or encoded changes the time by a factor of a hundred, so the caller decides, by catching the exception. Also rejected: smaller sizes next to a copied one, because their segments would have to follow the key frames of the film.
+
+### 7. A limit for the graphics card
+
+- Only the caller says that a job uses the card, for every kind of task. The engine can't see it in a raw command or before a `TaskSource` is called, and half an answer would be a trap.
+- Without `withMaxOnGraphicsCard`, there is one limit for all, as before.
+
+### 8. Spring Boot
+
+This replaces decision 6 of spec 008.
+
+- Health: `metopsisHealthIndicator`, with `version`, `running` and `queued`. It is `DOWN` once the engine is closed, because then no job can run any more. `management.health.metopsis.enabled=false` turns it off.
+- Metrics: the gauge `metopsis.jobs` (`state` = `queued`, `running`), the counter `metopsis.jobs.finished` (`state` = `completed`, `stopped`, `aborted`, `cancelled`, `failed`) and the timer `metopsis.jobs.duration` (the same states), from the start of FFmpeg to the end. A job that never started counts only in the counter.
+- Names and keys of jobs are never tags: each would be a new row for ever, and they can be private.
+- Both libraries are optional, so an application without them gets nothing new. The names belong to the stable list in the documentation.
+- `jackson-annotations` is needed only to compile the starter (scope `provided`); without it, the compiler warns about a class of Spring Boot.
+
+### 9. A static set in `FolderLock`
+
+The set holds the folders that this process writes to, by the identity of the lock file, or by its real path on Windows. It is an exception to "no mutable static state": on Linux and macOS a lock belongs to the whole process, and closing any channel to the file frees it. So the state is global whether Metopsis writes it down or not. Known limit: two copies of Metopsis in different class loaders don't see each other.
+
+## Left out
+
+- H.265 and AV1 with 10 bits or HDR in HLS.
+- Several codecs in one package.
+- Exact loudness in two passes.

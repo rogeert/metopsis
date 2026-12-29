@@ -1,6 +1,6 @@
 ---
 title: HLS
-description: Create HLS packages with several renditions
+description: Create HLS packages with several renditions, and previews for the seek bar
 ---
 
 `HlsPackage` encodes a video in several resolutions and writes the segments and playlists to a folder.
@@ -79,6 +79,27 @@ HlsPackage.of(info, folder)
         .preset(Preset.FAST)
         .videoEncoder(ffmpeg.graphicsCardOrProcessor(VideoCodec.H264));
 ```
+
+### H.265 and AV1
+
+Both need less space for the same quality, but older devices and some browsers can’t play them. The maximum bitrates are 70 % of the table above for H.265, and 50 % for AV1.
+
+```java
+HlsPackage.of(info, folder)
+        .videoCodec(VideoCodec.H265);
+```
+
+They require fragmented MP4 segments. AV1 takes much longer to encode and ignores the preset.
+
+### Without encoding the video
+
+`copyVideo()` copies the video in its original resolution, which is very fast. Audio is still encoded.
+
+```java
+HlsPackage.of(info, folder).copyVideo();
+```
+
+It requires 8-bit H.264, H.265 or AV1 without HDR, rotation or interlacing, and throws an `IllegalArgumentException` for other videos. Segments start at the keyframes of the input, so they can be longer than requested.
 
 ### Audio
 
@@ -173,3 +194,24 @@ The run fails if the folder already contains a package. `overwrite()` replaces i
 ```java
 ffmpeg.run(HlsPackage.of(info, folder).overwrite());
 ```
+
+## Seek-bar previews
+
+`SeekBarPreviews` creates the small pictures that a player shows above its seek bar: sheets of pictures, and a WebVTT file with their times. Players such as Video.js, Shaka and JW Player support this format, some with a plugin.
+
+```java
+SeekBarPreviews previews = SeekBarPreviews.of(info, Path.of("previews"));
+ffmpeg.run(previews);
+
+previews.webVtt();  // => previews/previews.vtt
+```
+
+Use a separate folder, not one inside an HLS package. By default, a picture is up to 160 pixels wide, and most videos get about 100 of them. Both can be changed:
+
+```java
+SeekBarPreviews detailed = SeekBarPreviews.of(info, folder)
+        .interval(Duration.ofSeconds(2))
+        .maxWidth(240);
+```
+
+Only keyframes are read, so a picture can be a few seconds off. `exact()` reads every frame, which takes much longer.
